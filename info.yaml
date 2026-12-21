@@ -3,54 +3,60 @@ project:
   title:        "CHRONOS"      # Project title
   author:       "Piyush, Aryan, Aanandii, Ayush, Manish, Lucas"      # Your name
   discord:      "bulbapiyush"      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "-"      # One line description of what your project does
+  description:  "Dual-plane reprogrammable protocol emulator: 4 bit-engines + CRC/FIFO mid-plane + 16-bit byte-engine"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_lucasew0_chronos"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
+    - "chronos_host_spi.v"
+    - "chronos_bit_engine.v"
+    - "chronos_fifo.v"
+    - "chronos_crc.v"
+    - "chronos_byte_engine.v"
+    - "sram_bb.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "P16 protocol in"
+  ui[1]: "P17 protocol in"
+  ui[2]: "P18 protocol in"
+  ui[3]: "P19 protocol in"
+  ui[4]: "P20 protocol in"
+  ui[5]: "HOST_MOSI"
+  ui[6]: "HOST_CS_N"
+  ui[7]: "HOST_SCK"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "P8 protocol out"
+  uo[1]: "P9 protocol out"
+  uo[2]: "P10 protocol out"
+  uo[3]: "P11 protocol out"
+  uo[4]: "P12 protocol out"
+  uo[5]: "P13 protocol out"
+  uo[6]: "HOST_IRQ"
+  uo[7]: "HOST_MISO"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "P0 protocol io (open-drain capable)"
+  uio[1]: "P1 protocol io (open-drain capable)"
+  uio[2]: "P2 protocol io (open-drain capable)"
+  uio[3]: "P3 protocol io (open-drain capable)"
+  uio[4]: "P4 protocol io (open-drain capable)"
+  uio[5]: "P5 protocol io (open-drain capable)"
+  uio[6]: "P6 protocol io (open-drain capable)"
+  uio[7]: "P7 protocol io (open-drain capable)"
 
 # Do not change!
 yaml_version: 6
