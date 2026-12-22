@@ -19,7 +19,7 @@ it was never designed for.
                                        │                             ▲ IN/OUT ports
             ┌──────────────────────────┼─────────────────────────────┤
             ▼                          ▼                             │
-   4 program stores (32x16 flops)   mid-plane: 4x TX FIFO, 4x RX FIFO, 2x CRC/LFSR, mailbox
+   4 program stores (32x16 latch)   mid-plane: 4x TX FIFO, 4x RX FIFO, 2x CRC/LFSR, mailbox
             │ one per engine                    ▲ ▼
    ┌────────┴────────┬────────────────┬─────────┴───────┐
    BE0              BE1              BE2               BE3    (bit-engines: coder, OD, reflex, DPLL)
@@ -50,7 +50,7 @@ USB LS transceiver or resistor network for USB.
 
 `rst_n` (synchronised internally) clears every control flop: engines halted, FIFOs empty,
 flags clear, pin crossbar disconnected (all uio as inputs). Program stores (bit-program
-flops, SRAM) are not reset: they are always reloaded by the host after reset or after the
+latches, SRAM) are not reset: they are always reloaded by the host after reset or after the
 design is reselected. Nothing relies on power-up values.
 
 ## 4. Bit-engine (x4)
@@ -176,8 +176,8 @@ after making the byte feed bit-serial). Bit-engines
 40K um2 each, bit-program bank and top glue ~110K um2, byte-engine 27K um2. Still to
 check in place and route: clock tree, buffering, routing congestion.
 
-Dec 22, after place and route at 60 MHz with four 32x16 flop stores (2048 flops in place of
-the 64x16 bank): 57% utilization including the SRAM.
+Dec 22, after place and route at 60 MHz with four 32x16 latch stores (2048 latches in place
+of the 64x16 flop bank): 50% utilization including the SRAM.
 
 Original estimate, with the 64x16 shared bank:
 
