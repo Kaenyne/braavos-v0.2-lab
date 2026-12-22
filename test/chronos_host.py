@@ -1,10 +1,12 @@
 """cocotb helpers: drive the CHRONOS host SPI port like the RP2350 loader does."""
 
 import os
+import random
 import sys
 
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
+from cocotb.handle import Force, HierarchyObject, Release
+from cocotb.triggers import ClockCycles, FallingEdge
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sw"))
 
@@ -77,7 +79,34 @@ class Host:
                                                div, frac, shift, code, lanecfg, lanein0, lanein1, sscfg])
 
 
+_powered_up = False
+
+
+async def _power_up(dut):
+    """Gate level only: start every flop and latch at a random 0/1, as silicon does, instead of X.
+
+    Gates can hide a synchronous reset behind logic that a simulator cannot resolve from X
+    (a & ~a reads X, not 0), so a flop that resets in silicon could stay X forever.
+    Flops are held for one clock edge. Latches are held until reset has settled, because the
+    unwritten program words feed the logic around those flops."""
+    rng = random.Random(int(os.environ.get("POWERUP_SEED", "1")))
+    cells = [c for c in dut.user_project if isinstance(c, HierarchyObject)]
+    flops = [c.Q for c in cells if "_dfrb" in c._def_name]
+    latches = [c.Q for c in cells if "_dlh" in c._def_name]
+    assert flops and latches, "no flops or latches found in the gate-level netlist"
+    for q in flops + latches:
+        q.value = Force(rng.getrandbits(1))
+    await ClockCycles(dut.clk, 2, FallingEdge)
+    for q in flops:
+        q.value = Release()
+    await ClockCycles(dut.clk, 6, FallingEdge)
+    for q in latches:
+        q.value = Release()
+    dut._log.info(f"power-up: {len(flops)} flops and {len(latches)} latches started at random values")
+
+
 async def reset(dut, period_ns=16.668):
+    global _powered_up
     cocotb_clock = Clock(dut.clk, period_ns, unit="ns")
     import cocotb
     cocotb.start_soon(cocotb_clock.start())
@@ -85,6 +114,9 @@ async def reset(dut, period_ns=16.668):
     dut.ui_in.value = 1 << CSN
     dut.uio_ext_low.value = 0
     dut.rst_n.value = 0
+    if os.environ.get("GATES") == "yes" and not _powered_up:
+        _powered_up = True
+        await _power_up(dut)
     await ClockCycles(dut.clk, 10)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 5)
