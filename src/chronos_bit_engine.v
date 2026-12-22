@@ -251,6 +251,7 @@ module chronos_bit_engine (
   reg [7:0]  ld_val;
   reg        rf_any;
   integer    k;
+  integer    ri;
 
   wire issue = run && (dly_cnt == 3'd0) && (tick || (op == OP_WAIT));
 
@@ -492,8 +493,8 @@ module chronos_bit_engine (
       cfg_shift <= 12'd0; cfg_code <= 14'd0; cfg_lane <= 16'd0;
       cfg_in0 <= 5'd0; cfg_in1 <= 5'd0; cfg_in2 <= 5'd0; cfg_in3 <= 5'd0;
       cfg_ss <= 3'd0;
-      for (k = 0; k < 4; k = k + 1) begin
-        rf_mask[k] <= 8'd0; rf_match[k] <= 8'd0; rf_ctl[k] <= 8'd0;
+      for (ri = 0; ri < 4; ri = ri + 1) begin
+        rf_mask[ri] <= 8'd0; rf_match[ri] <= 8'd0; rf_ctl[ri] <= 8'd0;
       end
       pc <= 6'd0; dly_cnt <= 3'd0; phase <= 1'b0; m_bit <= 1'b0; m_stuff <= 1'b0; man_s0 <= 1'b0;
       x_reg <= 8'd0; y_reg <= 8'd0; tsr <= 16'd0; rsr <= 16'd0; tx_cnt <= 5'd0; rx_cnt <= 5'd0;
