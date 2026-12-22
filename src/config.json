@@ -36,9 +36,14 @@
   "//": "Taken from Tiny Tapeout's ttihp-cmos5l-sram-example (same power-column layout as its 256x16 macro).",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
+  "//": "Project.IRDropReport is the normal IR drop report, but it checks the stripes against the SRAM's real",
+  "//": "Metal4 (GDS). The LEF blocks a gap where the GDS has no metal, which OpenROAD reports as a short.",
   "meta": {
     "flow": "Classic",
-    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": "Project.IRDropReport"
+    }
   },
 
   "//": "The instance sits at the bottom left, flipped (FS) so that its pins face up towards the logic.",
