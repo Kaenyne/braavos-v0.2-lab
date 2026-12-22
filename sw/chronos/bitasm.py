@@ -16,12 +16,14 @@ Syntax (one instruction per line, `;` or `#` comments):
     clr  reflex coll err rx     crcinit tx rx     mode [txstuff] [rxdestuff]
 
 Directives: `.wrap_target` and `.wrap` mark the wrap window (like PIO).
-`assemble(text, origin)` returns a Program with absolute jump targets for a bank
-offset `origin`.
+`assemble(text, origin)` returns a Program with absolute jump targets for offset
+`origin` in an engine's own 32-word program store.
 """
 
 from dataclasses import dataclass, field
 import re
+
+from .regs import STORE_WORDS
 
 OP_JMP, OP_WAIT, OP_OUT, OP_IN, OP_SET, OP_LD, OP_CTL = range(7)
 
@@ -88,6 +90,8 @@ def assemble(text, origin=0):
         pc += 1
     if pc - origin == 0:
         raise AsmError("empty program")
+    if pc > STORE_WORDS:
+        raise AsmError(f"program ends at word {pc}, but a store holds {STORE_WORDS} words")
     words = [_encode(p, l, labels) for p, l in lines]
     return Program(words, origin,
                    wrap_target if wrap_target is not None else origin,

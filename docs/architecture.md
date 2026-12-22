@@ -1,6 +1,6 @@
 # CHRONOS: dual-plane protocol emulator (architecture spec, v0.1)
 
-Status: draft for review. Target: Tiny Tapeout ttihp27a, IHP SG13CMOS5L, 8x4 tiles, 50 MHz.
+Status: draft for review. Target: Tiny Tapeout ttihp27a, IHP SG13CMOS5L, 8x4 tiles, 60 MHz.
 
 ## 1. Idea in one paragraph
 
@@ -19,8 +19,8 @@ it was never designed for.
                                        │                             ▲ IN/OUT ports
             ┌──────────────────────────┼─────────────────────────────┤
             ▼                          ▼                             │
-   bit-program bank (64x16 flops)   mid-plane: 4x TX FIFO, 4x RX FIFO, 2x CRC/LFSR, mailbox
-            │ 4 read ports                      ▲ ▼
+   4 program stores (32x16 flops)   mid-plane: 4x TX FIFO, 4x RX FIFO, 2x CRC/LFSR, mailbox
+            │ one per engine                    ▲ ▼
    ┌────────┴────────┬────────────────┬─────────┴───────┐
    BE0              BE1              BE2               BE3    (bit-engines: coder, OD, reflex, DPLL)
    └──── 4 lanes each ──── pin crossbar ──── ui[4:0], uo[5:0], uio[7:0]
@@ -35,7 +35,7 @@ it was never designed for.
 | ui[4:0] | protocol inputs (P16..P20) |
 | uo[5:0] | protocol outputs (P8..P13) |
 | uio[7:0] | protocol bidirectional pins, open-drain capable (P0..P7) |
-| clk, rst_n | system clock (50 MHz target, RP2350 supplied), synchronous reset |
+| clk, rst_n | system clock (60 MHz target, RP2350 supplied), synchronous reset |
 
 The 19 protocol pins are reached through a crossbar: each bit-engine has 4 logical lanes.
 Every lane picks any input source (any uio, any ui[4:0], or the internal loopback of any
@@ -55,7 +55,7 @@ design is reselected. Nothing relies on power-up values.
 
 ## 4. Bit-engine (x4)
 
-State per engine: PC (6 b, in the shared 64-word bank, with start/wrap registers), X and Y
+State per engine: PC (6 b, the low 5 address the engine's own 32-word store, with start/wrap registers), X and Y
 (8 b counters), TSR and RSR (16 b shift registers with bit counters), a 16.8 fractional
 clock divider producing a `tick`, 4 lanes, flags (reflex, collision, error, irq).
 
@@ -129,8 +129,8 @@ edges across a frame.
 ## 6. Byte-engine
 
 16-bit load/store machine, 8 registers (r0 reads 0), flags Z C N, multi-cycle (2 to 3
-clocks per instruction, about 20 MIPS at 50 MHz). Code and data share one
-`RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM. At 1 Mbit/s it has 400 clocks per byte.
+clocks per instruction, about 24 MIPS at 60 MHz). Code and data share one
+`RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM. At 1 Mbit/s it has 480 clocks per byte.
 
 | op[15:12] | name | fields |
 |---|---|---|
@@ -159,7 +159,7 @@ Host accesses win arbitration; the byte-engine waits a cycle.
 | Address | Contents |
 |---|---|
 | 0x0000-0x01FF | byte-engine SRAM |
-| 0x4000-0x403F | bit-program bank |
+| 0x4000-0x407F | bit-program stores, engine e at 0x4000 + e*0x20 (read back only while engine e is halted) |
 | 0x8000-0x80FF | CSRs (the byte-engine sees the same 256 registers as ports 0x00-0xFF) |
 
 CSR map: engine e at `e*0x20`: CTRL, START, WRAP, DIV_INT, DIV_FRAC, SHIFT, CODE,
@@ -176,7 +176,10 @@ after making the byte feed bit-serial). Bit-engines
 40K um2 each, bit-program bank and top glue ~110K um2, byte-engine 27K um2. Still to
 check in place and route: clock tree, buffering, routing congestion.
 
-Original estimate:
+Dec 22, after place and route at 60 MHz with four 32x16 flop stores (2048 flops in place of
+the 64x16 bank): 57% utilization including the SRAM.
+
+Original estimate, with the 64x16 shared bank:
 
 | Block | Flops | Cells (rough) |
 |---|---|---|
@@ -188,8 +191,7 @@ Original estimate:
 | Host port, CSR bus, crossbar | 200 | 1.5K |
 | **Total** | **~3.4K** | **~17K of ~32K** |
 
-The SRAM macro is 236.8 x 191.3 um (about 4.5 % of the area). The bank can grow to 128
-words if synthesis leaves room.
+The SRAM macro is 236.8 x 191.3 um (about 4.5 % of the area).
 
 ## 9. Verification
 

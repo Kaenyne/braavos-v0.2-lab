@@ -128,19 +128,27 @@ module tt_um_lucasew0_chronos (
   );
 
   // ------------------------------------------------------------------
-  // Bit-program bank: 64 x 16 flops, one write port, 4 read ports
+  // Bit-program stores: 32 x 16 per engine. The host reads a store back through the engine's
+  // fetch port, so only while that engine is halted.
   // ------------------------------------------------------------------
-  reg  [15:0] bank [0:63];
-  always @(posedge clk) begin
-    if (b_req & b_we & sel_bank & (b_addr[13:6] == 8'd0))
-      bank[b_addr[5:0]] <= b_wdata;
-  end
+  wire [3:0]  e_running;
+  wire [5:0]  e_pc    [0:3];
+  wire [15:0] e_instr [0:3];
+  genvar gs;
+  generate
+    for (gs = 0; gs < 4; gs = gs + 1) begin : g_store
+      chronos_store u_store (
+          .clk(clk), .we(b_req & b_we & sel_bank & (b_addr[13:7] == 7'd0) & (b_addr[6:5] == gs)),
+          .waddr(b_addr[4:0]), .wdata(b_wdata),
+          .raddr(e_running[gs] ? e_pc[gs][4:0] : b_addr[4:0]), .rdata(e_instr[gs])
+      );
+    end
+  endgenerate
 
   // ------------------------------------------------------------------
   // Bit-engines
   // ------------------------------------------------------------------
   wire [15:0] e_rdata [0:3];
-  wire [5:0]  e_pc    [0:3];
   wire [3:0]  e_out   [0:3];
   wire [3:0]  e_oe    [0:3];
   wire [19:0] e_isel  [0:3];
@@ -163,7 +171,7 @@ module tt_um_lucasew0_chronos (
           .csr_re(csr_re & ~ca[7] & (ca[6:5] == ge)),
           .csr_addr(ca[4:0]), .csr_wdata(b_wdata), .csr_rdata(e_rdata[ge]),
           .g_start(g_start[ge]), .g_stop(g_stop[ge]),
-          .pc_o(e_pc[ge]), .instr(bank[e_pc[ge]]),
+          .pc_o(e_pc[ge]), .running(e_running[ge]), .instr(e_instr[ge]),
           .lane_in(e_lin[ge]), .lane_out(e_out[ge]), .lane_oe(e_oe[ge]), .lane_in_sel(e_isel[ge]),
           .tx_crc_v(tx_v[ge]), .tx_crc_bit(tx_b[ge]), .rx_crc_v(rx_v[ge]), .rx_crc_bit(rx_b[ge]),
           .crc_init_tx(ini_tx[ge]), .crc_init_rx(ini_rx[ge]),
@@ -256,7 +264,7 @@ module tt_um_lucasew0_chronos (
     end
   end
 
-  wire [3:0] eng_run = {e_rdata[3][0], e_rdata[2][0], e_rdata[1][0], e_rdata[0][0]};
+  wire [3:0] eng_run = e_running;
 
   reg [15:0] csr_rd;
   always @* begin
@@ -285,7 +293,7 @@ module tt_um_lucasew0_chronos (
       rd1 <= b_req & ~b_we; rd2 <= rd1;
       rd_sram1 <= sel_sram; rd_sram2 <= rd_sram1;
       rd_by_be1 <= b_by_be; rd_by_be2 <= rd_by_be1;
-      rd_q1 <= sel_bank ? bank[b_addr[5:0]] : csr_rd;
+      rd_q1 <= sel_bank ? e_instr[b_addr[6:5]] : csr_rd;
       rd_q2 <= rd_q1;
     end
   end

@@ -16,8 +16,25 @@
   "PL_TARGET_DENSITY_PCT": 60,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
-  "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 20,
+  "//": "The value is in nanoseconds, so 16.667ns == 60MHz.",
+  "CLOCK_PERIOD": 16.667,
+
+  "//": "Timing at the slow corner. The PDK's default wire capacitance is about half of what extraction finds",
+  "//": "after routing, so the timing repair saw no problem. LAYERS_RC gives it realistic values (kOhm/um, pF/um).",
+  "//": "The other two limit slow edges (ns) and ask the repair for slack to cover what routing still adds (ns).",
+  "LAYERS_RC": {
+    "*": {
+      "Metal1": { "res": 8.4375e-4, "cap": 1.4e-4 },
+      "Metal2": { "res": 5.15e-4, "cap": 1.82e-4 },
+      "Metal3": { "res": 5.15e-4, "cap": 1.82e-4 },
+      "Metal4": { "res": 5.15e-4, "cap": 1.82e-4 }
+    }
+  },
+  "MAX_TRANSITION_CONSTRAINT": 1.0,
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 4.0,
+
+  "//": "SYNTH_STRATEGY - The default (DELAY 4) splits large fanouts with buffers before placement, which",
+  "//": "stretched the wiring until Metal3 overflowed. AREA 0 leaves buffering to the placer.",
   "SYNTH_STRATEGY": "AREA 0",
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",

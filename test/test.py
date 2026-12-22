@@ -37,8 +37,10 @@ async def test_id_and_stores(dut):
     words = [0x1234, 0xBEEF, 0x0000, 0xFFFF, 0xA55A]
     await h.write(R.SRAM_BASE + 0x40, words)
     assert await h.read(R.SRAM_BASE + 0x40, len(words)) == words
-    await h.write(R.BANK_BASE + 60, words[:4])
-    assert await h.read(R.BANK_BASE + 60, 4) == words[:4]
+    await h.write(R.BANK_BASE + 62, words[:4])     # crosses from engine 1's store into engine 2's
+    assert await h.read(R.BANK_BASE + 62, 4) == words[:4]
+    await h.write(R.BANK_BASE + 124, words[:4])
+    assert await h.read(R.BANK_BASE + 124, 4) == words[:4]
     await h.write(R.glob(R.TIMER), 0x0100)
     t = await h.read(R.glob(R.TIMER))
     assert t > 0x0100
@@ -69,7 +71,7 @@ async def test_uart_loopback(dut):
     h = await reset(dut)
     tick = 8                      # bit = 2 ticks = 16 clocks
     tx = assemble(UART_TX, origin=0)
-    rx = assemble(UART_RX, origin=16)
+    rx = assemble(UART_RX, origin=0)
     await h.setup_engine(0, tx, div=tick, shift=R.shift_cfg(tx_bits=8, autopull=False, autopush=False),
                          lanecfg=R.lane_cfg({0: {"oe"}}))
     await h.setup_engine(1, rx, div=tick, shift=R.shift_cfg(rx_bits=8, autopush=True, autopull=False),
@@ -219,7 +221,7 @@ class I2CController:
 async def test_i2c_target_reflex_ack(dut):
     """Engine 2 is an I2C target at 0x50: the reflex table ACKs its address, NACKs others."""
     h = await reset(dut)
-    prog = assemble(I2C_TARGET, origin=24)
+    prog = assemble(I2C_TARGET, origin=0)
     await h.setup_engine(2, prog, div=1,
                          shift=R.shift_cfg(rx_bits=8, rx_lsb=False, autopush=True, autopull=False),
                          lanecfg=R.lane_cfg({1: {"od"}}),
@@ -285,7 +287,7 @@ async def spi_target(dut, host, sck_bit, mosi_bit, cs_bit, replies):
 async def test_spi_controller_mode0(dut):
     """Engine 3 is a mode-0 SPI controller with side-set SCK; full-duplex bytes check out."""
     h = await reset(dut)
-    prog = assemble(SPI_CONTROLLER, origin=48)
+    prog = assemble(SPI_CONTROLLER, origin=0)
     await h.setup_engine(3, prog, div=4,
                          shift=R.shift_cfg(tx_bits=8, rx_bits=8, tx_lsb=False, rx_lsb=False,
                                            autopull=False, autopush=True),
@@ -334,7 +336,7 @@ async def test_dual_plane_echo(dut):
     h.set_inputs(1)
     tick = 8
     tx = assemble(UART_TX, origin=0)
-    rx = assemble(UART_RX, origin=16)
+    rx = assemble(UART_RX, origin=0)
     await h.setup_engine(0, tx, div=tick, shift=R.shift_cfg(tx_bits=8, autopull=False, autopush=False),
                          lanecfg=R.lane_cfg({0: {"oe"}}))
     await h.setup_engine(1, rx, div=tick, shift=R.shift_cfg(rx_bits=8, autopush=True, autopull=False),

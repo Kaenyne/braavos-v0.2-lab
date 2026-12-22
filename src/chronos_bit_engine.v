@@ -21,8 +21,9 @@ module chronos_bit_engine (
     input  wire        g_start,
     input  wire        g_stop,
 
-    // Program fetch from the shared bank
+    // Program fetch from this engine's store
     output wire [5:0]  pc_o,
+    output wire        running,
     input  wire [15:0] instr,
 
     // Lanes (lane_in is synchronised, before per-lane inversion)
@@ -107,6 +108,7 @@ module chronos_bit_engine (
   reg [3:0]  lane_d;
 
   assign pc_o = pc;
+  assign running = run;
 
   // ------------------------------------------------------------------
   // Lanes

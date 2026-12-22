@@ -67,17 +67,17 @@ class Host:
         words = [(d[2 * i] << 8) | d[2 * i + 1] for i in range(n)]
         return words[0] if n == 1 else words
 
-    async def load_bits(self, prog):
-        await self.write(R.BANK_BASE + prog.origin, prog.words)
+    async def load_bits(self, e, prog):
+        await self.write(R.BANK_BASE + R.STORE_WORDS * e + prog.origin, prog.words)
 
     async def setup_engine(self, e, prog, div, shift=0, code=0, lanecfg=0, lanein0=0, lanein1=0,
                            sscfg=0, frac=0):
-        await self.load_bits(prog)
+        await self.load_bits(e, prog)
         await self.write(R.eng(e, R.E_START), [prog.start, (prog.wrap_target << 8) | prog.wrap,
                                                div, frac, shift, code, lanecfg, lanein0, lanein1, sscfg])
 
 
-async def reset(dut, period_ns=20):
+async def reset(dut, period_ns=16.668):
     cocotb_clock = Clock(dut.clk, period_ns, unit="ns")
     import cocotb
     cocotb.start_soon(cocotb_clock.start())
