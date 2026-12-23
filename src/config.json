@@ -31,14 +31,18 @@
     }
   },
   "MAX_TRANSITION_CONSTRAINT": 1.0,
-  "PL_RESIZER_SETUP_SLACK_MARGIN": 4.0,
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 7.0,
+
+  "//": "Paths inside that 7 ns margin would otherwise be skipped by the hold repair. They still have ns to spare,",
+  "//": "and sign-off checks setup and hold again after routing.",
+  "PL_RESIZER_ALLOW_SETUP_VIOS": true,
 
   "//": "SYNTH_STRATEGY - The default (DELAY 4) splits large fanouts with buffers before placement, which",
   "//": "stretched the wiring until Metal3 overflowed. AREA 0 leaves buffering to the placer.",
   "SYNTH_STRATEGY": "AREA 0",
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.2,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",

@@ -230,6 +230,30 @@ module chronos_bit_engine (
   end
 
   // ------------------------------------------------------------------
+  // Received word and reflex match, worked out for a 0 and for a 1 so that the
+  // sampled lane, the latest signal here, only picks between the two
+  // ------------------------------------------------------------------
+  wire [4:0]  in_cnt  = (rx_cnt == 5'd31) ? 5'd31 : rx_cnt + 5'd1;
+  wire [15:0] in_al0  = rx_align(rx_lsb ? {1'b0, rsr[15:1]} : {rsr[14:0], 1'b0}, in_cnt, rx_lsb);
+  wire [15:0] in_al1  = rx_align(rx_lsb ? {1'b1, rsr[15:1]} : {rsr[14:0], 1'b1}, in_cnt, rx_lsb);
+  reg  [1:0]  in_hit, in_val, in_irq;   // indexed by the received bit
+  integer     m;
+  always @* begin
+    in_hit = 2'b00; in_val = 2'b00; in_irq = 2'b00;
+    // lowest firing slot wins
+    for (m = 3; m >= 0; m = m - 1) begin
+      if (rf_ctl[m][7] && rf_ctl[m][4:0] == in_cnt) begin
+        if ((in_al0[7:0] & rf_mask[m]) == rf_match[m]) begin
+          in_hit[0] = 1'b1; in_val[0] = rf_ctl[m][5]; in_irq[0] = rf_ctl[m][6];
+        end
+        if ((in_al1[7:0] & rf_mask[m]) == rf_match[m]) begin
+          in_hit[1] = 1'b1; in_val[1] = rf_ctl[m][5]; in_irq[1] = rf_ctl[m][6];
+        end
+      end
+    end
+  end
+
+  // ------------------------------------------------------------------
   // Next-state logic
   // ------------------------------------------------------------------
   reg [5:0]  pc_n;
@@ -249,9 +273,7 @@ module chronos_bit_engine (
   reg        need_load, data_bit, line_bit, is_stuff, b, accept;
   reg [15:0] eff_tsr, new_rsr, aligned;
   reg [4:0]  eff_cnt, new_cnt;
-  reg [1:0]  rf_sel;
   reg [7:0]  ld_val;
-  reg        rf_any;
   integer    k;
   integer    ri;
 
@@ -270,7 +292,7 @@ module chronos_bit_engine (
     crc_init_tx = 1'b0; crc_init_rx = 1'b0;
     need_load = 1'b0; data_bit = 1'b0; line_bit = 1'b0; is_stuff = 1'b0; b = 1'b0; accept = 1'b0;
     eff_tsr = tsr; eff_cnt = tx_cnt; new_rsr = rsr; new_cnt = rx_cnt; aligned = 16'd0;
-    rf_sel = 2'd0; rf_any = 1'b0; ld_val = 8'd0;
+    ld_val = 8'd0;
 
     if (run && tick && dly_cnt != 3'd0)
       dly_n = dly_cnt - 3'd1;
@@ -393,21 +415,15 @@ module chronos_bit_engine (
 
           if (accept) begin
             new_rsr = rx_lsb ? {b, rsr[15:1]} : {rsr[14:0], b};
-            new_cnt = (rx_cnt == 5'd31) ? 5'd31 : rx_cnt + 5'd1;
-            aligned = rx_align(new_rsr, new_cnt, rx_lsb);
+            new_cnt = in_cnt;
+            aligned = b ? in_al1 : in_al0;
             rsr_n = new_rsr; rx_cnt_n = new_cnt;
             rx_crc_v = arg[4]; rx_crc_bit = b;
-            // reflex table: lowest firing slot wins
-            for (k = 3; k >= 0; k = k - 1) begin
-              if (rf_ctl[k][7] && rf_ctl[k][4:0] == new_cnt &&
-                  ((aligned[7:0] & rf_mask[k]) == rf_match[k])) begin
-                rf_any = 1'b1; rf_sel = k[1:0];
-              end
-            end
-            if (rf_any) begin
+            // reflex table
+            if (in_hit[b]) begin
               rflx_hit_n = 1'b1;
-              rflx_val_n = rf_ctl[rf_sel][5];
-              if (rf_ctl[rf_sel][6]) irq_n = 1'b1;
+              rflx_val_n = in_val[b];
+              if (in_irq[b]) irq_n = 1'b1;
             end
             if (autopush && new_cnt == rx_thr) begin
               if (rxf_full) err_n = 1'b1;

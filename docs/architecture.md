@@ -122,7 +122,8 @@ edges across a frame.
 - Per engine: TX FIFO and RX FIFO, 4 x 16 b each.
 - Two CRC/LFSR units: polynomial up to 32 b, width 1..32, init, reflected or not.
   Each attaches to one engine's TX or RX tap and updates once per data bit (after
-  destuffing, before stuffing). The byte-engine can also feed bytes (one bit per clock,
+  destuffing, before stuffing). The tap is registered, so the value follows the engine by one
+  clock. The byte-engine can also feed bytes (one bit per clock,
   8 clocks per byte) and read or seed the value. As an LFSR it serves PRBS and scramblers.
 - Mailbox: host-to-byte-engine and byte-engine-to-host FIFOs (4 x 16 b) plus host IRQ.
 
@@ -177,7 +178,7 @@ after making the byte feed bit-serial). Bit-engines
 check in place and route: clock tree, buffering, routing congestion.
 
 Dec 22, after place and route at 60 MHz with four 32x16 latch stores (2048 latches in place
-of the 64x16 flop bank): 50% utilization including the SRAM.
+of the 64x16 flop bank): 53% utilization including the SRAM.
 
 Original estimate, with the 64x16 shared bank:
 

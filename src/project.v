@@ -129,18 +129,25 @@ module tt_um_lucasew0_chronos (
 
   // ------------------------------------------------------------------
   // Bit-program stores: 32 x 16 per engine. The host reads a store back through the engine's
-  // fetch port, so only while that engine is halted.
+  // fetch port, so only while that engine is halted. The read address is registered, which keeps
+  // the shared bus off the fetch and execute path; the data joins the read pipeline in its second stage.
   // ------------------------------------------------------------------
   wire [3:0]  e_running;
   wire [5:0]  e_pc    [0:3];
   wire [15:0] e_instr [0:3];
+  reg  [6:0]  bank_raddr;
+  reg         rd_bank1;
+  always @(posedge clk) begin
+    bank_raddr <= b_addr[6:0];
+    rd_bank1   <= sel_bank;
+  end
   genvar gs;
   generate
     for (gs = 0; gs < 4; gs = gs + 1) begin : g_store
       chronos_store u_store (
           .clk(clk), .we(b_req & b_we & sel_bank & (b_addr[13:7] == 7'd0) & (b_addr[6:5] == gs)),
           .waddr(b_addr[4:0]), .wdata(b_wdata),
-          .raddr(e_running[gs] ? e_pc[gs][4:0] : b_addr[4:0]), .rdata(e_instr[gs])
+          .raddr(e_running[gs] ? e_pc[gs][4:0] : bank_raddr[4:0]), .rdata(e_instr[gs])
       );
     end
   endgenerate
@@ -293,8 +300,8 @@ module tt_um_lucasew0_chronos (
       rd1 <= b_req & ~b_we; rd2 <= rd1;
       rd_sram1 <= sel_sram; rd_sram2 <= rd_sram1;
       rd_by_be1 <= b_by_be; rd_by_be2 <= rd_by_be1;
-      rd_q1 <= sel_bank ? e_instr[b_addr[6:5]] : csr_rd;
-      rd_q2 <= rd_q1;
+      rd_q1 <= csr_rd;
+      rd_q2 <= rd_bank1 ? e_instr[bank_raddr[6:5]] : rd_q1;
     end
   end
   assign bus_rvalid = rd2;

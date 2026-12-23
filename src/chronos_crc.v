@@ -31,31 +31,41 @@ module chronos_crc (
 
   wire [31:0] mask = (wm1 == 5'd31) ? 32'hFFFF_FFFF : ((32'd1 << (wm1 + 5'd1)) - 32'd1);
 
+  // Everything it uses is an argument, so that a simulator re-evaluates it when only the setup changes
   function [31:0] step;
-    input [31:0] c;
-    input        bitv;
+    input [31:0] c, pol, msk;
+    input [4:0]  top;
+    input        refl, bitv;
     reg          fb;
     begin
-      if (reflect) begin
+      if (refl) begin
         fb   = c[0] ^ bitv;
-        step = ({1'b0, c[31:1]} ^ (fb ? poly : 32'd0)) & mask;
+        step = ({1'b0, c[31:1]} ^ (fb ? pol : 32'd0)) & msk;
       end else begin
-        fb   = c[wm1] ^ bitv;
-        step = ((c << 1) ^ (fb ? poly : 32'd0)) & mask;
+        fb   = c[top] ^ bitv;
+        step = ((c << 1) ^ (fb ? pol : 32'd0)) & msk;
       end
     end
   endfunction
 
-  wire tap_v   = tap_en & (dir_rx ? rx_v[eng]   : tx_v[eng]);
-  wire tap_bit =          dir_rx ? rx_bit[eng] : tx_bit[eng];
-  wire tap_ini = tap_en & (dir_rx ? init_rx[eng] : init_tx[eng]);
+  // The tap is registered: the CRC follows the engine by one clock, off its critical path
+  reg  tap_v, tap_bit, tap_ini;
+  always @(posedge clk) begin
+    if (rst) begin
+      tap_v <= 1'b0; tap_bit <= 1'b0; tap_ini <= 1'b0;
+    end else begin
+      tap_v   <= tap_en & (dir_rx ? rx_v[eng]    : tx_v[eng]);
+      tap_bit <=           dir_rx ? rx_bit[eng]  : tx_bit[eng];
+      tap_ini <= tap_en & (dir_rx ? init_rx[eng] : init_tx[eng]);
+    end
+  end
 
   // One shared step: the engine tap has priority, a byte feed proceeds when the tap is idle
   reg  [7:0] feed_sr;
   reg  [3:0] feed_cnt;
   wire       feed_bit = cfg[10] ? feed_sr[0] : feed_sr[7];
   wire       feed_go  = (feed_cnt != 4'd0) & ~tap_v;
-  wire [31:0] crc_next = step(crc, tap_v ? tap_bit : feed_bit);
+  wire [31:0] crc_next = step(crc, poly, mask, wm1, reflect, tap_v ? tap_bit : feed_bit);
 
   always @(posedge clk) begin
     if (rst) begin
