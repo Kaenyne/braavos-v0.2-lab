@@ -352,3 +352,43 @@ async def test_dual_plane_echo(dut):
     assert await cap == [(d + 1) & 0xFF for d in data]
     got = [await h.read(R.glob(R.MBOX)) for _ in data]
     assert got == [(d + 1) & 0xFFFF for d in data], [hex(g) for g in got]
+
+
+UART_RX_CRC = UART_RX.replace("bit:    in l0", "bit:    in l0 crc")
+
+CRC_ON_WAKE = """
+CRC0_VAL  = 0x95
+E1_RXFIFO = 0x2D
+MBOX      = 0xB0
+loop:   waitev 0x02             ; wakes on the clock after engine 1's last data bit
+        in   r2, CRC0_VAL       ; read the CRC at once, before anything else
+        in   r1, E1_RXFIFO
+        out  r2, MBOX
+        b    loop
+"""
+
+
+@cocotb.test()
+async def test_crc_read_after_last_bit(dut):
+    """The byte-engine reads the RX CRC as soon as a byte arrives; it already includes the last bit."""
+    from braavos.byteasm import assemble as basm
+    h = await reset(dut)
+    h.set_inputs(1)
+    tick = 8
+    await h.setup_engine(1, assemble(UART_RX_CRC, origin=0), div=tick,
+                         shift=R.shift_cfg(rx_bits=8, autopush=True, autopull=False),
+                         lanein0=R.lane_in(R.ui(0)))
+    # CRC-16/KERMIT style on engine 1's RX tap: reflect, tap on, engine 1, RX
+    await h.write(R.glob(R.CRC0), [15 | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 9), 0x8408, 0, 0, 0, 0, 0])
+    words, _ = basm(CRC_ON_WAKE)
+    await h.write(R.SRAM_BASE, words)
+    await h.write(R.glob(R.G_CTRL), 0x100 | 0b0010)
+
+    # The top bits differ, so a CRC that misses the last bit gives a different value
+    data = [0x80, 0x7F, 0xC4]
+    await uart_send(dut, h, 2 * tick, data)
+    got = [await h.read(R.glob(R.MBOX)) for _ in data]
+    want = [crc_model(lsb_bits(data[:n + 1]), 16, 0x8408, 0, True) for n in range(len(data))]
+    early = [crc_model(lsb_bits(data[:n + 1])[:-1], 16, 0x8408, 0, True) for n in range(len(data))]
+    assert all(a != b for a, b in zip(want, early))
+    assert got == want, [hex(g) for g in got]
