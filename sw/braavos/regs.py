@@ -1,4 +1,4 @@
-"""CHRONOS register map (host addresses). See docs/architecture.md section 7."""
+"""BRAAVOS register map (host addresses). See docs/architecture.md section 7."""
 
 SRAM_BASE = 0x0000
 BANK_BASE = 0x4000      # engine e's program store is at BANK_BASE + e*STORE_WORDS

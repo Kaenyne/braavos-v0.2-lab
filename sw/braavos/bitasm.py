@@ -1,4 +1,4 @@
-"""CHRONOS bit-engine assembler.
+"""BRAAVOS bit-engine assembler.
 
 Syntax (one instruction per line, `;` or `#` comments):
 

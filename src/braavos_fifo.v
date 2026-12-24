@@ -1,11 +1,11 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * CHRONOS mid-plane FIFO: 4 x 16-bit, synchronous, first-word-fall-through.
+ * BRAAVOS mid-plane FIFO: 4 x 16-bit, synchronous, first-word-fall-through.
  * Push when full and pop when empty are ignored (callers check the flags).
  */
 `default_nettype none
 
-module chronos_fifo (
+module braavos_fifo (
     input  wire        clk,
     input  wire        rst,
     input  wire        push,

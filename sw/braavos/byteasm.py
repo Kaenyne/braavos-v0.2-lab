@@ -1,4 +1,4 @@
-"""CHRONOS byte-engine assembler.
+"""BRAAVOS byte-engine assembler.
 
     label:  op operands          ; comment
 

@@ -1,13 +1,13 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * CHRONOS byte-engine: 16-bit load/store machine, 8 registers (r0 = 0), flags Z C N.
+ * BRAAVOS byte-engine: 16-bit load/store machine, 8 registers (r0 = 0), flags Z C N.
  * Code and data share the SRAM (bus addresses 0x0000-0x01FF); IN/OUT reach the CSR
  * bus (0x8000 | port). Multi-cycle: fetch, then execute, then an optional bus access.
  * See docs/architecture.md section 6 for the ISA.
  */
 `default_nettype none
 
-module chronos_byte_engine (
+module braavos_byte_engine (
     input  wire        clk,
     input  wire        rst,
     input  wire        run,

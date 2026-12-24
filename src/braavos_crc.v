@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * CHRONOS mid-plane CRC/LFSR unit. Width 1..32, any polynomial, normal or reflected.
+ * BRAAVOS mid-plane CRC/LFSR unit. Width 1..32, any polynomial, normal or reflected.
  * Updated one bit per strobe from a bit-engine tap, or one bit per clock for 8 clocks
  * after the byte-engine/host writes FEED (CFG bit 15 reads 1 while busy).
  * Reflected mode expects the reflected polynomial.
@@ -10,7 +10,7 @@
  */
 `default_nettype none
 
-module chronos_crc (
+module braavos_crc (
     input  wire        clk,
     input  wire        rst,
     input  wire        csr_we,

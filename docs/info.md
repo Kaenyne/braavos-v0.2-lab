@@ -1,6 +1,6 @@
 ## How it works
 
-CHRONOS is a reprogrammable protocol emulator split into two planes. Four bit-engines run
+BRAAVOS is a reprogrammable protocol emulator split into two planes. Four bit-engines run
 small cycle-exact programs that own the wires: they shift bits through hardware line
 coders (NRZI, Manchester, bit stuffing), drive pins push-pull or open-drain with collision
 detection, and use a 4-slot reflex table to answer within one tick (for example the I2C

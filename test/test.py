@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CHRONOS top-level tests: host port, program stores, bit-engine protocols."""
+"""BRAAVOS top-level tests: host port, program stores, bit-engine protocols."""
 
 import cocotb
 from cocotb.triggers import ClockCycles, RisingEdge
 
-from chronos_host import reset, R
-from chronos.bitasm import assemble
+from braavos_host import reset, R
+from braavos.bitasm import assemble
 
 UART_TX = """
 .wrap_target
@@ -331,7 +331,7 @@ async def uart_send(dut, host, bit_clocks, data):
 @cocotb.test()
 async def test_dual_plane_echo(dut):
     """UART bytes in on ui[0] -> engine 1 -> byte-engine adds 1 -> engine 0 out on uo[0] + mailbox."""
-    from chronos.byteasm import assemble as basm
+    from braavos.byteasm import assemble as basm
     h = await reset(dut)
     h.set_inputs(1)
     tick = 8

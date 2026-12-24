@@ -1,4 +1,4 @@
-# CHRONOS plan (Dec 18 2026 to Jan 18 2027)
+# BRAAVOS plan (Dec 18 2026 to Jan 18 2027)
 
 Hard deadline: Jan 18 2027, 23:59 AoE. Internal freeze: Jan 15 (GDS + precheck green).
 

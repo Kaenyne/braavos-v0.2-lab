@@ -1,4 +1,4 @@
-# CHRONOS: dual-plane protocol emulator (architecture spec, v0.1)
+# BRAAVOS: dual-plane protocol emulator (architecture spec, v0.1)
 
 Status: draft for review. Target: Tiny Tapeout ttihp27a, IHP SG13CMOS5L, 8x4 tiles, 60 MHz.
 
@@ -167,7 +167,7 @@ CSR map: engine e at `e*0x20`: CTRL, START, WRAP, DIV_INT, DIV_FRAC, SHIFT, CODE
 LANECFG, LANEIN0/1, SSCFG, STATUS, TXFIFO, RXFIFO, FLAGS, reflex slots at +0x10.
 Global at 0x80: GCTRL (start engines together, byte-engine run/reset), ID, output pin
 select (0x82 + pin), CRC0 at 0x90, CRC1 at 0xA0, mailbox at 0xB0, timer at 0xB8.
-Exact bit fields live in `src/chronos_pkg.vh` and the toolchain.
+Exact bit fields live in `sw/braavos/regs.py` and the toolchain.
 
 ## 8. Area estimate
 

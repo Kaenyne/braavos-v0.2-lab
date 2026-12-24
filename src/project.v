@@ -1,14 +1,14 @@
 /*
- * Copyright (c) 2026 CHRONOS team
+ * Copyright (c) 2026 BRAAVOS team
  * SPDX-License-Identifier: Apache-2.0
  *
- * CHRONOS: dual-plane reprogrammable protocol emulator.
+ * BRAAVOS: dual-plane reprogrammable protocol emulator.
  * Top level: host SPI port, CSR bus, bit-program bank, 4 bit-engines, CRC units,
  * mailbox, pin crossbar, byte-engine and its SRAM. See docs/architecture.md.
  */
 `default_nettype none
 
-module tt_um_lucasew0_chronos (
+module tt_um_lucasew0_braavos (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input  wire [7:0] uio_in,
@@ -18,7 +18,7 @@ module tt_um_lucasew0_chronos (
     input  wire       clk,
     input  wire       rst_n
 );
-  localparam [15:0] CHIP_ID = 16'hC401;   // CHRONOS, architecture revision 1
+  localparam [15:0] CHIP_ID = 16'hC401;   // BRAAVOS, architecture revision 1
 
   // ------------------------------------------------------------------
   // Reset and input synchronisers
@@ -45,7 +45,7 @@ module tt_um_lucasew0_chronos (
   wire [15:0] bus_rdata;
   reg         rd_by_be2;      // the read returning now was issued by the byte-engine
 
-  chronos_host_spi u_host (
+  braavos_host_spi u_host (
       .clk(clk), .rst(rst),
       .sck(ui_s2[7]), .csn(ui_s2[6]), .mosi(ui_s2[5]), .miso(h_miso),
       .bus_req(h_req), .bus_we(h_we), .bus_addr(h_addr), .bus_wdata(h_wdata), .bus_spec(h_spec),
@@ -63,7 +63,7 @@ module tt_um_lucasew0_chronos (
   wire        be_halted;
   wire [8:0]  be_pc;
 
-  chronos_byte_engine u_be (
+  braavos_byte_engine u_be (
       .clk(clk), .rst(rst | be_rst_req), .run(be_run),
       .bus_req(be_req), .bus_we(be_we), .bus_addr(be_addr), .bus_wdata(be_wdata),
       .bus_gnt(be_gnt), .bus_rvalid(bus_rvalid & rd_by_be2), .bus_rdata(bus_rdata),
@@ -144,7 +144,7 @@ module tt_um_lucasew0_chronos (
   genvar gs;
   generate
     for (gs = 0; gs < 4; gs = gs + 1) begin : g_store
-      chronos_store u_store (
+      braavos_store u_store (
           .clk(clk), .we(b_req & b_we & sel_bank & (b_addr[13:7] == 7'd0) & (b_addr[6:5] == gs)),
           .waddr(b_addr[4:0]), .wdata(b_wdata),
           .raddr(e_running[gs] ? e_pc[gs][4:0] : bank_raddr[4:0]), .rdata(e_instr[gs])
@@ -172,7 +172,7 @@ module tt_um_lucasew0_chronos (
     for (ge = 0; ge < 4; ge = ge + 1) begin : g_eng
       assign e_lin[ge] = { src_vec[e_isel[ge][19:15]], src_vec[e_isel[ge][14:10]],
                            src_vec[e_isel[ge][9:5]],   src_vec[e_isel[ge][4:0]] };
-      chronos_bit_engine u_eng (
+      braavos_bit_engine u_eng (
           .clk(clk), .rst(rst),
           .csr_we(csr_we & ~ca[7] & (ca[6:5] == ge)),
           .csr_re(csr_re & ~ca[7] & (ca[6:5] == ge)),
@@ -213,11 +213,11 @@ module tt_um_lucasew0_chronos (
   // CRC units
   // ------------------------------------------------------------------
   wire [15:0] crc0_rdata, crc1_rdata;
-  chronos_crc u_crc0 (.clk(clk), .rst(rst), .csr_we(csr_we & (ca[7:3] == 5'b10010)),
+  braavos_crc u_crc0 (.clk(clk), .rst(rst), .csr_we(csr_we & (ca[7:3] == 5'b10010)),
                       .csr_addr(ca[2:0]), .csr_wdata(b_wdata), .csr_rdata(crc0_rdata),
                       .tx_v(tx_v), .tx_bit(tx_b), .rx_v(rx_v), .rx_bit(rx_b),
                       .init_tx(ini_tx), .init_rx(ini_rx));
-  chronos_crc u_crc1 (.clk(clk), .rst(rst), .csr_we(csr_we & (ca[7:3] == 5'b10100)),
+  braavos_crc u_crc1 (.clk(clk), .rst(rst), .csr_we(csr_we & (ca[7:3] == 5'b10100)),
                       .csr_addr(ca[2:0]), .csr_wdata(b_wdata), .csr_rdata(crc1_rdata),
                       .tx_v(tx_v), .tx_bit(tx_b), .rx_v(rx_v), .rx_bit(rx_b),
                       .init_tx(ini_tx), .init_rx(ini_rx));
@@ -233,9 +233,9 @@ module tt_um_lucasew0_chronos (
   wire [15:0] h2b_head, b2h_head;
   wire        h2b_empty, h2b_full, b2h_empty, b2h_full;
   wire [2:0]  h2b_lvl, b2h_lvl;
-  chronos_fifo u_h2b (.clk(clk), .rst(rst), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
+  braavos_fifo u_h2b (.clk(clk), .rst(rst), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
                       .rdata(h2b_head), .empty(h2b_empty), .full(h2b_full), .level(h2b_lvl));
-  chronos_fifo u_b2h (.clk(clk), .rst(rst), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
+  braavos_fifo u_b2h (.clk(clk), .rst(rst), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
                       .rdata(b2h_head), .empty(b2h_empty), .full(b2h_full), .level(b2h_lvl));
   reg host_irq;
 

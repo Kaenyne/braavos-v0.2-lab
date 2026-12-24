@@ -1,12 +1,12 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * CHRONOS bit-program store of one engine: 32 x 16, one write port, one read port.
+ * BRAAVOS bit-program store of one engine: 32 x 16, one write port, one read port.
  * Built from latches with one clock gate per word. A write is readable one
  * clock later than it would be with flops.
  */
 `default_nettype none
 
-module chronos_store (
+module braavos_store (
     input  wire        clk,
     input  wire        we,
     input  wire [4:0]  waddr,
@@ -35,7 +35,7 @@ module chronos_store (
     for (w = 0; w < 32; w = w + 1) begin : g_word
       wire       gclk;
       reg [15:0] word;
-      chronos_clkgate u_cg (.clk(clk), .en(we_q & (waddr_q == w)), .gclk(gclk));
+      braavos_clkgate u_cg (.clk(clk), .en(we_q & (waddr_q == w)), .gclk(gclk));
       /* verilator lint_off LATCH */
       always @* if (gclk) word = wdata_l;
       /* verilator lint_on LATCH */
@@ -44,7 +44,7 @@ module chronos_store (
   endgenerate
 endmodule
 
-module chronos_clkgate (
+module braavos_clkgate (
     input  wire clk,
     input  wire en,
     output wire gclk

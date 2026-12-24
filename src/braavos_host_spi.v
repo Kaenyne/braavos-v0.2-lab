@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * CHRONOS host port: SPI target (mode 0), oversampled by clk (SCK <= clk/4).
+ * BRAAVOS host port: SPI target (mode 0), oversampled by clk (SCK <= clk/4).
  *   0x02 aH aL  dH dL  dH dL ...   write 16-bit words, address auto-increments
  *   0x03 aH aL  xx     dH dL ...   read 16-bit words after one dummy byte
  * Only the first word of a read burst has side effects (FIFO pops); later words are
@@ -9,7 +9,7 @@
  */
 `default_nettype none
 
-module chronos_host_spi (
+module braavos_host_spi (
     input  wire        clk,
     input  wire        rst,
     input  wire        sck,

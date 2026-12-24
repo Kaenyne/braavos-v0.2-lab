@@ -1,7 +1,7 @@
 `default_nettype none
 `timescale 1ns / 1ps
 
-/* Testbench for CHRONOS. The bidirectional pins are modelled as pulled-up wires:
+/* Testbench for BRAAVOS. The bidirectional pins are modelled as pulled-up wires:
    a pin reads 0 when the chip drives 0 or when the test pulls it low (uio_ext_low). */
 module tb ();
 
@@ -23,7 +23,7 @@ module tb ();
 
   assign uio_in = ((uio_oe & uio_out) | ~uio_oe) & ~uio_ext_low;
 
-  tt_um_lucasew0_chronos user_project (
+  tt_um_lucasew0_braavos user_project (
       .ui_in  (ui_in),
       .uo_out (uo_out),
       .uio_in (uio_in),

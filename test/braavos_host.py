@@ -1,4 +1,4 @@
-"""cocotb helpers: drive the CHRONOS host SPI port like the RP2350 loader does."""
+"""cocotb helpers: drive the BRAAVOS host SPI port like the RP2350 loader does."""
 
 import os
 import random
@@ -10,7 +10,7 @@ from cocotb.triggers import ClockCycles, FallingEdge
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sw"))
 
-from chronos import regs as R  # noqa: E402
+from braavos import regs as R  # noqa: E402
 
 SCK, CSN, MOSI = 7, 6, 5
 MISO = 7
