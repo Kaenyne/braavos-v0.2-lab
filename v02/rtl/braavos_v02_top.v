@@ -26,7 +26,11 @@ module tt_um_lucasew0_braavos_v02 (
     input  wire       rst_n
 );
 
+`define V02_DEFS_SCOPED
+`define V02_DEFS_TOP
 `include "braavos_v02_defs.vh"
+`undef V02_DEFS_TOP
+`undef V02_DEFS_SCOPED
 
   // =========================================================================
   // Reset and 2-FF Input Synchronisers
@@ -369,6 +373,6 @@ module tt_um_lucasew0_braavos_v02 (
   assign be_events = {(timer24[15:0] == 16'hFFFF), (|t_irq) | (|clc_fire), ~h2b_empty, |t_txs, t_rxa};
   assign uo_out    = {h_miso, host_irq, uo_proto};
 
-  wire _unused_top = &{ena, h2b_full, b2h_full, timer24[23:16], 1'b0};
+  wire _unused_top = &{ena, h2b_full, b2h_full, timer24[23:16], b_addr[11:10], 1'b0};
 
 endmodule

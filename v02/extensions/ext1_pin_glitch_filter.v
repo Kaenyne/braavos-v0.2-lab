@@ -93,9 +93,15 @@ module ext1_pin_glitch_filter (
   wire [N_PINS-1:0] degl_rejected;
   wire [N_PINS-1:0] pin_glitch_det;
 
+  wire [2:0]        eff_th_m1 [0:N_PINS-1];
+
   genvar g;
   generate
     for (g = 0; g < N_PINS; g = g + 1) begin : gen_pin
+      // Effective deglitch threshold (clamped to >=2), minus 1 for comparison
+      wire [2:0] eff_th_w = (cfg_thresh[g] < 3'd2) ? 3'd2 : cfg_thresh[g];
+      assign eff_th_m1[g] = eff_th_w - 3'd1;
+
       // 3-tap majority voter over {pin_in[g], sr1[g], sr2[g]}
       assign maj3_raw[g] = (pin_in[g] & sr1[g]) |
                            (sr1[g]    & sr2[g]) |
@@ -121,7 +127,11 @@ module ext1_pin_glitch_filter (
 
   assign glitch_event_o = |pin_glitch_det;
 
-  // CSR Read Mux
+  // CSR Read Mux (packed outside always @* to avoid array sensitivity warnings)
+  wire [15:0] rd_thresh0 = {1'b0, cfg_thresh[4], cfg_thresh[3], cfg_thresh[2], cfg_thresh[1], cfg_thresh[0]};
+  wire [15:0] rd_thresh1 = {1'b0, cfg_thresh[9], cfg_thresh[8], cfg_thresh[7], cfg_thresh[6], cfg_thresh[5]};
+  wire [15:0] rd_thresh2 = {7'd0, cfg_thresh[12], cfg_thresh[11], cfg_thresh[10]};
+
   always @* begin
     csr_hit   = 1'b0;
     csr_rdata = 16'd0;
@@ -140,15 +150,15 @@ module ext1_pin_glitch_filter (
       end
       CSR_EXT1_THRESH0: begin
         csr_hit   = 1'b1;
-        csr_rdata = {1'b0, cfg_thresh[4], cfg_thresh[3], cfg_thresh[2], cfg_thresh[1], cfg_thresh[0]};
+        csr_rdata = rd_thresh0;
       end
       CSR_EXT1_THRESH1: begin
         csr_hit   = 1'b1;
-        csr_rdata = {1'b0, cfg_thresh[9], cfg_thresh[8], cfg_thresh[7], cfg_thresh[6], cfg_thresh[5]};
+        csr_rdata = rd_thresh1;
       end
       CSR_EXT1_THRESH2: begin
         csr_hit   = 1'b1;
-        csr_rdata = {7'd0, cfg_thresh[12], cfg_thresh[11], cfg_thresh[10]};
+        csr_rdata = rd_thresh2;
       end
       CSR_EXT1_GLITCH_CNT: begin
         csr_hit   = 1'b1;
@@ -164,7 +174,6 @@ module ext1_pin_glitch_filter (
 
   // Sequential filter engines & CSR writes
   integer i;
-  reg [2:0] eff_th;
 
   always @(posedge clk) begin
     if (rst) begin
@@ -186,8 +195,6 @@ module ext1_pin_glitch_filter (
       sr2 <= sr1;
 
       for (i = 0; i < N_PINS; i = i + 1) begin
-        eff_th = (cfg_thresh[i] < 3'd2) ? 3'd2 : cfg_thresh[i];
-
         if (cfg_bypass[i]) begin
           // Keep filt_q tracking pin_in while bypassed for glitch-free enable
           filt_q[i]   <= pin_in[i];
@@ -200,7 +207,7 @@ module ext1_pin_glitch_filter (
           // Symmetric N-cycle deglitcher (N in 2..7)
           if (stage_a[i] == filt_q[i]) begin
             degl_cnt[i] <= 3'd0;
-          end else if (degl_cnt[i] >= (eff_th - 3'd1)) begin
+          end else if (degl_cnt[i] >= eff_th_m1[i]) begin
             filt_q[i]   <= stage_a[i];
             degl_cnt[i] <= 3'd0;
           end else begin
@@ -248,6 +255,8 @@ module ext1_pin_glitch_filter (
       end
     end
   end
+
+  wire _unused_ext1 = &{csr_wdata[15], 1'b0};
 
 endmodule
 `default_nettype wire

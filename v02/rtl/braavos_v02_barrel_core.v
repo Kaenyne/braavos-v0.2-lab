@@ -80,7 +80,11 @@ module braavos_v02_barrel_core (
     output reg         core_host_irq_pulse
 );
 
+`define V02_DEFS_SCOPED
+`define V02_DEFS_CORE
 `include "braavos_v02_defs.vh"
+`undef V02_DEFS_CORE
+`undef V02_DEFS_SCOPED
 
   // =========================================================================
   // Programmable 8-Entry TDM Schedule Wheel
@@ -248,6 +252,8 @@ module braavos_v02_barrel_core (
   wire       sram_hi_men    = host_code_en ? ( host_code_hi | ~host_code_we) : if_can_fetch;
   wire       sram_hi_wen    = host_code_en & host_code_we &  host_code_hi;
 
+  wire [15:0] sram_lo_dout, sram_hi_dout;
+
   RM_IHPSG13_1P_512x16_c2_bm_bist u_code_sram_lo (
       .A_CLK      (clk),
       .A_MEN      (sram_lo_men),
@@ -256,7 +262,7 @@ module braavos_v02_barrel_core (
       .A_ADDR     (sram_code_addr),
       .A_DIN      (host_code_din),
       .A_DLY      (1'b1),
-      .A_DOUT     (code_lo_dout),
+      .A_DOUT     (sram_lo_dout),
       .A_BM       (16'hFFFF),
       .A_BIST_CLK (1'b0), .A_BIST_EN (1'b0), .A_BIST_MEN(1'b0),
       .A_BIST_WEN (1'b0), .A_BIST_REN(1'b0), .A_BIST_ADDR(9'd0),
@@ -271,14 +277,17 @@ module braavos_v02_barrel_core (
       .A_ADDR     (sram_code_addr),
       .A_DIN      (host_code_din),
       .A_DLY      (1'b1),
-      .A_DOUT     (code_hi_dout),
+      .A_DOUT     (sram_hi_dout),
       .A_BM       (16'hFFFF),
       .A_BIST_CLK (1'b0), .A_BIST_EN (1'b0), .A_BIST_MEN(1'b0),
       .A_BIST_WEN (1'b0), .A_BIST_REN(1'b0), .A_BIST_ADDR(9'd0),
       .A_BIST_DIN (16'd0),.A_BIST_BM (16'd0)
   );
 
-  wire [31:0] id_ir = {code_hi_dout, code_lo_dout};
+  assign code_lo_dout = sram_lo_dout;
+  assign code_hi_dout = sram_hi_dout;
+
+  wire [31:0] id_ir = {sram_hi_dout, sram_lo_dout};
 
   // =========================================================================
   // EX Stage Combinational Decode & Execution Datapath
@@ -316,6 +325,7 @@ module braavos_v02_barrel_core (
   wire [3:0]  ex_erise     = t_edge_rise[ex_tid];
   wire [3:0]  ex_efall     = t_edge_fall[ex_tid];
   wire [3:0]  ex_clc_mask  = t_lanecfg[ex_tid][15:12];
+  wire [9:0]  ex_wait60_cur = t_wait60[ex_tid];
 
   wire        ex_tsr_bit   = ex_lsb ? ex_tsr_cur[0] : ex_tsr_cur[ex_tx_bm1];
 
@@ -353,7 +363,7 @@ module braavos_v02_barrel_core (
             ex_stall        = 1'b1;
             ex_start_wait60 = 1'b1;
           end
-        end else if (t_wait60[ex_tid] != 10'd0) begin
+        end else if (ex_wait60_cur != 10'd0) begin
           ex_stall = 1'b1;
         end else begin
           ex_clr_wait60 = 1'b1;
@@ -676,27 +686,43 @@ module braavos_v02_barrel_core (
   // =========================================================================
   // Thread CSR Read Mux
   // =========================================================================
+  wire [6:0]  r_pc       = t_pc[tcsr_tid];
+  wire [6:0]  r_trap_pc  = t_trap_pc[tcsr_tid];
+  wire [6:0]  r_start_pc = t_start_pc[tcsr_tid];
+  wire [15:0] r_div      = t_div[tcsr_tid];
+  wire [10:0] r_shift    = t_shift[tcsr_tid];
+  wire [15:0] r_lanecfg  = t_lanecfg[tcsr_tid];
+  wire [9:0]  r_lanein0  = t_lanein0[tcsr_tid];
+  wire [9:0]  r_lanein1  = t_lanein1[tcsr_tid];
+  wire [2:0]  r_txf_lvl  = txf_lvl[tcsr_tid];
+  wire [2:0]  r_rxf_lvl  = rxf_lvl[tcsr_tid];
+  wire [15:0] r_rxf_rd   = rxf_rdata[tcsr_tid];
+  wire [15:0] r_x        = t_x[tcsr_tid];
+  wire [15:0] r_y        = t_y[tcsr_tid];
+  wire [4:0]  r_rx_cnt   = t_rx_cnt[tcsr_tid];
+  wire [4:0]  r_tx_cnt   = t_tx_cnt[tcsr_tid];
+
   always @* begin
     tcsr_rdata = 16'd0;
     case (tcsr_addr)
-      CSR_T_CTRL:    tcsr_rdata = {1'b0, t_pc[tcsr_tid], t_trap[tcsr_tid], t_irq[tcsr_tid],
+      CSR_T_CTRL:    tcsr_rdata = {1'b0, r_pc, t_trap[tcsr_tid], t_irq[tcsr_tid],
                                    rxf_full[tcsr_tid], rxf_empty[tcsr_tid],
                                    txf_full[tcsr_tid], txf_empty[tcsr_tid],
                                    t_halted[tcsr_tid], t_running[tcsr_tid]};
-      CSR_T_PC_CFG:  tcsr_rdata = {1'b0, t_trap_pc[tcsr_tid], 1'b0, t_start_pc[tcsr_tid]};
-      CSR_T_DIV:     tcsr_rdata = t_div[tcsr_tid];
-      CSR_T_SHIFT:   tcsr_rdata = {5'd0, t_shift[tcsr_tid]};
-      CSR_T_LANECFG: tcsr_rdata = t_lanecfg[tcsr_tid];
-      CSR_T_LANEIN0: tcsr_rdata = {3'd0, t_lanein0[tcsr_tid][9:5], 3'd0, t_lanein0[tcsr_tid][4:0]};
-      CSR_T_LANEIN1: tcsr_rdata = {3'd0, t_lanein1[tcsr_tid][9:5], 3'd0, t_lanein1[tcsr_tid][4:0]};
-      CSR_T_TXDATA:  tcsr_rdata = {10'd0, txf_lvl[tcsr_tid], rxf_lvl[tcsr_tid]};
-      CSR_T_RXDATA:  tcsr_rdata = rxf_rdata[tcsr_tid];
-      CSR_T_XREG:    tcsr_rdata = t_x[tcsr_tid];
-      CSR_T_YREG:    tcsr_rdata = t_y[tcsr_tid];
+      CSR_T_PC_CFG:  tcsr_rdata = {1'b0, r_trap_pc, 1'b0, r_start_pc};
+      CSR_T_DIV:     tcsr_rdata = r_div;
+      CSR_T_SHIFT:   tcsr_rdata = {5'd0, r_shift};
+      CSR_T_LANECFG: tcsr_rdata = r_lanecfg;
+      CSR_T_LANEIN0: tcsr_rdata = {3'd0, r_lanein0[9:5], 3'd0, r_lanein0[4:0]};
+      CSR_T_LANEIN1: tcsr_rdata = {3'd0, r_lanein1[9:5], 3'd0, r_lanein1[4:0]};
+      CSR_T_TXDATA:  tcsr_rdata = {10'd0, r_txf_lvl, r_rxf_lvl};
+      CSR_T_RXDATA:  tcsr_rdata = r_rxf_rd;
+      CSR_T_XREG:    tcsr_rdata = r_x;
+      CSR_T_YREG:    tcsr_rdata = r_y;
       CSR_T_STATUS:  tcsr_rdata = {t_trap[tcsr_tid], t_irq[tcsr_tid],
                                    t_flag_arb[tcsr_tid], t_flag_eof[tcsr_tid],
                                    t_wait60_armed[tcsr_tid], t_rpt_en[tcsr_tid],
-                                   t_rx_cnt[tcsr_tid], t_tx_cnt[tcsr_tid]};
+                                   r_rx_cnt, r_tx_cnt};
       default:       tcsr_rdata = 16'd0;
     endcase
   end
@@ -917,6 +943,7 @@ module braavos_v02_barrel_core (
 
           // WB stage registered CRC tap strobes
           case (ex_crc)
+            CRC_NONE: ;
             CRC_TX: begin
               tx_crc_v[ex_tid]   <= 1'b1;
               tx_crc_bit[ex_tid] <= ex_tsr_bit;
@@ -931,7 +958,6 @@ module braavos_v02_barrel_core (
               crc_init_tx[ex_tid] <= 1'b1;
               crc_init_rx[ex_tid] <= 1'b1;
             end
-            default: ;
           endcase
         end
       end

@@ -310,9 +310,10 @@ module ext2_thread_xbar_dma (
   wire       csr_dma_start = csr_we && (ca == CSR_EXT2_DMA_CTRL) && csr_wdata[0];
   wire       csr_dma_abort = csr_we && (ca == CSR_EXT2_DMA_CTRL) && csr_wdata[1];
 
-  reg        next_skid_valid;
-  reg        next_rd_in_flight;
-  reg [9:0]  next_issue_rem;
+  wire       next_rd_in_flight = do_issue_rd;
+  wire [9:0] next_issue_rem    = do_issue_rd ? (dma_issue_rem - 10'd1) : dma_issue_rem;
+  wire       next_skid_valid   = capture_to_skid ? 1'b1 :
+                                 push_from_skid  ? 1'b0 : skid_valid;
 
   always @(posedge clk) begin
     if (rst) begin
@@ -370,16 +371,8 @@ module ext2_thread_xbar_dma (
       if (dma_busy) begin
         if (!dma_dir) begin
           // DIR = 0 : SRAM -> TX FIFO
-          next_rd_in_flight = do_issue_rd;
-          next_issue_rem    = do_issue_rd ? (dma_issue_rem - 10'd1) : dma_issue_rem;
-
           if (capture_to_skid) begin
-            next_skid_valid = 1'b1;
-            skid_data       <= sram_rdata;
-          end else if (push_from_skid) begin
-            next_skid_valid = 1'b0;
-          end else begin
-            next_skid_valid = skid_valid;
+            skid_data <= sram_rdata;
           end
 
           rd_in_flight  <= next_rd_in_flight;

@@ -45,7 +45,11 @@ module braavos_v02_pin_fe (
     output wire [5:0]  fe_uo_proto
 );
 
+`define V02_DEFS_SCOPED
+`define V02_DEFS_FE
 `include "braavos_v02_defs.vh"
+`undef V02_DEFS_FE
+`undef V02_DEFS_SCOPED
 
   // =========================================================================
   // Pin Crossbar (14 output pins: uio[7:0] = 0..7, uo_proto[5:0] = 8..13)
@@ -151,20 +155,27 @@ module braavos_v02_pin_fe (
   endgenerate
 
   // 6:1 Priority Encoder (Rule 0 = highest priority)
+  wire [14:0] tcam_act0 = tcam_act[0][14:0];
+  wire [14:0] tcam_act1 = tcam_act[1][14:0];
+  wire [14:0] tcam_act2 = tcam_act[2][14:0];
+  wire [14:0] tcam_act3 = tcam_act[3][14:0];
+  wire [14:0] tcam_act4 = tcam_act[4][14:0];
+  wire [14:0] tcam_act5 = tcam_act[5][14:0];
+
   reg        tcam_win;
   reg [2:0]  tcam_win_idx;
-  reg [15:0] tcam_win_act;
+  reg [14:0] tcam_win_act;
 
   always @* begin
     tcam_win     = 1'b0;
     tcam_win_idx = 3'd0;
-    tcam_win_act = 16'd0;
-    if      (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end
-    else if (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end
-    else if (tcam_match[2]) begin tcam_win = 1'b1; tcam_win_idx = 3'd2; tcam_win_act = tcam_act[2]; end
-    else if (tcam_match[3]) begin tcam_win = 1'b1; tcam_win_idx = 3'd3; tcam_win_act = tcam_act[3]; end
-    else if (tcam_match[4]) begin tcam_win = 1'b1; tcam_win_idx = 3'd4; tcam_win_act = tcam_act[4]; end
-    else if (tcam_match[5]) begin tcam_win = 1'b1; tcam_win_idx = 3'd5; tcam_win_act = tcam_act[5]; end
+    tcam_win_act = 15'd0;
+    if      (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act0; end
+    else if (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act1; end
+    else if (tcam_match[2]) begin tcam_win = 1'b1; tcam_win_idx = 3'd2; tcam_win_act = tcam_act2; end
+    else if (tcam_match[3]) begin tcam_win = 1'b1; tcam_win_idx = 3'd3; tcam_win_act = tcam_act3; end
+    else if (tcam_match[4]) begin tcam_win = 1'b1; tcam_win_idx = 3'd4; tcam_win_act = tcam_act4; end
+    else if (tcam_match[5]) begin tcam_win = 1'b1; tcam_win_idx = 3'd5; tcam_win_act = tcam_act5; end
   end
 
   // Final Pin Front-End uio[7:0] mux: Pulse override > Hold override > Crossbar
@@ -193,9 +204,16 @@ module braavos_v02_pin_fe (
   wire [3:0] pin_idx   = ca[3:0] - 4'd2;
   wire [1:0] clc_idx   = ca[3:2];
   wire [1:0] clc_reg   = ca[1:0];
-  wire [4:0] tcam_off  = ca[4:0] - 5'h10; // valid when ca in 0x0D0..0x0E7
-  wire [2:0] tcam_ridx = (ca >= 9'h0D0 && ca < 9'h0E8) ? ((ca - 9'h0D0) >> 2) : 3'd0;
+  wire [2:0] tcam_ridx = (ca >= CSR_TCAM_BASE && ca < 9'h0E8) ? (ca[4:2] - CSR_TCAM_BASE[4:2]) : 3'd0;
   wire [1:0] tcam_reg  = ca[1:0];
+
+  wire [4:0]  pinsel_rd    = (pin_idx < 4'd14) ? pinsel[pin_idx] : 5'd0;
+  wire [15:0] clc_lut_rd   = clc_lut[clc_idx];
+  wire [15:0] clc_in_rd    = clc_in_cfg[clc_idx];
+  wire [8:0]  clc_cfg_rd   = clc_cfg[clc_idx];
+  wire [15:0] tcam_val_rd  = (tcam_ridx < 3'd6) ? tcam_val[tcam_ridx]  : 16'd0;
+  wire [15:0] tcam_mask_rd = (tcam_ridx < 3'd6) ? tcam_mask[tcam_ridx] : 16'd0;
+  wire [15:0] tcam_act_rd  = (tcam_ridx < 3'd6) ? tcam_act[tcam_ridx]  : 16'd0;
 
   always @* begin
     csr_hit   = 1'b0;
@@ -203,7 +221,7 @@ module braavos_v02_pin_fe (
 
     if (ca >= CSR_PINSEL_BASE && ca <= 9'h08F) begin
       csr_hit   = 1'b1;
-      csr_rdata = {11'd0, pinsel[pin_idx]};
+      csr_rdata = {11'd0, pinsel_rd};
     end else if (ca == CSR_TMR_LO) begin
       csr_hit   = 1'b1;
       csr_rdata = timer[15:0];
@@ -219,23 +237,23 @@ module braavos_v02_pin_fe (
     end else if (ca == CSR_PIN_OBS) begin
       csr_hit   = 1'b1;
       csr_rdata = {2'd0, fe_uo_proto, uio_s2};
-    end else if (ca >= 9'h0C0 && ca <= 9'h0CE) begin
+    end else if (ca >= CSR_CLC_BASE && ca <= 9'h0CE) begin
       csr_hit = 1'b1;
       case (clc_reg)
-        2'd0: csr_rdata = clc_lut[clc_idx];
-        2'd1: csr_rdata = clc_in_cfg[clc_idx];
-        2'd2: csr_rdata = {7'd0, clc_cfg[clc_idx]};
+        2'd0: csr_rdata = clc_lut_rd;
+        2'd1: csr_rdata = clc_in_rd;
+        2'd2: csr_rdata = {7'd0, clc_cfg_rd};
         default: csr_rdata = 16'd0;
       endcase
     end else if (ca == CSR_CLC_STAT) begin
       csr_hit   = 1'b1;
       csr_rdata = {8'd0, clc_latched, clc_out_r};
-    end else if (ca >= 9'h0D0 && ca <= 9'h0E7) begin
+    end else if (ca >= CSR_TCAM_BASE && ca <= 9'h0E7) begin
       csr_hit = 1'b1;
       case (tcam_reg)
-        2'd0: csr_rdata = tcam_val[tcam_ridx];
-        2'd1: csr_rdata = tcam_mask[tcam_ridx];
-        2'd2: csr_rdata = tcam_act[tcam_ridx];
+        2'd0: csr_rdata = tcam_val_rd;
+        2'd1: csr_rdata = tcam_mask_rd;
+        2'd2: csr_rdata = tcam_act_rd;
         default: csr_rdata = 16'd0;
       endcase
     end else if (ca == CSR_TCAM_CTRL) begin
@@ -372,7 +390,7 @@ module braavos_v02_pin_fe (
           timer[15:0] <= csr_wdata;
         end else if (ca == CSR_TMR_HI) begin
           timer[23:16] <= csr_wdata[7:0];
-        end else if (ca >= 9'h0C0 && ca <= 9'h0CE) begin
+        end else if (ca >= CSR_CLC_BASE && ca <= 9'h0CE) begin
           case (clc_reg)
             2'd0: clc_lut[clc_idx]    <= csr_wdata;
             2'd1: clc_in_cfg[clc_idx] <= csr_wdata;
@@ -385,7 +403,7 @@ module braavos_v02_pin_fe (
           endcase
         end else if (ca == CSR_CLC_STAT) begin
           clc_latched <= clc_latched & ~csr_wdata[7:4]; // W1C
-        end else if (ca >= 9'h0D0 && ca <= 9'h0E7) begin
+        end else if (ca >= CSR_TCAM_BASE && ca <= 9'h0E7) begin
           case (tcam_reg)
             2'd0: tcam_val[tcam_ridx]  <= csr_wdata;
             2'd1: tcam_mask[tcam_ridx] <= csr_wdata;
@@ -402,6 +420,6 @@ module braavos_v02_pin_fe (
     end
   end
 
-  wire _unused_fe = &{tcam_off, ui_s2[7:5], 1'b0};
+  wire _unused_fe = &{ui_s2[7:5], 1'b0};
 
 endmodule

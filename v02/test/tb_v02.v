@@ -9,6 +9,14 @@
  */
 module tb_v02 ();
 
+`ifdef DUMP_FST
+  initial begin
+    $dumpfile("tb_v02.fst");
+    $dumpvars(0, tb_v02);
+    #1;
+  end
+`endif
+
   reg        clk;
   reg        rst_n;
   reg        ena;
@@ -30,6 +38,10 @@ module tb_v02 ();
   assign uio_contention = uio_oe & uio_ext_oe;
 
   tt_um_lucasew0_braavos_v02 user_project (
+`ifdef USE_POWER_PINS
+      .VPWR   (1'b1),
+      .VGND   (1'b0),
+`endif
       .ui_in  (ui_in),
       .uo_out (uo_out),
       .uio_in (uio_in),

@@ -1,0 +1,92 @@
+name: v02_verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install HDL toolchain (verilator, iverilog, yosys)
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator iverilog yosys
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        shell: bash
+        run: |
+          pip install -r test/requirements.txt pytest
+
+      - name: Strict RTL lint (Verilator -Wall & Icarus -Wall)
+        shell: bash
+        run: |
+          verilator --lint-only -Wall -Wno-DECLFILENAME -Iv02/rtl \
+            --top-module tt_um_lucasew0_braavos_v02 \
+            v02/rtl/braavos_v02_top.v \
+            v02/rtl/braavos_v02_barrel_core.v \
+            v02/rtl/braavos_v02_pin_fe.v \
+            v02/rtl/braavos_v02_la_fuzzer.v \
+            src/braavos_host_spi.v \
+            src/braavos_fifo.v \
+            src/braavos_crc.v \
+            src/braavos_byte_engine.v \
+            src/sram_bb.v
+
+          iverilog_warn=$(iverilog -g2005 -Wall -I v02/rtl -o /tmp/v02_lint.vvp \
+            v02/rtl/braavos_v02_top.v \
+            v02/rtl/braavos_v02_barrel_core.v \
+            v02/rtl/braavos_v02_pin_fe.v \
+            v02/rtl/braavos_v02_la_fuzzer.v \
+            src/braavos_host_spi.v \
+            src/braavos_fifo.v \
+            src/braavos_crc.v \
+            src/braavos_byte_engine.v \
+            src/sram_bb.v 2>&1)
+          rm -f /tmp/v02_lint.vvp
+          if [ -n "$iverilog_warn" ]; then
+            echo "$iverilog_warn"
+            exit 1
+          fi
+
+      - name: Run v0.2 cocotb RTL suites (core, protocols, novel)
+        shell: bash
+        run: |
+          cd v02/test
+          make clean
+          make
+          python -m cocotb_tools.check_results results.xml
+          make protocols
+          python -m cocotb_tools.check_results results.xml
+          make novel
+          python -m cocotb_tools.check_results results.xml
+
+      - name: Run Python unit & physical floorplan/PDN tests
+        shell: bash
+        run: |
+          pytest -v \
+            v02/sw/test_rp2350_loader.py \
+            v02/physical/test_pdn_v02.py \
+            v02/physical/test_parse_librelane_summary.py
+          python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
+          python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
+
+      - name: Run Yosys synthesis check
+        shell: bash
+        run: yosys -s v02/synth_check.ys
+
+      - name: Run formal SAT verification (12/12 Q.E.D.)
+        shell: bash
+        run: python3 v02/verif/formal/run_formal_v02.py

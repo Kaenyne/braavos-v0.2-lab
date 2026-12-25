@@ -89,6 +89,7 @@ STAGED_TEST_MAKEFILE = """# Tiny Tapeout ttihp27a Makefile for BRAAVOS v0.2 Hybr
 # Supports both RTL simulation (`make`) and Gate-Level simulation (`make GATES=yes`).
 SIM ?= icarus
 FST ?= -fst
+WAVES ?= 1
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 
@@ -110,6 +111,10 @@ SRAM_MODEL = \\
 \t$(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 VERILOG_SOURCES += $(SRAM_MODEL)
 COMPILE_ARGS += -g2005 -DFUNCTIONAL -DSIM
+
+ifeq ($(WAVES),1)
+COMPILE_ARGS += -DDUMP_FST
+endif
 
 ifneq ($(GATES),yes)
 
@@ -180,7 +185,7 @@ module tb ();
   assign uio_contention = uio_oe & uio_ext_oe;
 
   tt_um_lucasew0_braavos_v02 user_project (
-`ifdef GL_TEST
+`ifdef USE_POWER_PINS
       .VPWR   (1'b1),
       .VGND   (1'b0),
 `endif
@@ -354,13 +359,13 @@ def stage_submission(repo_root: Path, mode: str, out_dir: Path, validate_compile
             # Check B: Pure synthesis/blackbox source_files build (without -DSIM, using src/sram_bb.v)
             bb_vvp = tmp_p / "bb_check.vvp"
             bb_cmd = [
-                "iverilog", "-g2005",
+                "iverilog", "-g2005", "-Wall",
                 f"-I{src_out}", "-s", "tt_um_lucasew0_braavos_v02", "-o", str(bb_vvp),
                 *[str(src_out / vf) for vf in PROJECT_VERILOG_SOURCES],
             ]
             p_bb = subprocess.run(bb_cmd, capture_output=True, text=True)
-            if p_bb.returncode != 0:
-                raise RuntimeError(f"iverilog blackbox compile FAILED:\n{p_bb.stderr}\n{p_bb.stdout}")
+            if p_bb.returncode != 0 or p_bb.stderr.strip():
+                raise RuntimeError(f"iverilog -Wall blackbox compile FAILED/WARNED:\n{p_bb.stderr}\n{p_bb.stdout}")
             compile_results["iverilog_blackbox"] = {
                 "ok": True,
                 "warnings": p_bb.stderr.strip(),

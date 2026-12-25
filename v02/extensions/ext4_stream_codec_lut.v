@@ -207,6 +207,14 @@ module ext4_stream_codec_lut (
 
   wire [15:0] op_lut_e  = {4'd0, sym_lut[op_din[7:4]], sym_lut[op_din[3:0]]};
 
+  wire [15:0] sym_lut_match;
+  genvar gl;
+  generate
+    for (gl = 0; gl < 16; gl = gl + 1) begin : g_sym_lut_match
+      assign sym_lut_match[gl] = (sym_lut[gl] == op_din[5:0]);
+    end
+  endgenerate
+
   reg         op_lut_d_hit;
   reg [3:0]   op_lut_d_idx;
   integer     li;
@@ -214,7 +222,7 @@ module ext4_stream_codec_lut (
     op_lut_d_hit = 1'b0;
     op_lut_d_idx = 4'd0;
     for (li = 15; li >= 0; li = li - 1) begin
-      if (sym_lut[li] == op_din[5:0]) begin
+      if (sym_lut_match[li]) begin
         op_lut_d_hit = 1'b1;
         op_lut_d_idx = li[3:0];
       end

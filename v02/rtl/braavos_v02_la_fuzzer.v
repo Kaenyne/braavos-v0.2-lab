@@ -47,7 +47,11 @@ module braavos_v02_la_fuzzer (
     output wire [15:0] la_sram_dout
 );
 
+`define V02_DEFS_SCOPED
+`define V02_DEFS_LA
 `include "braavos_v02_defs.vh"
+`undef V02_DEFS_LA
+`undef V02_DEFS_SCOPED
 
   // =========================================================================
   // Logic Analyzer Configuration & State
