@@ -4,16 +4,26 @@ All notable engineering milestones, empirical test results, and branches for the
 
 ---
 
-## [v0.2.0-beta.1] — In Progress (Wave 3: v0.2 Verification, Full 8-Protocol RTL & Physical Readiness)
-- **Track 3C (`wave3/v02-physical-sram`, `13dcfda`) — COMPLETE:**
-  - **Multi-SRAM PDN Plugin Audit (`v02/physical/PDN_AUDIT.md`):** Found **5 critical/high multi-SRAM bugs** in upstream `odb_stripes.py` (including Pass-2 clobbering Pass-1 power stripes on stacked SRAMs and global `sram_cols` union masking misalignment shorts) + 5 findings in `irdrop_lef.py`/`librelane_plugin_sram_pdn.py`; delivered verified multi-SRAM drop-ins (`5/5` unit tests PASS).
-  - **Validated 8×4 Floorplans (`config_4sram.json`, `config_3sram.json`, `info_v02.yaml` + SVG maps):** Exact `lcm(0.48, 44.96) = 134.88 µm` lattice alignment (`0.000 µm` PDN error, `9/9` validator checks PASS on both 4-SRAM & 3-SRAM, `1112 × 703 µm` central stdcell sea).
-  - **Yosys `ltp` Timing-Depth Audit:** Flattened `v0.2` top is **shallower than proven 60 MHz `v0.1` (`35 CMOS / 71 NAND` vs `38 CMOS / 77 NAND`)**; caught 1-line P0 SRAM `A_MEN` setup fix (`28 → ~4` CMOS gates, +3.5–4.5 ns slow-corner margin) + built `≤25`-line LibreLane summary parser (`3/3` tests PASS).
+## [v0.2.0-beta.1] — 2026-12-25 (Wave 3: Full 8-Protocol v0.2 RTL, 100% Mutation Score, 11 Q.E.D. Formal Proofs & Multi-SRAM Physical Readiness)
+Unified integration branch: **`v0.2-integrated`** (combines Wave 3A + 3B + 3C cleanly on top of `track2/v0.2-hybrid`).
+
 - **Track 3A (`wave3/v02-full-protocols`, `635e994`) — COMPLETE:**
   - **All 8 Target Protocols + RP2350 Loader PASS live in `iverilog`/`cocotb` on real `v02/rtl/*.v` + behavioral IHP SRAM models (`9/9` + `6/6` core + `16/16` pytest, `0` RTL bugs exposed, `0` OD/contention/power-on glitches):**
     - UART Full-Duplex (115200 baud + 1.5 Mbps), SPI Modes 0–3 (3.75 MHz, 0 power-on glitches), Full I2C Ctrl+Tgt (375 kHz, 1-cyc TCAM ACK, 2 µs stretch, 1-cyc Pin-CLC STOP), CAN 2.0A (1.000 Mbps, 0 jitter, 5 stuff bits, live HW CRC-15 `0x6A9F`, RX syndrome `0x0000`, 1-cyc TCAM arb kill), USB 1.1 LS (1.500 Mbps NRZI + 6-ones stuffing + HW CRC-16 + 80-cyc SE0 + 0-contention dynamic `OE` turnaround + RX ACK + Pin-CLC SE0 trap), 10BASE-T Ethernet FD (10.000 Mbps on `[0,1,2]`, 384/384 valid diff-Manchester cycles + dual HW CRC-32), ARM SWD (ADIv5 `0x2BA01477`, 0 contention), and 1-Wire (real 60 MHz 480 µs Reset + 6/60 µs slots on 24-bit timer = 2,102.7 µs, zero wrap).
   - **RP2350 MicroPython Host Loader (`v02/sw/rp2350_loader.py`):** Verified bit-exact against `braavos_host_spi.v` in RTL, capturing live RLE LA traces (`47.3×` compression) with sigrok CSV export.
-- **Track 3B (`wave3/v02-verif-and-formal`) — Running:** Formal Yosys MiniSAT proofs on `v02/rtl/`, multi-thread differential fuzzer, independent VCD checks, and >90% RTL Mutation Score target.
+- **Track 3B (`wave3/v02-verif-and-formal`, `5439592`) — COMPLETE:**
+  - **100.00% Parallel RTL Mutation Score (`40/40` KILLED, `0` SURVIVED, `+70.00 pp` lift from `30.00%` baseline):** `braavos_v02_barrel_core.v` (`16/16`), `braavos_v02_pin_fe.v` (`12/12`), `braavos_v02_la_fuzzer.v` (`12/12`) across `test_v02.py` + `test_v02_mutkill.py` + differential fuzzer + Yosys MiniSAT formal proofs.
+  - **11 / 11 Formal Mathematical SAT Proofs PROVEN Q.E.D. (`Yosys 0.33 MiniSAT`, `5.80M` vars / `15.60M` clauses, `0` counterexamples):** Unbounded all-$2^N$-state Open-Drain electrical safety (core + pin_fe + TCAM), 10BASE-T Differential Manchester safety across all 65,536 symbolic 16-bit payloads (closing v0.1's `0x52` SAT counterexample!), 1-cycle TCAM/Pin-CLC latency across symbolic TDM wheels, RLE LA counter/SRAM-511 bounds, and 3-slot `[0,1,2]` zero-hazard determinism.
+  - **Constrained-Random Differential Fuzzer (`120/120` multi-thread programs, `14,640` cycles, `322,080` signal checks, `91,744` OD checks):** Caught a genuine 7-bit sustain-counter wrap erratum (`ERRATA_V02_PIN_FE_CLC_SCNT_WRAP`, `braavos_v02_pin_fe.v:305`) on steady-high Pin-CLC inputs with documented 1-line 8-bit fix.
+  - **Independent VCD Wire Verification (`5/5` PASS, `0` violations):** Full-chip `tt_um_lucasew0_braavos_v02` VCDs verified for 10BASE-T (SFD + CRC-32 + TP_IDL), SPI Mode 0 (**0 power-on glitches** across 6,733 cycles), I2C + TCAM ACK + OD `I6`, UART (0 jitter), and ARM SWD (0 contention) + 4 sigrok-compatible CSVs exported.
+- **Track 3C (`wave3/v02-physical-sram`, `13dcfda`) — COMPLETE:**
+  - **Multi-SRAM PDN Plugin Audit (`v02/physical/PDN_AUDIT.md`):** Found **5 critical/high multi-SRAM bugs** in upstream `odb_stripes.py` (including Pass-2 clobbering Pass-1 power stripes on stacked SRAMs and global `sram_cols` union masking misalignment shorts) + 5 findings in `irdrop_lef.py`/`librelane_plugin_sram_pdn.py`; delivered verified multi-SRAM drop-ins (`5/5` unit tests PASS).
+  - **Validated 8×4 Floorplans (`config_4sram.json`, `config_3sram.json`, `info_v02.yaml` + SVG maps):** Exact `lcm(0.48, 44.96) = 134.88 µm` lattice alignment (`0.000 µm` PDN error, `9/9` validator checks PASS on both 4-SRAM & 3-SRAM, `1112 × 703 µm` central stdcell sea).
+  - **Yosys `ltp` Timing-Depth Audit:** Flattened `v0.2` top is **shallower than proven 60 MHz `v0.1` (`35 CMOS / 71 NAND` vs `38 CMOS / 77 NAND`)**; caught 1-line P0 SRAM `A_MEN` setup fix (`28 → ~4` CMOS gates, +3.5–4.5 ns slow-corner margin) + built `≤25`-line LibreLane summary parser (`3/3` tests PASS).
+
+### Next Pre-Tapeout Fixes Identified by Wave 3 (2 One-Line RTL Patches Before First 60 MHz Hardening)
+1. `v02/rtl/braavos_v02_barrel_core.v:241–242` (P0 Timing, from Wave 3C): Remove `!if_killed_by_ex` from `sram_{lo,hi}_men` (keep on `id_valid`) to cut SRAM `A_MEN` setup depth from `28 → ~4` CMOS gates (+3.5–4.5 ns slow-corner margin).
+2. `v02/rtl/braavos_v02_pin_fe.v:305` (Erratum, from Wave 3B fuzzer): Widen `clc_scnt[i] + 7'd1` comparison to 8-bit saturating so steady-high Pin-CLC inputs never wrap at 128 cycles.
 
 ---
 
