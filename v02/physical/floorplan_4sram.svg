@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1189" height="625" viewBox="0 0 1189 625">
+<defs>
+  <style>
+    .bg { fill: #0f172a; }
+    .title { font: 700 18px "Inter", "Segoe UI", sans-serif; fill: #f8fafc; }
+    .subtitle { font: 400 12px "Inter", "Segoe UI", sans-serif; fill: #94a3b8; }
+    .label { font: 700 11px "JetBrains Mono", "Consolas", monospace; fill: #f8fafc; }
+    .sublbl { font: 400 10px "JetBrains Mono", "Consolas", monospace; fill: #cbd5e1; }
+    .dim { font: 600 11px "JetBrains Mono", "Consolas", monospace; fill: #38bdf8; }
+    .dim-ok { font: 600 11px "JetBrains Mono", "Consolas", monospace; fill: #34d399; }
+    .legend { font: 500 11px "Inter", "Segoe UI", sans-serif; fill: #e2e8f0; }
+  </style>
+  <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#facc15"/>
+  </marker>
+  <marker id="dim-arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+  </marker>
+  <pattern id="sea-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1e293b" stroke-width="0.8"/>
+  </pattern>
+</defs>
+<rect class="bg" x="0" y="0" width="1189" height="625"/>
+<text class="title" x="70" y="30">BRAAVOS v0.2 Hybrid — Full 4-SRAM Floorplan (Recommended)</text>
+<text class="subtitle" x="70" y="50">Tiny Tapeout ttihp27a (IHP SG13CMOS5L, 8x4 tiles)  |  Die: 1724.16 x 710.64 um  |  Core: 1718.40 x 703.08 um  |  Macros: 4x (15.0% core)</text>
+<rect x="70.0" y="88.0" width="1069.0" height="440.6" fill="#111827" stroke="#64748b" stroke-width="2"/>
+<rect x="71.8" y="90.3" width="1065.4" height="435.9" fill="url(#sea-grid)" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6,3"/>
+<rect x="71.8" y="90.3" width="1065.4" height="73.6" fill="#0ea5e9" fill-opacity="0.09" stroke="none"/>
+<line x1="71.8" y1="90.3" x2="1137.2" y2="90.3" stroke="#f59e0b" stroke-width="3.5"/>
+<text class="sublbl" x="604.5" y="84.3" text-anchor="middle" fill="#fbbf24">Tiny Tapeout Top-Edge Signal Pins (ui_in / uo_out / uio / clk / rst_n) — 118.7 um Clear I/O Corridor Below</text>
+<rect x="75.60" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="79.08" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="103.47" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="106.96" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="131.35" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="134.83" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="159.22" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="162.71" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="187.10" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="190.58" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="214.97" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="218.46" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="242.85" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="246.33" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="270.73" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="274.21" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="298.60" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="302.08" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="326.48" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="329.96" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="354.35" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="357.83" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="382.23" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="385.71" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="410.10" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="413.59" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="437.98" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="441.46" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="465.85" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="469.34" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="493.73" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="497.21" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="521.60" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="525.09" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="549.48" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="552.96" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="577.35" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="580.84" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="605.23" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="608.71" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="633.10" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="636.59" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="660.98" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="664.46" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="688.85" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="692.34" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="716.73" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="720.21" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="744.60" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="748.09" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="772.48" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="775.96" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="800.35" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="803.84" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="828.23" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="831.71" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="856.10" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="859.59" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="883.98" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="887.46" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="911.85" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="915.34" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="939.73" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="943.21" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="967.61" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="971.09" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="995.48" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="998.96" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="1023.36" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="1026.84" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="1051.23" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="1054.72" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="1079.11" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="1082.59" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="1106.98" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="1110.47" y="90.3" width="1.30" height="435.9" fill="#3b82f6" fill-opacity="0.28"/>
+<rect x="1134.86" y="90.3" width="1.30" height="435.9" fill="#ef4444" fill-opacity="0.28"/>
+<rect x="218.9" y="90.3" width="689.4" height="435.9" fill="#10b981" fill-opacity="0.06" stroke="#10b981" stroke-width="1" stroke-dasharray="4,4"/>
+<text class="dim-ok" x="563.6" y="298.3" text-anchor="middle">CENTRAL STANDARD-CELL SEA</text>
+<text class="sublbl" x="563.6" y="316.3" text-anchor="middle">1112.00 um x 703.08 um (782k um^2 unobstructed)</text>
+<text class="sublbl" x="563.6" y="332.3" text-anchor="middle">Barrel Core + Pin-FE (Crossbar / 4x CLC / 6-Rule TCAM) + 2x CRC + Byte-Engine + Host SPI</text>
+<line x1="224.9" y1="345.1" x2="902.3" y2="345.1" stroke="#38bdf8" stroke-width="1.3" marker-start="url(#dim-arr)" marker-end="url(#dim-arr)"/>
+<text class="dim" x="563.6" y="339.1" text-anchor="middle">1112.00 um horizontal channel</text>
+<rect x="72.1" y="407.6" width="146.8" height="118.6" fill="#1d4ed8" fill-opacity="0.82" stroke="#60a5fa" stroke-width="2" rx="3"/>
+<line x1="74.1" y1="407.6" x2="216.9" y2="407.6" stroke="#facc15" stroke-width="4"/>
+<line x1="108.8" y1="405.6" x2="108.8" y2="385.6" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="145.5" y1="405.6" x2="145.5" y2="385.6" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="182.2" y1="405.6" x2="182.2" y2="385.6" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text class="label" x="145.5" y="447.0" text-anchor="middle">u_core.u_code_sram_lo</text>
+<text class="sublbl" x="145.5" y="463.0" text-anchor="middle">Code Store LO16 (SRAM #1)</text>
+<text class="sublbl" x="145.5" y="479.0" text-anchor="middle">[3.36, 3.78] um  |  FS</text>
+<text class="sublbl" x="145.5" y="494.0" text-anchor="middle">236.8 x 191.3 um | Pins: TOP</text>
+<rect x="72.1" y="163.9" width="146.8" height="118.6" fill="#1e40af" fill-opacity="0.82" stroke="#93c5fd" stroke-width="2" rx="3"/>
+<line x1="74.1" y1="282.5" x2="216.9" y2="282.5" stroke="#facc15" stroke-width="4"/>
+<line x1="108.8" y1="284.5" x2="108.8" y2="304.5" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="145.5" y1="284.5" x2="145.5" y2="304.5" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="182.2" y1="284.5" x2="182.2" y2="304.5" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text class="label" x="145.5" y="203.2" text-anchor="middle">u_core.u_code_sram_hi</text>
+<text class="sublbl" x="145.5" y="219.2" text-anchor="middle">Code Store HI16 (SRAM #2)</text>
+<text class="sublbl" x="145.5" y="235.2" text-anchor="middle">[3.36, 396.90] um  |  N</text>
+<text class="sublbl" x="145.5" y="250.2" text-anchor="middle">236.8 x 191.3 um | Pins: BOTTOM</text>
+<rect x="908.3" y="407.6" width="146.8" height="118.6" fill="#6d28d9" fill-opacity="0.82" stroke="#c4b5fd" stroke-width="2" rx="3"/>
+<line x1="910.3" y1="407.6" x2="1053.2" y2="407.6" stroke="#facc15" stroke-width="4"/>
+<line x1="945.0" y1="405.6" x2="945.0" y2="385.6" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="981.7" y1="405.6" x2="981.7" y2="385.6" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1018.5" y1="405.6" x2="1018.5" y2="385.6" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text class="label" x="981.7" y="447.0" text-anchor="middle">u_be_sram</text>
+<text class="sublbl" x="981.7" y="463.0" text-anchor="middle">Byte-Engine SRAM (#3)</text>
+<text class="sublbl" x="981.7" y="479.0" text-anchor="middle">[1352.16, 3.78] um  |  FS</text>
+<text class="sublbl" x="981.7" y="494.0" text-anchor="middle">236.8 x 191.3 um | Pins: TOP</text>
+<rect x="908.3" y="163.9" width="146.8" height="118.6" fill="#0f766e" fill-opacity="0.82" stroke="#5eead4" stroke-width="2" rx="3"/>
+<line x1="910.3" y1="282.5" x2="1053.2" y2="282.5" stroke="#facc15" stroke-width="4"/>
+<line x1="945.0" y1="284.5" x2="945.0" y2="304.5" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="981.7" y1="284.5" x2="981.7" y2="304.5" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<line x1="1018.5" y1="284.5" x2="1018.5" y2="304.5" stroke="#facc15" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text class="label" x="981.7" y="203.2" text-anchor="middle">u_la_fuzz.u_la_sram</text>
+<text class="sublbl" x="981.7" y="219.2" text-anchor="middle">RLE LA / Fuzzer SRAM (#4)</text>
+<text class="sublbl" x="981.7" y="235.2" text-anchor="middle">[1352.16, 396.90] um  |  N</text>
+<text class="sublbl" x="981.7" y="250.2" text-anchor="middle">236.8 x 191.3 um | Pins: BOTTOM</text>
+<text class="dim" x="145.5" y="345.1" text-anchor="middle">201.82 um Pin Bay</text>
+<text class="dim" x="981.7" y="345.1" text-anchor="middle">201.82 um Pin Bay</text>
+<text class="sublbl" x="70.0" y="546.6" text-anchor="middle">0</text>
+<text class="sublbl" x="218.9" y="546.6" text-anchor="middle">240</text>
+<text class="sublbl" x="604.5" y="546.6" text-anchor="middle">862</text>
+<text class="sublbl" x="908.3" y="546.6" text-anchor="middle">1352</text>
+<text class="sublbl" x="1055.2" y="546.6" text-anchor="middle">1589</text>
+<text class="sublbl" x="1139.0" y="546.6" text-anchor="middle">1724</text>
+<text class="sublbl" x="62.0" y="532.6" text-anchor="end">0</text>
+<text class="sublbl" x="62.0" y="411.6" text-anchor="end">195</text>
+<text class="sublbl" x="62.0" y="286.5" text-anchor="end">397</text>
+<text class="sublbl" x="62.0" y="167.9" text-anchor="end">588</text>
+<text class="sublbl" x="62.0" y="92.0" text-anchor="end">711</text>
+<rect x="70" y="565" width="225" height="24" rx="4" fill="#10b981" fill-opacity="0.2" stroke="#10b981"/>
+<text class="label" x="182" y="581" text-anchor="middle" fill="#10b981">ALL 9 VALIDATOR CHECKS PASS</text>
+<rect x="315" y="570" width="14" height="12" fill="#ef4444" fill-opacity="0.75"/>
+<text class="legend" x="335" y="580">M4 VPWR (44.96 um pitch)</text>
+<rect x="500" y="570" width="14" height="12" fill="#3b82f6" fill-opacity="0.75"/>
+<text class="legend" x="520" y="580">M4 VGND (+5.62 um)</text>
+<rect x="685" y="570" width="14" height="12" fill="#facc15" fill-opacity="0.75"/>
+<text class="legend" x="705" y="580">SRAM Pin Face &amp; Escape</text>
+<rect x="870" y="570" width="14" height="12" fill="#10b981" fill-opacity="0.75"/>
+<text class="legend" x="890" y="580">Std-Cell Sea</text>
+<text class="subtitle" x="70" y="613">Min V-channel: 201.82 um | Min H-channel: 1112.00 um | Top I/O gap: 118.66 um | Right gap: 132.32 um | PDN phase error: 0.000 um | Site grid: 0.48 x 3.78 um</text>
+</svg>
