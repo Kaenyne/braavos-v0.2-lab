@@ -5,9 +5,12 @@ All notable engineering milestones, empirical test results, and branches for the
 ---
 
 ## [v0.2.0-beta.1] — In Progress (Wave 3: v0.2 Verification, Full 8-Protocol RTL & Physical Readiness)
-- **Track 3A (`wave3/v02-full-protocols`):** Expanding `v02` live `iverilog`/`cocotb` RTL simulations to the full 8-protocol closed-loop suite (UART, SPI Modes 0–3, Full I2C, CAN 2.0A, USB 1.1 LS, 10BASE-T Ethernet FD, ARM SWD, 1-Wire) + RP2350 MicroPython host loader.
-- **Track 3B (`wave3/v02-verif-and-formal`):** Pointing the Verification & Mutation-Testing Factory directly at `v02/rtl/` — formal Yosys MiniSAT proofs (turning v0.1 SAT counterexamples into Q.E.D. proofs), constrained-random multi-thread VLIW differential fuzzer, independent VCD wire verification, and >90% RTL Mutation Score target.
-- **Track 3C (`wave3/v02-physical-sram`):** Multi-SRAM (4× & 3× IHP `512×16`) Tiny Tapeout 8×4 floorplans, PDN pitch alignment & `odb_stripes.py`/`irdrop_lef.py` multi-macro audit, Yosys combinational logic-depth comparison vs. v0.1 for 60 MHz closure, and LibreLane summary parser.
+- **Track 3C (`wave3/v02-physical-sram`, `13dcfda`) — COMPLETE:**
+  - **Multi-SRAM PDN Plugin Audit (`v02/physical/PDN_AUDIT.md`):** Found **5 critical/high multi-SRAM bugs** in upstream `odb_stripes.py` (including Pass-2 clobbering Pass-1 power stripes on stacked SRAMs and global `sram_cols` union masking misalignment shorts) + 5 findings in `irdrop_lef.py`/`librelane_plugin_sram_pdn.py`; delivered verified multi-SRAM drop-ins (`5/5` unit tests PASS).
+  - **Validated 8×4 Floorplans (`config_4sram.json`, `config_3sram.json`, `info_v02.yaml` + SVG maps):** Exact `lcm(0.48, 44.96) = 134.88 µm` lattice alignment (`0.000 µm` PDN error, `9/9` validator checks PASS on both 4-SRAM & 3-SRAM, `1112 × 703 µm` central stdcell sea).
+  - **Yosys `ltp` Timing-Depth Audit:** Flattened `v0.2` top is **shallower than proven 60 MHz `v0.1` (`35 CMOS / 71 NAND` vs `38 CMOS / 77 NAND`)**; caught 1-line P0 SRAM `A_MEN` setup fix (`28 → ~4` CMOS gates, +3.5–4.5 ns slow-corner margin) + built `≤25`-line LibreLane summary parser (`3/3` tests PASS).
+- **Track 3A (`wave3/v02-full-protocols`) — Running:** Full 8-protocol closed-loop `v02` RTL suite + RP2350 MicroPython host loader.
+- **Track 3B (`wave3/v02-verif-and-formal`) — Running:** Formal Yosys MiniSAT proofs on `v02/rtl/`, multi-thread differential fuzzer, independent VCD checks, and >90% RTL Mutation Score target.
 
 ---
 
