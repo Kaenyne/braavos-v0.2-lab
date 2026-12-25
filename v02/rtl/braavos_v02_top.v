@@ -1,0 +1,374 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * BRAAVOS v0.2 Hybrid — Top-Level Tiny Tapeout Module (tt_um_lucasew0_braavos_v02)
+ *
+ * Integrates:
+ *   - Host SPI Target (reused src/braavos_host_spi.v)
+ *   - Byte-Engine + SRAM #3 (reused src/braavos_byte_engine.v + 512x16 IHP SRAM)
+ *   - 4-Stage Barrel-Threaded 32-bit VLIW Core + 512x32 Code Store (SRAM #1 & #2)
+ *   - 60 MHz Pin Front-End: Crossbar + 4x LUT4 Pin-CLC + 6-Rule Wildcard TCAM Reflex
+ *     + 24-bit Hardware Timestamp Capture
+ *   - 60 MHz RLE Logic Analyzer & Deterministic Glitch Fuzzer + SRAM #4
+ *   - 2x Programmable CRC-1..32 Units (reused src/braavos_crc.v)
+ *   - Host <-> Byte-Engine Mailbox (reused src/braavos_fifo.v)
+ */
+`default_nettype none
+
+module tt_um_lucasew0_braavos_v02 (
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    input  wire [7:0] uio_in,
+    output wire [7:0] uio_out,
+    output wire [7:0] uio_oe,
+    input  wire       ena,
+    input  wire       clk,
+    input  wire       rst_n
+);
+
+`include "braavos_v02_defs.vh"
+
+  // =========================================================================
+  // Reset and 2-FF Input Synchronisers
+  // =========================================================================
+  reg rst_a, rst;
+  always @(posedge clk) begin
+    rst_a <= ~rst_n;
+    rst   <= rst_a;
+  end
+
+  reg [7:0] ui_s1, ui_s2, uio_s1, uio_s2;
+  always @(posedge clk) begin
+    ui_s1  <= ui_in;  ui_s2  <= ui_s1;
+    uio_s1 <= uio_in; uio_s2 <= uio_s1;
+  end
+
+  // =========================================================================
+  // Host SPI Port (reusing v0.1 braavos_host_spi)
+  // =========================================================================
+  wire        h_req, h_we, h_spec;
+  wire [15:0] h_addr, h_wdata;
+  wire        h_miso;
+  wire        bus_rvalid;
+  wire [15:0] bus_rdata;
+  reg         rd_by_be2;
+
+  braavos_host_spi u_host (
+      .clk(clk), .rst(rst),
+      .sck(ui_s2[7]), .csn(ui_s2[6]), .mosi(ui_s2[5]), .miso(h_miso),
+      .bus_req(h_req), .bus_we(h_we), .bus_addr(h_addr), .bus_wdata(h_wdata), .bus_spec(h_spec),
+      .bus_rvalid(bus_rvalid & ~rd_by_be2), .bus_rdata(bus_rdata)
+  );
+
+  // =========================================================================
+  // Byte-Engine (reusing v0.1 braavos_byte_engine)
+  // =========================================================================
+  wire        be_req, be_we;
+  wire [15:0] be_addr, be_wdata;
+  wire        be_gnt = be_req & ~h_req;
+  wire [7:0]  be_events;
+  reg         be_run, be_rst_req;
+  wire        be_halted;
+  wire [8:0]  be_pc;
+
+  braavos_byte_engine u_be (
+      .clk(clk), .rst(rst | be_rst_req), .run(be_run),
+      .bus_req(be_req), .bus_we(be_we), .bus_addr(be_addr), .bus_wdata(be_wdata),
+      .bus_gnt(be_gnt), .bus_rvalid(bus_rvalid & rd_by_be2), .bus_rdata(bus_rdata),
+      .events(be_events), .halted(be_halted), .pc_o(be_pc)
+  );
+
+  // =========================================================================
+  // Shared 16-bit Bus (fixed 2-cycle read latency across all 4 regions)
+  // =========================================================================
+  wire        b_req   = h_req | be_gnt;
+  wire        b_we    = h_req ? h_we    : be_we;
+  wire [15:0] b_addr  = h_req ? h_addr  : be_addr;
+  wire [15:0] b_wdata = h_req ? h_wdata : be_wdata;
+  wire        b_by_be = ~h_req;
+
+  wire sel_be_sram = (b_addr[15:12] == 4'h0);   // 0x0000..0x01FF
+  wire sel_code    = (b_addr[15:12] == 4'h4);   // 0x4000..0x43FF (512x32 dual-SRAM)
+  wire sel_la_sram = (b_addr[15:12] == 4'h6);   // 0x6000..0x61FF (512x16 LA SRAM)
+  wire sel_csr     = (b_addr[15:12] == 4'h8);   // 0x8000..0x81FF
+
+  wire       csr_we = b_req &  b_we & sel_csr;
+  wire       csr_re = b_req & ~b_we & sel_csr & ~(h_req & h_spec);
+  wire [8:0] ca     = b_addr[8:0];
+
+  // =========================================================================
+  // Byte-Engine SRAM #3 (512 x 16, registered inputs)
+  // =========================================================================
+  reg         be_sram_men, be_sram_wen;
+  reg  [8:0]  be_sram_addr;
+  reg  [15:0] be_sram_din;
+  wire [15:0] be_sram_dout;
+
+  // Registered Host -> Code SRAM (#1 & #2) and Host -> LA SRAM (#4) ports
+  reg         host_code_en, host_code_we, host_code_hi;
+  reg  [8:0]  host_code_addr;
+  reg  [15:0] host_code_din;
+
+  reg         host_la_en, host_la_we;
+  reg  [8:0]  host_la_addr;
+  reg  [15:0] host_la_din;
+
+  always @(posedge clk) begin
+    if (rst) begin
+      be_sram_men    <= 1'b0; be_sram_wen  <= 1'b0; be_sram_addr  <= 9'd0; be_sram_din  <= 16'd0;
+      host_code_en   <= 1'b0; host_code_we <= 1'b0; host_code_hi  <= 1'b0; host_code_addr <= 9'd0; host_code_din <= 16'd0;
+      host_la_en     <= 1'b0; host_la_we   <= 1'b0; host_la_addr  <= 9'd0; host_la_din  <= 16'd0;
+    end else begin
+      be_sram_men    <= b_req & sel_be_sram;
+      be_sram_wen    <= b_req & sel_be_sram & b_we;
+      be_sram_addr   <= b_addr[8:0];
+      be_sram_din    <= b_wdata;
+
+      host_code_en   <= b_req & sel_code;
+      host_code_we   <= b_req & sel_code & b_we;
+      host_code_hi   <= b_addr[0];
+      host_code_addr <= b_addr[9:1];
+      host_code_din  <= b_wdata;
+
+      host_la_en     <= b_req & sel_la_sram;
+      host_la_we     <= b_req & sel_la_sram & b_we;
+      host_la_addr   <= b_addr[8:0];
+      host_la_din    <= b_wdata;
+    end
+  end
+
+  RM_IHPSG13_1P_512x16_c2_bm_bist u_be_sram (
+      .A_CLK      (clk),
+      .A_MEN      (be_sram_men),
+      .A_WEN      (be_sram_wen),
+      .A_REN      (~be_sram_wen),
+      .A_ADDR     (be_sram_addr),
+      .A_DIN      (be_sram_din),
+      .A_DLY      (1'b1),
+      .A_DOUT     (be_sram_dout),
+      .A_BM       (16'hFFFF),
+      .A_BIST_CLK (1'b0), .A_BIST_EN (1'b0), .A_BIST_MEN(1'b0),
+      .A_BIST_WEN (1'b0), .A_BIST_REN(1'b0), .A_BIST_ADDR(9'd0),
+      .A_BIST_DIN (16'd0),.A_BIST_BM (16'd0)
+  );
+
+  // =========================================================================
+  // 4-Stage Barrel-Threaded 32-bit VLIW Core + 512x32 Code Store (SRAM #1 & #2)
+  // =========================================================================
+  wire        tcsr_sel = (ca[8:7] == 2'b00);           // 0x000..0x07F
+  wire        tdm_sel  = (ca >= CSR_TDM_CFG) && (ca <= CSR_TDM_WHEEL1);
+  wire [1:0]  tdm_off  = ca[1:0];                      // 0xB4->0, 0xB5->1, 0xB6->2
+
+  wire [15:0] tcsr_rdata, tdm_rdata;
+  wire [15:0] code_lo_dout, code_hi_dout;
+  wire [15:0] lane_in_flat, lane_out_flat, lane_oe_flat;
+  wire [79:0] lane_in_sel_flat;
+  wire [3:0]  clc_out, clc_fire;
+  wire        tcam_trap_en;
+  wire [1:0]  tcam_trap_tid;
+  wire [3:0]  tx_v, tx_b, rx_v, rx_b, ini_tx, ini_rx;
+  wire [3:0]  t_running, t_irq, t_rxa, t_txs;
+  wire        core_host_irq_pulse;
+  reg  [3:0]  g_start, g_stop;
+  reg         tmr_rst_req;
+
+  braavos_v02_barrel_core u_core (
+      .clk(clk), .rst(rst),
+      .tcsr_we(csr_we & tcsr_sel), .tcsr_re(csr_re & tcsr_sel),
+      .tcsr_tid(ca[6:5]), .tcsr_addr(ca[4:0]),
+      .tcsr_wdata(b_wdata), .tcsr_rdata(tcsr_rdata),
+      .tdm_we(csr_we & tdm_sel), .tdm_addr(tdm_off),
+      .tdm_wdata(b_wdata), .tdm_rdata(tdm_rdata),
+      .g_start(g_start), .g_stop(g_stop), .t_running_o(t_running),
+      .host_code_en(host_code_en), .host_code_we(host_code_we),
+      .host_code_hi(host_code_hi), .host_code_addr(host_code_addr),
+      .host_code_din(host_code_din),
+      .code_lo_dout(code_lo_dout), .code_hi_dout(code_hi_dout),
+      .lane_in_flat(lane_in_flat), .lane_out_flat(lane_out_flat),
+      .lane_oe_flat(lane_oe_flat), .lane_in_sel_flat(lane_in_sel_flat),
+      .clc_out(clc_out), .clc_fire(clc_fire),
+      .tcam_trap_en(tcam_trap_en), .tcam_trap_tid(tcam_trap_tid),
+      .tx_crc_v(tx_v), .tx_crc_bit(tx_b),
+      .rx_crc_v(rx_v), .rx_crc_bit(rx_b),
+      .crc_init_tx(ini_tx), .crc_init_rx(ini_rx),
+      .t_irq_o(t_irq), .t_rx_avail_o(t_rxa), .t_tx_space_o(t_txs),
+      .core_host_irq_pulse(core_host_irq_pulse)
+  );
+
+  // =========================================================================
+  // 60 MHz Pin Front-End (Crossbar + 4x LUT4 Pin-CLC + 6-Rule TCAM + 24b Timer)
+  // =========================================================================
+  wire [15:0] fe_csr_rdata;
+  wire        fe_csr_hit;
+  wire [23:0] timer24;
+  wire [7:0]  fe_uio_out, fe_uio_oe;
+  wire [5:0]  uo_proto;
+
+  braavos_v02_pin_fe u_pin_fe (
+      .clk(clk), .rst(rst), .tmr_rst(tmr_rst_req),
+      .ui_s2(ui_s2), .uio_s2(uio_s2),
+      .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
+      .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
+      .csr_we(csr_we), .ca(ca), .csr_wdata(b_wdata),
+      .csr_rdata(fe_csr_rdata), .csr_hit(fe_csr_hit),
+      .clc_out_o(clc_out), .clc_fire_o(clc_fire),
+      .tcam_trap_en_o(tcam_trap_en), .tcam_trap_tid_o(tcam_trap_tid),
+      .timer_o(timer24),
+      .fe_uio_out(fe_uio_out), .fe_uio_oe(fe_uio_oe), .fe_uo_proto(uo_proto)
+  );
+
+  // =========================================================================
+  // 60 MHz RLE Logic Analyzer & Deterministic Glitch Fuzzer (SRAM #4)
+  // =========================================================================
+  wire [15:0] la_csr_rdata, la_sram_dout;
+  wire        la_csr_hit;
+
+  braavos_v02_la_fuzzer u_la_fuzz (
+      .clk(clk), .rst(rst),
+      .uio_obs(uio_s2), .uo_obs(uo_proto),
+      .clc_tcam_event((|clc_fire) | tcam_trap_en),
+      .timer_i(timer24),
+      .fe_uio_out(fe_uio_out), .fe_uio_oe(fe_uio_oe),
+      .top_uio_out(uio_out), .top_uio_oe(uio_oe),
+      .csr_we(csr_we), .ca(ca), .csr_wdata(b_wdata),
+      .csr_rdata(la_csr_rdata), .csr_hit(la_csr_hit),
+      .host_la_en(host_la_en), .host_la_we(host_la_we),
+      .host_la_addr(host_la_addr), .host_la_din(host_la_din),
+      .la_sram_dout(la_sram_dout)
+  );
+
+  // =========================================================================
+  // 2x Programmable CRC Units (reusing v0.1 braavos_crc)
+  // =========================================================================
+  wire [15:0] crc0_rdata, crc1_rdata;
+  wire        crc0_sel = (ca[8:3] == 6'b0_10010);  // 0x090..0x097
+  wire        crc1_sel = (ca[8:3] == 6'b0_10100);  // 0x0A0..0x0A7
+
+  braavos_crc u_crc0 (
+      .clk(clk), .rst(rst), .csr_we(csr_we & crc0_sel),
+      .csr_addr(ca[2:0]), .csr_wdata(b_wdata), .csr_rdata(crc0_rdata),
+      .tx_v(tx_v), .tx_bit(tx_b), .rx_v(rx_v), .rx_bit(rx_b),
+      .init_tx(ini_tx), .init_rx(ini_rx)
+  );
+
+  braavos_crc u_crc1 (
+      .clk(clk), .rst(rst), .csr_we(csr_we & crc1_sel),
+      .csr_addr(ca[2:0]), .csr_wdata(b_wdata), .csr_rdata(crc1_rdata),
+      .tx_v(tx_v), .tx_bit(tx_b), .rx_v(rx_v), .rx_bit(rx_b),
+      .init_tx(ini_tx), .init_rx(ini_rx)
+  );
+
+  // =========================================================================
+  // Mailbox: Host <-> Byte-Engine (reusing v0.1 braavos_fifo)
+  // =========================================================================
+  wire        mb_acc   = (ca == CSR_MB_DATA);
+  wire        h2b_push = csr_we & mb_acc & ~b_by_be;
+  wire        h2b_pop  = csr_re & mb_acc &  b_by_be;
+  wire        b2h_push = csr_we & mb_acc &  b_by_be;
+  wire        b2h_pop  = csr_re & mb_acc & ~b_by_be;
+  wire [15:0] h2b_head, b2h_head;
+  wire        h2b_empty, h2b_full, b2h_empty, b2h_full;
+  wire [2:0]  h2b_lvl, b2h_lvl;
+
+  braavos_fifo u_h2b (
+      .clk(clk), .rst(rst), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
+      .rdata(h2b_head), .empty(h2b_empty), .full(h2b_full), .level(h2b_lvl)
+  );
+  braavos_fifo u_b2h (
+      .clk(clk), .rst(rst), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
+      .rdata(b2h_head), .empty(b2h_empty), .full(b2h_full), .level(b2h_lvl)
+  );
+
+  // =========================================================================
+  // Global CSRs
+  // =========================================================================
+  reg host_irq;
+
+  always @(posedge clk) begin
+    g_start     <= 4'd0;
+    g_stop      <= 4'd0;
+    be_rst_req  <= 1'b0;
+    tmr_rst_req <= 1'b0;
+    if (rst) begin
+      be_run   <= 1'b0;
+      host_irq <= 1'b0;
+    end else begin
+      if (be_halted) be_run <= 1'b0;
+      if (core_host_irq_pulse) host_irq <= 1'b1;
+      if (csr_we) begin
+        if (ca == CSR_G_CTRL) begin
+          g_start     <= b_wdata[3:0];
+          g_stop      <= b_wdata[7:4];
+          if (b_wdata[8]) be_run <= 1'b1;
+          if (b_wdata[9]) be_run <= 1'b0;
+          be_rst_req  <= b_wdata[10];
+          tmr_rst_req <= b_wdata[11];
+        end
+        if (ca == CSR_HOST_IRQ) host_irq <= b_wdata[0];
+      end
+    end
+  end
+
+  reg [15:0] csr_rd;
+  always @* begin
+    csr_rd = 16'd0;
+    if (tcsr_sel)           csr_rd = tcsr_rdata;
+    else if (tdm_sel)       csr_rd = tdm_rdata;
+    else if (ca == CSR_G_CTRL)   csr_rd = {7'd0, be_run, 4'd0, t_running};
+    else if (ca == CSR_G_ID)     csr_rd = V02_CHIP_ID;
+    else if (crc0_sel)      csr_rd = crc0_rdata;
+    else if (crc1_sel)      csr_rd = crc1_rdata;
+    else if (ca == CSR_MB_DATA)  csr_rd = b_by_be ? h2b_head : b2h_head;
+    else if (ca == CSR_MB_STAT)  csr_rd = {8'd0, ~b2h_empty, ~h2b_empty, b2h_lvl, h2b_lvl};
+    else if (ca == CSR_HOST_IRQ) csr_rd = {15'd0, host_irq};
+    else if (ca == CSR_BE_STAT)  csr_rd = {6'd0, be_run, be_pc};
+    else if (fe_csr_hit)    csr_rd = fe_csr_rdata;
+    else if (la_csr_hit)    csr_rd = la_csr_rdata;
+  end
+
+  // =========================================================================
+  // 2-Cycle Unified Read Pipeline
+  // =========================================================================
+  localparam [1:0] RD_CSR = 2'd0, RD_BE = 2'd1, RD_CODE = 2'd2, RD_LA = 2'd3;
+
+  reg        rd1, rd2, rd_by_be1, rd_code_hi1, rd_code_hi2;
+  reg [1:0]  rd_src1, rd_src2;
+  reg [15:0] rd_q1, rd_q2;
+
+  always @(posedge clk) begin
+    if (rst) begin
+      rd1 <= 1'b0; rd2 <= 1'b0;
+      rd_by_be1 <= 1'b0; rd_by_be2 <= 1'b0;
+      rd_code_hi1 <= 1'b0; rd_code_hi2 <= 1'b0;
+      rd_src1 <= RD_CSR; rd_src2 <= RD_CSR;
+      rd_q1 <= 16'd0; rd_q2 <= 16'd0;
+    end else begin
+      rd1         <= b_req & ~b_we;
+      rd2         <= rd1;
+      rd_by_be1   <= b_by_be;
+      rd_by_be2   <= rd_by_be1;
+      rd_code_hi1 <= b_addr[0];
+      rd_code_hi2 <= rd_code_hi1;
+      rd_src1     <= sel_be_sram ? RD_BE :
+                     sel_code    ? RD_CODE :
+                     sel_la_sram ? RD_LA : RD_CSR;
+      rd_src2     <= rd_src1;
+      rd_q1       <= csr_rd;
+      rd_q2       <= rd_q1;
+    end
+  end
+
+  assign bus_rvalid = rd2;
+  assign bus_rdata  = (rd_src2 == RD_BE)   ? be_sram_dout :
+                      (rd_src2 == RD_CODE) ? (rd_code_hi2 ? code_hi_dout : code_lo_dout) :
+                      (rd_src2 == RD_LA)   ? la_sram_dout : rd_q2;
+
+  // =========================================================================
+  // Byte-Engine Events & Top Outputs
+  // =========================================================================
+  assign be_events = {(timer24[15:0] == 16'hFFFF), (|t_irq) | (|clc_fire), ~h2b_empty, |t_txs, t_rxa};
+  assign uo_out    = {h_miso, host_irq, uo_proto};
+
+  wire _unused_top = &{ena, h2b_full, b2h_full, timer24[23:16], 1'b0};
+
+endmodule
