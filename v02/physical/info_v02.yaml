@@ -1,0 +1,62 @@
+# Tiny Tapeout project information — BRAAVOS v0.2 Hybrid (ttihp27a, IHP SG13CMOS5L)
+project:
+  title:        "BRAAVOS v0.2"
+  author:       "Piyush, Aryan, Aanandii, Ayush, Manish, Lucas"
+  discord:      "bulbapiyush"
+  description:  "4-thread barrel VLIW protocol emulator + 60 MHz Pin-CLC/TCAM reflex + RLE logic analyzer/glitch fuzzer + 4x 512x16 SRAM"
+  language:     "Verilog"
+  clock_hz:     60000000
+
+  # 8x4 tiles on IHP SG13CMOS5L (ttihp27a): 1724.16 x 710.64 um die (~1.225 mm^2)
+  tiles: "8x4"
+
+  # Top-level Tiny Tapeout module name (matches v02/rtl/braavos_v02_top.v)
+  top_module:  "tt_um_lucasew0_braavos_v02"
+
+  # Source files expected under ./src when promoted for Tiny Tapeout hardening.
+  # Note: braavos_v02_defs.vh must also be present in ./src (included via `include "braavos_v02_defs.vh"`).
+  source_files:
+    - "braavos_v02_top.v"
+    - "braavos_v02_barrel_core.v"
+    - "braavos_v02_pin_fe.v"
+    - "braavos_v02_la_fuzzer.v"
+    - "braavos_host_spi.v"
+    - "braavos_byte_engine.v"
+    - "braavos_crc.v"
+    - "braavos_fifo.v"
+    - "sram_bb.v"
+
+# Pinout (identical physical pin map to BRAAVOS v0.1 for drop-in RP2350 board compatibility)
+pinout:
+  # Inputs
+  ui[0]: "P16 protocol in"
+  ui[1]: "P17 protocol in"
+  ui[2]: "P18 protocol in"
+  ui[3]: "P19 protocol in"
+  ui[4]: "P20 protocol in"
+  ui[5]: "HOST_MOSI"
+  ui[6]: "HOST_CS_N"
+  ui[7]: "HOST_SCK"
+
+  # Outputs
+  uo[0]: "P8 protocol out"
+  uo[1]: "P9 protocol out"
+  uo[2]: "P10 protocol out"
+  uo[3]: "P11 protocol out"
+  uo[4]: "P12 protocol out"
+  uo[5]: "P13 protocol out"
+  uo[6]: "HOST_IRQ"
+  uo[7]: "HOST_MISO"
+
+  # Bidirectional pins (open-drain & push-pull dynamic OE + 1-cycle TCAM/Fuzzer override)
+  uio[0]: "P0 protocol io (open-drain / TCAM / fuzzer)"
+  uio[1]: "P1 protocol io (open-drain / TCAM / fuzzer)"
+  uio[2]: "P2 protocol io (open-drain / TCAM / fuzzer)"
+  uio[3]: "P3 protocol io (open-drain / TCAM / fuzzer)"
+  uio[4]: "P4 protocol io (open-drain / TCAM / fuzzer)"
+  uio[5]: "P5 protocol io (open-drain / TCAM / fuzzer)"
+  uio[6]: "P6 protocol io (open-drain / TCAM / fuzzer)"
+  uio[7]: "P7 protocol io (open-drain / TCAM / fuzzer)"
+
+# Do not change!
+yaml_version: 6

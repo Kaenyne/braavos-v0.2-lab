@@ -1,0 +1,116 @@
+{
+  "//": "BRAAVOS v0.2 Hybrid — Full 4-SRAM Tiny Tapeout ttihp27a (IHP SG13CMOS5L, 8x4 tiles, 60 MHz) Config",
+  "//": "Die: 1724.16 x 710.64 um | Core: [2.88, 3.78, 1721.28, 706.86] um | Site: 0.48 x 3.78 um",
+  "//": "Layout: 2 symmetric vertical SRAM corridors (x=3.36 um left, x=1352.16 um right = 3.36 + 30*44.96 um)",
+  "//": "  - Exact 0.48 um site grid AND exact 44.96 um PDN_VPITCH alignment (0.000 um phase error)",
+  "//": "  - 201.82 um vertical bay between pin-facing pairs; 118.66 um clear top I/O corridor; 1112.00 um central stdcell sea",
+  "//": "  - Only 2 X-corridors share full-height Metal4 PDN stripes, halving Metal4 blockage vs 4 separate columns",
+
+  "PL_TARGET_DENSITY_PCT": 60,
+
+  "//": "60 MHz target clock (16.667 ns period)",
+  "CLOCK_PERIOD": 16.667,
+
+  "//": "Realistic SG13CMOS5L post-route wire RC (kOhm/um, pF/um) for slow-corner timing closure",
+  "LAYERS_RC": {
+    "*": {
+      "Metal1": { "res": 8.4375e-4, "cap": 1.4e-4 },
+      "Metal2": { "res": 5.15e-4, "cap": 1.82e-4 },
+      "Metal3": { "res": 5.15e-4, "cap": 1.82e-4 },
+      "Metal4": { "res": 5.15e-4, "cap": 1.82e-4 }
+    }
+  },
+  "MAX_TRANSITION_CONSTRAINT": 1.0,
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 7.0,
+  "PL_RESIZER_ALLOW_SETUP_VIOS": true,
+
+  "//": "AREA 0 avoids pre-placement buffer bloat and Metal3 routing congestion",
+  "SYNTH_STRATEGY": "AREA 0",
+
+  "//": "Hold slack margins before and after global routing",
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.2,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+
+  "RUN_LINTER": 1,
+  "LINTER_INCLUDE_PDK_MODELS": 1,
+  "CLOCK_PORT": "clk",
+
+  "//": "======== 4x IHP SRAM Macros (RM_IHPSG13_1P_512x16_c2_bm_bist, 236.80 x 191.30 um each) ========",
+  "//": "Requires librelane_plugin_sram_pdn_v02.py + odb_stripes_v02.py + irdrop_lef_v02.py + irdrop_db_v02.tcl in repo root.",
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": "Project.IRDropReport"
+    }
+  },
+
+  "//": "Exact Yosys-flattened instance names from v02/rtl/braavos_v02_top.v:",
+  "//": "  Left corridor  (x = 3.36 um):    u_core.u_code_sram_lo (FS, pins UP) + u_core.u_code_sram_hi (N, pins DOWN)",
+  "//": "  Right corridor (x = 1352.16 um): u_be_sram             (FS, pins UP) + u_la_fuzz.u_la_sram   (N, pins DOWN)",
+  "MACROS": {
+    "RM_IHPSG13_1P_512x16_c2_bm_bist": {
+      "instances": {
+        "u_core.u_code_sram_lo": { "location": [3.36, 3.78],    "orientation": "FS" },
+        "u_core.u_code_sram_hi": { "location": [3.36, 396.90],  "orientation": "N"  },
+        "u_be_sram":             { "location": [1352.16, 3.78], "orientation": "FS" },
+        "u_la_fuzz.u_la_sram":   { "location": [1352.16, 396.90], "orientation": "N" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_512x16_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_512x16_c2_bm_bist.lef"],
+      "lib": {
+        "*_typ_*":  ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_slow_1p08V_125C.lib"]
+      }
+    }
+  },
+
+  "//": "Explicit per-instance global supply bindings (both VDD! periphery and VDDARRAY! bit-cell rails)",
+  "PDN_MACRO_CONNECTIONS": [
+    "u_core\\.u_code_sram_lo VPWR VGND VDD! VSS!",
+    "u_core\\.u_code_sram_lo VPWR VGND VDDARRAY! VSS!",
+    "u_core\\.u_code_sram_hi VPWR VGND VDD! VSS!",
+    "u_core\\.u_code_sram_hi VPWR VGND VDDARRAY! VSS!",
+    "u_be_sram VPWR VGND VDD! VSS!",
+    "u_be_sram VPWR VGND VDDARRAY! VSS!",
+    "u_la_fuzz\\.u_la_sram VPWR VGND VDD! VSS!",
+    "u_la_fuzz\\.u_la_sram VPWR VGND VDDARRAY! VSS!"
+  ],
+
+  "//": "PDN: pdngen skips same-layer SRAM macros; Project.ExtendPowerStripes powers both corridors cleanly.",
+  "PDN_CFG": "dir::pdn_cfg_v02.tcl",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+
+  "//": "Magic DRC flags internal SRAM macro shapes; precheck runs KLayout DRC on final GDS.",
+  "RUN_MAGIC_DRC": 0,
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+
+  "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+  "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
+  "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+
+  "RUN_KLAYOUT_XOR": 0,
+  "RUN_KLAYOUT_DRC": 0,
+  "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": 0,
+  "TOP_MARGIN_MULT": 1,
+  "BOTTOM_MARGIN_MULT": 1,
+  "LEFT_MARGIN_MULT": 6,
+  "RIGHT_MARGIN_MULT": 6,
+  "FP_SIZING": "absolute",
+  "GRT_ALLOW_CONGESTION": 1,
+  "IO_PIN_H_LENGTH": 2,
+  "IO_PIN_V_LENGTH": 2,
+
+  "//": "PDN vertical Metal4 stripes matched to IHP SRAM 11.24 um column-pair pitch (4 x 11.24 = 44.96 um)",
+  "PDN_VPITCH": 44.96,
+  "PDN_VWIDTH": 2.1,
+  "PDN_VSPACING": 3.52,
+  "PDN_VOFFSET": 6.15,
+
+  "RUN_CTS": 1,
+  "PDN_MULTILAYER": 0,
+  "MAGIC_DEF_LABELS": 0,
+  "MAGIC_WRITE_LEF_PINONLY": 1
+}

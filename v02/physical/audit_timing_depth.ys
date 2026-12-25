@@ -1,0 +1,181 @@
+# =============================================================================
+# BRAAVOS v0.1 vs v0.2 Hybrid — Yosys Combinational Logic-Depth (`ltp`) Audit
+#
+# Measures exact maximum combinational gate depth (excluding FFs, latches, and
+# SRAM blackboxes) on both v0.1 (`src/`) and v0.2 (`v02/rtl/`) modules using:
+#   (A) Pure 2-input NAND/NOT mapping (`abc -g NAND`) — strictly apples-to-apples
+#       technology-independent depth matching `v02/synth_check.ys`.
+#   (B) Standard-cell CMOS gate mapping (`abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4`)
+#       — closely reflects IHP SG13CMOS5L mapped logic depth.
+#
+# Run from repository root:
+#   yosys -s v02/physical/audit_timing_depth.ys
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# v0.1: braavos_bit_engine
+# -----------------------------------------------------------------------------
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_store.v
+read_verilog src/braavos_bit_engine.v
+hierarchy -check -top braavos_bit_engine
+synth -top braavos_bit_engine -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v01.braavos_bit_engine [NAND] ===
+ltp -noff * t:$_DLATCH_* %d
+log === LTP_END: v01.braavos_bit_engine [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v01.braavos_bit_engine [CMOS] ===
+ltp -noff * t:$_DLATCH_* %d
+log === LTP_END: v01.braavos_bit_engine [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.1: braavos_byte_engine
+# -----------------------------------------------------------------------------
+read_verilog src/braavos_byte_engine.v
+hierarchy -check -top braavos_byte_engine
+synth -top braavos_byte_engine -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v01.braavos_byte_engine [NAND] ===
+ltp -noff * t:$_DLATCH_* %d
+log === LTP_END: v01.braavos_byte_engine [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v01.braavos_byte_engine [CMOS] ===
+ltp -noff * t:$_DLATCH_* %d
+log === LTP_END: v01.braavos_byte_engine [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.1: braavos_crc
+# -----------------------------------------------------------------------------
+read_verilog src/braavos_crc.v
+hierarchy -check -top braavos_crc
+synth -top braavos_crc -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v01.braavos_crc [NAND] ===
+ltp -noff * t:$_DLATCH_* %d
+log === LTP_END: v01.braavos_crc [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v01.braavos_crc [CMOS] ===
+ltp -noff * t:$_DLATCH_* %d
+log === LTP_END: v01.braavos_crc [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.1: tt_um_lucasew0_braavos (Full Flattened Top)
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_host_spi.v
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_crc.v
+read_verilog src/braavos_byte_engine.v
+read_verilog src/braavos_store.v
+read_verilog src/braavos_bit_engine.v
+read_verilog src/project.v
+hierarchy -check -top tt_um_lucasew0_braavos
+synth -top tt_um_lucasew0_braavos -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v01.tt_um_lucasew0_braavos [NAND] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d t:$_DLATCH_* %d
+log === LTP_END: v01.tt_um_lucasew0_braavos [NAND] ===
+write_json /tmp/braavos_v01_nand.json
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v01.tt_um_lucasew0_braavos [CMOS] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d t:$_DLATCH_* %d
+log === LTP_END: v01.tt_um_lucasew0_braavos [CMOS] ===
+write_json /tmp/braavos_v01_cmos.json
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.2: braavos_v02_barrel_core
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_fifo.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_barrel_core.v
+hierarchy -check -top braavos_v02_barrel_core
+synth -top braavos_v02_barrel_core -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v02.braavos_v02_barrel_core [NAND] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: v02.braavos_v02_barrel_core [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v02.braavos_v02_barrel_core [CMOS] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: v02.braavos_v02_barrel_core [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.2: braavos_v02_pin_fe
+# -----------------------------------------------------------------------------
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_pin_fe.v
+hierarchy -check -top braavos_v02_pin_fe
+synth -top braavos_v02_pin_fe -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v02.braavos_v02_pin_fe [NAND] ===
+ltp -noff *
+log === LTP_END: v02.braavos_v02_pin_fe [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v02.braavos_v02_pin_fe [CMOS] ===
+ltp -noff *
+log === LTP_END: v02.braavos_v02_pin_fe [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.2: braavos_v02_la_fuzzer
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_la_fuzzer.v
+hierarchy -check -top braavos_v02_la_fuzzer
+synth -top braavos_v02_la_fuzzer -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v02.braavos_v02_la_fuzzer [NAND] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: v02.braavos_v02_la_fuzzer [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v02.braavos_v02_la_fuzzer [CMOS] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: v02.braavos_v02_la_fuzzer [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# v0.2: tt_um_lucasew0_braavos_v02 (Full Flattened Top)
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_host_spi.v
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_crc.v
+read_verilog src/braavos_byte_engine.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_barrel_core.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_pin_fe.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_la_fuzzer.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_top.v
+hierarchy -check -top tt_um_lucasew0_braavos_v02
+synth -top tt_um_lucasew0_braavos_v02 -flatten
+abc -g NAND
+opt_clean -purge
+log === LTP_START: v02.tt_um_lucasew0_braavos_v02 [NAND] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: v02.tt_um_lucasew0_braavos_v02 [NAND] ===
+write_json /tmp/braavos_v02_nand.json
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: v02.tt_um_lucasew0_braavos_v02 [CMOS] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: v02.tt_um_lucasew0_braavos_v02 [CMOS] ===
+write_json /tmp/braavos_v02_cmos.json
+design -reset

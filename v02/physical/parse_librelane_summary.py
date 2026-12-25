@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""
+Compact LibreLane / OpenROAD Physical Summary Parser (<= 25 lines output).
+
+Parses either:
+  (A) A LibreLane run directory (e.g. `runs/wokwi` or `runs/RUN_*`) containing
+      `final/metrics.json`, OpenSTA corner reports (`max.rpt`, `min.rpt`),
+      `irdrop.rpt`, and `extendpowerstripes` logs, OR
+  (B) A single LibreLane / OpenROAD stdout log file.
+
+Prints a concise <= 25-line physical closure summary (die utilization, 3-corner
+setup/hold slacks, top-5 worst/failing timing paths, DRC/antenna/LVS/PDN/IR-drop
+sign-off status) to save ~5-10x LLM tokens during iterative 60 MHz closure.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+
+def _fmt_ns(val):
+    if val is None:
+        return "n/a"
+    return f"{val:+.3f} ns"
+
+
+def parse_sta_report_text(text: str, default_corner: str = "unknown"):
+    """Extract timing paths from OpenSTA report_checks text."""
+    paths = []
+    # Split by Startpoint: blocks
+    blocks = re.split(r"(?=^\s*Startpoint:\s+)", text, flags=re.M)
+    for blk in blocks:
+        ms = re.search(r"^\s*Startpoint:\s+(\S+)", blk, flags=re.M)
+        me = re.search(r"^\s*Endpoint:\s+(\S+)", blk, flags=re.M)
+        mk = re.search(r"^\s*([-\d.]+)\s+slack\s+\((MET|VIOLATED)\)", blk, flags=re.M)
+        if not (ms and me and mk):
+            continue
+        mg = re.search(r"^\s*Path Group:\s+(\S+)", blk, flags=re.M)
+        mt = re.search(r"^\s*Path Type:\s+(\S+)", blk, flags=re.M)
+        paths.append({
+            "start": ms.group(1),
+            "end": me.group(1),
+            "slack_ns": float(mk.group(1)),
+            "status": mk.group(2),
+            "group": mg.group(1) if mg else "clk",
+            "type": mt.group(1) if mt else "max",
+            "corner": default_corner,
+        })
+    return paths
+
+
+def parse_irdrop_text(text: str):
+    """Extract worst IR-drop (mV) and connectivity/short flags from OpenROAD PSM report."""
+    info = {"vdd_mv": None, "gnd_mv": None, "connected": None, "errors": 0}
+    cur_net = None
+    for line in text.splitlines():
+        mn = re.search(r"Net:\s*(\S+)|analyze_power_grid.*-net\s+(\S+)", line)
+        if mn:
+            cur_net = (mn.group(1) or mn.group(2)).upper()
+        md = re.search(r"Worstcase voltage:\s*([\d.eE+-]+)\s*V.*drop.*:\s*([\d.eE+-]+)\s*V", line, flags=re.I)
+        if not md:
+            md2 = re.search(r"Worstcase\s+(?:IR\s+)?drop:\s*([\d.eE+-]+)\s*(m?V)", line, flags=re.I)
+            if md2:
+                val = float(md2.group(1))
+                mv = val if md2.group(2).lower() == "mv" else val * 1000.0
+                if cur_net in ("VGND", "VSS", "GND"):
+                    info["gnd_mv"] = max(info["gnd_mv"] or 0.0, mv)
+                else:
+                    info["vdd_mv"] = max(info["vdd_mv"] or 0.0, mv)
+        else:
+            mv = float(md.group(2)) * 1000.0
+            if cur_net in ("VGND", "VSS", "GND"):
+                info["gnd_mv"] = max(info["gnd_mv"] or 0.0, mv)
+            else:
+                info["vdd_mv"] = max(info["vdd_mv"] or 0.0, mv)
+        if re.search(r"All shapes on net .* are connected|PSM-0040|0 unconnected", line, flags=re.I):
+            if info["connected"] is None:
+                info["connected"] = True
+        if re.search(r"PSM-0043|PSM-0069|unconnected|short", line, flags=re.I) and "0 unconnected" not in line.lower():
+            info["errors"] += 1
+            info["connected"] = False
+    return info
+
+
+def parse_run_dir(run_dir: Path):
+    summary = {
+        "source": str(run_dir),
+        "design": run_dir.name,
+        "util_pct": None,
+        "stdcell_util_pct": None,
+        "inst_count": None,
+        "wirelength_um": None,
+        "corners": {},  # corner -> {"setup_wns": f, "setup_tns": f, "hold_wns": f, "hold_tns": f}
+        "top_paths": [],
+        "drc_route": None,
+        "drc_klayout": None,
+        "antenna_vios": None,
+        "lvs_errors": None,
+        "sram_stripes": None,
+        "irdrop": {"vdd_mv": None, "gnd_mv": None, "connected": None, "errors": 0},
+    }
+
+    # 1. Load final/metrics.json (or newest metrics.json)
+    mfile = run_dir / "final" / "metrics.json"
+    if not mfile.exists():
+        cands = sorted(run_dir.glob("**/metrics.json"))
+        mfile = cands[-1] if cands else None
+    if mfile and mfile.exists():
+        m = json.loads(mfile.read_text(encoding="utf8"))
+        summary["design"] = m.get("design__name", summary["design"])
+        summary["util_pct"] = m.get("design__instance__utilization")
+        if summary["util_pct"] is not None and summary["util_pct"] <= 1.0:
+            summary["util_pct"] *= 100.0
+        summary["stdcell_util_pct"] = m.get("design__instance__utilization__stdcell")
+        if summary["stdcell_util_pct"] is not None and summary["stdcell_util_pct"] <= 1.0:
+            summary["stdcell_util_pct"] *= 100.0
+        summary["inst_count"] = m.get("design__instance__count")
+        summary["wirelength_um"] = m.get("route__wirelength")
+        summary["drc_route"] = m.get("route__drc_errors")
+        summary["drc_klayout"] = m.get("klayout__drc_error__count")
+        summary["antenna_vios"] = m.get("route__antenna_violation__count", m.get("antenna__violating__nets"))
+        summary["lvs_errors"] = m.get("design__lvs_error__count")
+
+        # Extract per-corner setup/hold WNS/TNS keys: timing__setup__ws__corner:<c>
+        for k, v in m.items():
+            if not isinstance(v, (int, float)):
+                continue
+            mc = re.match(r"timing__(setup|hold)__(ws|tns)__corner:(.+)$", k)
+            if mc:
+                kind, stat, corner = mc.groups()
+                cdict = summary["corners"].setdefault(corner, {})
+                cdict[f"{kind}_{'wns' if stat == 'ws' else 'tns'}"] = float(v)
+
+        # Fallback aggregate timing if no per-corner keys exist
+        if not summary["corners"] and ("timing__setup__ws" in m or "timing__hold__ws" in m):
+            summary["corners"]["default"] = {
+                "setup_wns": m.get("timing__setup__ws"),
+                "setup_tns": m.get("timing__setup__tns"),
+                "hold_wns": m.get("timing__hold__ws"),
+                "hold_tns": m.get("timing__hold__tns"),
+            }
+
+    # 2. Scan post-PNR STA reports for top-5 worst paths
+    sta_dirs = sorted(run_dir.glob("*stapostpnr*")) or sorted(run_dir.glob("*sta*"))
+    all_paths = []
+    if sta_dirs:
+        sta_dir = sta_dirs[-1]
+        for rpt in sorted(sta_dir.glob("**/*.rpt")):
+            if rpt.name not in ("max.rpt", "min.rpt", "checks.rpt"):
+                continue
+            corner = rpt.parent.name if rpt.parent != sta_dir else "default"
+            all_paths.extend(parse_sta_report_text(rpt.read_text(encoding="utf8", errors="ignore"), corner))
+    # Sort worst (most negative / smallest slack) first, prefer setup/max paths then any violated hold
+    all_paths.sort(key=lambda p: (0 if p["status"] == "VIOLATED" else 1, p["slack_ns"]))
+    summary["top_paths"] = all_paths[:5]
+
+    # 3. Scan IR-drop reports
+    ir_files = sorted(run_dir.glob("*irdropreport*/**/irdrop*.rpt")) + sorted(run_dir.glob("*irdropreport*/*.log"))
+    if ir_files:
+        combined = "\n".join(f.read_text(encoding="utf8", errors="ignore") for f in ir_files)
+        summary["irdrop"] = parse_irdrop_text(combined)
+
+    # 4. Scan ExtendPowerStripes log
+    pdn_logs = sorted(run_dir.glob("*extendpowerstripes*/*.log"))
+    if pdn_logs:
+        txt = pdn_logs[-1].read_text(encoding="utf8", errors="ignore")
+        vp = re.search(r"VPWR:\s*tidy:.*?(\d+)\s+stripes remain", txt)
+        vg = re.search(r"VGND:\s*tidy:.*?(\d+)\s+stripes remain", txt)
+        if vp or vg:
+            summary["sram_stripes"] = f"VPWR={vp.group(1) if vp else '?'} / VGND={vg.group(1) if vg else '?'}"
+
+    return summary
+
+
+def parse_log_file(log_path: Path):
+    txt = log_path.read_text(encoding="utf8", errors="ignore")
+    summary = {
+        "source": str(log_path),
+        "design": log_path.stem,
+        "util_pct": None,
+        "stdcell_util_pct": None,
+        "inst_count": None,
+        "wirelength_um": None,
+        "corners": {},
+        "top_paths": [],
+        "drc_route": None,
+        "drc_klayout": None,
+        "antenna_vios": None,
+        "lvs_errors": None,
+        "sram_stripes": None,
+        "irdrop": parse_irdrop_text(txt),
+    }
+
+    md = re.search(r"Design(?:\s+name)?:\s*(\S+)", txt)
+    if md:
+        summary["design"] = md.group(1)
+
+    mu = re.findall(r"(?:Design\s+utilization|design__instance__utilization)[^0-9]*([\d.]+)\s*%?", txt, flags=re.I)
+    if mu:
+        val = float(mu[-1])
+        summary["util_pct"] = val * 100.0 if val <= 1.0 else val
+
+    mi = re.findall(r"design__instance__count[^0-9]*(\d+)", txt)
+    if mi:
+        summary["inst_count"] = int(mi[-1])
+
+    mw = re.findall(r"(?:Total wire length|route__wirelength)[^0-9]*([\d.]+)", txt, flags=re.I)
+    if mw:
+        summary["wirelength_um"] = float(mw[-1])
+
+    # Per-corner WNS/TNS lines (LibreLane table or OpenSTA summary)
+    for m in re.finditer(
+        r"(nom_(?:slow|typ|fast)_\S+)\s+.*?(?:setup|max)[^-\d+]*([-\d.+]+).*?(?:hold|min)[^-\d+]*([-\d.+]+)",
+        txt,
+        flags=re.I,
+    ):
+        c = summary["corners"].setdefault(m.group(1), {})
+        c["setup_wns"] = float(m.group(2))
+        c["hold_wns"] = float(m.group(3))
+
+    for m in re.finditer(r"timing__(setup|hold)__(ws|tns)__corner:(\S+)\s*[:=]\s*([-\d.+]+)", txt):
+        kind, stat, corner, val = m.groups()
+        c = summary["corners"].setdefault(corner, {})
+        c[f"{kind}_{'wns' if stat == 'ws' else 'tns'}"] = float(val)
+
+    # Fallback WNS/TNS
+    if not summary["corners"]:
+        wns = re.findall(r"wns\s+(?:max\s+)?([-\d.]+)", txt, flags=re.I)
+        tns = re.findall(r"tns\s+(?:max\s+)?([-\d.]+)", txt, flags=re.I)
+        hwns = re.findall(r"(?:hold\s+wns|wns\s+min)\s+([-\d.]+)", txt, flags=re.I)
+        if wns or hwns:
+            summary["corners"]["default"] = {
+                "setup_wns": float(wns[-1]) if wns else None,
+                "setup_tns": float(tns[-1]) if tns else None,
+                "hold_wns": float(hwns[-1]) if hwns else None,
+            }
+
+    paths = parse_sta_report_text(txt, default_corner="log")
+    paths.sort(key=lambda p: (0 if p["status"] == "VIOLATED" else 1, p["slack_ns"]))
+    summary["top_paths"] = paths[:5]
+
+    for pat, key in [
+        (r"(?:Number of violations|route__drc_errors)[^0-9]*(\d+)", "drc_route"),
+        (r"klayout__drc_error__count[^0-9]*(\d+)", "drc_klayout"),
+        (r"(?:Found\s+(\d+)\s+pin\s+violations|route__antenna_violation__count[^0-9]*(\d+))", "antenna_vios"),
+        (r"(?:design__lvs_error__count|Total errors)[^0-9]*(\d+)", "lvs_errors"),
+    ]:
+        matches = re.findall(pat, txt, flags=re.I)
+        if matches:
+            last = matches[-1]
+            val = next(x for x in last if x) if isinstance(last, tuple) else last
+            summary[key] = int(val)
+
+    vp = re.search(r"VPWR:\s*tidy:.*?(\d+)\s+stripes remain", txt)
+    vg = re.search(r"VGND:\s*tidy:.*?(\d+)\s+stripes remain", txt)
+    if vp or vg:
+        summary["sram_stripes"] = f"VPWR={vp.group(1) if vp else '?'} / VGND={vg.group(1) if vg else '?'}"
+
+    return summary
+
+
+def format_compact_report(s: dict) -> str:
+    """Format strictly <= 25 lines of dense physical sign-off signal."""
+    lines = []
+    # Determine overall PASS/FAIL status
+    setup_fail = any((c.get("setup_wns") or 0.0) < 0.0 for c in s["corners"].values())
+    hold_fail = any((c.get("hold_wns") or 0.0) < 0.0 for c in s["corners"].values())
+    signoff_fail = any(
+        (s.get(k) or 0) > 0 for k in ("drc_route", "drc_klayout", "antenna_vios", "lvs_errors")
+    ) or s["irdrop"].get("errors", 0) > 0 or s["irdrop"].get("connected") is False
+    overall = "FAIL" if (setup_fail or hold_fail or signoff_fail) else "PASS"
+
+    lines.append(f"=== LIBRELANE PHYSICAL SUMMARY [{overall}] :: {s['design']} ===")
+    util_s = f"{s['util_pct']:.1f}%" if s["util_pct"] is not None else "n/a"
+    std_s = f"{s['stdcell_util_pct']:.1f}%" if s["stdcell_util_pct"] is not None else "n/a"
+    inst_s = f"{s['inst_count']:,}" if s["inst_count"] is not None else "n/a"
+    wl_s = f"{s['wirelength_um']:.0f} um" if s["wirelength_um"] is not None else "n/a"
+    lines.append(f"Area/Route : util={util_s} (stdcell={std_s}) | insts={inst_s} | WL={wl_s}")
+
+    # Corner timing table (up to 4 corners)
+    lines.append("Timing (STA):")
+    if s["corners"]:
+        for cname in sorted(s["corners"].keys())[:4]:
+            c = s["corners"][cname]
+            sw = _fmt_ns(c.get("setup_wns"))
+            st = _fmt_ns(c.get("setup_tns"))
+            hw = _fmt_ns(c.get("hold_wns"))
+            ht = _fmt_ns(c.get("hold_tns"))
+            tag = "VIO" if ((c.get("setup_wns") or 0) < 0 or (c.get("hold_wns") or 0) < 0) else "MET"
+            lines.append(f"  [{tag}] {cname:<22} setup WNS={sw} TNS={st} | hold WNS={hw} TNS={ht}")
+    else:
+        lines.append("  (no STA corner metrics found)")
+
+    # Top-5 worst/failing timing paths
+    lines.append("Top-5 Timing Paths:")
+    if s["top_paths"]:
+        for i, p in enumerate(s["top_paths"][:5], 1):
+            lines.append(
+                f"  {i}. [{p['status']:<8}] {p['slack_ns']:+.3f}ns ({p['corner']}/{p['type']}) "
+                f"{p['start']} -> {p['end']}"
+            )
+    else:
+        lines.append("  (no detailed path reports found)")
+
+    # Sign-off checklist
+    def _cnt(v):
+        return "n/a" if v is None else str(v)
+
+    ir = s["irdrop"]
+    vdd_s = f"{ir['vdd_mv']:.2f}mV" if ir["vdd_mv"] is not None else "n/a"
+    gnd_s = f"{ir['gnd_mv']:.2f}mV" if ir["gnd_mv"] is not None else "n/a"
+    conn_s = "OK" if ir["connected"] is True else ("FAIL" if ir["connected"] is False else "n/a")
+    lines.append(
+        f"Sign-Off   : RouteDRC={_cnt(s['drc_route'])} | KLayoutDRC={_cnt(s['drc_klayout'])} | "
+        f"Antenna={_cnt(s['antenna_vios'])} | LVS={_cnt(s['lvs_errors'])}"
+    )
+    lines.append(
+        f"PDN/IR-Drop: Stripes={s['sram_stripes'] or 'n/a'} | "
+        f"VDD={vdd_s} GND={gnd_s} | Conn={conn_s} (errs={ir['errors']})"
+    )
+
+    # Hard cap guarantee: <= 25 lines
+    assert len(lines) <= 25, f"Summary exceeded 25 lines ({len(lines)})"
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Compact <=25-line LibreLane/OpenROAD run summary parser.")
+    ap.add_argument("target", type=Path, help="LibreLane run directory OR OpenROAD/LibreLane log file")
+    ap.add_argument("--json", action="store_true", help="Emit JSON instead of compact text")
+    args = ap.parse_args()
+
+    if not args.target.exists():
+        print(f"ERROR: path not found: {args.target}", file=sys.stderr)
+        sys.exit(2)
+
+    summary = parse_run_dir(args.target) if args.target.is_dir() else parse_log_file(args.target)
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(format_compact_report(summary))
+
+
+if __name__ == "__main__":
+    main()
