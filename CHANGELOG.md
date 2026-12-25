@@ -4,6 +4,19 @@ All notable engineering milestones, empirical test results, and branches for the
 
 ---
 
+## [v0.2.0-rc.1] — In Progress (Wave 4: Pre-Tapeout RTL Fixes, 12+ Protocols, Autonomous Demos & Silicon Extensions)
+- **Track 4B (`wave4/novel-protocols-and-bridge`, `29c116a`) — COMPLETE (`6/6` PASS, ZERO RTL changes, bringing live RTL protocols to `12` + `2` autonomous demos!):**
+  - **Protocol #9 — WS2812B NeoPixel RGB LEDs (`800.000 kHz`):** 8 VLIW insns, **`0.0 ns` timing error (`0` clks)** across 48 bits (`0.400/0.850 µs` & `0.800/0.450 µs`) + `56.23 µs` reset.
+  - **Protocol #10 — PS/2 Keyboard/Mouse (Bidirectional OD):** Device→Host `[0x1C, 0xF0, 0x1C]` @ 15 kHz w/ odd parity + Host→Device RTS (`111.0 µs` CLK inhibit + `0xED` + HW ACK + `0xFA`), `0` OD violations across 252,825 clocks.
+  - **Protocol #11 — JTAG IEEE 1149.1 TAP Controller:** 1 thread driving all 4 wires @ 3.75 MHz across all 12 TAP states, reading `IDCODE=0x1BA00477`, shifting `IR` & `USER_DR`.
+  - **Protocol #12 — NEC IR Remote (`38 kHz` PDM):** Simultaneous baseband envelope + `37.975 kHz` carrier (`0.07%` off 38 kHz, `0` leaks) decoding 32-bit `addr=0x59 / cmd=0x1C`.
+  - **Killer Demo #1 — Zero-Host Autonomous `UART ↔ SPI` Hardware Bridge:** 3 threads + Byte-Engine bridging 6/6 bytes live (`UART→SPI = 0.33 µs`, end-to-end `3.42 µs`, `0` host SPI ops after launch).
+  - **Killer Demo #2 — Hardware Auto-Baud & Unknown-Protocol RE Engine:** 1 unmodified binary measured two unknown baud rates (`115,200` to `-0.03%`, `921,600` to `+0.16%`) on-chip via Pin-CLC + 24-bit TCAP, reconfigured `T0_DIV` dynamically, decoded `b'BRV2'` & `b'JST!'`, and captured **`755.4×` RLE-compressed** traces.
+- **Track 4A (`wave4/v02-rc1-fixes`) — Running:** Applying all 3 Wave 3 RTL fixes (`A_MEN` P0, `uo_obs_r` P1, `clc_scnt` erratum), full re-verification, and 1-command Tiny Tapeout staging script.
+- **Track 4C (`wave4/novel-silicon-extensions`) — Running:** Prototyping, simulating, and Yosys-benchmarking 4 next-gen silicon extensions (Majority-3 Glitch Filter, Thread Crossbar + Burst DMA, TCAM-Triggered Auto-Fuzzer, 4B/5B + Symbol-LUT Codec).
+
+---
+
 ## [v0.2.0-beta.1] — 2026-12-25 (Wave 3: Full 8-Protocol v0.2 RTL, 100% Mutation Score, 11 Q.E.D. Formal Proofs & Multi-SRAM Physical Readiness)
 Unified integration branch: **`v0.2-integrated`** (combines Wave 3A + 3B + 3C cleanly on top of `track2/v0.2-hybrid`).
 
