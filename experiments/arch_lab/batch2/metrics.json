@@ -1,0 +1,294 @@
+{
+  "clock_mhz": 60.0,
+  "protocols": [
+    "UART",
+    "SPI",
+    "I2C",
+    "CAN",
+    "USB_LS",
+    "10BASE-T",
+    "SWD",
+    "1-Wire"
+  ],
+  "candidates": {
+    "cand4_barrel_vliw": {
+      "passed_count": 8,
+      "total_protocols": 8,
+      "max_wire_mbps": 30.0,
+      "sram_macros": 2,
+      "est_cells": 11000,
+      "est_util_pct": "43-48%",
+      "protocols": {
+        "UART": {
+          "passed": true,
+          "summary": "UART 3.00Mbps decoded=['0xa5', '0x3c', '0x7e']",
+          "wheel": "[0,1,2,3]",
+          "insns": 19,
+          "code_bits": 608,
+          "flushes": 0,
+          "cycles": 623
+        },
+        "SPI": {
+          "passed": true,
+          "summary": "SPI tx=['0x9f', '0x1'] wire_rx=['0x5a', '0xc3'] arch_rx=['0x5a', '0xc3']",
+          "wheel": "[0,1,0,2]",
+          "insns": 10,
+          "code_bits": 320,
+          "flushes": 2,
+          "cycles": 91
+        },
+        "I2C": {
+          "passed": true,
+          "summary": "I2C addr=0x52 data=['0xa4'] acks_ok=True stretch_cyc=45",
+          "wheel": "[0,1,2,3]",
+          "insns": 28,
+          "code_bits": 896,
+          "flushes": 0,
+          "cycles": 1531
+        },
+        "CAN": {
+          "passed": true,
+          "summary": "CAN id=0x1f8 data=['0x0', '0xff'] crc=0x2edc(calc 0x2edc) stuff_bits=4 ack=0 | ArbLoss(coll=True, contender_ok=True)",
+          "wheel": "[0,1,2,3]",
+          "insns": 74,
+          "code_bits": 2368,
+          "flushes": 0,
+          "cycles": 3887
+        },
+        "USB_LS": {
+          "passed": true,
+          "summary": "USB-LS pid=0xc3 data=['0xff', '0x3f'] crc=0xafff(calc 0xafff) stuff=4 ack_wire=0xd2 ack_rx=0xd2",
+          "wheel": "[0,1,2,3]",
+          "insns": 94,
+          "code_bits": 3008,
+          "flushes": 0,
+          "cycles": 3017
+        },
+        "10BASE-T": {
+          "passed": true,
+          "summary": "10BASE-T 10Mbps tx=['0xde', '0xad', '0xbe', '0xef'] violations=0 rx=['0xca', '0xfe']",
+          "wheel": "[0,1,2] (TX+RX!)",
+          "insns": 9,
+          "code_bits": 288,
+          "flushes": 0,
+          "cycles": 351
+        },
+        "SWD": {
+          "passed": true,
+          "summary": "SWD req=0xa5 trn=(True,True) ack=1 data=0x2ba01477 arch_rx=0x2ba01477",
+          "wheel": "[0,1,2,3]",
+          "insns": 22,
+          "code_bits": 704,
+          "flushes": 0,
+          "cycles": 407
+        },
+        "1-Wire": {
+          "passed": true,
+          "summary": "1-Wire OD rst=54.3us pres=12.0us wr=0x33 rd=0xa5",
+          "wheel": "[0,1,2,3]",
+          "insns": 45,
+          "code_bits": 1440,
+          "flushes": 0,
+          "cycles": 15127
+        }
+      },
+      "tdm_study": {
+        "10baset_balanced_4slot_pass": false,
+        "10baset_balanced_4slot_msg": "10BASE-T too few bits=1, violations=1",
+        "10baset_3slot_concurrent_txrx_pass": true,
+        "10baset_3slot_concurrent_txrx_msg": "10BASE-T 10Mbps tx=['0xde', '0xad', '0xbe', '0xef'] violations=0 rx=['0xca', '0xfe']",
+        "10baset_turbo_pass": true,
+        "uart_turbo_30mbps_pass": true,
+        "uart_turbo_flushes": 6,
+        "jitter_even_0102_min_max_cyc": [
+          2,
+          2
+        ],
+        "jitter_uneven_0012_min_max_cyc": [
+          1,
+          3
+        ],
+        "concurrent_4thread_pass": true,
+        "concurrent_4thread_flushes": 0
+      }
+    },
+    "cand5_micro_cgra": {
+      "passed_strict_16tile": 3,
+      "passed_phy_assisted": 5,
+      "total_protocols": 8,
+      "max_wire_mbps": 30.0,
+      "sram_macros": 0,
+      "est_cells": 10000,
+      "est_util_pct": "31-36% (standalone 16-tile, 0 SRAM)",
+      "uart_30mbps_pass": true,
+      "protocols": {
+        "UART": {
+          "passed_strict_16tile": true,
+          "passed_phy_assisted": true,
+          "summary": "UART 3.00Mbps decoded=['0xa5', '0x3c', '0x7e']",
+          "tiles_used": 10,
+          "grid_limit": 16,
+          "gbus_used": 4,
+          "config_bits": 728,
+          "standalone_tiles_needed": 10,
+          "expanded_grid_pass": true
+        },
+        "SPI": {
+          "passed_strict_16tile": true,
+          "passed_phy_assisted": true,
+          "summary": "SPI tx=['0x9f', '0x1'] wire_rx=['0x5a', '0xc3'] arch_rx=['0x5a', '0xc3']",
+          "tiles_used": 8,
+          "grid_limit": 16,
+          "gbus_used": 3,
+          "config_bits": 604,
+          "standalone_tiles_needed": 8,
+          "expanded_grid_pass": true
+        },
+        "I2C": {
+          "passed_strict_16tile": false,
+          "passed_phy_assisted": false,
+          "summary": "OVERFLOW 16-tile limit (needs 20 tiles; expanded-grid functional=True: I2C addr=0x52 data=['0xa4'] acks_ok=True stretch_cyc=45)",
+          "tiles_used": 20,
+          "grid_limit": 20,
+          "gbus_used": 3,
+          "config_bits": 1348,
+          "standalone_tiles_needed": 20,
+          "expanded_grid_pass": true
+        },
+        "CAN": {
+          "passed_strict_16tile": false,
+          "passed_phy_assisted": true,
+          "summary": "PHY-ONLY PASS (13/16 tiles: CAN id=0x1f8 data=['0x0', '0xff'] crc=0x2edc(calc 0x2edc) stuff_bits=4 ack=0, ArbLoss=True); STANDALONE OVERFLOW (22>16 tiles)",
+          "tiles_used": 13,
+          "grid_limit": 16,
+          "gbus_used": 4,
+          "config_bits": 914,
+          "standalone_tiles_needed": 22,
+          "expanded_grid_pass": false
+        },
+        "USB_LS": {
+          "passed_strict_16tile": false,
+          "passed_phy_assisted": true,
+          "summary": "TX-PHY PASS (10/16 tiles: USB-LS pid=0xc3 data=['0xff', '0x3f'] crc=0xafff(calc 0xafff) stuff=4 ack_wire=0xd2 ack_rx=0xd2); STANDALONE TX+RX+FSM OVERFLOW (23>16 tiles)",
+          "tiles_used": 10,
+          "grid_limit": 16,
+          "gbus_used": 4,
+          "config_bits": 728,
+          "standalone_tiles_needed": 23,
+          "expanded_grid_pass": false
+        },
+        "10BASE-T": {
+          "passed_strict_16tile": true,
+          "passed_phy_assisted": true,
+          "summary": "10BASE-T 10Mbps tx=['0xde', '0xad', '0xbe', '0xef'] violations=0 rx=['0xca', '0xfe']",
+          "tiles_used": 10,
+          "grid_limit": 16,
+          "gbus_used": 3,
+          "config_bits": 728,
+          "standalone_tiles_needed": 10,
+          "expanded_grid_pass": true
+        },
+        "SWD": {
+          "passed_strict_16tile": false,
+          "passed_phy_assisted": false,
+          "summary": "OVERFLOW 16-tile limit (needs 19 tiles; expanded-grid functional=True: SWD req=0xa5 trn=(True,True) ack=1 data=0x2ba01477 arch_rx=0x2ba01477)",
+          "tiles_used": 19,
+          "grid_limit": 20,
+          "gbus_used": 4,
+          "config_bits": 1286,
+          "standalone_tiles_needed": 19,
+          "expanded_grid_pass": true
+        },
+        "1-Wire": {
+          "passed_strict_16tile": false,
+          "passed_phy_assisted": false,
+          "summary": "OVERFLOW 16-tile limit (Write-only PWM already uses 11/16 tiles; full Reset+Presence+Write+Read needs ~26 tiles due to 6 distinct 90..3240-cycle pulse thresholds)",
+          "tiles_used": 11,
+          "grid_limit": 16,
+          "gbus_used": 3,
+          "config_bits": 790,
+          "standalone_tiles_needed": 26,
+          "expanded_grid_pass": false
+        }
+      }
+    },
+    "cand6_tcam_reflex": {
+      "passed_strict_16rule": 7,
+      "passed_32rule": 8,
+      "total_protocols": 8,
+      "max_wire_mbps": 30.0,
+      "sram_macros": 1,
+      "est_cells_16r": 11200,
+      "est_cells_32r": 18500,
+      "est_util_pct": "40-45% (16r) / 62-68% (32r)",
+      "uart_30mbps_pass": true,
+      "protocols": {
+        "UART": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "UART 3.00Mbps decoded=['0xa5', '0x3c', '0x7e']",
+          "rules": 6,
+          "config_bits": 792,
+          "cycles": 620
+        },
+        "SPI": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "SPI tx=['0x9f', '0x1'] wire_rx=['0x5a', '0xc3'] arch_rx=['0x5a', '0xc3']",
+          "rules": 5,
+          "config_bits": 660,
+          "cycles": 65
+        },
+        "I2C": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "I2C addr=0x52 data=['0xa4'] acks_ok=True stretch_cyc=45",
+          "rules": 11,
+          "config_bits": 1452,
+          "cycles": 1245
+        },
+        "CAN": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "CAN id=0x1f8 data=['0x0', '0xff'] crc=0x2edc(calc 0x2edc) stuff_bits=4 ack=0 | ArbLoss(coll=True, contender_ok=True)",
+          "rules": 11,
+          "config_bits": 1452,
+          "cycles": 3900
+        },
+        "USB_LS": {
+          "passed_strict_16rule": false,
+          "passed_32rule": true,
+          "summary": "OVERFLOW 16-rule TCAM (needs 17 rules, +1 overflow; verified at 32-rule=True: USB-LS pid=0xc3 data=['0xff', '0x3f'] crc=0xafff(calc 0xafff) stuff=4 ack_wire=0xd2 ack_rx=0xd2)",
+          "rules": 17,
+          "config_bits": 2244,
+          "cycles": 3042
+        },
+        "10BASE-T": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "10BASE-T 10Mbps tx=['0xde', '0xad', '0xbe', '0xef'] violations=0 rx=['0xca', '0xfe']",
+          "rules": 9,
+          "config_bits": 1188,
+          "cycles": 339
+        },
+        "SWD": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "SWD req=0xa5 trn=(True,True) ack=1 data=0x2ba01477 arch_rx=0x2ba01477",
+          "rules": 16,
+          "config_bits": 2112,
+          "cycles": 279
+        },
+        "1-Wire": {
+          "passed_strict_16rule": true,
+          "passed_32rule": true,
+          "summary": "1-Wire OD rst=54.0us pres=12.0us wr=0x33 rd=0xa5",
+          "rules": 14,
+          "config_bits": 1848,
+          "cycles": 14572
+        }
+      }
+    }
+  },
+  "elapsed_sec": 1.543
+}

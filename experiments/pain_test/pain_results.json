@@ -1,0 +1,1428 @@
+{
+  "test_a1_can_tx_stuffing": {
+    "bug_confirmed": true,
+    "div": 8,
+    "word_hex": "0x03F2",
+    "two_tick_normal_bit_clks": 16,
+    "two_tick_stuff_bit_clks": [
+      8,
+      8
+    ],
+    "two_tick_pulses": [
+      [
+        0,
+        80
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        1,
+        80
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        32
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        16
+      ]
+    ],
+    "two_tick_expected_pulses": [
+      [
+        0,
+        80
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        1,
+        80
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        32
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        16
+      ]
+    ],
+    "three_tick_normal_bit_clks": 24,
+    "three_tick_stuff_bit_clks": [
+      8,
+      8
+    ],
+    "three_tick_pulses": [
+      [
+        0,
+        120
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        0,
+        24
+      ],
+      [
+        1,
+        120
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        24
+      ],
+      [
+        0,
+        48
+      ],
+      [
+        1,
+        24
+      ],
+      [
+        0,
+        24
+      ]
+    ]
+  },
+  "test_a2_usb_tx_stuffing": {
+    "bug_confirmed": true,
+    "div": 8,
+    "word_hex": "0x3F7E",
+    "normal_bit_clks": 16,
+    "stuff_bit_clks": [
+      8,
+      8
+    ],
+    "pulses": [
+      [
+        0,
+        112
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        0,
+        112
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        0,
+        16
+      ]
+    ]
+  },
+  "test_a3_rx_destuff_desync": {
+    "bug_confirmed": true,
+    "bit_clks": 16,
+    "can_wire_len": 18,
+    "usb_wire_len": 18,
+    "can": {
+      "dpll_0": {
+        "want_hex": "0x03f2",
+        "got_hex": "0x03e9",
+        "corrupted": true,
+        "err_flag": false,
+        "sample_offsets_in_16clk_bit": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "first_stuff_event_idx": 5,
+        "events": [
+          {
+            "rel_clk": 8,
+            "wire_bit_idx": 0,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 2
+          },
+          {
+            "rel_clk": 24,
+            "wire_bit_idx": 1,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 40,
+            "wire_bit_idx": 2,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          },
+          {
+            "rel_clk": 56,
+            "wire_bit_idx": 3,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 2
+          },
+          {
+            "rel_clk": 72,
+            "wire_bit_idx": 4,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 2
+          },
+          {
+            "rel_clk": 88,
+            "wire_bit_idx": 5,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 1,
+            "rx_run": 5,
+            "pc": 2
+          },
+          {
+            "rel_clk": 96,
+            "wire_bit_idx": 6,
+            "offset_in_bit": 0,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 112,
+            "wire_bit_idx": 7,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 128,
+            "wire_bit_idx": 8,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 144,
+            "wire_bit_idx": 9,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          },
+          {
+            "rel_clk": 160,
+            "wire_bit_idx": 10,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 2
+          },
+          {
+            "rel_clk": 176,
+            "wire_bit_idx": 11,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 2
+          },
+          {
+            "rel_clk": 192,
+            "wire_bit_idx": 12,
+            "offset_in_bit": 0,
+            "lin0": 0,
+            "is_stuff": 1,
+            "rx_run": 5,
+            "pc": 2
+          },
+          {
+            "rel_clk": 200,
+            "wire_bit_idx": 12,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 216,
+            "wire_bit_idx": 13,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          },
+          {
+            "rel_clk": 232,
+            "wire_bit_idx": 14,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 248,
+            "wire_bit_idx": 15,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 264,
+            "wire_bit_idx": 16,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          }
+        ]
+      },
+      "dpll_1": {
+        "want_hex": "0x03f2",
+        "got_hex": "0x03e9",
+        "corrupted": true,
+        "err_flag": false,
+        "sample_offsets_in_16clk_bit": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "first_stuff_event_idx": 5,
+        "events": [
+          {
+            "rel_clk": 8,
+            "wire_bit_idx": 0,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 2
+          },
+          {
+            "rel_clk": 24,
+            "wire_bit_idx": 1,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 40,
+            "wire_bit_idx": 2,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          },
+          {
+            "rel_clk": 56,
+            "wire_bit_idx": 3,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 2
+          },
+          {
+            "rel_clk": 72,
+            "wire_bit_idx": 4,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 2
+          },
+          {
+            "rel_clk": 88,
+            "wire_bit_idx": 5,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 1,
+            "rx_run": 5,
+            "pc": 2
+          },
+          {
+            "rel_clk": 96,
+            "wire_bit_idx": 6,
+            "offset_in_bit": 0,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 112,
+            "wire_bit_idx": 7,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 128,
+            "wire_bit_idx": 8,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 144,
+            "wire_bit_idx": 9,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          },
+          {
+            "rel_clk": 160,
+            "wire_bit_idx": 10,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 2
+          },
+          {
+            "rel_clk": 176,
+            "wire_bit_idx": 11,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 2
+          },
+          {
+            "rel_clk": 192,
+            "wire_bit_idx": 12,
+            "offset_in_bit": 0,
+            "lin0": 0,
+            "is_stuff": 1,
+            "rx_run": 5,
+            "pc": 2
+          },
+          {
+            "rel_clk": 200,
+            "wire_bit_idx": 12,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 216,
+            "wire_bit_idx": 13,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          },
+          {
+            "rel_clk": 232,
+            "wire_bit_idx": 14,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 248,
+            "wire_bit_idx": 15,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 2
+          },
+          {
+            "rel_clk": 264,
+            "wire_bit_idx": 16,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 2
+          }
+        ]
+      }
+    },
+    "usb": {
+      "dpll_0": {
+        "want_hex": "0x3f7e",
+        "got_hex": "0x7f7e",
+        "corrupted": true,
+        "err_flag": false,
+        "sample_offsets_in_16clk_bit": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          8
+        ],
+        "first_stuff_event_idx": 7,
+        "events": [
+          {
+            "rel_clk": 24,
+            "wire_bit_idx": 1,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 40,
+            "wire_bit_idx": 2,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 56,
+            "wire_bit_idx": 3,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 3
+          },
+          {
+            "rel_clk": 72,
+            "wire_bit_idx": 4,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 3
+          },
+          {
+            "rel_clk": 88,
+            "wire_bit_idx": 5,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 3
+          },
+          {
+            "rel_clk": 104,
+            "wire_bit_idx": 6,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 3
+          },
+          {
+            "rel_clk": 120,
+            "wire_bit_idx": 7,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 5,
+            "pc": 3
+          },
+          {
+            "rel_clk": 136,
+            "wire_bit_idx": 8,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 1,
+            "rx_run": 6,
+            "pc": 3
+          },
+          {
+            "rel_clk": 144,
+            "wire_bit_idx": 9,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 160,
+            "wire_bit_idx": 10,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 176,
+            "wire_bit_idx": 11,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 3
+          },
+          {
+            "rel_clk": 192,
+            "wire_bit_idx": 12,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 3
+          },
+          {
+            "rel_clk": 208,
+            "wire_bit_idx": 13,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 3
+          },
+          {
+            "rel_clk": 224,
+            "wire_bit_idx": 14,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 3
+          },
+          {
+            "rel_clk": 240,
+            "wire_bit_idx": 15,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 5,
+            "pc": 3
+          },
+          {
+            "rel_clk": 256,
+            "wire_bit_idx": 16,
+            "offset_in_bit": 0,
+            "lin0": 0,
+            "is_stuff": 1,
+            "rx_run": 6,
+            "pc": 3
+          },
+          {
+            "rel_clk": 264,
+            "wire_bit_idx": 16,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 280,
+            "wire_bit_idx": 17,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 3
+          }
+        ]
+      },
+      "dpll_1": {
+        "want_hex": "0x3f7e",
+        "got_hex": "0x7f7e",
+        "corrupted": true,
+        "err_flag": false,
+        "sample_offsets_in_16clk_bit": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          8,
+          8
+        ],
+        "first_stuff_event_idx": 7,
+        "events": [
+          {
+            "rel_clk": 24,
+            "wire_bit_idx": 1,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 40,
+            "wire_bit_idx": 2,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 56,
+            "wire_bit_idx": 3,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 3
+          },
+          {
+            "rel_clk": 72,
+            "wire_bit_idx": 4,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 3
+          },
+          {
+            "rel_clk": 88,
+            "wire_bit_idx": 5,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 3
+          },
+          {
+            "rel_clk": 104,
+            "wire_bit_idx": 6,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 3
+          },
+          {
+            "rel_clk": 120,
+            "wire_bit_idx": 7,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 5,
+            "pc": 3
+          },
+          {
+            "rel_clk": 136,
+            "wire_bit_idx": 8,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 1,
+            "rx_run": 6,
+            "pc": 3
+          },
+          {
+            "rel_clk": 144,
+            "wire_bit_idx": 9,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 160,
+            "wire_bit_idx": 10,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 176,
+            "wire_bit_idx": 11,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 3
+          },
+          {
+            "rel_clk": 192,
+            "wire_bit_idx": 12,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 2,
+            "pc": 3
+          },
+          {
+            "rel_clk": 208,
+            "wire_bit_idx": 13,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 3,
+            "pc": 3
+          },
+          {
+            "rel_clk": 224,
+            "wire_bit_idx": 14,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 4,
+            "pc": 3
+          },
+          {
+            "rel_clk": 240,
+            "wire_bit_idx": 15,
+            "offset_in_bit": 0,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 5,
+            "pc": 3
+          },
+          {
+            "rel_clk": 256,
+            "wire_bit_idx": 16,
+            "offset_in_bit": 0,
+            "lin0": 0,
+            "is_stuff": 1,
+            "rx_run": 6,
+            "pc": 3
+          },
+          {
+            "rel_clk": 264,
+            "wire_bit_idx": 16,
+            "offset_in_bit": 8,
+            "lin0": 0,
+            "is_stuff": 0,
+            "rx_run": 0,
+            "pc": 3
+          },
+          {
+            "rel_clk": 280,
+            "wire_bit_idx": 17,
+            "offset_in_bit": 8,
+            "lin0": 1,
+            "is_stuff": 0,
+            "rx_run": 1,
+            "pc": 3
+          }
+        ]
+      }
+    }
+  },
+  "test_b_diff_manchester_phase0": {
+    "bug_confirmed": true,
+    "tx_bytes": [
+      "0x3c",
+      "0xaa"
+    ],
+    "phase0_ok": 10,
+    "phase0_fail": 6,
+    "phase1_ok": 16,
+    "phase1_fail": 0,
+    "per_bit": [
+      {
+        "bit_idx": 0,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 1,
+          "diff_ok": false
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 1,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 1,
+          "diff_ok": false
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 2,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 3,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 0,
+          "diff_ok": false
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 4,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 0,
+          "diff_ok": false
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 5,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 0,
+          "diff_ok": false
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 6,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 7,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 1,
+          "diff_ok": false
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 8,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 9,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 10,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 11,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 12,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 13,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 14,
+        "data_bit": 1,
+        "ph0": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        }
+      },
+      {
+        "bit_idx": 15,
+        "data_bit": 0,
+        "ph0": {
+          "l0": 1,
+          "l1": 0,
+          "diff_ok": true
+        },
+        "ph1": {
+          "l0": 0,
+          "l1": 1,
+          "diff_ok": true
+        }
+      }
+    ]
+  },
+  "test_c_dpll_resync": {
+    "bug_confirmed": true,
+    "c1_resync_1tick_first_sample_clks": 16,
+    "c1_expected_midbit_clks": 8,
+    "c1_offsets_since_edge": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      16
+    ],
+    "c2_dpll_1tick": {
+      "nominal_16": {
+        "sym_clks": 16,
+        "samples_during_8_alternating_bits": 7,
+        "offsets_since_last_edge": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "fast_15": {
+        "sym_clks": 15,
+        "samples_during_8_alternating_bits": 0,
+        "offsets_since_last_edge": []
+      },
+      "slow_17": {
+        "sym_clks": 17,
+        "samples_during_8_alternating_bits": 7,
+        "offsets_since_last_edge": [
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16
+        ]
+      }
+    },
+    "c3a_man_1tick": {
+      "half16": {
+        "half_bit_clks": 16,
+        "want_hex": "0xa5",
+        "rxf_level": 1,
+        "got_hex": "0xb5",
+        "err_flag": true,
+        "sample_count": 16,
+        "first_8_offsets_since_edge": [
+          0,
+          16,
+          0,
+          16,
+          0,
+          16,
+          0,
+          0
+        ]
+      },
+      "half15_fast": {
+        "half_bit_clks": 15,
+        "want_hex": "0xa5",
+        "rxf_level": 0,
+        "got_hex": null,
+        "err_flag": false,
+        "sample_count": 7,
+        "first_8_offsets_since_edge": [
+          16,
+          16,
+          16,
+          16,
+          16,
+          16,
+          16
+        ]
+      }
+    },
+    "c3b_man_2tick_dly": {
+      "half16_nom": {
+        "half_bit_clks": 16,
+        "want_hex": "0xa5",
+        "rxf_level": 1,
+        "got_hex": "0xa5",
+        "err_flag": false,
+        "first_8_offsets_since_edge": [
+          8,
+          8,
+          24,
+          8,
+          24,
+          8,
+          24,
+          8
+        ]
+      },
+      "half15_1clk_early": {
+        "half_bit_clks": 15,
+        "want_hex": "0xa5",
+        "rxf_level": 0,
+        "got_hex": null,
+        "err_flag": true,
+        "first_8_offsets_since_edge": [
+          8,
+          16,
+          8,
+          24,
+          16,
+          8,
+          8,
+          24
+        ]
+      }
+    }
+  },
+  "test_d_10baset_60mhz": {
+    "wrap_div3": {
+      "ph0_clks": 3,
+      "ph1_clks": 3,
+      "bit_clks": 6,
+      "bitrate_mbps": 10.0,
+      "duty_pct": [
+        50.0,
+        50.0
+      ],
+      "stalled_forever_on_fifo_empty": true,
+      "stall_tail_clks": 187,
+      "stuck_pc": 0
+    },
+    "jmp_cases": {
+      "jmp_div3": {
+        "div": 3,
+        "ph0_clks": 3,
+        "ph1_clks": 6,
+        "bit_clks": 9,
+        "bitrate_mbps": 6.667,
+        "duty_pct": [
+          33.3,
+          66.7
+        ],
+        "clean_halt": true
+      },
+      "jmp_div2": {
+        "div": 2,
+        "ph0_clks": 2,
+        "ph1_clks": 4,
+        "bit_clks": 6,
+        "bitrate_mbps": 10.0,
+        "duty_pct": [
+          33.3,
+          66.7
+        ],
+        "clean_halt": true
+      },
+      "jmp_dly1_div1": {
+        "div": 1,
+        "ph0_clks": 2,
+        "ph1_clks": 3,
+        "bit_clks": 5,
+        "bitrate_mbps": 12.0,
+        "duty_pct": [
+          40.0,
+          60.0
+        ],
+        "clean_halt": true
+      }
+    }
+  },
+  "test_e_isa_wall_audit": [
+    {
+      "name": "Full I2C Controller (START/RepSTART/STOP/W/R/Stretch)",
+      "instructions": 59,
+      "store_limit": 32,
+      "fits_32": false,
+      "overflow": 27,
+      "assembled_ok": false,
+      "asm_error": "program ends at word 59, but a store holds 32 words",
+      "blockers": [
+        "Exceeds 32-word store limit (STORE_WORDS=32)",
+        "No WAIT timeout or multi-condition WAIT (cannot detect STOP/RepSTART while waiting on SCL edge in Target mode)",
+        "No TSR bit inspection / command dispatch (cannot decode R/W or command flags without hijacking doorbell/reflex)",
+        "No inter-engine trigger (cannot split Controller/Target or START-detector across engines without burning pins)"
+      ]
+    },
+    {
+      "name": "CAN 2.0A Transceiver (Arb + 5-bit Stuff + CRC-15 + ACK + EOF)",
+      "instructions": 43,
+      "store_limit": 32,
+      "fits_32": false,
+      "overflow": 11,
+      "assembled_ok": false,
+      "asm_error": "program ends at word 43, but a store holds 32 words",
+      "blockers": [
+        "Exceeds 32-word store limit (STORE_WORDS=32) even for TX-only (RX requires another engine)",
+        "TX bit-stuffing replay skips `in` + `jmp` in loop -> stuff bit is 1 tick instead of 2-3 ticks (Test A)",
+        "RX destuffing replay skips `jmp` -> permanent 0.5-bit/stuff-bit phase slip (Test A)",
+        "Static tx_thr CSR (E_SHIFT) cannot switch field widths (13b arb / 6b ctrl / 8b data / 15b CRC) without halting or byte-engine CSR race",
+        "`out l0 0/1` bypasses stuff run-length tracker (SOF must go through TSR); `mode` does not clear tx_last/rx_last",
+        "No `coll` or `err` event bit in `be_events[7:0]` (byte-engine cannot wake on arbitration loss without explicit `irq`)"
+      ]
+    },
+    {
+      "name": "USB 1.1 Low-Speed Device (NRZI + 6-ones Stuff + SE0 + Turnaround)",
+      "instructions": 34,
+      "store_limit": 32,
+      "fits_32": false,
+      "overflow": 2,
+      "assembled_ok": false,
+      "asm_error": "program ends at word 34, but a store holds 32 words",
+      "blockers": [
+        "Exceeds 32-word store limit (STORE_WORDS=32)",
+        "NO dynamic `oe` instruction (`lane_oe` is static CSR `E_LANECFG` when `od=0`) -> impossible to turn around push-pull D+/D- within USB EOP-to-response budget without byte-engine CSR intervention",
+        "No multi-lane SE0 check (`l0==0 && l1==0`) inside RX loop -> extra `jmp pin` instructions make bit timing data-dependent",
+        "TX/RX 6-ones stuffing replay breaks bit width & RX sync in any multi-instruction loop (Test A)",
+        "DPLL reloads full `div_i` (100% bit period) instead of `div_i/2` (50%), breaking 1-tick/bit RX clock recovery (Test C)"
+      ]
+    },
+    {
+      "name": "ARM SWD Host (Header TX + Trn + ACK RX + Trn + 32b R/W)",
+      "instructions": 40,
+      "store_limit": 32,
+      "fits_32": false,
+      "overflow": 8,
+      "assembled_ok": false,
+      "asm_error": "program ends at word 40, but a store holds 32 words",
+      "blockers": [
+        "Exceeds 32-word store limit (STORE_WORDS=32)",
+        "NO dynamic `oe` instruction -> CANNOT switch push-pull SWDIO between TX and Hi-Z during the mandatory 1-SWCLK Turnaround (`Trn`) cycle",
+        "No `jmp` side-set or delay -> 3-tick loop (`out side 0` + `nop side 1` + `jmp`) creates asymmetric 33%/67% SWCLK duty cycle",
+        "No TSR bit inspection -> cannot branch on RnW header bit without byte-engine doorbell"
+      ]
+    },
+    {
+      "name": "1-Wire Controller (Reset + Presence + Write-0/1 + Read)",
+      "instructions": 29,
+      "store_limit": 32,
+      "fits_32": true,
+      "overflow": 0,
+      "assembled_ok": true,
+      "asm_error": "",
+      "blockers": [
+        "Fits in 32 words (controller-only polling), BUT 1-Wire Target/Slave mode and robust bus-short/presence pulse-width measurement are blocked",
+        "No WAIT timeout -> waiting for slave presence or master reset pulse hangs forever if bus is disconnected",
+        "No pulse-width capture timer / counter-on-pin -> cannot measure variable pulse widths directly (must fixed-delay sample)",
+        "No dynamic divider or >7-tick `dly` -> 480 us reset pulse wastes 2 instructions on spin-loop (`ld x 78` + `jmp x--`)"
+      ]
+    }
+  ]
+}

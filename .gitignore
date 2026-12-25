@@ -15,3 +15,7 @@ __pycache__/
 test/sim_build/
 test/results.xml
 test/tb.fst
+experiments/**/sim_build/
+experiments/**/results.xml
+*.vvp
+

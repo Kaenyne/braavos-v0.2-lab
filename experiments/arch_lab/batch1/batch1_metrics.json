@@ -1,0 +1,495 @@
+{
+  "C1_VLIW_CLC": {
+    "protocols": {
+      "UART": {
+        "pass": true,
+        "words": 5,
+        "bits": 160,
+        "loc": 7,
+        "rate_mbps": 1.0,
+        "detail": "TX ['0x55', '0xa3']"
+      },
+      "SPI": {
+        "pass": true,
+        "words": 5,
+        "bits": 160,
+        "loc": 7,
+        "rate_mbps": 15.0,
+        "detail": "Full-duplex @ 15 Mbps SCK! RX=['0x5a', '0xc3']"
+      },
+      "I2C": {
+        "pass": true,
+        "words": 16,
+        "bits": 512,
+        "loc": 18,
+        "rate_mbps": 1.0,
+        "detail": "OD=clean, Stretch=25cyc OK, CLC0 STOP @ cyc 742"
+      },
+      "CAN 2.0A": {
+        "pass": true,
+        "words": 13,
+        "bits": 416,
+        "loc": 16,
+        "rate_mbps": 1.0,
+        "detail": "ID=0x123 CRC=0x63e6 stuff=5b ArbWin+Loss OK"
+      },
+      "USB 1.1 LS": {
+        "pass": true,
+        "words": 18,
+        "bits": 576,
+        "loc": 20,
+        "rate_mbps": 1.5,
+        "detail": "DATA0 stuff=4b + Turnaround + RX ACK(0xD2) via CLC2 trap"
+      },
+      "10BASE-T": {
+        "pass": true,
+        "words": 12,
+        "bits": 384,
+        "loc": 14,
+        "rate_mbps": 10.0,
+        "detail": "10 Mbps (3 clk/half-bit) CRC32=0x7c9ca35a, 0 hardcoded Manchester!"
+      },
+      "ARM SWD": {
+        "pass": true,
+        "words": 19,
+        "bits": 608,
+        "loc": 21,
+        "rate_mbps": 7.5,
+        "detail": "0 contention, ACK=OK, IDCODE=0x2ba01477"
+      },
+      "1-Wire": {
+        "pass": true,
+        "words": 27,
+        "bits": 864,
+        "loc": 29,
+        "rate_mbps": 0.015,
+        "detail": "Reset=481us Pres=120us TX=0xCC RX=0x5A"
+      }
+    },
+    "max_wire_mbps": 60.0,
+    "max_spi_mbps": 15.0,
+    "max_manch_mbps": 30.0
+  },
+  "C2_SRAM_FSM_lat1": {
+    "protocols": {
+      "UART": {
+        "pass": true,
+        "states": 5,
+        "words": 20,
+        "bits": 640,
+        "loc": 8,
+        "rate_mbps": 1.0,
+        "detail": "TX ['0x55', '0xa3'], 5 states"
+      },
+      "SPI": {
+        "pass": true,
+        "states": 4,
+        "words": 16,
+        "bits": 512,
+        "loc": 6,
+        "rate_mbps": 7.5,
+        "detail": "Full-duplex RX=['0x5a', '0xc3'], 4 states"
+      },
+      "I2C": {
+        "pass": true,
+        "states": 12,
+        "words": 48,
+        "bits": 1536,
+        "loc": 17,
+        "rate_mbps": 1.0,
+        "detail": "OD=clean, Stretch=25cyc OK, 12 states"
+      },
+      "CAN 2.0A": {
+        "pass": true,
+        "states": 19,
+        "words": 76,
+        "bits": 2432,
+        "loc": 41,
+        "rate_mbps": 1.0,
+        "detail": "0 hardcoded stuffer! 19 states (76/512 entries), stuff=5b, ArbWin+Loss OK"
+      },
+      "USB 1.1 LS": {
+        "pass": true,
+        "states": 19,
+        "words": 76,
+        "bits": 2432,
+        "loc": 42,
+        "rate_mbps": 1.5,
+        "detail": "0 hardcoded NRZI/stuff! 19 states (76/512 entries), RX ACK=0xD2"
+      },
+      "10BASE-T": {
+        "pass": true,
+        "states": 8,
+        "words": 32,
+        "bits": 1024,
+        "loc": 20,
+        "rate_mbps": 10.0,
+        "detail": "10 Mbps (lat=1), 8 states, CRC32=0x7c9ca35a"
+      },
+      "ARM SWD": {
+        "pass": true,
+        "states": 14,
+        "words": 56,
+        "bits": 1792,
+        "loc": 18,
+        "rate_mbps": 6.0,
+        "detail": "0 contention, IDCODE=0x2ba01477, 14 states"
+      },
+      "1-Wire": {
+        "pass": true,
+        "states": 13,
+        "words": 52,
+        "bits": 1664,
+        "loc": 19,
+        "rate_mbps": 0.015,
+        "detail": "Reset=480us TX=0xCC RX=0x5A, 13 states (needed 4-preset timer chaining)"
+      }
+    },
+    "sram_latency": 1,
+    "max_wire_mbps": 60.0,
+    "max_spi_mbps": 15.0,
+    "max_manch_mbps": 30.0,
+    "explosion_analysis": [
+      {
+        "protocol": "UART (8N1, 1 Mbps)",
+        "raw_states": 600,
+        "raw_entries": 1200,
+        "raw_fits_512": false,
+        "reason": "60 clks/bit timer unrolls into 600 sequential states without a hold timer"
+      },
+      {
+        "protocol": "SPI Full-Duplex (16b)",
+        "raw_states": 128,
+        "raw_entries": 512,
+        "raw_fits_512": true,
+        "reason": "Fits 512 entries ONLY for fixed 16-bit transfers at low divider; variable length explodes"
+      },
+      {
+        "protocol": "Full I2C (2B + stretch)",
+        "raw_states": 600,
+        "raw_entries": 2400,
+        "raw_fits_512": false,
+        "reason": "Bit count x phase x clock period = 2,400 entries (4.7x over 512-entry SRAM)"
+      },
+      {
+        "protocol": "CAN 2.0A (stuff+arb+CRC)",
+        "raw_states": 640,
+        "raw_entries": 2560,
+        "raw_fits_512": false,
+        "reason": "Product of frame_pos(64) x last_bit(2) x stuff_run(5) = 640 states = 2,560 entries EVEN WITH timer"
+      },
+      {
+        "protocol": "USB 1.1 LS (NRZI+stuff+RX)",
+        "raw_states": 672,
+        "raw_entries": 2688,
+        "raw_fits_512": false,
+        "reason": "Product of bit_pos x NRZI(2) x ones_run(6) = 672 states = 2,688 entries EVEN WITH timer"
+      },
+      {
+        "protocol": "10BASE-T Ethernet (88b)",
+        "raw_states": 528,
+        "raw_entries": 1056,
+        "raw_fits_512": false,
+        "reason": "Even tiny 4-byte frame unrolls to 1,056 entries without cnt; real 1500B MTU = 72,000+ states"
+      },
+      {
+        "protocol": "ARM SWD (45-clk txn)",
+        "raw_states": 450,
+        "raw_entries": 900,
+        "raw_fits_512": false,
+        "reason": "900 entries without bit counter/timer"
+      },
+      {
+        "protocol": "1-Wire (60 MHz pulses)",
+        "raw_states": 91200,
+        "raw_entries": 182400,
+        "raw_fits_512": false,
+        "reason": "480 us reset alone = 28,800 cycles @ 60 MHz (178x larger than 512-entry SRAM!)"
+      }
+    ]
+  },
+  "C2_SRAM_FSM_lat2": {
+    "protocols": {
+      "UART": {
+        "pass": true,
+        "states": 5,
+        "words": 20,
+        "bits": 640,
+        "loc": 8,
+        "rate_mbps": 1.0,
+        "detail": "TX ['0x55', '0xa3'], 5 states"
+      },
+      "SPI": {
+        "pass": true,
+        "states": 4,
+        "words": 16,
+        "bits": 512,
+        "loc": 6,
+        "rate_mbps": 7.5,
+        "detail": "Full-duplex RX=['0x5a', '0xc3'], 4 states"
+      },
+      "I2C": {
+        "pass": true,
+        "states": 12,
+        "words": 48,
+        "bits": 1536,
+        "loc": 17,
+        "rate_mbps": 1.0,
+        "detail": "OD=clean, Stretch=25cyc OK, 12 states"
+      },
+      "CAN 2.0A": {
+        "pass": true,
+        "states": 19,
+        "words": 76,
+        "bits": 2432,
+        "loc": 41,
+        "rate_mbps": 1.0,
+        "detail": "0 hardcoded stuffer! 19 states (76/512 entries), stuff=5b, ArbWin+Loss OK"
+      },
+      "USB 1.1 LS": {
+        "pass": true,
+        "states": 19,
+        "words": 76,
+        "bits": 2432,
+        "loc": 42,
+        "rate_mbps": 1.5,
+        "detail": "0 hardcoded NRZI/stuff! 19 states (76/512 entries), RX ACK=0xD2"
+      },
+      "10BASE-T": {
+        "pass": true,
+        "states": 8,
+        "words": 32,
+        "bits": 1024,
+        "loc": 20,
+        "rate_mbps": 10.0,
+        "detail": "10 Mbps (lat=2), 8 states, CRC32=0x7c9ca35a"
+      },
+      "ARM SWD": {
+        "pass": true,
+        "states": 14,
+        "words": 56,
+        "bits": 1792,
+        "loc": 18,
+        "rate_mbps": 6.0,
+        "detail": "0 contention, IDCODE=0x2ba01477, 14 states"
+      },
+      "1-Wire": {
+        "pass": true,
+        "states": 13,
+        "words": 52,
+        "bits": 1664,
+        "loc": 19,
+        "rate_mbps": 0.015,
+        "detail": "Reset=480us TX=0xCC RX=0x5A, 13 states (needed 4-preset timer chaining)"
+      }
+    },
+    "sram_latency": 2,
+    "max_wire_mbps": 30.0,
+    "max_spi_mbps": 15.0,
+    "max_manch_mbps": 15.0,
+    "explosion_analysis": [
+      {
+        "protocol": "UART (8N1, 1 Mbps)",
+        "raw_states": 600,
+        "raw_entries": 1200,
+        "raw_fits_512": false,
+        "reason": "60 clks/bit timer unrolls into 600 sequential states without a hold timer"
+      },
+      {
+        "protocol": "SPI Full-Duplex (16b)",
+        "raw_states": 128,
+        "raw_entries": 512,
+        "raw_fits_512": true,
+        "reason": "Fits 512 entries ONLY for fixed 16-bit transfers at low divider; variable length explodes"
+      },
+      {
+        "protocol": "Full I2C (2B + stretch)",
+        "raw_states": 600,
+        "raw_entries": 2400,
+        "raw_fits_512": false,
+        "reason": "Bit count x phase x clock period = 2,400 entries (4.7x over 512-entry SRAM)"
+      },
+      {
+        "protocol": "CAN 2.0A (stuff+arb+CRC)",
+        "raw_states": 640,
+        "raw_entries": 2560,
+        "raw_fits_512": false,
+        "reason": "Product of frame_pos(64) x last_bit(2) x stuff_run(5) = 640 states = 2,560 entries EVEN WITH timer"
+      },
+      {
+        "protocol": "USB 1.1 LS (NRZI+stuff+RX)",
+        "raw_states": 672,
+        "raw_entries": 2688,
+        "raw_fits_512": false,
+        "reason": "Product of bit_pos x NRZI(2) x ones_run(6) = 672 states = 2,688 entries EVEN WITH timer"
+      },
+      {
+        "protocol": "10BASE-T Ethernet (88b)",
+        "raw_states": 528,
+        "raw_entries": 1056,
+        "raw_fits_512": false,
+        "reason": "Even tiny 4-byte frame unrolls to 1,056 entries without cnt; real 1500B MTU = 72,000+ states"
+      },
+      {
+        "protocol": "ARM SWD (45-clk txn)",
+        "raw_states": 450,
+        "raw_entries": 900,
+        "raw_fits_512": false,
+        "reason": "900 entries without bit counter/timer"
+      },
+      {
+        "protocol": "1-Wire (60 MHz pulses)",
+        "raw_states": 91200,
+        "raw_entries": 182400,
+        "raw_fits_512": false,
+        "reason": "480 us reset alone = 28,800 cycles @ 60 MHz (178x larger than 512-entry SRAM!)"
+      }
+    ]
+  },
+  "C3_XMOS_LA": {
+    "protocols": {
+      "UART": {
+        "pass": true,
+        "words": 11,
+        "bits": 264,
+        "loc": 13,
+        "rate_mbps": 1.0,
+        "detail": "TX ['0x55', '0xa3'], LA=17w (75.59x RLE)"
+      },
+      "SPI": {
+        "pass": true,
+        "words": 12,
+        "bits": 288,
+        "loc": 14,
+        "rate_mbps": 10.0,
+        "detail": "Full-duplex @ 10 Mbps SCK, RX=['0x5a', '0xc3'], LA=45w"
+      },
+      "I2C": {
+        "pass": true,
+        "words": 24,
+        "bits": 576,
+        "loc": 26,
+        "rate_mbps": 1.0,
+        "detail": "OD=clean, Stretch=25cyc OK, LA=55w (16.84x RLE)"
+      },
+      "CAN 2.0A": {
+        "pass": true,
+        "words": 22,
+        "bits": 528,
+        "loc": 25,
+        "rate_mbps": 1.0,
+        "detail": "CRC=0x63e6 stuff=5b ArbWin+Loss OK, LA=29w (137.48x)"
+      },
+      "USB 1.1 LS": {
+        "pass": true,
+        "words": 24,
+        "bits": 576,
+        "loc": 26,
+        "rate_mbps": 1.5,
+        "detail": "DATA0+Turnaround+RX ACK(0xD2) via SELECT_IN_AT, LA=38w (77.63x)"
+      },
+      "10BASE-T": {
+        "pass": true,
+        "words": 19,
+        "bits": 456,
+        "loc": 21,
+        "rate_mbps": 10.0,
+        "detail": "10 Mbps (2-entry timed queue!), CRC32=0x7c9ca35a, LA=119w (4.72x)"
+      },
+      "ARM SWD": {
+        "pass": true,
+        "words": 31,
+        "bits": 744,
+        "loc": 33,
+        "rate_mbps": 6.0,
+        "detail": "0 contention, IDCODE=0x2ba01477, LA=112w"
+      },
+      "1-Wire": {
+        "pass": true,
+        "words": 22,
+        "bits": 528,
+        "loc": 24,
+        "rate_mbps": 0.015,
+        "detail": "0 delay loops! Reset=480us, LA=495w (244.91x RLE!)"
+      }
+    },
+    "la_stats": {
+      "UART": {
+        "sram_words_used": 17,
+        "sram_capacity": 512,
+        "cycles_captured": 1285,
+        "compression_ratio": 75.59,
+        "overflowed": false
+      },
+      "SPI": {
+        "sram_words_used": 45,
+        "sram_capacity": 512,
+        "cycles_captured": 123,
+        "compression_ratio": 2.73,
+        "overflowed": false
+      },
+      "I2C": {
+        "sram_words_used": 55,
+        "sram_capacity": 512,
+        "cycles_captured": 926,
+        "compression_ratio": 16.84,
+        "overflowed": false
+      },
+      "CAN 2.0A": {
+        "sram_words_used": 29,
+        "sram_capacity": 512,
+        "cycles_captured": 3987,
+        "compression_ratio": 137.48,
+        "overflowed": false
+      },
+      "USB 1.1 LS": {
+        "sram_words_used": 38,
+        "sram_capacity": 512,
+        "cycles_captured": 2950,
+        "compression_ratio": 77.63,
+        "overflowed": false
+      },
+      "10BASE-T": {
+        "sram_words_used": 119,
+        "sram_capacity": 512,
+        "cycles_captured": 562,
+        "compression_ratio": 4.72,
+        "overflowed": false
+      },
+      "ARM SWD": {
+        "sram_words_used": 112,
+        "sram_capacity": 512,
+        "cycles_captured": 485,
+        "compression_ratio": 4.33,
+        "overflowed": false
+      },
+      "1-Wire": {
+        "sram_words_used": 495,
+        "sram_capacity": 512,
+        "cycles_captured": 121231,
+        "compression_ratio": 244.91,
+        "overflowed": false
+      }
+    },
+    "fuzzer": {
+      "CAN_CRC_flip": {
+        "pass": true,
+        "glitches": 1,
+        "detected": true
+      },
+      "CAN_stuff_fault": {
+        "pass": true,
+        "glitches": 1,
+        "detected": true
+      },
+      "I2C_stretch_inject": {
+        "pass": true,
+        "glitches": 1,
+        "recovered": true
+      }
+    },
+    "max_wire_mbps": 30.0,
+    "max_spi_mbps": 10.0,
+    "max_manch_mbps": 15.0
+  }
+}
