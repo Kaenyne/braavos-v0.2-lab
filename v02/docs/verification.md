@@ -14,9 +14,9 @@ model (`test/sram_model/`).
 |---|---|---|---|
 | Strict RTL lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` and `iverilog -g2005 -Wall ...` | 0 warnings, 0 errors | `.github/workflows/v02_verify.yaml` |
 | Core RTL suite | `make -C v02/test` | 7/7 pass | `v02/test/test_v02.py` |
-| Core protocol suite (8 protocols + RP2350 loader) | `make -C v02/test protocols` | 9/9 pass | `v02/test/test_v02_protocols.py` |
+| Core protocol suite (8 protocols + USB RX + RP2350 loader) | `make -C v02/test protocols` | 10/10 pass | `v02/test/test_v02_protocols.py` |
 | Novel protocol & demo suite (4 protocols + 2 demos) | `make -C v02/test novel` | 6/6 pass | `v02/test/test_v02_novel.py` |
-| Python SW, PDN & log-parser unit tests | `pytest -v v02/sw/test_rp2350_loader.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 24/24 pass (16 + 5 + 3) | `v02/sw/`, `v02/physical/` |
+| Python SW, assembler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 64/64 pass (40 + 16 + 5 + 3) | `v02/sw/`, `v02/physical/` |
 | Formal SAT proofs | `python3 v02/verif/formal/run_formal_v02.py` | 5/5 syntax pass; 12/12 Q.E.D. | `v02/verif/formal_v02_results.json` |
 | Multi-thread differential fuzzer | `python3 v02/verif/fuzz_v02_barrel.py` | 120/120 pass, 0 mismatches, 0 errata | `v02/verif/fuzz_v02_results.json` |
 | Independent wire-level VCD checks | `python3 v02/verif/vcd_verify_v02.py` | 5/5 pass, 0 violations | `v02/verif/vcd_verify_v02_results.json` |
@@ -25,7 +25,7 @@ model (`test/sram_model/`).
 
 ## 2. RTL simulation suites (`v02/test/`)
 
-All 22 cocotb RTL tests run against `tt_um_lucasew0_braavos_v02` and four instances of the
+All 23 cocotb RTL tests run against `tt_um_lucasew0_braavos_v02` and four instances of the
 behavioral IHP `512x16` SRAM model at 60 MHz. Testbenches check three wire-safety invariants on
 every clock cycle: zero power-on pin glitches on idle-high signals, zero open-drain
 `uio_oe & uio_out` violations, and zero half-duplex bus contention cycles (`uio_oe & uio_ext_oe`).
@@ -36,16 +36,20 @@ every clock cycle: zero power-on pin glitches on idle-high signals, zero open-dr
   logic analyzer capture (31.9x compression) + 1-cycle glitch injection, 60 MHz single-thread
   `RPT` mode + 4-thread concurrency, and steady-high Pin-CLC saturation regression (>400 cycles,
   sustain 4 and 127, 0 spurious re-triggers).
-- **Core protocols (`test_v02_protocols.py`, 9/9):** Full-duplex UART (115.2 kbaud and
-  1.5 Mbps), SPI modes 0-3 (3.75 MHz, 0 power-on glitches), full I2C controller + target
-  (375 kHz, 1-cycle TCAM ACK, 2.0 us clock stretch, 1-cycle Pin-CLC STOP), CAN 2.0A (1.0 Mbps,
-  uniform 60-cycle bit width across 5 stuff bits, byte-engine hardware CRC-15 `0x6A9F`, RX
-  syndrome `0x0000`, 1-cycle TCAM arbitration kill), USB 1.1 Low-Speed (1.5 Mbps NRZI + 6-ones
-  stuffing + CRC-16 `0x9F3F` + 80-cycle SE0 + turnaround + ACK), full-duplex 10BASE-T
-  (10.0 Mbps, 384/384 active cycles with `l1 == ~l0`, dual hardware CRC-32), ARM SWD ADIv5 DPIDR
+- **Core protocols (`test_v02_protocols.py`, 10/10):** Full-duplex UART (115.2 kbaud including
+  +/-1.5% sender clock drift stress and 1.5 Mbps), SPI modes 0-3 (3.75 MHz, 0 power-on glitches),
+  full I2C controller + re-entrant target with on-chip 7-bit address matching (single loaded
+  image ACKs `0x50` + multi-byte data + 2.0 us clock stretch and NACKs `0x51`, with 1-cycle
+  Pin-CLC STOP), CAN 2.0A (1.0 Mbps, uniform 60-cycle bit width across 5 stuff bits, byte-engine
+  hardware CRC-15 `0x6A9F`, RX syndrome `0x0000`, 1-cycle TCAM arbitration kill), USB 1.1
+  Low-Speed TX + turnaround ACK (1.5 Mbps NRZI + 6-ones stuffing + CRC-16 `0x9F3F` + 80-cycle
+  SE0) plus standalone USB 1.1 LS RX (`test_05b`: on-chip NRZI decode + 6-ones destuffing +
+  live hardware CRC-16 `0xB001` check and bad-CRC rejection across variable-length stuffed
+  packets), full-duplex 10BASE-T across all 3 initial arrival phases (`phase_offset = 0, 1, 2`,
+  10.0 Mbps, 384/384 active cycles with `l1 == ~l0`, dual hardware CRC-32), ARM SWD ADIv5 DPIDR
   read (`0x2BA01477`), 1-Wire at real 60 MHz timings (480 us reset, 6/60 us slots, 24-bit timer
   past 2.1 ms without wrap), and bit-exact RP2350 host loader verification against
-  `braavos_host_spi.v`.
+  `braavos_host_spi.v`. All byte-engine programs assemble via `sw/braavos/byteasm.py`.
 - **Additional protocols and demos (`test_v02_novel.py`, 6/6, zero RTL changes):** WS2812B
   800 kHz LED protocol (0.0 ns timing error on `[0,1,2]`), bidirectional open-drain PS/2
   (15 kHz, 0 OD violations across 252,825 cycles), 4-wire IEEE 1149.1 JTAG TAP controller

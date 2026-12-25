@@ -30,10 +30,10 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
   `iverilog -g2005 -Wall` (checked in `.github/workflows/v02_verify.yaml`). Latch-free
   synchronous RTL (`30` CMOS / `63` NAND max combinational depth vs. `38` / `77` in v0.1;
   code-SRAM `A_MEN` at `4` CMOS).
-- **Simulation:** 22/22 cocotb RTL tests passing against the behavioral IHP `512x16` SRAM
-  model (7 core + 9 core protocols/RP2350 loader + 6 additional protocols/autonomous demos,
-  covering 12 protocols total) plus 24/24 Python unit tests for the loader, PDN scripts, and
-  LibreLane log parser.
+- **Simulation:** 23/23 cocotb RTL tests passing against the behavioral IHP `512x16` SRAM
+  model (7 core + 10 core protocols/USB RX/RP2350 loader + 6 additional protocols/autonomous
+  demos, covering 12 protocols total) plus 64/64 Python unit tests for the plain-text VLIW
+  assembler, RP2350 loader, PDN scripts, and LibreLane log parser.
 - **Verification:** 12/12 Yosys MiniSAT formal proofs Q.E.D., 120/120 multi-thread
   differential fuzzer programs (322,080 signal checks, 0 mismatches, 0 errata), 5/5 independent
   VCD wire checks (0 violations), and 40/40 (100.0%) parallel RTL mutation score.
@@ -46,13 +46,13 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
 ## Common commands
 
 ```bash
-# 1. Run v0.2 RTL cocotb suites (core, 8 protocols + loader, 4 novel protocols + 2 demos)
+# 1. Run v0.2 RTL cocotb suites (core, 8 protocols + USB RX + loader, 4 novel protocols + 2 demos)
 make -C v02/test
 make -C v02/test protocols
 make -C v02/test novel
 
 # 2. Run Python unit tests and floorplan geometry checks
-pytest -v v02/sw/test_rp2350_loader.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
+pytest -v v02/sw/ v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
 python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
 python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
 

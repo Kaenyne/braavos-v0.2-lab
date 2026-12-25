@@ -2,13 +2,20 @@
 
 Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles, 60 MHz).
 
-## Unreleased (standards alignment and documentation cleanup)
+## v0.2.0-rc.2 (2026-12-25)
 
 - **RTL lint and CI alignment:** Resolved all Verilator (`-Wall -Wno-DECLFILENAME`) and Icarus
-  (`-g2005 -Wall`) warnings across `v02/rtl/` and `v02/extensions/`; added `GATES=yes` and
-  `WAVES=0` support to `v02/test/Makefile` and `tb_v02.v`; added `.github/workflows/v02_verify.yaml`.
-  Full-chip Yosys `ltp -noff` depth measured at `30` CMOS / `63` NAND (`-8` CMOS / `-14` NAND
-  relative to v0.1).
+  (`-g2005 -Wall`) warnings across `v02/rtl/` and `v02/extensions/` with zero `lint_off` pragmas;
+  added `GATES=yes`, `FST`, `WAVES=0`, and `POWERUP_SEED` support to `v02/test/Makefile` and
+  `tb_v02.v`; added `.github/workflows/v02_verify.yaml`. Full-chip Yosys `ltp -noff` depth
+  measured at `30` CMOS / `63` NAND (`-8` CMOS / `-14` NAND relative to v0.1).
+- **Text assembler, `byteasm.py` reuse, and real protocol upgrades:** Added plain-text VLIW
+  assembly frontend `assemble(text)` to `v02/sw/v02_asm.py` (40/40 pytest cases); replaced all
+  raw byte-engine hex encodings in `v02/examples/` with `sw/braavos/byteasm.py`; upgraded I2C
+  target to single-load on-chip 7-bit address matching (`0x50` ACK / `0x51` NACK), added USB 1.1
+  LS on-chip NRZI decode + 6-ones destuffing + hardware CRC-16 RX (`test_05b`), tested 10BASE-T
+  RX across all 3 arrival phases, and added +/-1.5% UART clock-drift RX tests (10/10 protocol
+  RTL tests passing).
 - **Verification re-sync:** Updated shifted RTL anchors in `v02/verif/mutate_v02.py`, enabled
   `WAVES=0` for mutation runs, and re-ran all four `v02/verif/` suites on the lint-clean RTL:
   12/12 formal SAT Q.E.D., 120/120 differential fuzzer (0 mismatches, 0 errata), 5/5 VCD wire

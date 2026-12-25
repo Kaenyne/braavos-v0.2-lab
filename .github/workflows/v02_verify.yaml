@@ -77,6 +77,7 @@ jobs:
         shell: bash
         run: |
           pytest -v \
+            v02/sw/test_v02_asm.py \
             v02/sw/test_rp2350_loader.py \
             v02/physical/test_pdn_v02.py \
             v02/physical/test_parse_librelane_summary.py
