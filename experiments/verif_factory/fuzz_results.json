@@ -1,0 +1,90 @@
+{
+  "seed": 2026,
+  "programs": 100,
+  "cycles_per_program": 200,
+  "total_cycles_verified": 21954,
+  "total_instructions_issued": 9052,
+  "opcode_histogram": {
+    "JMP": 1529,
+    "WAIT": 2064,
+    "OUT": 1089,
+    "IN": 1058,
+    "SET": 799,
+    "LD": 713,
+    "CTL": 1800,
+    "RSV": 0
+  },
+  "open_drain_lane_cycle_checks": 40369,
+  "open_drain_violations": 0,
+  "csr_end_checks": 500,
+  "rx_fifo_words_verified": 70,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "ok": true,
+  "wall_time_s": 4.54,
+  "survived_mutant_kill_check": {
+    "BE_COLL_DISABLE": {
+      "killed_by_fuzzer": true,
+      "mismatch_count": 3,
+      "first_mismatch": {
+        "program": 5,
+        "cycle": 120,
+        "signal": "csr[11]",
+        "rtl": 5344,
+        "golden": 5346
+      }
+    },
+    "BE_REFLEX_IGN_CNT": {
+      "killed_by_fuzzer": true,
+      "mismatch_count": 20,
+      "first_mismatch": {
+        "program": 0,
+        "cycle": 32,
+        "pc": 21,
+        "instr": "0x825b",
+        "signal": "irq",
+        "rtl": 1,
+        "golden": 0
+      }
+    },
+    "BE_SS_TOGGLE_NOP": {
+      "killed_by_fuzzer": true,
+      "mismatch_count": 20,
+      "first_mismatch": {
+        "program": 0,
+        "cycle": 3,
+        "pc": 6,
+        "instr": "0xc943",
+        "signal": "lane_oe",
+        "rtl": 1,
+        "golden": 5
+      }
+    },
+    "FIFO_NO_OVF_GUARD": {
+      "killed_by_fuzzer": true,
+      "mismatch_count": 20,
+      "first_mismatch": {
+        "program": 0,
+        "cycle": 23,
+        "pc": 15,
+        "instr": "0x160e",
+        "signal": "tx_space",
+        "rtl": 1,
+        "golden": 0
+      }
+    },
+    "FIFO_NO_UDF_GUARD": {
+      "killed_by_fuzzer": true,
+      "mismatch_count": 20,
+      "first_mismatch": {
+        "program": 0,
+        "cycle": 4,
+        "pc": 6,
+        "instr": "0xc943",
+        "signal": "rx_avail",
+        "rtl": 1,
+        "golden": 0
+      }
+    }
+  }
+}

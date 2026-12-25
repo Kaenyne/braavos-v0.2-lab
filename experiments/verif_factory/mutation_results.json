@@ -1,0 +1,669 @@
+{
+  "src_dir": "/home/antigravity/worktrees/track3-verif-factory/src",
+  "test_dir": "/home/antigravity/worktrees/track3-verif-factory/test",
+  "workers": 4,
+  "wall_time_s": 120.41,
+  "baseline": {
+    "id": "BASELINE",
+    "module": "baseline",
+    "category": "baseline",
+    "description": "unmutated baseline",
+    "status": "PASS",
+    "kill_mode": "ERROR",
+    "tests_total": 8,
+    "tests_failed": 0,
+    "failed_tests": [],
+    "detail": "all 8/8 baseline tests passed",
+    "elapsed_s": 9.74
+  },
+  "total_mutants": 36,
+  "valid_mutants": 36,
+  "killed": 20,
+  "killed_by_assert": 18,
+  "killed_by_timeout": 2,
+  "survived": 16,
+  "errors": 0,
+  "mutation_score_pct": 55.56,
+  "by_module": {
+    "braavos_bit_engine.v": {
+      "total": 16,
+      "killed": 9,
+      "survived": 7,
+      "errors": 0,
+      "score_pct": 56.25
+    },
+    "braavos_crc.v": {
+      "total": 6,
+      "killed": 5,
+      "survived": 1,
+      "errors": 0,
+      "score_pct": 83.33
+    },
+    "braavos_fifo.v": {
+      "total": 6,
+      "killed": 4,
+      "survived": 2,
+      "errors": 0,
+      "score_pct": 66.67
+    },
+    "braavos_byte_engine.v": {
+      "total": 8,
+      "killed": 2,
+      "survived": 6,
+      "errors": 0,
+      "score_pct": 25.0
+    }
+  },
+  "by_category": {
+    "open_drain_safety": {
+      "total": 3,
+      "killed": 2,
+      "survived": 1,
+      "errors": 0,
+      "score_pct": 66.67
+    },
+    "alu_branch_flip": {
+      "total": 6,
+      "killed": 5,
+      "survived": 1,
+      "errors": 0,
+      "score_pct": 83.33
+    },
+    "bit_stuffing_coder": {
+      "total": 4,
+      "killed": 0,
+      "survived": 4,
+      "errors": 0,
+      "score_pct": 0.0
+    },
+    "reflex_match": {
+      "total": 2,
+      "killed": 1,
+      "survived": 1,
+      "errors": 0,
+      "score_pct": 50.0
+    },
+    "reset_logic": {
+      "total": 2,
+      "killed": 2,
+      "survived": 0,
+      "errors": 0,
+      "score_pct": 100.0
+    },
+    "crc_feedback_tap": {
+      "total": 6,
+      "killed": 5,
+      "survived": 1,
+      "errors": 0,
+      "score_pct": 83.33
+    },
+    "fifo_guards": {
+      "total": 5,
+      "killed": 3,
+      "survived": 2,
+      "errors": 0,
+      "score_pct": 60.0
+    },
+    "byte_engine_alu_branch": {
+      "total": 8,
+      "killed": 2,
+      "survived": 6,
+      "errors": 0,
+      "score_pct": 25.0
+    }
+  },
+  "survived_ids": [
+    "BE_TX_STUFF_OFF",
+    "BE_NRZI_TX_POL",
+    "BE_MAN_RX_ERR",
+    "BE_DPLL_DISABLE",
+    "BE_REFLEX_IGN_CNT",
+    "BE_COLL_DISABLE",
+    "BE_SS_TOGGLE_NOP",
+    "CRC_TAP_INIT_OFF",
+    "FIFO_NO_OVF_GUARD",
+    "FIFO_NO_UDF_GUARD",
+    "BYTE_SUB_TO_ADD",
+    "BYTE_BR_EQ_INV",
+    "BYTE_BR_CARRY_INV",
+    "BYTE_FLAG_Z_INV",
+    "BYTE_R0_NOT_ZERO",
+    "BYTE_HALT_DISABLE"
+  ],
+  "results": [
+    {
+      "id": "BE_OD_OE_POL",
+      "module": "braavos_bit_engine.v",
+      "category": "open_drain_safety",
+      "description": "Invert open-drain OE polarity (~lane_val -> lane_val)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_i2c_target_reflex_ack"
+      ],
+      "detail": "failed 1/8: test_i2c_target_reflex_ack",
+      "elapsed_s": 10.98
+    },
+    {
+      "id": "BE_OD_DRIVE_HIGH",
+      "module": "braavos_bit_engine.v",
+      "category": "open_drain_safety",
+      "description": "Drive lane_out=1 in open-drain mode (electrical bus-short hazard!)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_i2c_target_reflex_ack"
+      ],
+      "detail": "failed 1/8: test_i2c_target_reflex_ack",
+      "elapsed_s": 10.91
+    },
+    {
+      "id": "BE_JMP_X_ZERO",
+      "module": "braavos_bit_engine.v",
+      "category": "alu_branch_flip",
+      "description": "Flip JMP x-- condition (x_reg != 0 -> x_reg == 0)",
+      "status": "KILLED",
+      "kill_mode": "TIMEOUT",
+      "tests_total": 0,
+      "tests_failed": 0,
+      "failed_tests": [
+        "<simulation_timeout>"
+      ],
+      "detail": "timed out after 35s (infinite hang / deadlock)",
+      "elapsed_s": 35.09
+    },
+    {
+      "id": "BE_JMP_INV_XOR",
+      "module": "braavos_bit_engine.v",
+      "category": "alu_branch_flip",
+      "description": "Drop jump condition inversion XOR (ignores !cond)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_i2c_target_reflex_ack"
+      ],
+      "detail": "failed 1/8: test_i2c_target_reflex_ack",
+      "elapsed_s": 11.49
+    },
+    {
+      "id": "BE_WRAP_DISABLE",
+      "module": "braavos_bit_engine.v",
+      "category": "alu_branch_flip",
+      "description": "Disable .wrap program counter wraparound",
+      "status": "KILLED",
+      "kill_mode": "TIMEOUT",
+      "tests_total": 0,
+      "tests_failed": 0,
+      "failed_tests": [
+        "<simulation_timeout>"
+      ],
+      "detail": "timed out after 35s (infinite hang / deadlock)",
+      "elapsed_s": 35.09
+    },
+    {
+      "id": "BE_DIV_TICK_OFF1",
+      "module": "braavos_bit_engine.v",
+      "category": "alu_branch_flip",
+      "description": "Off-by-one divider tick comparison (div_cnt <= 1 -> div_cnt == 0)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 3,
+      "failed_tests": [
+        "test_uart_loopback",
+        "test_dual_plane_echo",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 3/8: test_uart_loopback, test_dual_plane_echo, test_crc_read_after_last_bit",
+      "elapsed_s": 11.35
+    },
+    {
+      "id": "BE_TX_STUFF_OFF",
+      "module": "braavos_bit_engine.v",
+      "category": "bit_stuffing_coder",
+      "description": "Disable TX bit-stuffing detector (is_stuff forced 0)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 11.65
+    },
+    {
+      "id": "BE_NRZI_TX_POL",
+      "module": "braavos_bit_engine.v",
+      "category": "bit_stuffing_coder",
+      "description": "Invert TX NRZI polarity (toggle on 1 instead of 0)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.29
+    },
+    {
+      "id": "BE_MAN_RX_ERR",
+      "module": "braavos_bit_engine.v",
+      "category": "bit_stuffing_coder",
+      "description": "Invert Manchester RX mid-bit violation check (== -> !=)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.09
+    },
+    {
+      "id": "BE_DPLL_DISABLE",
+      "module": "braavos_bit_engine.v",
+      "category": "bit_stuffing_coder",
+      "description": "Disable DPLL edge divider reload (keep only explicit WAIT resync)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 9.61
+    },
+    {
+      "id": "BE_REFLEX_MASK_OR",
+      "module": "braavos_bit_engine.v",
+      "category": "reflex_match",
+      "description": "Corrupt reflex bit-0 mask operation (& -> |)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_i2c_target_reflex_ack"
+      ],
+      "detail": "failed 1/8: test_i2c_target_reflex_ack",
+      "elapsed_s": 9.27
+    },
+    {
+      "id": "BE_REFLEX_IGN_CNT",
+      "module": "braavos_bit_engine.v",
+      "category": "reflex_match",
+      "description": "Ignore bit-count match qualifier in reflex table",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 9.72
+    },
+    {
+      "id": "BE_COLL_DISABLE",
+      "module": "braavos_bit_engine.v",
+      "category": "open_drain_safety",
+      "description": "Disable open-drain bus arbitration collision detection",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.11
+    },
+    {
+      "id": "BE_TX_LSB_SWAP",
+      "module": "braavos_bit_engine.v",
+      "category": "alu_branch_flip",
+      "description": "Swap TX shift bit selection (eff_tsr[0] <-> eff_tsr[15])",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 4,
+      "failed_tests": [
+        "test_uart_loopback",
+        "test_crc_tap",
+        "test_spi_controller_mode0",
+        "test_dual_plane_echo"
+      ],
+      "detail": "failed 4/8: test_uart_loopback, test_crc_tap, test_spi_controller_mode0, test_dual_plane_echo",
+      "elapsed_s": 9.0
+    },
+    {
+      "id": "BE_SS_TOGGLE_NOP",
+      "module": "braavos_bit_engine.v",
+      "category": "alu_branch_flip",
+      "description": "Break side-set toggle (~lane_val -> lane_val)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 9.98
+    },
+    {
+      "id": "BE_RST_LANEVAL_0",
+      "module": "braavos_bit_engine.v",
+      "category": "reset_logic",
+      "description": "Reset lane_val to 4'h0 instead of 4'hF (idle low vs idle high)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 3,
+      "failed_tests": [
+        "test_uart_loopback",
+        "test_i2c_target_reflex_ack",
+        "test_dual_plane_echo"
+      ],
+      "detail": "failed 3/8: test_uart_loopback, test_i2c_target_reflex_ack, test_dual_plane_echo",
+      "elapsed_s": 8.67
+    },
+    {
+      "id": "CRC_REFL_FB_AND",
+      "module": "braavos_crc.v",
+      "category": "crc_feedback_tap",
+      "description": "Corrupt reflected CRC feedback gate (XOR -> AND)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 3,
+      "failed_tests": [
+        "test_crc_feed",
+        "test_crc_tap",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 3/8: test_crc_feed, test_crc_tap, test_crc_read_after_last_bit",
+      "elapsed_s": 9.03
+    },
+    {
+      "id": "CRC_NORM_FB_AND",
+      "module": "braavos_crc.v",
+      "category": "crc_feedback_tap",
+      "description": "Corrupt normal (MSB-first) CRC feedback gate (XOR -> AND)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_crc_feed"
+      ],
+      "detail": "failed 1/8: test_crc_feed",
+      "elapsed_s": 9.78
+    },
+    {
+      "id": "CRC_MASK_OFF1",
+      "module": "braavos_crc.v",
+      "category": "crc_feedback_tap",
+      "description": "Off-by-one CRC width mask (wm1 + 1 -> wm1)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 3,
+      "failed_tests": [
+        "test_crc_feed",
+        "test_crc_tap",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 3/8: test_crc_feed, test_crc_tap, test_crc_read_after_last_bit",
+      "elapsed_s": 9.82
+    },
+    {
+      "id": "CRC_TAP_DISABLE",
+      "module": "braavos_crc.v",
+      "category": "crc_feedback_tap",
+      "description": "Disable bit-engine hardware CRC tap strobe",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 2,
+      "failed_tests": [
+        "test_crc_tap",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 2/8: test_crc_tap, test_crc_read_after_last_bit",
+      "elapsed_s": 10.24
+    },
+    {
+      "id": "CRC_TAP_INIT_OFF",
+      "module": "braavos_crc.v",
+      "category": "crc_feedback_tap",
+      "description": "Disable hardware crcinit strobe reload",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 11.62
+    },
+    {
+      "id": "CRC_FEED_LSB_SWAP",
+      "module": "braavos_crc.v",
+      "category": "crc_feedback_tap",
+      "description": "Swap host byte-FEED LSB/MSB bit order",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_crc_feed"
+      ],
+      "detail": "failed 1/8: test_crc_feed",
+      "elapsed_s": 11.62
+    },
+    {
+      "id": "FIFO_NO_OVF_GUARD",
+      "module": "braavos_fifo.v",
+      "category": "fifo_guards",
+      "description": "Remove FIFO full overflow guard on push (cnt != 4 removed)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 11.44
+    },
+    {
+      "id": "FIFO_NO_UDF_GUARD",
+      "module": "braavos_fifo.v",
+      "category": "fifo_guards",
+      "description": "Remove FIFO empty underflow guard on pop (cnt != 0 removed)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 13.25
+    },
+    {
+      "id": "FIFO_EMPTY_OFF1",
+      "module": "braavos_fifo.v",
+      "category": "fifo_guards",
+      "description": "Corrupt FIFO empty condition (cnt == 0 -> cnt == 1)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 5,
+      "failed_tests": [
+        "test_uart_loopback",
+        "test_crc_tap",
+        "test_spi_controller_mode0",
+        "test_dual_plane_echo",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 5/8: test_uart_loopback, test_crc_tap, test_spi_controller_mode0, test_dual_plane_echo, test_crc_read_after_last_bit",
+      "elapsed_s": 10.75
+    },
+    {
+      "id": "FIFO_FULL_DEPTH3",
+      "module": "braavos_fifo.v",
+      "category": "fifo_guards",
+      "description": "Assert FIFO full prematurely at depth 3 instead of 4",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_uart_loopback"
+      ],
+      "detail": "failed 1/8: test_uart_loopback",
+      "elapsed_s": 13.19
+    },
+    {
+      "id": "FIFO_WP_STRIDE2",
+      "module": "braavos_fifo.v",
+      "category": "fifo_guards",
+      "description": "Corrupt FIFO write pointer increment (+1 -> +2)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 6,
+      "failed_tests": [
+        "test_uart_loopback",
+        "test_crc_tap",
+        "test_i2c_target_reflex_ack",
+        "test_spi_controller_mode0",
+        "test_dual_plane_echo",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 6/8: test_uart_loopback, test_crc_tap, test_i2c_target_reflex_ack, test_spi_controller_mode0, test_dual_plane_echo, test_crc_read_after_last_bit",
+      "elapsed_s": 10.97
+    },
+    {
+      "id": "FIFO_RST_CNT1",
+      "module": "braavos_fifo.v",
+      "category": "reset_logic",
+      "description": "Reset FIFO count to 1 instead of 0",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 5,
+      "failed_tests": [
+        "test_uart_loopback",
+        "test_crc_tap",
+        "test_spi_controller_mode0",
+        "test_dual_plane_echo",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 5/8: test_uart_loopback, test_crc_tap, test_spi_controller_mode0, test_dual_plane_echo, test_crc_read_after_last_bit",
+      "elapsed_s": 10.85
+    },
+    {
+      "id": "BYTE_ADDI_TO_SUB",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Flip ADDI addition to subtraction",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 1,
+      "failed_tests": [
+        "test_dual_plane_echo"
+      ],
+      "detail": "failed 1/8: test_dual_plane_echo",
+      "elapsed_s": 11.91
+    },
+    {
+      "id": "BYTE_SUB_TO_ADD",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Flip register SUB to ADD",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.59
+    },
+    {
+      "id": "BYTE_BR_EQ_INV",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Invert BEQ branch condition (fz -> ~fz)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.47
+    },
+    {
+      "id": "BYTE_BR_CARRY_INV",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Invert BC (carry) branch condition (fc -> ~fc)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.52
+    },
+    {
+      "id": "BYTE_FLAG_Z_INV",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Invert zero flag computation (== 0 -> != 0)",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.09
+    },
+    {
+      "id": "BYTE_R0_NOT_ZERO",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Break r0 hardwired-zero read mux on vs",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.21
+    },
+    {
+      "id": "BYTE_WAITEV_OR",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Corrupt WAITEV event mask check (& -> |)",
+      "status": "KILLED",
+      "kill_mode": "ASSERT_FAIL",
+      "tests_total": 8,
+      "tests_failed": 2,
+      "failed_tests": [
+        "test_dual_plane_echo",
+        "test_crc_read_after_last_bit"
+      ],
+      "detail": "failed 2/8: test_dual_plane_echo, test_crc_read_after_last_bit",
+      "elapsed_s": 10.87
+    },
+    {
+      "id": "BYTE_HALT_DISABLE",
+      "module": "braavos_byte_engine.v",
+      "category": "byte_engine_alu_branch",
+      "description": "Disable byte-engine HALT instruction",
+      "status": "SURVIVED",
+      "kill_mode": "NONE",
+      "tests_total": 8,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "detail": "all 8/8 baseline tests passed",
+      "elapsed_s": 10.55
+    }
+  ]
+}
