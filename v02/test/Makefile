@@ -32,7 +32,9 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols
+.PHONY: protocols novel
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
+novel:
+	$(MAKE) COCOTB_TEST_MODULES=test_v02_novel
