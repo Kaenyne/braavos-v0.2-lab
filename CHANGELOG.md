@@ -12,7 +12,10 @@ All notable engineering milestones, empirical test results, and branches for the
   - **Protocol #12 — NEC IR Remote (`38 kHz` PDM):** Simultaneous baseband envelope + `37.975 kHz` carrier (`0.07%` off 38 kHz, `0` leaks) decoding 32-bit `addr=0x59 / cmd=0x1C`.
   - **Killer Demo #1 — Zero-Host Autonomous `UART ↔ SPI` Hardware Bridge:** 3 threads + Byte-Engine bridging 6/6 bytes live (`UART→SPI = 0.33 µs`, end-to-end `3.42 µs`, `0` host SPI ops after launch).
   - **Killer Demo #2 — Hardware Auto-Baud & Unknown-Protocol RE Engine:** 1 unmodified binary measured two unknown baud rates (`115,200` to `-0.03%`, `921,600` to `+0.16%`) on-chip via Pin-CLC + 24-bit TCAP, reconfigured `T0_DIV` dynamically, decoded `b'BRV2'` & `b'JST!'`, and captured **`755.4×` RLE-compressed** traces.
-- **Track 4A (`wave4/v02-rc1-fixes`) — Running:** Applying all 3 Wave 3 RTL fixes (`A_MEN` P0, `uo_obs_r` P1, `clc_scnt` erratum), full re-verification, and 1-command Tiny Tapeout staging script.
+- **Track 4A (`wave4/v02-rc1-fixes`, `bcd4d81`) — COMPLETE:**
+  - **All 3 Pre-Tapeout RTL Fixes Applied:** (1) P0 Code-SRAM `A_MEN` speculative read enable (**`28 CMOS / 53 NAND → 4 CMOS / 8 NAND`**, `-85.7%`); (2) P1 registered `uo_obs_r` loopback (**full-chip depth `35 CMOS / 71 NAND → 31 CMOS / 65 NAND`**, `-7 CMOS` shallower than proven 60 MHz `v0.1`!); (3) Pin-CLC 8-bit saturating sustain compare (fixes `ERRATA_V02_PIN_FE_CLC_SCNT_WRAP` permanently).
+  - **Full Re-Verification Gate (Zero Regressions):** `7/7` core + `9/9` protocols + `24/24` pytest + `5/5` VCD (`0` violations) + **`12/12` Q.E.D. Formal SAT proofs** (`5.93M` vars / `15.97M` clauses, incl. new unbounded `proof_clc_no_wrap`) + **`120/120` Differential Fuzzer (`0` errata hits)** + **`100.00%` Mutation Score (`40/40` killed)** + `9/9` floorplans (`4sram` & `3sram`).
+  - **1-Command Tapeout Staging CLI (`v02/physical/stage_tapeout.py`):** Stages a complete 25-file self-contained Tiny Tapeout `ttihp27a` submission directory (`--mode 4sram|3sram`) verified to compile cleanly.
 - **Track 4C (`wave4/novel-silicon-extensions`) — Running:** Prototyping, simulating, and Yosys-benchmarking 4 next-gen silicon extensions (Majority-3 Glitch Filter, Thread Crossbar + Burst DMA, TCAM-Triggered Auto-Fuzzer, 4B/5B + Symbol-LUT Codec).
 
 ---
