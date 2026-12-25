@@ -31,3 +31,8 @@ TOPLEVEL  = tb_v02
 COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
+
+.PHONY: protocols
+protocols:
+	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
+
