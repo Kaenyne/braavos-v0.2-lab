@@ -2,19 +2,19 @@
 
 - **Target RTL:** `v02/rtl/` (`braavos_v02_barrel_core.v`, `braavos_v02_pin_fe.v`, `braavos_v02_la_fuzzer.v`)
 - **Total Mutants Evaluated:** **40** (Errors: **0**)
-- **Baseline v0.2 Mutation Score (`v02/test/test_v02.py` only):** **30.00%** (**12 / 40 KILLED**, **28 SURVIVED**)
+- **Baseline v0.2 Mutation Score (`v02/test/test_v02.py` only):** **35.00%** (**14 / 40 KILLED**, **26 SURVIVED**)
 - **Combined Wave 3B Mutation Score (`test_v02` + `test_v02_mutkill` + `fuzz_v02_barrel` + `formal_sat`):** **100.00%** (**40 / 40 KILLED**, **0 SURVIVED**)
-- **Score Lift:** **+70.00 percentage points**
-- **Wall-Clock Time (4 parallel workers):** `96.16s`
+- **Score Lift:** **+65.00 percentage points**
+- **Wall-Clock Time (4 parallel workers):** `121.21s`
 
 ## Per-Module Mutation Score Breakdown
 
 | RTL Module | Mutants | Baseline Killed | Baseline Score | Combined Killed | Combined Score |
 |---|---:|---:|---:|---:|---:|
 | `braavos_v02_barrel_core.v` | 16 | 6 | 37.5% | 16 | **100.0%** |
-| `braavos_v02_pin_fe.v` | 12 | 3 | 25.0% | 12 | **100.0%** |
+| `braavos_v02_pin_fe.v` | 12 | 5 | 41.7% | 12 | **100.0%** |
 | `braavos_v02_la_fuzzer.v` | 12 | 3 | 25.0% | 12 | **100.0%** |
-| **OVERALL** | **40** | **12** | **30.00%** | **40** | **100.00%** |
+| **OVERALL** | **40** | **14** | **35.00%** | **40** | **100.00%** |
 
 ## Per-Mutant Detailed Kill Matrix
 
@@ -36,10 +36,10 @@
 | 14 | `CORE_WAIT60_NOP` | `braavos_v02_barrel_core.v` | `flow_control` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb); fuzzer:fuzz_v02_barrel |
 | 15 | `CORE_TRAP_NO_RPT_CLR` | `braavos_v02_barrel_core.v` | `hardware_trap` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb) |
 | 16 | `CORE_RST_WHEEL_DIS` | `braavos_v02_barrel_core.v` | `reset_logic` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb) |
-| 17 | `FE_CLC_LUT_IDX` | `braavos_v02_pin_fe.v` | `pin_clc` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb,test_mk02_pin_fe_clc_tcam_timer_uo); fuzzer:fuzz_v02_barrel |
+| 17 | `FE_CLC_LUT_IDX` | `braavos_v02_pin_fe.v` | `pin_clc` | KILLED | **KILLED** | baseline:test_v02(test_07_pin_clc_steady_high_no_wrap) |
 | 18 | `FE_CLC_SUSTAIN_OFF` | `braavos_v02_pin_fe.v` | `pin_clc` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo); fuzzer:fuzz_v02_barrel |
 | 19 | `FE_CLC_CHAIN0_OFF` | `braavos_v02_pin_fe.v` | `pin_clc` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo); fuzzer:fuzz_v02_barrel |
-| 20 | `FE_CLC_W1C_BROKEN` | `braavos_v02_pin_fe.v` | `pin_clc` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo) |
+| 20 | `FE_CLC_W1C_BROKEN` | `braavos_v02_pin_fe.v` | `pin_clc` | KILLED | **KILLED** | baseline:test_v02(test_07_pin_clc_steady_high_no_wrap) |
 | 21 | `FE_TCAM_MASK_OR` | `braavos_v02_pin_fe.v` | `tcam_reflex` | KILLED | **KILLED** | baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex) |
 | 22 | `FE_TCAM_PRIO_SWAP` | `braavos_v02_pin_fe.v` | `tcam_reflex` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo); fuzzer:fuzz_v02_barrel |
 | 23 | `FE_TCAM_PULSE_OFF` | `braavos_v02_pin_fe.v` | `tcam_reflex` | SURVIVED | **KILLED** | mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo); fuzzer:fuzz_v02_barrel |
