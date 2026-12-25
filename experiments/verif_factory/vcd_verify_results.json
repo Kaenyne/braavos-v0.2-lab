@@ -1,0 +1,244 @@
+{
+  "uart_loopback": {
+    "protocol": "uart",
+    "samples": 13289,
+    "ok": true,
+    "violation_count": 0,
+    "rules_hit": [],
+    "violations": [],
+    "transaction_count": 4,
+    "transactions": [
+      {
+        "start_cycle": 8677,
+        "end_cycle": 8829,
+        "data": 85,
+        "parity_ok": true,
+        "stop_ok": true,
+        "sample_cycles": [
+          8701,
+          8717,
+          8733,
+          8749,
+          8765,
+          8781,
+          8797,
+          8813
+        ]
+      },
+      {
+        "start_cycle": 9173,
+        "end_cycle": 9325,
+        "data": 163,
+        "parity_ok": true,
+        "stop_ok": true,
+        "sample_cycles": [
+          9197,
+          9213,
+          9229,
+          9245,
+          9261,
+          9277,
+          9293,
+          9309
+        ]
+      },
+      {
+        "start_cycle": 9669,
+        "end_cycle": 9821,
+        "data": 0,
+        "parity_ok": true,
+        "stop_ok": true,
+        "sample_cycles": [
+          9693,
+          9709,
+          9725,
+          9741,
+          9757,
+          9773,
+          9789,
+          9805
+        ]
+      },
+      {
+        "start_cycle": 10165,
+        "end_cycle": 10317,
+        "data": 255,
+        "parity_ok": true,
+        "stop_ok": true,
+        "sample_cycles": [
+          10189,
+          10205,
+          10221,
+          10237,
+          10253,
+          10269,
+          10285,
+          10301
+        ]
+      }
+    ],
+    "vcd_bytes": 1153465,
+    "exit_code": 0,
+    "sigrok_csv_rows": 13291,
+    "sigrok_csv_preview": [
+      "# sigrok-cli compatible logic CSV (import with: sigrok-cli -I csv:header=yes:column_formats=t,l)",
+      "cycle,timestamp,tx",
+      "0,150012,0",
+      "1,166680,0"
+    ]
+  },
+  "i2c_target_reflex_ack": {
+    "protocol": "i2c",
+    "samples": 13102,
+    "ok": true,
+    "violation_count": 0,
+    "rules_hit": [],
+    "violations": [],
+    "transaction_count": 2,
+    "transactions": [
+      {
+        "start_cycle": 8679,
+        "repeated_start": false,
+        "address": 80,
+        "read": false,
+        "address_acked": true,
+        "data": [
+          [
+            60,
+            true
+          ]
+        ],
+        "partial_clocks": 0,
+        "end_cycle": 10319,
+        "ended_by": "STOP"
+      },
+      {
+        "start_cycle": 10399,
+        "repeated_start": false,
+        "address": 81,
+        "read": false,
+        "address_acked": false,
+        "data": [],
+        "partial_clocks": 0,
+        "end_cycle": 11279,
+        "ended_by": "STOP"
+      }
+    ],
+    "vcd_bytes": 984274,
+    "exit_code": 0
+  },
+  "spi_controller_mode0_full_poweron": {
+    "protocol": "spi",
+    "samples": 9673,
+    "ok": false,
+    "violation_count": 3,
+    "rules_hit": [
+      "R10",
+      "R2",
+      "R7"
+    ],
+    "violations": [
+      "[R7] cycle 5745: clock is 1 when CS is released; mode 0 idles at 0",
+      "[R2] cycle 5745: 1 clock edges in this transfer; expected a multiple of 16 for 8-bit words",
+      "[R10] cycle 6245: clock edge while CS is inactive"
+    ],
+    "transaction_count": 4,
+    "transactions": [
+      {
+        "start_cycle": 0,
+        "end_cycle": 5745,
+        "edge_count": 1,
+        "mosi_words": [],
+        "miso_words": [],
+        "complete": true
+      },
+      {
+        "start_cycle": 6749,
+        "end_cycle": 6893,
+        "edge_count": 16,
+        "mosi_words": [
+          159
+        ],
+        "miso_words": [
+          17
+        ],
+        "complete": true
+      },
+      {
+        "start_cycle": 7245,
+        "end_cycle": 7389,
+        "edge_count": 16,
+        "mosi_words": [
+          0
+        ],
+        "miso_words": [
+          194
+        ],
+        "complete": true
+      },
+      {
+        "start_cycle": 7745,
+        "end_cycle": 7889,
+        "edge_count": 16,
+        "mosi_words": [
+          165
+        ],
+        "miso_words": [
+          126
+        ],
+        "complete": true
+      }
+    ],
+    "vcd_bytes": 818304,
+    "exit_code": 1
+  },
+  "spi_controller_mode0_post_init": {
+    "protocol": "spi",
+    "samples": 3381,
+    "ok": true,
+    "violation_count": 0,
+    "rules_hit": [],
+    "violations": [],
+    "transaction_count": 3,
+    "transactions": [
+      {
+        "start_cycle": 457,
+        "end_cycle": 601,
+        "edge_count": 16,
+        "mosi_words": [
+          159
+        ],
+        "miso_words": [
+          17
+        ],
+        "complete": true
+      },
+      {
+        "start_cycle": 953,
+        "end_cycle": 1097,
+        "edge_count": 16,
+        "mosi_words": [
+          0
+        ],
+        "miso_words": [
+          194
+        ],
+        "complete": true
+      },
+      {
+        "start_cycle": 1453,
+        "end_cycle": 1597,
+        "edge_count": 16,
+        "mosi_words": [
+          165
+        ],
+        "miso_words": [
+          126
+        ],
+        "complete": true
+      }
+    ],
+    "vcd_bytes": 818304,
+    "exit_code": 0
+  }
+}

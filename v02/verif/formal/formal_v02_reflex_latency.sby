@@ -1,0 +1,22 @@
+[options]
+mode bmc
+depth 10
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal sram_formal_stub.v
+read_verilog -formal braavos_fifo.v
+read_verilog -formal -I. braavos_v02_barrel_core.v
+read_verilog -formal -I. braavos_v02_pin_fe.v
+read_verilog -formal -I. formal_v02_reflex_latency.v
+prep -top formal_v02_reflex_latency
+
+[files]
+sram_formal_stub.v
+../../../src/braavos_fifo.v
+../../rtl/braavos_v02_defs.vh
+../../rtl/braavos_v02_barrel_core.v
+../../rtl/braavos_v02_pin_fe.v
+formal_v02_reflex_latency.v

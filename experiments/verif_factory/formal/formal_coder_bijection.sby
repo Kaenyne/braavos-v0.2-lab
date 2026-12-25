@@ -1,0 +1,20 @@
+[tasks]
+v01_nrzi_bijection
+v02_full_bijection
+
+[options]
+mode bmc
+depth 24
+
+[engines]
+smtbmc z3
+
+[script]
+v01_nrzi_bijection: read -formal braavos_fifo.v braavos_bit_engine.v formal_coder_bijection.v
+v02_full_bijection: read -formal -DCHECK_V02_REQUIREMENTS braavos_fifo.v braavos_bit_engine.v formal_coder_bijection.v
+prep -top formal_coder_bijection
+
+[files]
+../../../src/braavos_fifo.v
+../../../src/braavos_bit_engine.v
+formal_coder_bijection.v

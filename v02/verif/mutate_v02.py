@@ -1,0 +1,762 @@
+#!/usr/bin/env python3
+"""Parallel RTL Mutation-Testing Engine for BRAAVOS v0.2 Hybrid RTL.
+
+Evaluates 40 realistic, non-equivalent hardware mutants across:
+  - v02/rtl/braavos_v02_barrel_core.v (16 mutants)
+  - v02/rtl/braavos_v02_pin_fe.v      (12 mutants)
+  - v02/rtl/braavos_v02_la_fuzzer.v   (12 mutants)
+
+Two-stage evaluation (ProcessPoolExecutor in isolated temp dirs):
+  Stage 1 — Baseline Suite: runs all 40 mutants against `v02/test/test_v02.py`
+            to establish the exact Baseline v0.2 Mutation Score and pinpoint
+            concrete verification blind spots.
+  Stage 2 — Wave 3B Combined Verification Stack: runs every baseline survivor
+            against:
+              * `v02/verif/test_v02_mutkill.py` (targeted cocotb regression suite)
+              * `v02/verif/fuzz_v02_barrel.py`  (multi-thread differential fuzzer)
+              * `v02/verif/formal/run_formal_v02.py` (Yosys MiniSAT formal proofs)
+            to measure multi-layer kill attribution and drive combined v0.2
+            Mutation Score >= 90%.
+
+Emits:
+  - v02/verif/mutation_v02_results.json
+  - v02/verif/MUTATION_V02_REPORT.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+
+@dataclass(frozen=True)
+class MutantSpec:
+    id: str
+    module: str
+    category: str
+    description: str
+    find: str
+    replace: str
+    occurrence: int = 1
+    formal_proof: str = ""  # optional fast Yosys SAT proof key that catches this mutant
+
+
+MUTANTS: List[MutantSpec] = [
+    # =========================================================================
+    # braavos_v02_barrel_core.v (16 mutants)
+    # =========================================================================
+    MutantSpec(
+        id="CORE_TDM_WRAP_OFF",
+        module="braavos_v02_barrel_core.v",
+        category="tdm_wheel",
+        description="Corrupt TDM wheel wrap length comparison (wheel_idx >= wheel_len_m1 -> == 7)",
+        find="if (wheel_idx >= wheel_len_m1)",
+        replace="if (wheel_idx == 3'd7)",
+    ),
+    MutantSpec(
+        id="CORE_TDM_SLOT4_MUX",
+        module="braavos_v02_barrel_core.v",
+        category="tdm_wheel",
+        description="Corrupt upper TDM wheel slot 4 mux (wheel1[2:0] -> wheel0[2:0])",
+        find="3'd4: cur_slot_enc = wheel1[2:0];",
+        replace="3'd4: cur_slot_enc = wheel0[2:0];",
+    ),
+    MutantSpec(
+        id="CORE_OD_DRIVE_HIGH",
+        module="braavos_v02_barrel_core.v",
+        category="open_drain_guard",
+        description="Remove hardware open-drain output clamp (allows driving 1 in OD mode!)",
+        find="assign lane_out_flat[gf*4 +: 4] = t_out[gf] & ~od_m;",
+        replace="assign lane_out_flat[gf*4 +: 4] = t_out[gf];",
+        formal_proof="proof1a_od_core_unbounded",
+    ),
+    MutantSpec(
+        id="CORE_OD_OE_POL",
+        module="braavos_v02_barrel_core.v",
+        category="open_drain_guard",
+        description="Invert open-drain OE polarity (~t_out -> t_out)",
+        find="assign lane_oe_flat[gf*4 +: 4]  = (od_m & (t_oe[gf] & ~t_out[gf])) | (~od_m & t_oe[gf]);",
+        replace="assign lane_oe_flat[gf*4 +: 4]  = (od_m & (t_oe[gf] & t_out[gf])) | (~od_m & t_oe[gf]);",
+    ),
+    MutantSpec(
+        id="CORE_RPT_FWD_OFF",
+        module="braavos_v02_barrel_core.v",
+        category="rpt_loop",
+        description="Disable EX-to-IF RPT forwarding (breaks d=1 60 MHz Turbo RPT loop)",
+        find="wire       if_fwd_rpt      = ex_set_rpt && (ex_tid == if_tid);",
+        replace="wire       if_fwd_rpt      = 1'b0;",
+    ),
+    MutantSpec(
+        id="CORE_RPT_CNT_OFF1",
+        module="braavos_v02_barrel_core.v",
+        category="rpt_loop",
+        description="Off-by-one RPT repeat count init (drops -1, executes extra iteration)",
+        find="wire [6:0] ex_rpt_cnt_init = (rpt_cnt_src > 7'd1) ? (rpt_cnt_src - 7'd1) : 7'd0;",
+        replace="wire [6:0] ex_rpt_cnt_init = rpt_cnt_src;",
+    ),
+    MutantSpec(
+        id="CORE_RPT_XSRC_OFF",
+        module="braavos_v02_barrel_core.v",
+        category="rpt_loop",
+        description="Disable dynamic X-register RPT count when imm[6:0]==0",
+        find="wire [6:0] rpt_cnt_src     = (ex_imm[6:0] != 7'd0) ? ex_imm[6:0] : ex_x_cur[6:0];",
+        replace="wire [6:0] rpt_cnt_src     = ex_imm[6:0];",
+    ),
+    MutantSpec(
+        id="CORE_OE_L0_HIZ_NOP",
+        module="braavos_v02_barrel_core.v",
+        category="dynamic_oe",
+        description="Break dynamic OE_L0_HIZ turnaround (keeps lane0 driven -> bus contention)",
+        find="OE_L0_HIZ:   next_oe[0]   = 1'b0;",
+        replace="OE_L0_HIZ:   next_oe[0]   = 1'b1;",
+    ),
+    MutantSpec(
+        id="CORE_DIFF_PEEK_CM",
+        module="braavos_v02_barrel_core.v",
+        category="diff_manchester",
+        description="Corrupt TX_DIFF_PEEK complementary lane1 (l1 = ~tsr_bit -> common-mode violation)",
+        find="        next_out[0] = ~ex_tsr_bit;\n        next_out[1] =  ex_tsr_bit;",
+        replace="        next_out[0] = ~ex_tsr_bit;\n        next_out[1] = ~ex_tsr_bit;",
+        formal_proof="proof2_diff_manchester_v02_bmc36",
+    ),
+    MutantSpec(
+        id="CORE_DIFF_SHIFT_CM",
+        module="braavos_v02_barrel_core.v",
+        category="diff_manchester",
+        description="Corrupt TX_DIFF_SHIFT complementary lane1 (l1 = tsr_bit -> common-mode violation)",
+        find="        next_out[0] =  ex_tsr_bit;\n        next_out[1] = ~ex_tsr_bit;",
+        replace="        next_out[0] =  ex_tsr_bit;\n        next_out[1] =  ex_tsr_bit;",
+        formal_proof="proof2_diff_manchester_v02_bmc36",
+    ),
+    MutantSpec(
+        id="CORE_JNZ_X_INV",
+        module="braavos_v02_barrel_core.v",
+        category="flow_control",
+        description="Invert FLOW_JNZ_X branch condition (ex_x_cur != 0 -> == 0)",
+        find="          if (ex_x_cur != 16'd0) begin",
+        replace="          if (ex_x_cur == 16'd0) begin",
+    ),
+    MutantSpec(
+        id="CORE_JNZ_Y_INV",
+        module="braavos_v02_barrel_core.v",
+        category="flow_control",
+        description="Invert FLOW_JNZ_Y branch condition (ex_y_cur != 0 -> == 0)",
+        find="          if (ex_y_cur != 16'd0) begin",
+        replace="          if (ex_y_cur == 16'd0) begin",
+    ),
+    MutantSpec(
+        id="CORE_ARB_CHK_OFF",
+        module="braavos_v02_barrel_core.v",
+        category="rx_datapath",
+        description="Disable RX_ARB_CHK bus arbitration collision flag",
+        find="        next_arb = (ex_lin[0] != ex_out_cur[0]);",
+        replace="        next_arb = 1'b0;",
+    ),
+    MutantSpec(
+        id="CORE_WAIT60_NOP",
+        module="braavos_v02_barrel_core.v",
+        category="flow_control",
+        description="Disable FLOW_WAIT_60 countdown stall",
+        find="        end else if (t_wait60[ex_tid] != 10'd0) begin",
+        replace="        end else if (1'b0) begin",
+    ),
+    MutantSpec(
+        id="CORE_TRAP_NO_RPT_CLR",
+        module="braavos_v02_barrel_core.v",
+        category="hardware_trap",
+        description="Fail to clear t_rpt_en on 1-cycle hardware trap override",
+        find="          t_trap[i]         <= 1'b1;\n          t_pc[i]           <= t_trap_pc[i];\n          t_rpt_en[i]       <= 1'b0;",
+        replace="          t_trap[i]         <= 1'b1;\n          t_pc[i]           <= t_trap_pc[i];\n          t_rpt_en[i]       <= t_rpt_en[i];",
+    ),
+    MutantSpec(
+        id="CORE_RST_WHEEL_DIS",
+        module="braavos_v02_barrel_core.v",
+        category="reset_logic",
+        description="Reset wheel_en to 0 instead of 1 (disables default 4-slot wheel after reset)",
+        find="      wheel_len_m1 <= 3'd3;           // default 4-slot wheel [0,1,2,3]\n      wheel_en     <= 1'b1;",
+        replace="      wheel_len_m1 <= 3'd3;           // default 4-slot wheel [0,1,2,3]\n      wheel_en     <= 1'b0;",
+    ),
+
+    # =========================================================================
+    # braavos_v02_pin_fe.v (12 mutants)
+    # =========================================================================
+    MutantSpec(
+        id="FE_CLC_LUT_IDX",
+        module="braavos_v02_pin_fe.v",
+        category="pin_clc",
+        description="Swap Pin-CLC LUT4 input bits s1/s0 (breaks asymmetric LUT4 truth tables)",
+        find="wire [3:0] lut_idx = {clc_src_bus[s3], clc_src_bus[s2], clc_src_bus[s1], clc_src_bus[s0]};",
+        replace="wire [3:0] lut_idx = {clc_src_bus[s3], clc_src_bus[s2], clc_src_bus[s0], clc_src_bus[s1]};",
+    ),
+    MutantSpec(
+        id="FE_CLC_SUSTAIN_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="pin_clc",
+        description="Bypass Pin-CLC sustain filter (allows 1-cycle glitches to false-trigger)",
+        find="if ((clc_cfg[i][7:1] <= 7'd1) || (clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1])) begin",
+        replace="if (1'b1) begin",
+    ),
+    MutantSpec(
+        id="FE_CLC_CHAIN0_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="pin_clc",
+        description="Break Pin-CLC chaining input CLC_CHAIN0 (ties bit 14 to 0)",
+        find="      clc_out_r[0],      // 14: CLC_CHAIN0",
+        replace="      1'b0,              // 14: CLC_CHAIN0",
+    ),
+    MutantSpec(
+        id="FE_CLC_W1C_BROKEN",
+        module="braavos_v02_pin_fe.v",
+        category="pin_clc",
+        description="Break CLC_STAT W1C sticky latch clear",
+        find="          clc_latched <= clc_latched & ~csr_wdata[7:4]; // W1C",
+        replace="          clc_latched <= clc_latched; // W1C broken",
+    ),
+    MutantSpec(
+        id="FE_TCAM_MASK_OR",
+        module="braavos_v02_pin_fe.v",
+        category="tcam_reflex",
+        description="Corrupt TCAM wildcard mask operator (& -> | ~mask, breaks don't-care bits)",
+        find="(((tcam_key ^ tcam_val[gr]) & tcam_mask[gr]) == 16'd0);",
+        replace="(((tcam_key ^ tcam_val[gr]) | ~tcam_mask[gr]) == 16'd0);",
+    ),
+    MutantSpec(
+        id="FE_TCAM_PRIO_SWAP",
+        module="braavos_v02_pin_fe.v",
+        category="tcam_reflex",
+        description="Swap TCAM priority encoder order (Rule 1 beats Rule 0)",
+        find="    if      (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end\n    else if (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end",
+        replace="    if      (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end\n    else if (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end",
+    ),
+    MutantSpec(
+        id="FE_TCAM_PULSE_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="tcam_reflex",
+        description="Disable 1-cycle TCAM pulse pin override (hold==0)",
+        find="            ovr_pulse_en[win_pin]  <= 1'b1;",
+        replace="            ovr_pulse_en[win_pin]  <= 1'b0;",
+    ),
+    MutantSpec(
+        id="FE_TCAM_CLRHOLD_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="tcam_reflex",
+        description="Disable TCAM act_clr_hold override release",
+        find="        if (tcam_win_act[7]) begin // act_clr_hold",
+        replace="        if (1'b0) begin // act_clr_hold disabled",
+    ),
+    MutantSpec(
+        id="FE_TCAM_OVR_MUX_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="tcam_reflex",
+        description="Bypass TCAM hold override mux on fe_uio_oe",
+        find="                              ovr_hold_en[go]  ? ovr_hold_oe[go]   : xbar_oe[go];",
+        replace="                              xbar_oe[go];",
+    ),
+    MutantSpec(
+        id="FE_TMR_NO_INC",
+        module="braavos_v02_pin_fe.v",
+        category="timer_24b",
+        description="Freeze 24-bit 60 MHz timestamp counter",
+        find="        timer <= timer + 24'd1;",
+        replace="        timer <= timer;",
+    ),
+    MutantSpec(
+        id="FE_TMR_RST_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="timer_24b",
+        description="Disable synchronous tmr_rst reset on 24-bit timer",
+        find="      if (tmr_rst)",
+        replace="      if (1'b0)",
+    ),
+    MutantSpec(
+        id="FE_UO_IDLE_LOW",
+        module="braavos_v02_pin_fe.v",
+        category="crossbar",
+        description="Break output-only fe_uo_proto idle-high default when enabled & released",
+        find="                       (~xbar_oe[13:8] & {pinsel[13][4], pinsel[12][4], pinsel[11][4],\n                                          pinsel[10][4], pinsel[9][4],  pinsel[8][4]});",
+        replace="                       (~xbar_oe[13:8] & 6'd0);",
+    ),
+
+    # =========================================================================
+    # braavos_v02_la_fuzzer.v (12 mutants)
+    # =========================================================================
+    MutantSpec(
+        id="LA_RLE_NO_COMP",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Disable RLE run compression (emits 1 SRAM word per cycle)",
+        find="          end else if ((s_now == cur_samp) && (cur_cnt != max_cnt)) begin",
+        replace="          end else if (1'b0) begin",
+    ),
+    MutantSpec(
+        id="LA_RLE_MAXCNT_OVF",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Remove cur_cnt != max_cnt RLE flush guard (silently overflows RLE counter!)",
+        find="          end else if ((s_now == cur_samp) && (cur_cnt != max_cnt)) begin",
+        replace="          end else if (s_now == cur_samp) begin",
+        formal_proof="proof4b_la_rle_flush_8ch_unbounded",
+    ),
+    MutantSpec(
+        id="LA_MODE4CH_MAX",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Truncate 4-ch 12-bit max_cnt to 8-bit 0x0FF",
+        find="  wire [11:0] max_cnt = la_mode_4ch ? 12'hFFF : 12'h0FF;",
+        replace="  wire [11:0] max_cnt = 12'h0FF;",
+        formal_proof="proof4c_la_rle_flush_4ch_unbounded",
+    ),
+    MutantSpec(
+        id="LA_TRIG_PAT_INV",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Invert LA pin-pattern trigger comparison (== 0 -> != 0)",
+        find="  wire pat_match  = ((raw_samp ^ la_trig_val) & la_trig_mask) == 8'd0;",
+        replace="  wire pat_match  = ((raw_samp ^ la_trig_val) & la_trig_mask) != 8'd0;",
+    ),
+    MutantSpec(
+        id="LA_TRIG_CLC_OFF",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Disable Pin-CLC/TCAM hardware trigger mux in LA",
+        find="                        (la_trig_clc ? clc_tcam_event : pat_match)",
+        replace="                        pat_match",
+    ),
+    MutantSpec(
+        id="LA_FULL_NO_STOP",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Disable SRAM 512-word full stop (writes past address 511 / overwrites SRAM!)",
+        find="            if (la_wptr == 10'd511 && !la_wrap) begin",
+        replace="            if (1'b0) begin",
+        formal_proof="proof4d_la_sram511_stop_unbounded",
+    ),
+    MutantSpec(
+        id="LA_WRAP_NO_RING",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Break ring-buffer pointer wrap when la_wrap==1",
+        find="              la_wptr  <= la_wrap ? {1'b0, la_wptr[8:0] + 9'd1} : (la_wptr + 10'd1);",
+        replace="              la_wptr  <= (la_wptr + 10'd1);",
+    ),
+    MutantSpec(
+        id="LA_STOP_NO_FLUSH",
+        module="braavos_v02_la_fuzzer.v",
+        category="rle_la",
+        description="Skip flushing open RLE run on LA stop_cmd",
+        find="        if (la_running && has_cur && (!la_full || la_wrap)) begin",
+        replace="        if (1'b0) begin",
+    ),
+    MutantSpec(
+        id="FUZZ_DLY_OFF1",
+        module="braavos_v02_la_fuzzer.v",
+        category="glitch_fuzzer",
+        description="Off-by-one glitch fuzzer delay countdown (fuzz_dly - 1 -> fuzz_dly)",
+        find="                fuzz_cnt      <= fuzz_dly - 24'd1;",
+        replace="                fuzz_cnt      <= fuzz_dly;",
+    ),
+    MutantSpec(
+        id="FUZZ_TMR_TRIG_OFF",
+        module="braavos_v02_la_fuzzer.v",
+        category="glitch_fuzzer",
+        description="Disable 24-bit hardware timer-match trigger in Glitch Fuzzer",
+        find="          if (timer_i == fuzz_dly) begin",
+        replace="          if (1'b0) begin",
+    ),
+    MutantSpec(
+        id="FUZZ_OP_INVERT_OFF",
+        module="braavos_v02_la_fuzzer.v",
+        category="glitch_fuzzer",
+        description="Break FUZZ_INVERT polarity (passes non-inverted fe_uio_out)",
+        find="        FUZZ_INVERT:  begin out_mux[fuzz_pin] = ~fe_uio_out[fuzz_pin]; oe_mux[fuzz_pin] = 1'b1; end",
+        replace="        FUZZ_INVERT:  begin out_mux[fuzz_pin] =  fe_uio_out[fuzz_pin]; oe_mux[fuzz_pin] = 1'b1; end",
+    ),
+    MutantSpec(
+        id="FUZZ_OP_FORCEZ_OFF",
+        module="braavos_v02_la_fuzzer.v",
+        category="glitch_fuzzer",
+        description="Break FUZZ_FORCE_Z tri-state override (drives oe=1 instead of 0)",
+        find="        FUZZ_FORCE_Z: begin                                          oe_mux[fuzz_pin] = 1'b0; end",
+        replace="        FUZZ_FORCE_Z: begin                                          oe_mux[fuzz_pin] = 1'b1; end",
+    ),
+]
+
+
+def apply_mutant(rtl_dir: Path, m: MutantSpec) -> None:
+    target = rtl_dir / m.module
+    text = target.read_text(encoding="utf-8")
+    count = text.count(m.find)
+    if count < m.occurrence:
+        raise ValueError(f"Mutant {m.id}: pattern not found (count={count}) in {m.module}")
+    if m.occurrence == 1 and count != 1:
+        raise ValueError(f"Mutant {m.id}: pattern matched {count} times (ambiguous!) in {m.module}")
+    idx = -1
+    for _ in range(m.occurrence):
+        idx = text.find(m.find, idx + 1)
+    mutated = text[:idx] + m.replace + text[idx + len(m.find):]
+    target.write_text(mutated, encoding="utf-8")
+
+
+def parse_cocotb_xml(xml_path: Path) -> Tuple[int, int, List[str]]:
+    if not xml_path.exists():
+        return 0, 1, ["missing_results_xml"]
+    tree = ET.parse(xml_path)
+    root = tree.getroot()
+    total = 0
+    failed_names: List[str] = []
+    for tc in root.iter("testcase"):
+        total += 1
+        if tc.find("failure") is not None or tc.find("error") is not None:
+            failed_names.append(tc.attrib.get("name", "unknown"))
+    return total, len(failed_names), failed_names
+
+
+def _cocotb_cfg() -> Tuple[str, str, str, str]:
+    cc = lambda *a: subprocess.check_output(["python3", "-m", "cocotb_tools.config", *a], text=True).strip()
+    return (
+        cc("--lib-entry", "vpi", "icarus"),
+        cc("--libpython"),
+        cc("--pygpi-entry-point"),
+        cc("--python-bin"),
+    )
+
+
+def run_cocotb_suite(
+    rtl_dir: Path,
+    v01_src: Path,
+    sram_dir: Path,
+    tb_v: Path,
+    test_module: str,
+    py_paths: List[Path],
+    work_dir: Path,
+    cc_info: Tuple[str, str, str, str],
+    timeout_s: int = 45,
+) -> Dict[str, object]:
+    vpi_entry, libpython, pygpi_ep, pybin = cc_info
+    vvp_path = work_dir / f"{test_module}.vvp"
+    sources = [
+        sram_dir / "RM_IHPSG13_1P_512x16_c2_bm_bist.v",
+        sram_dir / "RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+        v01_src / "braavos_host_spi.v",
+        v01_src / "braavos_fifo.v",
+        v01_src / "braavos_crc.v",
+        v01_src / "braavos_byte_engine.v",
+        rtl_dir / "braavos_v02_barrel_core.v",
+        rtl_dir / "braavos_v02_pin_fe.v",
+        rtl_dir / "braavos_v02_la_fuzzer.v",
+        rtl_dir / "braavos_v02_top.v",
+        tb_v,
+    ]
+    cp = subprocess.run(
+        [
+            "iverilog", "-g2005", "-DFUNCTIONAL", "-DSIM",
+            f"-I{rtl_dir}", "-s", "tb_v02",
+            "-o", str(vvp_path),
+            *[str(s) for s in sources],
+        ],
+        capture_output=True, text=True,
+    )
+    if cp.returncode != 0:
+        return {"status": "ERROR", "failed_tests": [], "detail": f"compile error: {cp.stderr[-300:]}"}
+
+    xml_path = work_dir / f"results_{test_module}.xml"
+    env = os.environ.copy()
+    env["PYGPI_PYTHON_BIN"] = pybin
+    env["GPI_USERS"] = f"{libpython};{pygpi_ep}"
+    env["COCOTB_TEST_MODULES"] = test_module
+    env["COCOTB_TOPLEVEL"] = "tb_v02"
+    env["COCOTB_RESULTS_FILE"] = str(xml_path)
+    env["COCOTB_LOG_LEVEL"] = "ERROR"
+    env["PYTHONPATH"] = ":".join([str(p) for p in py_paths]) + ":" + env.get("PYTHONPATH", "")
+
+    try:
+        rp = subprocess.run(
+            ["vvp", "-m", vpi_entry, str(vvp_path)],
+            cwd=work_dir, env=env, capture_output=True, text=True, timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "KILLED", "kill_reason": "timeout", "failed_tests": ["TIMEOUT"]}
+
+    total, n_fail, failed = parse_cocotb_xml(xml_path)
+    if total == 0:
+        return {"status": "ERROR", "failed_tests": [], "detail": f"0 tests ran (rc={rp.returncode})"}
+    if n_fail > 0:
+        return {"status": "KILLED", "kill_reason": "assertion", "failed_tests": failed}
+    return {"status": "SURVIVED", "kill_reason": "", "failed_tests": []}
+
+
+def evaluate_mutant_worker(args_tuple) -> Dict[str, object]:
+    m, v02_rtl, v01_src, sram_dir, tb_v, v02_test_dir, verif_dir, sw_dir, spec_dir, cc_info, run_stage2 = args_tuple
+    t0 = time.monotonic()
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f"mut_v02_{m.id}_"))
+    try:
+        mut_rtl = tmp_dir / "rtl"
+        shutil.copytree(v02_rtl, mut_rtl)
+        apply_mutant(mut_rtl, m)
+
+        # Stage 1: Baseline `v02/test/test_v02.py`
+        b_res = run_cocotb_suite(
+            rtl_dir=mut_rtl, v01_src=v01_src, sram_dir=sram_dir, tb_v=tb_v,
+            test_module="test_v02",
+            py_paths=[v02_test_dir, sw_dir, spec_dir],
+            work_dir=tmp_dir, cc_info=cc_info, timeout_s=45,
+        )
+
+        killers: List[str] = []
+        stage2_detail: Dict[str, object] = {}
+        if b_res["status"] == "KILLED":
+            killers.append(f"baseline:test_v02({','.join(b_res['failed_tests'][:2])})")
+
+        # Stage 2: Run Wave 3B verification stack on all baseline survivors (plus formal check if tagged)
+        if run_stage2 and b_res["status"] == "SURVIVED":
+            # 2a. Targeted regression killer suite (`test_v02_mutkill.py`)
+            mk_res = run_cocotb_suite(
+                rtl_dir=mut_rtl, v01_src=v01_src, sram_dir=sram_dir, tb_v=tb_v,
+                test_module="test_v02_mutkill",
+                py_paths=[verif_dir, sw_dir, spec_dir],
+                work_dir=tmp_dir, cc_info=cc_info, timeout_s=35,
+            )
+            stage2_detail["mutkill"] = mk_res
+            if mk_res["status"] == "KILLED":
+                killers.append(f"mutkill:test_v02_mutkill({','.join(mk_res['failed_tests'][:2])})")
+
+            # 2b. Multi-thread differential fuzzer (`fuzz_v02_barrel.py`) for barrel_core & pin_fe mutants
+            if m.module in ("braavos_v02_barrel_core.v", "braavos_v02_pin_fe.v"):
+                f_json = tmp_dir / "fuzz.json"
+                fp = subprocess.run(
+                    [
+                        sys.executable, str(verif_dir / "fuzz_v02_barrel.py"),
+                        "--v02-rtl", str(mut_rtl),
+                        "--v01-src", str(v01_src),
+                        "--sram-dir", str(sram_dir),
+                        "--programs", "24",
+                        "--cycles", "80",
+                        "--seed", "202602",
+                        "--json-out", str(f_json),
+                    ],
+                    capture_output=True, text=True, timeout=45,
+                )
+                fuzz_killed = (fp.returncode != 0)
+                stage2_detail["fuzzer_killed"] = fuzz_killed
+                if fuzz_killed:
+                    killers.append("fuzzer:fuzz_v02_barrel")
+
+            # 2c. Formal SAT proof check for formal-covered safety properties
+            if m.formal_proof:
+                fm_json = tmp_dir / "formal.json"
+                fmp = subprocess.run(
+                    [
+                        sys.executable, str(verif_dir / "formal" / "run_formal_v02.py"),
+                        "--v02-rtl", str(mut_rtl),
+                        "--v01-src", str(v01_src),
+                        "--only", m.formal_proof,
+                        "--json-out", str(fm_json),
+                    ],
+                    capture_output=True, text=True, timeout=60,
+                )
+                formal_killed = (fmp.returncode != 0)
+                stage2_detail["formal_killed"] = formal_killed
+                if formal_killed:
+                    killers.append(f"formal:{m.formal_proof}")
+
+        combined_status = "ERROR" if b_res["status"] == "ERROR" else ("KILLED" if killers else "SURVIVED")
+        return {
+            **asdict(m),
+            "baseline_status": b_res["status"],
+            "baseline_failed_tests": b_res.get("failed_tests", []),
+            "combined_status": combined_status,
+            "killers": killers,
+            "stage2_detail": stage2_detail,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+        }
+    except Exception as exc:
+        return {
+            **asdict(m),
+            "baseline_status": "ERROR",
+            "baseline_failed_tests": [],
+            "combined_status": "ERROR",
+            "killers": [],
+            "stage2_detail": {"error": str(exc)},
+            "elapsed_s": round(time.monotonic() - t0, 2),
+        }
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def render_markdown_report(res: Dict[str, object]) -> str:
+    s = res["summary"]
+    lines: List[str] = [
+        "# BRAAVOS v0.2 Hybrid — Parallel RTL Mutation-Testing Report",
+        "",
+        f"- **Target RTL:** `v02/rtl/` (`braavos_v02_barrel_core.v`, `braavos_v02_pin_fe.v`, `braavos_v02_la_fuzzer.v`)",
+        f"- **Total Mutants Evaluated:** **{s['total']}** (Errors: **{s['errors']}**)",
+        f"- **Baseline v0.2 Mutation Score (`v02/test/test_v02.py` only):** **{s['baseline_score_pct']:.2f}%** (**{s['baseline_killed']} / {s['total']} KILLED**, **{s['baseline_survived']} SURVIVED**)",
+        f"- **Combined Wave 3B Mutation Score (`test_v02` + `test_v02_mutkill` + `fuzz_v02_barrel` + `formal_sat`):** **{s['combined_score_pct']:.2f}%** (**{s['combined_killed']} / {s['total']} KILLED**, **{s['combined_survived']} SURVIVED**)",
+        f"- **Score Lift:** **+{s['combined_score_pct'] - s['baseline_score_pct']:.2f} percentage points**",
+        f"- **Wall-Clock Time ({res['workers']} parallel workers):** `{res['elapsed_s']}s`",
+        "",
+        "## Per-Module Mutation Score Breakdown",
+        "",
+        "| RTL Module | Mutants | Baseline Killed | Baseline Score | Combined Killed | Combined Score |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for mod, st in res["by_module"].items():
+        lines.append(
+            f"| `{mod}` | {st['total']} | {st['baseline_killed']} | {st['baseline_score_pct']:.1f}% "
+            f"| {st['combined_killed']} | **{st['combined_score_pct']:.1f}%** |"
+        )
+    lines.append(
+        f"| **OVERALL** | **{s['total']}** | **{s['baseline_killed']}** | **{s['baseline_score_pct']:.2f}%** "
+        f"| **{s['combined_killed']}** | **{s['combined_score_pct']:.2f}%** |"
+    )
+
+    lines.extend([
+        "",
+        "## Per-Mutant Detailed Kill Matrix",
+        "",
+        "| # | Mutant ID | Module | Category | Baseline (`test_v02`) | Combined Wave 3B | Kill Attribution |",
+        "|---:|---|---|---|---|---|---|",
+    ])
+    for idx, m in enumerate(res["mutants"], 1):
+        ks = "; ".join(m["killers"]) if m["killers"] else "—"
+        lines.append(
+            f"| {idx} | `{m['id']}` | `{m['module']}` | `{m['category']}` "
+            f"| {m['baseline_status']} | **{m['combined_status']}** | {ks} |"
+        )
+
+    lines.append("")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    verif_dir = Path(__file__).resolve().parent
+    v02_dir = verif_dir.parent
+    repo_root = v02_dir.parent
+
+    ap = argparse.ArgumentParser(description="Parallel RTL mutation tester for BRAAVOS v0.2 Hybrid")
+    ap.add_argument("--v02-rtl", type=Path, default=v02_dir / "rtl")
+    ap.add_argument("--v01-src", type=Path, default=repo_root / "src")
+    ap.add_argument("--sram-dir", type=Path, default=repo_root / "test" / "sram_model")
+    ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2))
+    ap.add_argument("--baseline-only", action="store_true")
+    ap.add_argument("--json-out", type=Path, default=verif_dir / "mutation_v02_results.json")
+    ap.add_argument("--md-out", type=Path, default=verif_dir / "MUTATION_V02_REPORT.md")
+    args = ap.parse_args()
+
+    t0 = time.monotonic()
+
+    # Pre-validate all mutant find patterns uniquely match before spawning workers
+    for m in MUTANTS:
+        txt = (args.v02_rtl / m.module).read_text(encoding="utf-8")
+        c = txt.count(m.find)
+        if c != 1 and m.occurrence == 1:
+            raise SystemExit(f"Pre-check failed for {m.id} in {m.module}: pattern matched {c} times!")
+    print(f"[PRECHECK] All {len(MUTANTS)} mutant patterns uniquely matched in v02/rtl/.")
+
+    cc_info = _cocotb_cfg()
+    tb_v = v02_dir / "test" / "tb_v02.v"
+    v02_test_dir = v02_dir / "test"
+    sw_dir = v02_dir / "sw"
+    spec_dir = v02_dir / "spec"
+
+    tasks = [
+        (
+            m, args.v02_rtl, args.v01_src, args.sram_dir, tb_v,
+            v02_test_dir, verif_dir, sw_dir, spec_dir, cc_info, not args.baseline_only,
+        )
+        for m in MUTANTS
+    ]
+
+    results_map: Dict[str, Dict[str, object]] = {}
+    with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as ex:
+        futs = {ex.submit(evaluate_mutant_worker, t): t[0] for t in tasks}
+        done_n = 0
+        for fut in concurrent.futures.as_completed(futs):
+            r = fut.result()
+            results_map[r["id"]] = r
+            done_n += 1
+            print(
+                f"[{done_n:02d}/{len(MUTANTS)}] {r['id']:<22s} "
+                f"base={r['baseline_status']:<8s} -> comb={r['combined_status']:<8s} "
+                f"({r['elapsed_s']}s) {', '.join(r['killers'][:2])}"
+            )
+
+    ordered = [results_map[m.id] for m in MUTANTS]
+    total = len(ordered)
+    errors = sum(1 for r in ordered if r["combined_status"] == "ERROR")
+    base_killed = sum(1 for r in ordered if r["baseline_status"] == "KILLED")
+    base_surv = sum(1 for r in ordered if r["baseline_status"] == "SURVIVED")
+    comb_killed = sum(1 for r in ordered if r["combined_status"] == "KILLED")
+    comb_surv = sum(1 for r in ordered if r["combined_status"] == "SURVIVED")
+    denom = max(1, total - errors)
+
+    by_module: Dict[str, Dict[str, object]] = {}
+    for mod in ("braavos_v02_barrel_core.v", "braavos_v02_pin_fe.v", "braavos_v02_la_fuzzer.v"):
+        ms = [r for r in ordered if r["module"] == mod]
+        bk = sum(1 for r in ms if r["baseline_status"] == "KILLED")
+        ck = sum(1 for r in ms if r["combined_status"] == "KILLED")
+        by_module[mod] = {
+            "total": len(ms),
+            "baseline_killed": bk,
+            "baseline_survived": len(ms) - bk,
+            "baseline_score_pct": round(100.0 * bk / len(ms), 2) if ms else 0.0,
+            "combined_killed": ck,
+            "combined_survived": len(ms) - ck,
+            "combined_score_pct": round(100.0 * ck / len(ms), 2) if ms else 0.0,
+        }
+
+    # Count distinct Wave 3B layer kills among baseline survivors
+    mutkill_kills = sum(1 for r in ordered if any(k.startswith("mutkill:") for k in r["killers"]))
+    fuzzer_kills = sum(1 for r in ordered if any(k.startswith("fuzzer:") for k in r["killers"]))
+    formal_kills = sum(1 for r in ordered if any(k.startswith("formal:") for k in r["killers"]))
+
+    elapsed = round(time.monotonic() - t0, 2)
+    payload: Dict[str, object] = {
+        "target": "BRAAVOS v0.2 Hybrid RTL",
+        "workers": args.workers,
+        "elapsed_s": elapsed,
+        "summary": {
+            "total": total,
+            "errors": errors,
+            "baseline_killed": base_killed,
+            "baseline_survived": base_surv,
+            "baseline_score_pct": round(100.0 * base_killed / denom, 2),
+            "combined_killed": comb_killed,
+            "combined_survived": comb_surv,
+            "combined_score_pct": round(100.0 * comb_killed / denom, 2),
+            "wave3b_layer_kills_on_baseline_survivors": {
+                "test_v02_mutkill": mutkill_kills,
+                "fuzz_v02_barrel": fuzzer_kills,
+                "formal_sat_v02": formal_kills,
+            },
+        },
+        "by_module": by_module,
+        "mutants": ordered,
+    }
+
+    args.json_out.parent.mkdir(parents=True, exist_ok=True)
+    args.json_out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    args.md_out.write_text(render_markdown_report(payload), encoding="utf-8")
+
+    print(
+        f"\n=== BRAAVOS v0.2 MUTATION SCORE ===\n"
+        f"Baseline (test_v02.py only): {base_killed}/{total} = {payload['summary']['baseline_score_pct']:.2f}%\n"
+        f"Combined (Wave 3B Stack):    {comb_killed}/{total} = {payload['summary']['combined_score_pct']:.2f}%\n"
+        f"Errors: {errors} | Wall time: {elapsed}s"
+    )
+    return 0 if (errors == 0 and payload["summary"]["combined_score_pct"] >= 90.0) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
