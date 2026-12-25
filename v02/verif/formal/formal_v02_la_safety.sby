@@ -1,0 +1,18 @@
+[options]
+mode bmc
+depth 14
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal sram_formal_stub.v
+read_verilog -formal -I. braavos_v02_la_fuzzer.v
+read_verilog -formal -I. formal_v02_la_safety.v
+prep -top formal_v02_la_safety
+
+[files]
+sram_formal_stub.v
+../../rtl/braavos_v02_defs.vh
+../../rtl/braavos_v02_la_fuzzer.v
+formal_v02_la_safety.v

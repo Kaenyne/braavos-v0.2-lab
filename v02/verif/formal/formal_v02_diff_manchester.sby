@@ -1,0 +1,20 @@
+[options]
+mode bmc
+depth 40
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -DFORMAL_TINY_RAM sram_formal_stub.v
+read_verilog -formal braavos_fifo.v
+read_verilog -formal -I. braavos_v02_barrel_core.v
+read_verilog -formal -I. formal_v02_diff_manchester.v
+prep -top formal_v02_diff_manchester
+
+[files]
+sram_formal_stub.v
+../../../src/braavos_fifo.v
+../../rtl/braavos_v02_defs.vh
+../../rtl/braavos_v02_barrel_core.v
+formal_v02_diff_manchester.v

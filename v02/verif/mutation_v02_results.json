@@ -1,0 +1,1059 @@
+{
+  "target": "BRAAVOS v0.2 Hybrid RTL",
+  "workers": 4,
+  "elapsed_s": 96.16,
+  "summary": {
+    "total": 40,
+    "errors": 0,
+    "baseline_killed": 12,
+    "baseline_survived": 28,
+    "baseline_score_pct": 30.0,
+    "combined_killed": 40,
+    "combined_survived": 0,
+    "combined_score_pct": 100.0,
+    "wave3b_layer_kills_on_baseline_survivors": {
+      "test_v02_mutkill": 27,
+      "fuzz_v02_barrel": 14,
+      "formal_sat_v02": 3
+    }
+  },
+  "by_module": {
+    "braavos_v02_barrel_core.v": {
+      "total": 16,
+      "baseline_killed": 6,
+      "baseline_survived": 10,
+      "baseline_score_pct": 37.5,
+      "combined_killed": 16,
+      "combined_survived": 0,
+      "combined_score_pct": 100.0
+    },
+    "braavos_v02_pin_fe.v": {
+      "total": 12,
+      "baseline_killed": 3,
+      "baseline_survived": 9,
+      "baseline_score_pct": 25.0,
+      "combined_killed": 12,
+      "combined_survived": 0,
+      "combined_score_pct": 100.0
+    },
+    "braavos_v02_la_fuzzer.v": {
+      "total": 12,
+      "baseline_killed": 3,
+      "baseline_survived": 9,
+      "baseline_score_pct": 25.0,
+      "combined_killed": 12,
+      "combined_survived": 0,
+      "combined_score_pct": 100.0
+    }
+  },
+  "mutants": [
+    {
+      "id": "CORE_TDM_WRAP_OFF",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "tdm_wheel",
+      "description": "Corrupt TDM wheel wrap length comparison (wheel_idx >= wheel_len_m1 -> == 7)",
+      "find": "if (wheel_idx >= wheel_len_m1)",
+      "replace": "if (wheel_idx == 3'd7)",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_02_10baset_full_duplex_3slot",
+        "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_02_10baset_full_duplex_3slot,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 4.99
+    },
+    {
+      "id": "CORE_TDM_SLOT4_MUX",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "tdm_wheel",
+      "description": "Corrupt upper TDM wheel slot 4 mux (wheel1[2:0] -> wheel0[2:0])",
+      "find": "3'd4: cur_slot_enc = wheel1[2:0];",
+      "replace": "3'd4: cur_slot_enc = wheel0[2:0];",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 10.54
+    },
+    {
+      "id": "CORE_OD_DRIVE_HIGH",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "open_drain_guard",
+      "description": "Remove hardware open-drain output clamp (allows driving 1 in OD mode!)",
+      "find": "assign lane_out_flat[gf*4 +: 4] = t_out[gf] & ~od_m;",
+      "replace": "assign lane_out_flat[gf*4 +: 4] = t_out[gf];",
+      "occurrence": 1,
+      "formal_proof": "proof1a_od_core_unbounded",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)",
+        "fuzzer:fuzz_v02_barrel",
+        "formal:proof1a_od_core_unbounded"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": true,
+        "formal_killed": true
+      },
+      "elapsed_s": 15.77
+    },
+    {
+      "id": "CORE_OD_OE_POL",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "open_drain_guard",
+      "description": "Invert open-drain OE polarity (~t_out -> t_out)",
+      "find": "assign lane_oe_flat[gf*4 +: 4]  = (od_m & (t_oe[gf] & ~t_out[gf])) | (~od_m & t_oe[gf]);",
+      "replace": "assign lane_oe_flat[gf*4 +: 4]  = (od_m & (t_oe[gf] & t_out[gf])) | (~od_m & t_oe[gf]);",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 9.98
+    },
+    {
+      "id": "CORE_RPT_FWD_OFF",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "rpt_loop",
+      "description": "Disable EX-to-IF RPT forwarding (breaks d=1 60 MHz Turbo RPT loop)",
+      "find": "wire       if_fwd_rpt      = ex_set_rpt && (ex_tid == if_tid);",
+      "replace": "wire       if_fwd_rpt      = 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 5.15
+    },
+    {
+      "id": "CORE_RPT_CNT_OFF1",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "rpt_loop",
+      "description": "Off-by-one RPT repeat count init (drops -1, executes extra iteration)",
+      "find": "wire [6:0] ex_rpt_cnt_init = (rpt_cnt_src > 7'd1) ? (rpt_cnt_src - 7'd1) : 7'd0;",
+      "replace": "wire [6:0] ex_rpt_cnt_init = rpt_cnt_src;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_03_half_duplex_turnaround_and_pin_clc_trap",
+        "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 5.05
+    },
+    {
+      "id": "CORE_RPT_XSRC_OFF",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "rpt_loop",
+      "description": "Disable dynamic X-register RPT count when imm[6:0]==0",
+      "find": "wire [6:0] rpt_cnt_src     = (ex_imm[6:0] != 7'd0) ? ex_imm[6:0] : ex_x_cur[6:0];",
+      "replace": "wire [6:0] rpt_cnt_src     = ex_imm[6:0];",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": false
+      },
+      "elapsed_s": 12.05
+    },
+    {
+      "id": "CORE_OE_L0_HIZ_NOP",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "dynamic_oe",
+      "description": "Break dynamic OE_L0_HIZ turnaround (keeps lane0 driven -> bus contention)",
+      "find": "OE_L0_HIZ:   next_oe[0]   = 1'b0;",
+      "replace": "OE_L0_HIZ:   next_oe[0]   = 1'b1;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_03_half_duplex_turnaround_and_pin_clc_trap",
+        "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 5.69
+    },
+    {
+      "id": "CORE_DIFF_PEEK_CM",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "diff_manchester",
+      "description": "Corrupt TX_DIFF_PEEK complementary lane1 (l1 = ~tsr_bit -> common-mode violation)",
+      "find": "        next_out[0] = ~ex_tsr_bit;\n        next_out[1] =  ex_tsr_bit;",
+      "replace": "        next_out[0] = ~ex_tsr_bit;\n        next_out[1] = ~ex_tsr_bit;",
+      "occurrence": 1,
+      "formal_proof": "proof2_diff_manchester_v02_bmc36",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_02_10baset_full_duplex_3slot"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 5.71
+    },
+    {
+      "id": "CORE_DIFF_SHIFT_CM",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "diff_manchester",
+      "description": "Corrupt TX_DIFF_SHIFT complementary lane1 (l1 = tsr_bit -> common-mode violation)",
+      "find": "        next_out[0] =  ex_tsr_bit;\n        next_out[1] = ~ex_tsr_bit;",
+      "replace": "        next_out[0] =  ex_tsr_bit;\n        next_out[1] =  ex_tsr_bit;",
+      "occurrence": 1,
+      "formal_proof": "proof2_diff_manchester_v02_bmc36",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_02_10baset_full_duplex_3slot"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 6.25
+    },
+    {
+      "id": "CORE_JNZ_X_INV",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "flow_control",
+      "description": "Invert FLOW_JNZ_X branch condition (ex_x_cur != 0 -> == 0)",
+      "find": "          if (ex_x_cur != 16'd0) begin",
+      "replace": "          if (ex_x_cur == 16'd0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 11.13
+    },
+    {
+      "id": "CORE_JNZ_Y_INV",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "flow_control",
+      "description": "Invert FLOW_JNZ_Y branch condition (ex_y_cur != 0 -> == 0)",
+      "find": "          if (ex_y_cur != 16'd0) begin",
+      "replace": "          if (ex_y_cur == 16'd0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 11.07
+    },
+    {
+      "id": "CORE_ARB_CHK_OFF",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "rx_datapath",
+      "description": "Disable RX_ARB_CHK bus arbitration collision flag",
+      "find": "        next_arb = (ex_lin[0] != ex_out_cur[0]);",
+      "replace": "        next_arb = 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 9.97
+    },
+    {
+      "id": "CORE_WAIT60_NOP",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "flow_control",
+      "description": "Disable FLOW_WAIT_60 countdown stall",
+      "find": "        end else if (t_wait60[ex_tid] != 10'd0) begin",
+      "replace": "        end else if (1'b0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 9.82
+    },
+    {
+      "id": "CORE_TRAP_NO_RPT_CLR",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "hardware_trap",
+      "description": "Fail to clear t_rpt_en on 1-cycle hardware trap override",
+      "find": "          t_trap[i]         <= 1'b1;\n          t_pc[i]           <= t_trap_pc[i];\n          t_rpt_en[i]       <= 1'b0;",
+      "replace": "          t_trap[i]         <= 1'b1;\n          t_pc[i]           <= t_trap_pc[i];\n          t_rpt_en[i]       <= t_rpt_en[i];",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": false
+      },
+      "elapsed_s": 12.91
+    },
+    {
+      "id": "CORE_RST_WHEEL_DIS",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "reset_logic",
+      "description": "Reset wheel_en to 0 instead of 1 (disables default 4-slot wheel after reset)",
+      "find": "      wheel_len_m1 <= 3'd3;           // default 4-slot wheel [0,1,2,3]\n      wheel_en     <= 1'b1;",
+      "replace": "      wheel_len_m1 <= 3'd3;           // default 4-slot wheel [0,1,2,3]\n      wheel_en     <= 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb"
+          ]
+        },
+        "fuzzer_killed": false
+      },
+      "elapsed_s": 11.38
+    },
+    {
+      "id": "FE_CLC_LUT_IDX",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "pin_clc",
+      "description": "Swap Pin-CLC LUT4 input bits s1/s0 (breaks asymmetric LUT4 truth tables)",
+      "find": "wire [3:0] lut_idx = {clc_src_bus[s3], clc_src_bus[s2], clc_src_bus[s1], clc_src_bus[s0]};",
+      "replace": "wire [3:0] lut_idx = {clc_src_bus[s3], clc_src_bus[s2], clc_src_bus[s0], clc_src_bus[s1]};",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb,test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk01_core_od_wheel_rpt_flow_arb",
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 10.71
+    },
+    {
+      "id": "FE_CLC_SUSTAIN_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "pin_clc",
+      "description": "Bypass Pin-CLC sustain filter (allows 1-cycle glitches to false-trigger)",
+      "find": "if ((clc_cfg[i][7:1] <= 7'd1) || (clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1])) begin",
+      "replace": "if (1'b1) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 10.95
+    },
+    {
+      "id": "FE_CLC_CHAIN0_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "pin_clc",
+      "description": "Break Pin-CLC chaining input CLC_CHAIN0 (ties bit 14 to 0)",
+      "find": "      clc_out_r[0],      // 14: CLC_CHAIN0",
+      "replace": "      1'b0,              // 14: CLC_CHAIN0",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 9.65
+    },
+    {
+      "id": "FE_CLC_W1C_BROKEN",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "pin_clc",
+      "description": "Break CLC_STAT W1C sticky latch clear",
+      "find": "          clc_latched <= clc_latched & ~csr_wdata[7:4]; // W1C",
+      "replace": "          clc_latched <= clc_latched; // W1C broken",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": false
+      },
+      "elapsed_s": 11.31
+    },
+    {
+      "id": "FE_TCAM_MASK_OR",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "tcam_reflex",
+      "description": "Corrupt TCAM wildcard mask operator (& -> | ~mask, breaks don't-care bits)",
+      "find": "(((tcam_key ^ tcam_val[gr]) & tcam_mask[gr]) == 16'd0);",
+      "replace": "(((tcam_key ^ tcam_val[gr]) | ~tcam_mask[gr]) == 16'd0);",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_04_tcam_wildcard_1cycle_reflex"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 6.46
+    },
+    {
+      "id": "FE_TCAM_PRIO_SWAP",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "tcam_reflex",
+      "description": "Swap TCAM priority encoder order (Rule 1 beats Rule 0)",
+      "find": "    if      (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end\n    else if (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end",
+      "replace": "    if      (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end\n    else if (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 11.82
+    },
+    {
+      "id": "FE_TCAM_PULSE_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "tcam_reflex",
+      "description": "Disable 1-cycle TCAM pulse pin override (hold==0)",
+      "find": "            ovr_pulse_en[win_pin]  <= 1'b1;",
+      "replace": "            ovr_pulse_en[win_pin]  <= 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 10.99
+    },
+    {
+      "id": "FE_TCAM_CLRHOLD_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "tcam_reflex",
+      "description": "Disable TCAM act_clr_hold override release",
+      "find": "        if (tcam_win_act[7]) begin // act_clr_hold",
+      "replace": "        if (1'b0) begin // act_clr_hold disabled",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 11.26
+    },
+    {
+      "id": "FE_TCAM_OVR_MUX_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "tcam_reflex",
+      "description": "Bypass TCAM hold override mux on fe_uio_oe",
+      "find": "                              ovr_hold_en[go]  ? ovr_hold_oe[go]   : xbar_oe[go];",
+      "replace": "                              xbar_oe[go];",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_04_tcam_wildcard_1cycle_reflex"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 5.83
+    },
+    {
+      "id": "FE_TMR_NO_INC",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "timer_24b",
+      "description": "Freeze 24-bit 60 MHz timestamp counter",
+      "find": "        timer <= timer + 24'd1;",
+      "replace": "        timer <= timer;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_01_host_spi_sram_and_csrs"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_01_host_spi_sram_and_csrs)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 6.19
+    },
+    {
+      "id": "FE_TMR_RST_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "timer_24b",
+      "description": "Disable synchronous tmr_rst reset on 24-bit timer",
+      "find": "      if (tmr_rst)",
+      "replace": "      if (1'b0)",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": false
+      },
+      "elapsed_s": 12.79
+    },
+    {
+      "id": "FE_UO_IDLE_LOW",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "crossbar",
+      "description": "Break output-only fe_uo_proto idle-high default when enabled & released",
+      "find": "                       (~xbar_oe[13:8] & {pinsel[13][4], pinsel[12][4], pinsel[11][4],\n                                          pinsel[10][4], pinsel[9][4],  pinsel[8][4]});",
+      "replace": "                       (~xbar_oe[13:8] & 6'd0);",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)",
+        "fuzzer:fuzz_v02_barrel"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk02_pin_fe_clc_tcam_timer_uo"
+          ]
+        },
+        "fuzzer_killed": true
+      },
+      "elapsed_s": 10.77
+    },
+    {
+      "id": "LA_RLE_NO_COMP",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Disable RLE run compression (emits 1 SRAM word per cycle)",
+      "find": "          end else if ((s_now == cur_samp) && (cur_cnt != max_cnt)) begin",
+      "replace": "          end else if (1'b0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 5.44
+    },
+    {
+      "id": "LA_RLE_MAXCNT_OVF",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Remove cur_cnt != max_cnt RLE flush guard (silently overflows RLE counter!)",
+      "find": "          end else if ((s_now == cur_samp) && (cur_cnt != max_cnt)) begin",
+      "replace": "          end else if (s_now == cur_samp) begin",
+      "occurrence": 1,
+      "formal_proof": "proof4b_la_rle_flush_8ch_unbounded",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 6.18
+    },
+    {
+      "id": "LA_MODE4CH_MAX",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Truncate 4-ch 12-bit max_cnt to 8-bit 0x0FF",
+      "find": "  wire [11:0] max_cnt = la_mode_4ch ? 12'hFFF : 12'h0FF;",
+      "replace": "  wire [11:0] max_cnt = 12'h0FF;",
+      "occurrence": 1,
+      "formal_proof": "proof4c_la_rle_flush_4ch_unbounded",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)",
+        "formal:proof4c_la_rle_flush_4ch_unbounded"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 9.83
+    },
+    {
+      "id": "LA_TRIG_PAT_INV",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Invert LA pin-pattern trigger comparison (== 0 -> != 0)",
+      "find": "  wire pat_match  = ((raw_samp ^ la_trig_val) & la_trig_mask) == 8'd0;",
+      "replace": "  wire pat_match  = ((raw_samp ^ la_trig_val) & la_trig_mask) != 8'd0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 9.62
+    },
+    {
+      "id": "LA_TRIG_CLC_OFF",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Disable Pin-CLC/TCAM hardware trigger mux in LA",
+      "find": "                        (la_trig_clc ? clc_tcam_event : pat_match)",
+      "replace": "                        pat_match",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 8.62
+    },
+    {
+      "id": "LA_FULL_NO_STOP",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Disable SRAM 512-word full stop (writes past address 511 / overwrites SRAM!)",
+      "find": "            if (la_wptr == 10'd511 && !la_wrap) begin",
+      "replace": "            if (1'b0) begin",
+      "occurrence": 1,
+      "formal_proof": "proof4d_la_sram511_stop_unbounded",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)",
+        "formal:proof4d_la_sram511_stop_unbounded"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 10.05
+    },
+    {
+      "id": "LA_WRAP_NO_RING",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Break ring-buffer pointer wrap when la_wrap==1",
+      "find": "              la_wptr  <= la_wrap ? {1'b0, la_wptr[8:0] + 9'd1} : (la_wptr + 10'd1);",
+      "replace": "              la_wptr  <= (la_wptr + 10'd1);",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 9.3
+    },
+    {
+      "id": "LA_STOP_NO_FLUSH",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "rle_la",
+      "description": "Skip flushing open RLE run on LA stop_cmd",
+      "find": "        if (la_running && has_cur && (!la_full || la_wrap)) begin",
+      "replace": "        if (1'b0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
+      ],
+      "combined_status": "KILLED",
+      "killers": [
+        "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
+      ],
+      "stage2_detail": {},
+      "elapsed_s": 6.0
+    },
+    {
+      "id": "FUZZ_DLY_OFF1",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "glitch_fuzzer",
+      "description": "Off-by-one glitch fuzzer delay countdown (fuzz_dly - 1 -> fuzz_dly)",
+      "find": "                fuzz_cnt      <= fuzz_dly - 24'd1;",
+      "replace": "                fuzz_cnt      <= fuzz_dly;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 10.3
+    },
+    {
+      "id": "FUZZ_TMR_TRIG_OFF",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "glitch_fuzzer",
+      "description": "Disable 24-bit hardware timer-match trigger in Glitch Fuzzer",
+      "find": "          if (timer_i == fuzz_dly) begin",
+      "replace": "          if (1'b0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 9.89
+    },
+    {
+      "id": "FUZZ_OP_INVERT_OFF",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "glitch_fuzzer",
+      "description": "Break FUZZ_INVERT polarity (passes non-inverted fe_uio_out)",
+      "find": "        FUZZ_INVERT:  begin out_mux[fuzz_pin] = ~fe_uio_out[fuzz_pin]; oe_mux[fuzz_pin] = 1'b1; end",
+      "replace": "        FUZZ_INVERT:  begin out_mux[fuzz_pin] =  fe_uio_out[fuzz_pin]; oe_mux[fuzz_pin] = 1'b1; end",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 10.04
+    },
+    {
+      "id": "FUZZ_OP_FORCEZ_OFF",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "glitch_fuzzer",
+      "description": "Break FUZZ_FORCE_Z tri-state override (drives oe=1 instead of 0)",
+      "find": "        FUZZ_FORCE_Z: begin                                          oe_mux[fuzz_pin] = 1'b0; end",
+      "replace": "        FUZZ_FORCE_Z: begin                                          oe_mux[fuzz_pin] = 1'b1; end",
+      "occurrence": 1,
+      "formal_proof": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 9.91
+    }
+  ]
+}

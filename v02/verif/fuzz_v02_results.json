@@ -1,0 +1,42 @@
+{
+  "seed": 202602,
+  "programs_target": 120,
+  "programs_completed": 120,
+  "cycles_per_program": 120,
+  "total_cycles_verified": 14640,
+  "total_signal_checks": 322080,
+  "total_ex_instructions_committed": 2894,
+  "rpt_instructions_committed": 149,
+  "od_lane_cycle_checks": 91744,
+  "od_violations": 0,
+  "clc_fires_observed": 6147,
+  "tcam_fires_observed": 4825,
+  "tcam_traps_observed": 772,
+  "csr_audits_verified": 2500,
+  "rx_fifo_words_verified": 173,
+  "wheel_distribution": {
+    "[0, 1, 2, 3]": 20,
+    "[0, 1, 2]": 20,
+    "[0, 1, 0, 2]": 20,
+    "[0, 0, 0, 0]": 20,
+    "[0, 1, 2, 3, 0, 1]": 20,
+    "[0, 2, None, 1, 3]": 20
+  },
+  "clc_scnt_wrap_erratum_hits": 3,
+  "discovered_rtl_errata": [
+    {
+      "id": "ERRATA_V02_PIN_FE_CLC_SCNT_WRAP",
+      "file": "v02/rtl/braavos_v02_pin_fe.v",
+      "line": 305,
+      "severity": "medium",
+      "summary": "7-bit addition `clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1]` wraps from 7'h7F (127) to 7'd0 when sustain >= 2, causing clc_out_r[i] to drop low for `sustain` cycles and spuriously re-fire clc_fire_r[i] every 128 cycles on a steady-high input.",
+      "recommended_fix": "Widen comparison to 8-bit: `({1'b0, clc_scnt[i]} + 8'd1 >= {1'b0, clc_cfg[i][7:1]})` or add `(clc_scnt[i] == 7'h7F) ||`.",
+      "observed_hits": 3
+    }
+  ],
+  "mismatch_count": 0,
+  "mismatches": [],
+  "passed": true,
+  "elapsed_s": 9.18,
+  "vvp_rc": 0
+}
