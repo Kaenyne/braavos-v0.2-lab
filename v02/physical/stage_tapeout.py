@@ -203,35 +203,18 @@ endmodule
 """
 
 
-def render_docs_info(mode: str) -> str:
-    sram_desc = (
-        "4× IHP 512×16 SRAM macros (512×32 dual-SRAM VLIW code store, 512×16 Byte-Engine SRAM, and 512×16 RLE Logic Analyzer SRAM)"
-        if mode == "4sram"
-        else "3× IHP 512×16 SRAM macros (512×32 dual-SRAM VLIW code store and shared 512×16 Byte-Engine / RLE LA SRAM)"
-    )
-    return f"""## How it works
-
-BRAAVOS v0.2 Hybrid is a 60 MHz reprogrammable multi-protocol emulator and hardware analysis engine targeting Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8×4 tiles) with {sram_desc}.
-
-Its architecture combines three cooperating planes:
-- **4-Thread Barrel-Threaded 32-bit VLIW Core (`braavos_v02_barrel_core`):** 4-stage pipeline (`IF -> ID -> EX -> WB`) driven by a programmable 8-entry TDM schedule wheel (`[0,1,2,3]` at 15 MHz/thread, `[0,1,2]` at 20 MHz for simultaneous full-duplex 10BASE-T Ethernet, `[0,1,0,2]` asymmetric, or `[0,0,0,0]` 60 MHz Turbo). Supports zero-overhead hardware `RPT` loops, dynamic per-instruction push-pull/open-drain `OE` turnaround, hardware open-drain enforcement (`!(oe & out)`), and per-thread 4×16 TX/RX FIFOs.
-- **60 MHz Pin Front-End (`braavos_v02_pin_fe`):** Programmable 16-lane crossbar, 4× 4-input LUT Pin-CLC blocks with saturating 7-bit sustain filters and 1-cycle thread traps, a 6-rule Wildcard TCAM Reflex Accelerator delivering 1-cycle (16.7 ns) pin overrides and thread traps independent of the TDM wheel, and a 24-bit 60 MHz hardware timestamp counter with event capture.
-- **RLE Logic Analyzer, Deterministic Glitch Fuzzer & Byte-Engine (`braavos_v02_la_fuzzer`, `braavos_byte_engine`, `braavos_crc`):** On-chip 8-ch/4-ch run-length-encoded logic analyzer, cycle-accurate 1-cycle (16.7 ns) glitch injector, dual CRC-16/CRC-32 engines, and a 16-bit framing Byte-Engine.
-
-## How to test
-
-Connect the RP2350 host via SPI Mode 0 on `ui[7]` (`HOST_SCK`), `ui[6]` (`HOST_CS_N`), `ui[5]` (`HOST_MOSI`), and `uo[7]` (`HOST_MISO`), with `SCK <= clk/8`.
-- Write words: `0x02 <addrH> <addrL> <dataH> <dataL> ...`
-- Read words: `0x03 <addrH> <addrL> 0x00 <dummy...>`
-- Reading `G_ID` (`0x8081`) returns `0xC402` (BRAAVOS v0.2 Hybrid).
-- Load 32-bit VLIW thread programs into `0x4000..0x43FF`, Byte-Engine code into `0x0000..0x01FF`, configure TDM/PINSEL/CLC/TCAM/LA CSRs at `0x8000..0x80FF`, and start threads via `G_CTRL` (`0x8080`).
-
-Run the self-contained cocotb verification suite with `make -C test`.
-
-## External hardware
-
-None required for push-pull protocols (SPI, UART, ARM SWD, WS2812B, 10BASE-T digital TX/RX testbench). Open-drain buses (I2C, 1-Wire) require external pull-up resistors on the used `uio` pins; physical CAN, USB, or Ethernet wire links require an external transceiver/magnetics Pmod.
-"""
+def load_docs_info(repo_root: Path, mode: str) -> str:
+    """Load canonical Tiny Tapeout datasheet from v02/docs/info.md."""
+    info_path = repo_root / "v02" / "docs" / "info.md"
+    if not info_path.exists():
+        raise FileNotFoundError(f"Required datasheet missing: {info_path}")
+    text = info_path.read_text(encoding="utf-8")
+    if mode == "3sram":
+        text = text.replace(
+            "A dedicated `512x16` SRAM backs a 60 MHz run-length-encoded logic\nanalyzer (8-channel or 4-channel) and a cycle-accurate glitch injector.",
+            "In the 3-SRAM fallback configuration, the 60 MHz run-length-encoded logic\nanalyzer shares the byte-engine `512x16` SRAM alongside the cycle-accurate glitch injector.",
+        )
+    return text
 
 
 def patch_staged_test_py(src_test_py: Path) -> str:
@@ -307,8 +290,8 @@ def stage_submission(repo_root: Path, mode: str, out_dir: Path, validate_compile
     copy_file(phys_dir / "irdrop_lef_v02.py", out_dir / "irdrop_lef.py")
     copy_file(phys_dir / "irdrop_db_v02.tcl", out_dir / "irdrop_db.tcl")
 
-    # 5. Documentation: docs/info.md
-    (docs_out / "info.md").write_text(render_docs_info(mode), encoding="utf-8")
+    # 5. Documentation: docs/info.md (copied from canonical v02/docs/info.md)
+    (docs_out / "info.md").write_text(load_docs_info(repo_root, mode), encoding="utf-8")
     staged_files.append("docs/info.md")
 
     # 6. Self-contained test/ directory (Makefile, tb.v, test.py, helpers, SRAM models)
