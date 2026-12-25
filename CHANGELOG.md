@@ -4,6 +4,28 @@ All notable engineering milestones, empirical test results, and branches for the
 
 ---
 
+## [v0.2.0-rc.1] — 2026-12-25 (Wave 4: Pre-Tapeout RTL Fixes, 12 Live RTL Protocols, 2 Autonomous Demos & 4 Silicon Extensions)
+Unified release-candidate branch: **`v0.2-integrated`** (combines Wave 4A RC1 RTL fixes + Wave 4B 12 protocols/2 demos + Wave 4C 4 silicon extensions).
+
+- **Track 4A (`wave4/v02-rc1-fixes`, `bcd4d81`) — COMPLETE:**
+  - **All 3 Pre-Tapeout RTL Fixes Applied:** (1) P0 Code-SRAM `A_MEN` speculative read enable (**`28 CMOS / 53 NAND → 4 CMOS / 8 NAND`**, `-85.7%`); (2) P1 registered `uo_obs_r` loopback (**full-chip depth `35 CMOS / 71 NAND → 31 CMOS / 65 NAND`**, `-7 CMOS` shallower than proven 60 MHz `v0.1`!); (3) Pin-CLC 8-bit saturating sustain compare (fixes `ERRATA_V02_PIN_FE_CLC_SCNT_WRAP` permanently).
+  - **Full Re-Verification Gate (Zero Regressions):** `7/7` core + `9/9` protocols + `24/24` pytest + `5/5` VCD (`0` violations) + **`12/12` Q.E.D. Formal SAT proofs** (`5.93M` vars / `15.97M` clauses, incl. new unbounded `proof_clc_no_wrap`) + **`120/120` Differential Fuzzer (`0` errata hits)** + **`100.00%` Mutation Score (`40/40` killed)** + `9/9` floorplans (`4sram` & `3sram`).
+  - **1-Command Tapeout Staging CLI (`v02/physical/stage_tapeout.py`):** Stages a complete 25-file self-contained Tiny Tapeout `ttihp27a` submission directory (`--mode 4sram|3sram`) verified to compile cleanly.
+- **Track 4B (`wave4/novel-protocols-and-bridge`, `29c116a`) — COMPLETE (`6/6` PASS, ZERO RTL changes, bringing live RTL protocols to `12` + `2` autonomous demos!):**
+  - **Protocol #9 — WS2812B NeoPixel RGB LEDs (`800.000 kHz`):** 8 VLIW insns, **`0.0 ns` timing error (`0` clks)** across 48 bits (`0.400/0.850 µs` & `0.800/0.450 µs`) + `56.23 µs` reset.
+  - **Protocol #10 — PS/2 Keyboard/Mouse (Bidirectional OD):** Device→Host `[0x1C, 0xF0, 0x1C]` @ 15 kHz w/ odd parity + Host→Device RTS (`111.0 µs` CLK inhibit + `0xED` + HW ACK + `0xFA`), `0` OD violations across 252,825 clocks.
+  - **Protocol #11 — JTAG IEEE 1149.1 TAP Controller:** 1 thread driving all 4 wires @ 3.75 MHz across all 12 TAP states, reading `IDCODE=0x1BA00477`, shifting `IR` & `USER_DR`.
+  - **Protocol #12 — NEC IR Remote (`38 kHz` PDM):** Simultaneous baseband envelope + `37.975 kHz` carrier (`0.07%` off 38 kHz, `0` leaks) decoding 32-bit `addr=0x59 / cmd=0x1C`.
+  - **Killer Demo #1 — Zero-Host Autonomous `UART ↔ SPI` Hardware Bridge:** 3 threads + Byte-Engine bridging 6/6 bytes live (`UART→SPI = 0.33 µs`, end-to-end `3.42 µs`, `0` host SPI ops after launch).
+  - **Killer Demo #2 — Hardware Auto-Baud & Unknown-Protocol RE Engine:** 1 unmodified binary measured two unknown baud rates (`115,200` to `-0.03%`, `921,600` to `+0.16%`) on-chip via Pin-CLC + 24-bit TCAP, reconfigured `T0_DIV` dynamically, decoded `b'BRV2'` & `b'JST!'`, and captured **`755.4×` RLE-compressed** traces.
+- **Track 4C (`wave4/novel-silicon-extensions`, `526459b`) — COMPLETE (`4/4` cocotb PASS, `+0` timing depth, `62.79%` total 8×4 die with all 4 combined!):**
+  - **Ext 2 (`ext2_thread_xbar_dma`) — PROMOTE (`+1.49%` die, `15` CMOS):** 1-cycle 4×4 cross-thread wakeup/start/trap + autonomous 512-word FIFO↔SRAM Burst DMA at `1.000 w/clk` peak.
+  - **Ext 3 (`ext3_tcam_auto_fuzzer`) — PROMOTE (`~+0.90%` net die, `19` CMOS):** TCAM/Pin-CLC hardware-triggered autonomous compliance & security fuzzer (CAN CRC bit-N flip + simultaneous RLE LA capture, SCL-low-synced I2C stretch, auto-rearm pulse shorten).
+  - **Ext 1 (`ext1_pin_glitch_filter`) — PROMOTE (`+2.05%` die, `17` CMOS):** 13-pin 60 MHz Majority-3 voter + 2..7-cycle symmetric deglitcher + 0-cycle bypass; 100% rejection of 26 injected EMI spikes.
+  - **Ext 4 (`ext4_stream_codec_lut`) — OPTIONAL (`+2.90%` die, `14` CMOS):** Zero-cycle bit-reverser + exhaustive 256/256 IEEE 802.3 4B/5B↔5B/4B + 8 K-symbols + custom 16×6 LUT + PRBS-7/15 scrambler.
+
+---
+
 ## [v0.2.0-beta.1] — 2026-12-25 (Wave 3: Full 8-Protocol v0.2 RTL, 100% Mutation Score, 11 Q.E.D. Formal Proofs & Multi-SRAM Physical Readiness)
 Unified integration branch: **`v0.2-integrated`** (combines Wave 3A + 3B + 3C cleanly on top of `track2/v0.2-hybrid`).
 
