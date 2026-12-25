@@ -1,0 +1,62 @@
+# =============================================================================
+# BRAAVOS v0.1 vs v0.2 Hybrid — Apples-to-Apples Yosys Synthesis Area Gate
+#
+# Runs the exact same generic ASIC flow (`synth` + `abc -g NAND` + `opt_clean`
+# + `stat`) on both baseline v0.1 (`src/`) and v0.2 Hybrid (`v02/rtl/`),
+# treating RM_IHPSG13_1P_512x16_c2_bm_bist as a blackbox macro in both.
+#
+# Run from repo root:
+#   yosys -s v02/synth_check.ys
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Baseline BRAAVOS v0.1 (tt_um_lucasew0_braavos)
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_host_spi.v
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_crc.v
+read_verilog src/braavos_byte_engine.v
+read_verilog src/braavos_store.v
+read_verilog src/braavos_bit_engine.v
+read_verilog src/project.v
+
+hierarchy -check -top tt_um_lucasew0_braavos
+synth -top tt_um_lucasew0_braavos -flatten
+abc -g NAND
+opt_clean -purge
+log === YOSYS SYNTHESIS STAT: BASELINE BRAAVOS v0.1 (FLATTENED) ===
+stat
+
+# Reset design database cleanly before synthesizing v0.2
+design -reset
+
+# -----------------------------------------------------------------------------
+# 2. BRAAVOS v0.2 Hybrid (tt_um_lucasew0_braavos_v02) — Hierarchical Breakdown
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_host_spi.v
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_crc.v
+read_verilog src/braavos_byte_engine.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_barrel_core.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_pin_fe.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_la_fuzzer.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_top.v
+
+hierarchy -check -top tt_um_lucasew0_braavos_v02
+synth -top tt_um_lucasew0_braavos_v02
+abc -g NAND
+opt_clean -purge
+log === YOSYS SYNTHESIS STAT: BRAAVOS v0.2 HYBRID (HIERARCHICAL) ===
+stat -top tt_um_lucasew0_braavos_v02
+
+# -----------------------------------------------------------------------------
+# 3. BRAAVOS v0.2 Hybrid (tt_um_lucasew0_braavos_v02) — Flattened Apples-to-Apples
+# -----------------------------------------------------------------------------
+flatten
+opt_clean -purge
+abc -g NAND
+opt_clean -purge
+log === YOSYS SYNTHESIS STAT: BRAAVOS v0.2 HYBRID (FLATTENED) ===
+stat
