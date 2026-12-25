@@ -27,6 +27,9 @@ export PYTHONPATH := $(TEST_DIR):$(SW_DIR):$(PWD):$(PYTHONPATH)
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: audit
+.PHONY: audit fixes
 audit:
 	PYTHONPATH=$(SW_DIR) python3 audit_isa.py
+
+fixes:
+	$(MAKE) COCOTB_TEST_MODULES=test_fixes

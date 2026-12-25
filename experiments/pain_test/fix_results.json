@@ -1,0 +1,281 @@
+{
+  "fix_a1_can_tx": {
+    "pass": true,
+    "two_tick_stuff_clks": [
+      16,
+      16
+    ],
+    "three_tick_arb_stuff_clks": [
+      24,
+      24
+    ],
+    "dly1_jmp_stuff_clks": [
+      24,
+      24
+    ]
+  },
+  "fix_a2_usb_tx": {
+    "pass": true,
+    "stuff_clks": [
+      16,
+      16
+    ],
+    "pulses": [
+      [
+        0,
+        112
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        112
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        0,
+        16
+      ]
+    ]
+  },
+  "fix_a3_rx_destuff": {
+    "pass": true,
+    "can": {
+      "dpll_0": {
+        "got_hex": "0x03f2",
+        "err": false,
+        "offsets": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4
+        ]
+      },
+      "dpll_1": {
+        "got_hex": "0x03f2",
+        "err": false,
+        "offsets": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4
+        ]
+      }
+    },
+    "usb": {
+      "dpll_0": {
+        "got_hex": "0x3f7e",
+        "err": false,
+        "offsets": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4
+        ]
+      },
+      "dpll_1": {
+        "got_hex": "0x3f7e",
+        "err": false,
+        "offsets": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4
+        ]
+      }
+    }
+  },
+  "fix_b_diff_manchester": {
+    "pass": true,
+    "ieee802_3": {
+      "phase0_ok": 16,
+      "phase1_ok": 16
+    },
+    "thomas": {
+      "phase0_ok": 16,
+      "phase1_ok": 16
+    }
+  },
+  "fix_c_dpll_resync": {
+    "pass": true,
+    "c1_first_sample_clks": 8,
+    "c2_nrz_1tick": {
+      "fast_15": {
+        "got_hex": "0x55",
+        "active_samples": 8,
+        "offsets": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ]
+      },
+      "nom_16": {
+        "got_hex": "0x55",
+        "active_samples": 8,
+        "offsets": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ]
+      },
+      "slow_17": {
+        "got_hex": "0x55",
+        "active_samples": 8,
+        "offsets": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ]
+      }
+    },
+    "c3a_man_1tick": {
+      "fast_15": {
+        "got_hex": "0xa5",
+        "err": false,
+        "rxf_level": 1
+      },
+      "nom_16": {
+        "got_hex": "0xa5",
+        "err": false,
+        "rxf_level": 1
+      },
+      "slow_17": {
+        "got_hex": "0xa5",
+        "err": false,
+        "rxf_level": 1
+      }
+    },
+    "c3b_man_2tick": {
+      "fast_15": {
+        "got_hex": "0xa5",
+        "err": false,
+        "rxf_level": 1
+      },
+      "nom_16": {
+        "got_hex": "0xa5",
+        "err": false,
+        "rxf_level": 1
+      },
+      "slow_17": {
+        "got_hex": "0xa5",
+        "err": false,
+        "rxf_level": 1
+      }
+    }
+  },
+  "fix_a4_loopback_and_1tick": {
+    "pass": true,
+    "one_tick_wrap_pulses": [
+      [
+        0,
+        40
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        40
+      ],
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        8
+      ],
+      [
+        0,
+        16
+      ],
+      [
+        1,
+        8
+      ]
+    ],
+    "can_loopback_got": "0x03f2",
+    "can_loopback_err": false
+  }
+}
