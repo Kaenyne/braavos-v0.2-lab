@@ -30,12 +30,16 @@ import os
 import sys
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-_SW_DIR = os.path.join(os.path.dirname(_THIS_DIR), "sw")
-if _SW_DIR not in sys.path:
-    sys.path.insert(0, _SW_DIR)
+_V02_DIR = os.path.dirname(_THIS_DIR)
+_SW_DIR = os.path.join(_V02_DIR, "sw")
+_V01_SW_DIR = os.path.join(os.path.dirname(_V02_DIR), "sw")
+for _p in (_SW_DIR, _V01_SW_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
+from braavos.byteasm import assemble as byte_assemble  # noqa: E402
 import v02_defs as D  # noqa: E402
-from v02_asm import V02Asm  # noqa: E402
+from v02_asm import V02Asm, assemble  # noqa: E402
 
 
 # =============================================================================
@@ -393,46 +397,107 @@ def build_i2c_controller(div=9, sda_pin=0, scl_pin=1):
     )
 
 
-def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, ack_enable=True):
-    """I2C Target with 1-cycle TCAM ACK and 1-cycle Pin-CLC START & STOP traps.
+def _build_i2c_be_addr_matcher(tid=1, target_addr=0x50):
+    """Byte-Engine on-chip 7-bit I2C address matcher & transaction data forwarder.
+
+    Wakes on Target thread RX FIFO autopush (address byte), evaluates
+    `(addr >> 1) == target_addr` on-chip well before the 8th SCL falling edge:
+      - Match    -> writes TCAM_CTRL = 0x000B (state=1, arms 1-cycle TCAM ACK!),
+                    forwards matched address & all subsequent data bytes to MB_DATA,
+                    and returns to wait_addr on STOP trap IRQ.
+      - Mismatch -> leaves TCAM state=0 (disarmed -> NACK!) and waits for STOP
+                    before returning cleanly to wait_addr (no firmware reload!).
+    """
+    words, _ = byte_assemble(
+        """
+            ldi    r5, TCAM_ARM          ; 0x0B: en=1, set_state=1, state=1 (arm 1-cyc ACK)
+            ldi    r6, T_IRQ_CLR         ; 0x41: keep Target running (bit0=1) + W1C irq (bit6=1)
+        wait_addr:
+            waitev RX_EVT                ; Wait for 1st byte (7-bit addr + R/W) from Target RX FIFO
+            in     r1, T_RXDATA          ; Pop received address byte
+            mov    r2, r1
+            shri   r2, 1                 ; r2 = 7-bit address (addr >> 1)
+            cmpi   r2, TARGET_ADDR       ; On-chip 7-bit address comparison
+            bne    nack_wait_stop        ; Mismatch -> leave TCAM disarmed (NACK) & wait for STOP
+            out    r5, TCAM_CTRL         ; MATCH -> arm TCAM state=1 before 8th SCL fall!
+            out    r1, MB_DATA           ; Forward matched address byte to Host mailbox
+        data_or_stop:
+            waitev DATA_STOP_EVT         ; Wait for data byte (RX_EVT) OR STOP trap IRQ (0x40)
+            in     r3, T_CTRL
+            mov    r4, r3
+            andi   r4, 0x40              ; Bit 6: Target STOP trap IRQ?
+            bne    got_stop
+            andi   r3, 0x10              ; Bit 4: Target RX FIFO empty? (guard 1-cyc clc_fire)
+            bne    data_or_stop
+            in     r1, T_RXDATA          ; Pop received data byte
+            out    r1, MB_DATA           ; Forward data byte to Host mailbox
+            b      data_or_stop
+        nack_wait_stop:
+            waitev 0x40                  ; Wait for Target STOP trap IRQ after NACK abort
+            in     r3, T_CTRL
+            andi   r3, 0x40
+            beq    nack_wait_stop
+        got_stop:
+            out    r6, T_CTRL            ; Clear Target IRQ (W1C) while keeping Target running
+            b      wait_addr             ; Re-arm for next I2C transaction with zero reload!
+        """,
+        consts={
+            "TCAM_ARM": 0x0B,
+            "T_IRQ_CLR": 0x41,
+            "RX_EVT": 1 << tid,
+            "DATA_STOP_EVT": 0x40 | (1 << tid),
+            "T_CTRL": (tid << 5) | D.T_CTRL,
+            "T_RXDATA": (tid << 5) | D.T_RXDATA,
+            "TARGET_ADDR": target_addr & 0x7F,
+            "TCAM_CTRL": D.TCAM_CTRL,
+            "MB_DATA": D.MB_DATA,
+        },
+    )
+    return words
+
+
+def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
+    """I2C Target with real on-chip 7-bit address matching, 1-cycle TCAM ACK, and 1-cycle Pin-CLC STOP.
 
     - Pin-CLC0 = I2C STOP  (`SCL=1 & prev_SCL=1 & prev_SDA=0 & SDA=1`) -> 1-cycle hardware trap!
-    - Pin-CLC1 = I2C START (`SCL=1 & prev_SCL=1 & prev_SDA=1 & SDA=0`) -> wakes Target!
-    - Wildcard TCAM Rule 0 (when `ack_enable=True`):
-        Matches `state==0 & uio[arm_pin]==1 & prev_SCL==1 & SCL==0` -> pulls SDA (`uio[sda_pin]`)
-        LOW (`out=0, oe=1, hold=1`, strict open-drain!) in 1 clock cycle (16.7 ns), advancing to state 1.
-    - Wildcard TCAM Rule 1:
-        Matches `state==1 & prev_SCL==1 & SCL==0` -> releases SDA (`clr_hold=1`, state 0) in 1 cycle!
+    - Pin-CLC1 = I2C START (`SCL=1 & prev_SCL=1 & prev_SDA=1 & SDA=0`) -> latched bus event!
+    - Byte-Engine checks `(addr >> 1) == target_addr` on-chip after bit 7 is autopushed (~29 clks
+      out of 80 clks SCL-high window!):
+        * Match    -> writes TCAM state=1 -> Rule 0 pulls SDA LOW (ACK) in 1 cycle (16.7 ns)
+                      on the 8th SCL fall, Rule 1 releases on 9th SCL fall (returning to state=1
+                      for all subsequent data bytes in this transaction).
+        * Mismatch -> leaves TCAM state=0 -> SDA stays released HIGH (NACK!).
+    - Wildcard TCAM Rule 2 matches Pin-CLC0 STOP (`clc_out[0]==1`) -> clears hold and resets
+      TCAM state=0 (disarmed) in 1 clock cycle, ready for the next transaction with zero reload!
     """
-    asm = V02Asm()
-    asm.wait("EDGE_FALL", 0)                                     # PC=0: 60 MHz latched SDA fall = START!
-    asm.label("rx_byte")
-    asm.rpt(body_len=3, count=8)                                 # PC=1: 8 bits MSB-first
-    asm.wait("PIN_0", 1)                                         # PC=2: Wait SCL=0
-    asm.wait("PIN_1", 1)                                         # PC=3: Wait SCL=1
-    asm.insn(rx="SAMP_L0")                                       # PC=4: Sample SDA while SCL=1!
-    # 8th bit sampled while SCL is still HIGH -> raise arm_pin (lane 2) so TCAM Rule 0
-    # pulls SDA low in 1 clock cycle the instant SCL falls!
-    if ack_enable:
-        asm.insn(tx="L2_1", rx="PUSH")                           # Arm 1-cycle TCAM ACK + push byte!
-    else:
-        asm.insn(tx="L2_0", rx="PUSH")                           # NACK mode: keep arm_pin=0 + push byte
-    asm.wait("PIN_0", 1)                                         # Wait for 8th SCL fall (TCAM fires ACK!)
-    asm.wait("PIN_1", 1)                                         # Wait for ACK clock SCL rise
-    asm.insn(tx="L2_0")                                          # Disarm before next byte (Rule 1 releases on fall)
-    asm.jmp("rx_byte")                                           # Loop for next byte until Pin-CLC0 STOP trap!
-    asm.label("stop_trap")
-    asm.halt(tx="L2_0", oe="ALL_HIZ")                            # 1-cycle Pin-CLC0 STOP trap handler!
+    prog = assemble("""
+    wait_start:
+        wait PIN_1 0                 ; Confirm SDA == 1 (idle)
+        wait PIN_0 0                 ; Detect START (SDA pulled low while SCL == 1)
+    rx_byte:
+        rpt 3, 8                     ; Receive 8 bits MSB-first (autopush=1 on 8th bit!)
+        wait PIN_0 1                 ; Wait SCL == 0
+        wait PIN_1 1                 ; Wait SCL == 1
+        rx=SAMP_L0                   ; Sample SDA while SCL == 1 (autopushes byte to T_RXDATA)
+        tx=L2_1                      ; Raise arm_pin (TCAM fires 1-cyc ACK iff BE armed state=1)
+        wait PIN_0 1                 ; Wait 8th SCL fall (TCAM Rule 0 pulls SDA low if matched)
+        wait PIN_1 1                 ; Wait 9th (ACK/NACK) clock SCL rise
+        tx=L2_0                      ; Disarm arm_pin before 9th SCL fall (Rule 1 releases SDA)
+        jmp rx_byte                  ; Continue receiving data bytes until Pin-CLC0 STOP trap
+    stop_trap:
+        irq tx=L2_0 rx=CLR           ; Notify BE of STOP, clear arm_pin & partial RSR
+        jmp wait_start               ; Return cleanly to idle for next transaction (no reload!)
+    """)
 
-    t_shift = (7 << 0) | (7 << 4) | (0 << 8)                     # 8-bit MSB-first RX
+    t_shift = (7 << 0) | (7 << 4) | (0 << 8) | (1 << 10)        # 8-bit MSB-first RX, autopush=1
     # Open-drain on lanes 0 & 1; push-pull output on lane 2 (arm_pin, init 0); trap on CLC0 (bit 0)
     t_lanecfg = (0x1 << 12) | (0x4 << 8) | (0x3 << 4) | 0x3
     t_lanein0 = (scl_pin << 8) | sda_pin
 
     t_tgt = ThreadBundle(
         tid=tid,
-        role="I2C Target",
-        asm=asm,
+        role=f"I2C Target(0x{target_addr:02X})",
+        asm=prog,
         div=0,
         shift=t_shift,
         lanecfg=t_lanecfg,
@@ -455,52 +520,67 @@ def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, ack_enable=True):
         (1, start_lut, clc_in, 1 | (1 << 1)),  # CLC1: START, en=1, sustain=1
     ]
 
-    # Wildcard TCAM Rules for 1-cycle (16.7 ns) I2C ACK pull-down & release
+    # Wildcard TCAM Rules for 1-cycle (16.7 ns) dynamic I2C ACK/NACK & STOP disarm
     # Key = {clc_out[1:0] (15:14), tcam_state[1:0] (13:12), prev_uio[5:0] (11:6), uio_s2[5:0] (5:0)}
-    r0_val = (0 << 12) | (1 << (6 + scl_pin)) | (0 << scl_pin) | (1 << arm_pin)
+    # State 0 = idle/unmatched (NACK), State 1 = address matched (ACK armed), State 2 = holding ACK low
+    r0_val = (1 << 12) | (1 << (6 + scl_pin)) | (0 << scl_pin) | (1 << arm_pin)
     r0_mask = (3 << 12) | (1 << (6 + scl_pin)) | (1 << scl_pin) | (1 << arm_pin)
     r0_act = D.pack_tcam_act(
         pin=sda_pin, drv_en=1, out_val=0, oe_val=1, hold=1,
-        next_state=1, upd_state=1, cap_ts=1, en=1,
+        next_state=2, upd_state=1, cap_ts=1, en=1,
     )
 
-    r1_val = (1 << 12) | (1 << (6 + scl_pin)) | (0 << scl_pin)
+    r1_val = (2 << 12) | (1 << (6 + scl_pin)) | (0 << scl_pin)
     r1_mask = (3 << 12) | (1 << (6 + scl_pin)) | (1 << scl_pin)
     r1_act = D.pack_tcam_act(
+        pin=sda_pin, drv_en=0, clr_hold=1,
+        next_state=1, upd_state=1, cap_ts=0, en=1,
+    )
+
+    # Rule 2: 1-cycle STOP auto-disarm (clc_out[0]==1 -> release hold & reset state=0!)
+    r2_val = 1 << 14
+    r2_mask = 1 << 14
+    r2_act = D.pack_tcam_act(
         pin=sda_pin, drv_en=0, clr_hold=1,
         next_state=0, upd_state=1, cap_ts=0, en=1,
     )
 
     return ProtocolBundle(
         name="I2C_TARGET",
-        description="I2C Target with 1-cycle TCAM ACK and 1-cycle Pin-CLC START/STOP trap",
+        description=f"I2C Target (on-chip addr 0x{target_addr:02X} match, 1-cyc TCAM ACK, 1-cyc Pin-CLC STOP)",
         wheel=[0, 1, 2, 3],
         threads={tid: t_tgt},
         pinsel=[(arm_pin, 1, tid, 2)],
         clcs=clcs,
-        tcam_rules=[(0, r0_val, r0_mask, r0_act), (1, r1_val, r1_mask, r1_act)],
-        tcam_ctrl=0x0009,  # en=1, set_state=1, state=0
-        metadata={"ack_enable": ack_enable},
+        tcam_rules=[
+            (0, r0_val, r0_mask, r0_act),
+            (1, r1_val, r1_mask, r1_act),
+            (2, r2_val, r2_mask, r2_act),
+        ],
+        tcam_ctrl=0x0009,  # en=1, set_state=1, state=0 (disarmed until BE matches address!)
+        be_words=_build_i2c_be_addr_matcher(tid=tid, target_addr=target_addr),
+        metadata={"target_addr": target_addr},
     )
 
 
-def build_i2c_full(div=9, sda_pin=0, scl_pin=1, arm_pin=2, ack_enable=True):
-    """Combined on-chip I2C Controller (T0) + Target (T1 + TCAM ACK + Pin-CLC STOP)."""
+def build_i2c_full(div=9, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
+    """Combined on-chip I2C Controller (T0) + Target (T1 + BE addr match + TCAM ACK + Pin-CLC STOP)."""
     ctrl = build_i2c_controller(div=div, sda_pin=sda_pin, scl_pin=scl_pin)
-    tgt = build_i2c_target(tid=1, sda_pin=sda_pin, scl_pin=scl_pin, arm_pin=arm_pin, ack_enable=ack_enable)
+    tgt = build_i2c_target(tid=1, sda_pin=sda_pin, scl_pin=scl_pin, arm_pin=arm_pin, target_addr=target_addr)
     threads = {}
     threads.update(ctrl.threads)
     threads.update(tgt.threads)
     return ProtocolBundle(
         name="I2C_FULL",
-        description="Full I2C Controller (T0) + Target (T1 + 1-cyc TCAM ACK + 1-cyc Pin-CLC STOP)",
+        description=f"Full I2C Controller (T0) + Target (T1 + BE addr 0x{target_addr:02X} + TCAM ACK + CLC STOP)",
         wheel=[0, 1, 2, 3],
         threads=threads,
         pinsel=ctrl.pinsel + tgt.pinsel,
         clcs=tgt.clcs,
         tcam_rules=tgt.tcam_rules,
         tcam_ctrl=tgt.tcam_ctrl,
-        metadata={**ctrl.metadata, "ack_enable": ack_enable},
+        be_words=tgt.be_words,
+        metadata={**ctrl.metadata, "target_addr": target_addr},
     )
 
 
@@ -512,16 +592,23 @@ def _build_can_be_crc15_feeder():
     """8-word Byte-Engine program: wakes on T0 IRQ, reads live HW CRC0 (15b),
     packs CRC[14:6] and {CRC[5:0], 3'b000} into T0_TXDATA in ~36 cycles (< 1 CAN bit!).
     """
-    return [
-        (11 << 12) | 0x40,                         # WAITEV 0x40 (Thread IRQ)
-        (6 << 12) | (1 << 9) | (D.CRC0_BASE + 5),  # IN r1, CRC0_VAL_LO
-        (0 << 12) | (2 << 9) | (1 << 6) | 7,       # MOV r2, r1
-        (14 << 12) | (2 << 9) | (1 << 4) | 6,      # SHRI r2, 6  -> CRC[14:6] (9b)
-        (7 << 12) | (2 << 9) | D.T_TXDATA,         # OUT r2, T0_TXDATA
-        (14 << 12) | (1 << 9) | (0 << 4) | 3,      # SHLI r1, 3  -> {CRC[5:0], 3'b000}
-        (7 << 12) | (1 << 9) | D.T_TXDATA,         # OUT r1, T0_TXDATA
-        0xF001,                                    # HALT
-    ]
+    words, _ = byte_assemble(
+        """
+        waitev 0x40                 ; Wait for T0 IRQ after bit 27
+        in     r1, CRC0_VAL_LO      ; r1 = live 15-bit HW CRC-15
+        mov    r2, r1
+        shri   r2, 6                ; r2 = CRC[14:6] (9b)
+        out    r2, T0_TXDATA
+        shli   r1, 3                ; r1 = {CRC[5:0], 3'b000}
+        out    r1, T0_TXDATA
+        halt
+        """,
+        consts={
+            "CRC0_VAL_LO": D.CRC0_BASE + 5,
+            "T0_TXDATA": D.T_TXDATA,
+        },
+    )
+    return words
 
 
 def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
@@ -796,15 +883,21 @@ def _build_usb_be_crc16_feeder():
     """7-word Byte-Engine program: wakes on T1 IRQ, reads live HW CRC0 (USB CRC-16),
     XORs with 0xFFFF, and pushes into T1_TXDATA (`0x27`) in ~30 cycles (< 1 USB bit!).
     """
-    return [
-        (11 << 12) | 0x40,                         # WAITEV 0x40 (T1 IRQ)
-        (6 << 12) | (1 << 9) | (D.CRC0_BASE + 5),  # IN r1, CRC0_VAL_LO
-        (2 << 12) | (2 << 9) | 0xFF,               # LDI r2, 0xFF
-        (3 << 12) | (2 << 9) | 0xFF,               # LUI r2, 0xFF (r2 = 0xFFFF)
-        (0 << 12) | (1 << 9) | (2 << 6) | 4,       # XOR r1, r2   (final XOR 0xFFFF!)
-        (7 << 12) | (1 << 9) | (0x20 + D.T_TXDATA),# OUT r1, T1_TXDATA
-        0xF001,                                    # HALT
-    ]
+    words, _ = byte_assemble(
+        """
+        waitev 0x40                 ; Wait for T1 IRQ after 16th DATA bit
+        in     r1, CRC0_VAL_LO      ; r1 = live HW USB CRC-16
+        li     r2, 0xFFFF           ; r2 = 0xFFFF (ldi + lui)
+        xor    r1, r2               ; Final inversion per USB 1.1 spec
+        out    r1, T1_TXDATA        ; Push CRC-16 word to Thread 1 TX FIFO
+        halt
+        """,
+        consts={
+            "CRC0_VAL_LO": D.CRC0_BASE + 5,
+            "T1_TXDATA": (1 << 5) | D.T_TXDATA,
+        },
+    )
+    return words
 
 
 def build_usb11_ls(dm_pin=0, dp_pin=1):
@@ -978,6 +1071,194 @@ def build_usb11_ls(dm_pin=0, dp_pin=1):
             "bitrate_bps": 1_500_000,
             "clocks_per_bit": 40,
             "slots_per_bit": 10,
+        },
+    )
+
+
+def _build_usb_be_rx_drain_and_crc16(rx_buf_base=0x0100):
+    """Byte-Engine USB 1.1 LS RX packet drainer & on-chip CRC-16 residue verifier.
+
+    Drains arbitrary-length unstuffed bytes from T0_RXDATA into SRAM #3 starting
+    at `rx_buf_base`, checks live hardware CRC1 against the USB 1.1 magic residue
+    `0xB001` upon SE0 EOP IRQ, reports `(crc_ok << 8) | byte_count` to `MB_DATA`,
+    clears `T0_CTRL.irq` (keeping T0 running), and loops for the next packet!
+    """
+    words, _ = byte_assemble(
+        """
+        pkt_init:
+            li     r5, BUF_BASE         ; SRAM #3 RX buffer write pointer
+            ldi    r6, 0                ; Received unstuffed byte count
+        rx_loop:
+            waitev 0x41                 ; Wait for T0_RXDATA (0x01) OR T0_IRQ/SE0 (0x40)
+        drain:
+            in     r3, T0_CTRL          ; bit4=rx_empty, bit6=t_irq[0]
+            mov    r4, r3
+            andi   r4, 0x10             ; RX FIFO empty?
+            bne    check_eop
+            in     r1, T0_RXDATA        ; Pop unstuffed byte
+            st     r1, [r5]             ; Store in SRAM #3 buffer
+            addi   r5, r5, 1
+            addi   r6, r6, 1
+            b      drain                ; Drain any queued bytes before finalizing EOP
+        check_eop:
+            andi   r3, 0x40             ; T0 SE0 EOP trap IRQ set?
+            beq    rx_loop              ; Not EOP yet (guard 1-cyc clc_fire)
+            in     r1, CRC1_VAL_LO      ; Read live hardware USB CRC-16 residue
+            li     r2, 0xB001           ; USB 1.1 CRC-16 valid residue (bit-rev 0x800D)
+            xor    r1, r2
+            bne    crc_bad
+            ldi    r2, 1                ; CRC-16 valid
+            b      crc_done
+        crc_bad:
+            ldi    r2, 0                ; CRC-16 mismatch
+        crc_done:
+            shli   r2, 8
+            or     r2, r6               ; Pack {crc_ok[0] << 8, byte_count[7:0]}
+            out    r2, MB_DATA          ; Report packet summary to Host mailbox
+            ldi    r3, 0x41             ; Keep T0 running (bit0=1) + W1C clear irq (bit6=1)
+            out    r3, T0_CTRL
+            b      pkt_init             ; Ready for next variable-length packet
+        """,
+        consts={
+            "BUF_BASE": rx_buf_base,
+            "T0_CTRL": D.T_CTRL,
+            "T0_RXDATA": D.T_RXDATA,
+            "CRC1_VAL_LO": D.CRC1_BASE + 5,
+            "MB_DATA": D.MB_DATA,
+        },
+    )
+    return words
+
+
+def build_usb11_ls_rx(dm_pin=0, dp_pin=1, rx_buf_base=0x0100):
+    """Real On-Chip USB 1.1 Low-Speed RX (1.500 Mbps): NRZI Decode + 6-Ones
+    Bit-Destuffing + Live Hardware CRC-16 Residue Check + 1-Cycle Pin-CLC SE0 EOP.
+
+    Uses `RX_SAMP_L0` (in NRZI state J, D-=1) and `RX_SAMP_L0_INV` (in NRZI state K,
+    D-=0) for single-instruction hardware NRZI decoding + live `CRC1` strobing:
+      - Phase 1 (16 bits: SYNC + PID, `crc=NONE`): decodes NRZI, tracks consecutive
+        ones in `X` across the PID->DATA boundary, autopushes SYNC & PID bytes, and
+        issues `crc=INIT` right before DATA bit 0.
+      - Phase 2 (variable-length DATA + CRC-16, `crc=RX`): decodes NRZI, strips
+        every 6-ones stuff bit (skipping both RX shift and CRC strobe when `X==0`!),
+        autopushes every 8 unstuffed bits to `T0_RXDATA`, and runs until Pin-CLC0
+        (`D-==0 & D+==0`, sustain=4 clks) traps Thread 0 in 1 clock cycle!
+      - Byte-Engine drains arbitrary-length packets into SRAM #3 (`rx_buf_base`),
+        checks `CRC1 == 0xB001` on-chip, and posts `(crc_ok << 8) | byte_count` to
+        `MB_DATA`, automatically re-arming for back-to-back variable-length packets!
+    """
+    rx_prog = assemble("""
+    rx_wait:
+        wait PIN_0 0 rx=CLR          ; Detect 1st K (D- == 0, start of SYNC) at t~4
+        set_x 6                      ; X = ones remaining before 6-ones stuff bit
+        set_y 15                     ; Y = 15 -> 16 unstuffed bits (SYNC + PID)
+
+    ; === Phase 1: SYNC + PID (16 bits, exact 10 slots/bit = 40 clks, crc=NONE) ===
+    p1_sJ_chk:                       ; Slot 9
+        jnz_x p1_sJ_samp             ; X-- (always taken in valid SYNC+PID)
+    p1_sJ_samp:                      ; Slot 0 (exact bit center!)
+        rx=SAMP_L0                   ; In J: decoded bit = D-
+        jpin 0 0 p1_sJ_to_sK         ; Slot 1: D- == 0 -> decoded '0', flip J -> K
+        jnz_y p1_sJ_next dly=4       ; Slots 2..6 (5): stay J (bit '1')
+        jmp p2_sJ_chk crc=INIT dly=1 ; Slots 7..8 (2): PID done -> init CRC1, enter Phase 2!
+    p1_sJ_next:
+        jmp p1_sJ_chk dly=1          ; Slots 7..8 (2) -> Slot 9
+
+    p1_sJ_to_sK:                     ; Slot 2
+        set_x 6 dly=3                ; Slots 2..5 (4): reset ones count
+        jnz_y p1_sK_next             ; Slot 6 (1)
+        jmp p2_sK_chk crc=INIT dly=1 ; Slots 7..8 (2): PID done -> init CRC1, enter Phase 2!
+    p1_sK_next:
+        jmp p1_sK_chk dly=1          ; Slots 7..8 (2) -> Slot 9
+
+    p1_sK_chk:                       ; Slot 9
+        jnz_x p1_sK_samp             ; X--
+    p1_sK_samp:                      ; Slot 0 (exact bit center!)
+        rx=SAMP_L0_INV               ; In K: decoded bit = ~D-
+        jpin 0 1 p1_sK_to_sJ         ; Slot 1: D- == 1 -> decoded '0', flip K -> J
+        jnz_y p1_sK_next dly=4       ; Slots 2..6 (5): stay K (bit '1')
+        jmp p2_sK_chk crc=INIT dly=1 ; Slots 7..8 (2): PID done -> init CRC1, enter Phase 2!
+
+    p1_sK_to_sJ:                     ; Slot 2
+        set_x 6 dly=3                ; Slots 2..5 (4): reset ones count
+        jnz_y p1_sJ_next             ; Slot 6 (1)
+        jmp p2_sJ_chk crc=INIT dly=1 ; Slots 7..8 (2): PID done -> init CRC1, enter Phase 2!
+
+    ; === Phase 2: Variable-Length DATA + CRC-16 (exact 10 slots/bit, 6-ones destuff, crc=RX) ===
+    p2_sJ_chk:                       ; Slot 9
+        jnz_x p2_sJ_samp             ; Normal bit if X != 0
+        set_x 6 dly=7                ; X == 0 -> STUFF '0' bit! Skip RX & CRC (Slots 0..7)
+        jmp p2_sK_chk                ; Slot 8 -> Slot 9 (flip J -> K)
+    p2_sJ_samp:                      ; Slot 0 (exact bit center!)
+        rx=SAMP_L0 crc=RX            ; In J: decoded bit = D- -> RSR (autopush!) & CRC1
+        jpin 0 0 p2_sJ_to_sK         ; Slot 1: D- == 0 -> decoded '0', flip J -> K
+        jmp p2_sJ_chk dly=6          ; Slots 2..8 (7) -> Slot 9
+    p2_sJ_to_sK:                     ; Slot 2
+        set_x 6 dly=5                ; Slots 2..7 (6): reset ones count
+        jmp p2_sK_chk                ; Slot 8 -> Slot 9
+
+    p2_sK_chk:                       ; Slot 9
+        jnz_x p2_sK_samp             ; Normal bit if X != 0
+        set_x 6 dly=7                ; X == 0 -> STUFF '0' bit! Skip RX & CRC (Slots 0..7)
+        jmp p2_sJ_chk                ; Slot 8 -> Slot 9 (flip K -> J)
+    p2_sK_samp:                      ; Slot 0 (exact bit center!)
+        rx=SAMP_L0_INV crc=RX        ; In K: decoded bit = ~D- -> RSR (autopush!) & CRC1
+        jpin 0 1 p2_sK_to_sJ         ; Slot 1: D- == 1 -> decoded '0', flip K -> J
+        jmp p2_sK_chk dly=6          ; Slots 2..8 (7) -> Slot 9
+    p2_sK_to_sJ:                     ; Slot 2
+        set_x 6 dly=5                ; Slots 2..7 (6): reset ones count
+        jmp p2_sJ_chk                ; Slot 8 -> Slot 9
+
+    ; === 1-Cycle Pin-CLC0 SE0 EOP Trap Handler ===
+    se0_trap:
+        irq rx=CLR                   ; Notify Byte-Engine of EOP & clear partial RSR
+        wait PIN_1 0                 ; Wait for trailing J (D- == 1) after SE0
+        jmp rx_wait                  ; Immediately ready for next variable-length packet!
+    """)
+
+    # T0: 8-bit RX, LSB-first, autopush=1; trap on CLC0 (bit 0)
+    t0_shift = (7 << 0) | (7 << 4) | (1 << 8) | (1 << 10)
+    t0_lanecfg = 0x1 << 12
+    t0_lanein0 = (dp_pin << 8) | dm_pin
+    t0 = ThreadBundle(
+        tid=0,
+        role="USB 1.1 LS NRZI/Destuff RX",
+        asm=rx_prog,
+        div=0,
+        shift=t0_shift,
+        lanecfg=t0_lanecfg,
+        lanein0=t0_lanein0,
+        trap_label="se0_trap",
+    )
+
+    # Pin-CLC0: USB_SE0 = (D- == 0) & (D+ == 0), sustain = 4 cycles (67 ns < 80-clk SE0!)
+    se0_lut = D.make_lut4(lambda dm, dp, _c, _d: (dm == 0) and (dp == 0))
+    clc0_in = (
+        ((D.CLC_UIO0 + dm_pin) << 0)
+        | ((D.CLC_UIO0 + dp_pin) << 4)
+        | (D.CLC_CONST1 << 8)
+        | (D.CLC_CONST1 << 12)
+    )
+    clcs = [(0, se0_lut, clc0_in, 1 | (4 << 1))]
+
+    # Hardware CRC1: USB CRC-16 (width=16 -> wm1=15, reflect=1, poly=0xA001, init=0xFFFF) tapping T0 RX!
+    crc1_cfg = 15 | (1 << 5) | (1 << 6) | (0 << 7) | (1 << 9)
+
+    return ProtocolBundle(
+        name="USB11_LS_RX",
+        description="USB 1.1 LS RX @ 1.50 Mbps: On-Chip NRZI + 6-Ones Destuffing + Live HW CRC-16 + SE0 EOP",
+        wheel=[0, 1, 2, 3],
+        threads={0: t0},
+        pinsel=[],
+        clcs=clcs,
+        crcs=[(1, crc1_cfg, 0xA001, 0xFFFF)],
+        be_words=_build_usb_be_rx_drain_and_crc16(rx_buf_base=rx_buf_base),
+        metadata={
+            "bitrate_bps": 1_500_000,
+            "clocks_per_bit": 40,
+            "slots_per_bit": 10,
+            "rx_buf_base": rx_buf_base,
+            "crc16_residue": 0xB001,
         },
     )
 

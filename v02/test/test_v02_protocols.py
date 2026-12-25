@@ -310,6 +310,48 @@ async def test_01_uart_full_duplex(dut):
             f"TX={[hex(x) for x in got_tx]}, RX={[hex(x) for x in got_rx]}, 0 power-on glitches"
         )
 
+    # --- Clock Frequency Drift Stress Test (+/-1.5% @ 115200 baud, back-to-back burst) ---
+    drift_burst = [0x55, 0x00, 0xFF, 0xA3]
+    for drift_pct in (+1.5, -1.5):
+        host = await reset_dut(dut)
+        bundle = P.build_uart(baud=115200)
+        cpb = bundle.metadata["clocks_per_bit"]
+        dut.uio_ext_oe.value = 1 << 1
+        dut.uio_ext_val.value = 1 << 1
+        await host.load_bundle(bundle, start=True)
+        await ClockCycles(dut.clk, 20)
+
+        drifted_baud = 115200.0 * (1.0 + drift_pct / 100.0)
+        drifted_cpb = 60_000_000.0 / drifted_baud
+        rx_stim = []
+        for b in drift_burst:
+            rx_stim.append((0, drifted_cpb))          # start bit (0 idle gap between bytes!)
+            for k in range(8):
+                rx_stim.append(((b >> k) & 1, drifted_cpb))
+            rx_stim.append((1, drifted_cpb))          # stop bit
+        rx_stim.append((1, drifted_cpb * 2))
+
+        total_clks = int(round((len(drift_burst) * 10 + 3) * max(cpb, drifted_cpb))) + cpb
+        stim_idx = 0
+        next_edge = float(cpb)
+        for cyc in range(total_clks):
+            if stim_idx < len(rx_stim) and cyc >= int(round(next_edge)):
+                bit_v, dur = rx_stim[stim_idx]
+                dut.uio_ext_val.value = bit_v << 1
+                next_edge += dur
+                stim_idx += 1
+            await RisingEdge(dut.clk)
+
+        got_drift = [await host.read(D.thr_csr(1, D.T_RXDATA)) for _ in range(len(drift_burst))]
+        assert got_drift == drift_burst, (
+            f"UART 115200 drift {drift_pct:+.1f}% ({drifted_baud:.1f} baud) RX mismatch: "
+            f"exp {[hex(x) for x in drift_burst]}, got {[hex(x) for x in got_drift]}"
+        )
+        dut._log.info(
+            f"UART 115200 DRIFT {drift_pct:+.1f}% PASS ({drifted_baud:.1f} baud, "
+            f"cpb={drifted_cpb:.2f}): back-to-back RX={[hex(x) for x in got_drift]}, 0 framing errors"
+        )
+
 
 # =============================================================================
 # PROTOCOL 2: SPI Modes 0, 1, 2, 3 (All 4 CPOL/CPHA, Zero Power-On Glitch!)
@@ -454,13 +496,17 @@ async def test_02_spi_all_4_modes_zero_glitch(dut):
 # =============================================================================
 @cocotb.test()
 async def test_03_i2c_full_controller_target_tcam_clc_stretch(dut):
-    """Verify full closed-loop I2C with open-drain enforcement, clock stretching, 1-cyc TCAM ACK, NACK, and 1-cyc Pin-CLC STOP."""
-    # --- PHASE A: Multi-byte Write (7b addr + 2 data bytes) + Clock Stretching + 1-cyc TCAM ACK + Pin-CLC STOP ---
+    """Verify full closed-loop I2C with real on-chip 7-bit address matching (0x50 ACK vs 0x51 NACK,
+    ZERO firmware reload!), open-drain enforcement, clock stretching, 1-cyc TCAM ACK, and 1-cyc Pin-CLC STOP.
+    """
+    # Load ONE real Target firmware configured for 7-bit target_addr = 0x50!
     host = await reset_dut(dut)
-    bundle = P.build_i2c_full(div=9, ack_enable=True)
+    target_addr = 0x50
+    bundle = P.build_i2c_full(div=9, target_addr=target_addr)
     await host.load_bundle(bundle, start=False)
 
-    tx_bytes = [0x5A, 0xA5, 0x3C]  # 7-bit addr 0x2D + W(0) = 0x5A, followed by 2 data bytes
+    # --- TRANSACTION 1: Matched Address (0x50 << 1 = 0xA0) + 2 Data Bytes + Clock Stretch + 1-cyc TCAM ACK ---
+    tx_bytes = [(target_addr << 1) | 0, 0xA5, 0x3C]  # [0xA0, 0xA5, 0x3C]
     for b in tx_bytes:
         await host.write(D.thr_csr(0, D.T_TXDATA), b)
 
@@ -469,7 +515,7 @@ async def test_03_i2c_full_controller_target_tcam_clc_stretch(dut):
     stretch_done = False
     bus_events = []
 
-    async def monitor_and_stretch():
+    async def monitor_tx1():
         nonlocal od_violations, stretch_done
         while (int(dut.user_project.t_running.value) & 0x3) != 0x3:
             await RisingEdge(dut.clk)
@@ -490,7 +536,6 @@ async def test_03_i2c_full_controller_target_tcam_clc_stretch(dut):
             await RisingEdge(dut.clk)
             oe = int(dut.uio_oe.value)
             out = int(dut.uio_out.value)
-            # Formal open-drain check on SDA (bit 0) & SCL (bit 1): NEVER drive HIGH!
             if ((oe & out) & 0x3) != 0:
                 od_violations += 1
 
@@ -541,61 +586,113 @@ async def test_03_i2c_full_controller_target_tcam_clc_stretch(dut):
             prev_sda = sda
             prev_scl = scl
 
-            if seen_stop and int(dut.user_project.t_running.value) == 0:
-                await ClockCycles(dut.clk, 10)
+            if seen_stop and (int(dut.user_project.t_running.value) & 0x1) == 0:
+                await ClockCycles(dut.clk, 60)
                 break
 
         return seen_start, seen_stop, decoded_bytes, decoded_acks
 
-    mon_task = cocotb.start_soon(monitor_and_stretch())
-    await host.write(D.csr_addr(D.G_CTRL), 0x0003)  # Start Controller (T0) & Target (T1)
+    mon_task = cocotb.start_soon(monitor_tx1())
+    # Launch Controller (T0) + Target (T1) + Byte-Engine (on-chip 0x50 address matcher) ONCE!
+    await host.write(D.csr_addr(D.G_CTRL), 0x0003 | (1 << 8))
     seen_start, seen_stop, dec_bytes, dec_acks = await mon_task
 
     assert od_violations == 0, f"I2C open-drain violation !(oe & out) on {od_violations} cycles!"
     assert seen_start and seen_stop, f"Missing START/STOP on I2C wire: {bus_events}"
     assert stretch_done, "Clock stretching was not exercised!"
     assert dec_bytes == tx_bytes, f"I2C wire bytes mismatch: exp {tx_bytes}, got {dec_bytes}"
-    assert dec_acks == [0, 0, 0], f"Expected 3 ACKs on wire, got {dec_acks}"
+    assert dec_acks == [0, 0, 0], f"Expected 3 ACKs on wire for matched addr 0x50, got {dec_acks}"
     assert len(tcam_ack_latencies) == 3 and all(lat == 1 for lat in tcam_ack_latencies), (
         f"Expected 1-cycle (16.7 ns) TCAM ACK on all 3 bytes, got latencies {tcam_ack_latencies}"
     )
 
-    # Verify Target RX FIFO received exact 3 bytes & Controller RX FIFO received 3 ACKs
-    tgt_rx = [await host.read(D.thr_csr(1, D.T_RXDATA)) for _ in range(3)]
+    # Verify Target Byte-Engine forwarded all 3 matched bytes to Host Mailbox & Controller got 3 ACKs
+    tgt_rx = [await host.read(D.csr_addr(D.MB_DATA)) for _ in range(3)]
     ctrl_acks = [await host.read(D.thr_csr(0, D.T_RXDATA)) for _ in range(3)]
-    assert tgt_rx == tx_bytes, f"Target RX FIFO mismatch: exp {tx_bytes}, got {tgt_rx}"
+    assert tgt_rx == tx_bytes, f"Target mailbox bytes mismatch: exp {tx_bytes}, got {tgt_rx}"
     assert ctrl_acks == [0, 0, 0], f"Controller ACK FIFO mismatch: got {ctrl_acks}"
 
-    # Verify 1-cycle Pin-CLC0 STOP trap halted Target (T1) and captured 24-bit timestamp
+    # Verify 1-cycle Pin-CLC0 STOP trap fired on Target (T1), T1 returned to idle running, and TCAM disarmed!
     t1_ctrl = await host.read(D.thr_csr(1, D.T_CTRL))
     clc_stat = await host.read(D.csr_addr(D.CLC_STAT))
-    assert (t1_ctrl & (1 << 7)) != 0 and (t1_ctrl & 0x3) == 0x2, f"T1 STOP trap failed: T_CTRL=0x{t1_ctrl:04X}"
+    tcam_stat = await host.read(D.csr_addr(D.TCAM_STAT))
+    assert (t1_ctrl & (1 << 7)) != 0 and (t1_ctrl & 0x1) == 0x1, f"T1 STOP trap/re-arm failed: T_CTRL=0x{t1_ctrl:04X}"
     assert (clc_stat & 0x30) == 0x30, f"Expected CLC0(STOP) & CLC1(START) latched: CLC_STAT=0x{clc_stat:04X}"
+    assert ((tcam_stat >> 14) & 0x3) == 0, f"TCAM did not auto-disarm to state=0 on STOP: TCAM_STAT=0x{tcam_stat:04X}"
 
-    # --- PHASE B: NACK Detection & Clean Abort ---
-    host = await reset_dut(dut)
-    bundle_nack = P.build_i2c_full(div=9, ack_enable=False)
-    await host.load_bundle(bundle_nack, start=False)
-    await host.write(D.thr_csr(0, D.T_TXDATA), 0x9E)
-    await host.write(D.thr_csr(0, D.T_TXDATA), 0xFF)  # Should NOT be sent after NACK!
-    await host.write(D.csr_addr(D.G_CTRL), 0x0003)
+    # --- TRANSACTION 2: Mismatched Address (0x51 << 1 = 0xA2) -> On-Chip NACK (NO FIRMWARE RELOAD!) ---
+    # Clear T1 trap flag (W1C bit 7, keep T1 running bit 0=1) so we also verify STOP trap on Tx2!
+    await host.write(D.thr_csr(1, D.T_CTRL), 0x0081)
+    mismatch_addr_byte = (0x51 << 1) | 0  # 0xA2 (7-bit addr 0x51 != 0x50)
+    await host.write(D.thr_csr(0, D.T_TXDATA), mismatch_addr_byte)
+    await host.write(D.thr_csr(0, D.T_TXDATA), 0xFF)  # Must NOT be transmitted after NACK!
 
-    for _ in range(3000):
-        await RisingEdge(dut.clk)
-        assert ((int(dut.uio_oe.value) & int(dut.uio_out.value)) & 0x3) == 0
-        if int(dut.user_project.t_running.value) == 0:
-            break
-    await ClockCycles(dut.clk, 10)
+    async def monitor_tx2():
+        nonlocal od_violations
+        while (int(dut.user_project.t_running.value) & 0x1) == 0:
+            await RisingEdge(dut.clk)
+
+        prev_sda = 1
+        prev_scl = 1
+        seen_s = False
+        seen_p = False
+        bits = []
+        d_bytes = []
+        d_acks = []
+        for _ in range(3000):
+            await RisingEdge(dut.clk)
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            if ((oe & out) & 0x3) != 0:
+                od_violations += 1
+            uin = int(dut.uio_in.value)
+            sda = uin & 1
+            scl = (uin >> 1) & 1
+            if prev_scl == 1 and scl == 1 and prev_sda == 1 and sda == 0:
+                seen_s = True
+            elif prev_scl == 1 and scl == 1 and prev_sda == 0 and sda == 1:
+                seen_p = True
+            elif seen_s and prev_scl == 0 and scl == 1:
+                bits.append(sda)
+                if len(bits) == 9:
+                    v = 0
+                    for b in bits[:8]:
+                        v = (v << 1) | b
+                    d_bytes.append(v)
+                    d_acks.append(bits[8])
+                    bits = []
+            prev_sda = sda
+            prev_scl = scl
+            if seen_p and (int(dut.user_project.t_running.value) & 0x1) == 0:
+                await ClockCycles(dut.clk, 60)
+                break
+        return seen_s, seen_p, d_bytes, d_acks
+
+    mon2 = cocotb.start_soon(monitor_tx2())
+    # Restart ONLY Controller T0 (`G_CTRL = 0x0001`); Target T1 & Byte-Engine stay running unmodified!
+    await host.write(D.csr_addr(D.G_CTRL), 0x0001)
+    s2_ok, p2_ok, dec2_bytes, dec2_acks = await mon2
+
+    assert od_violations == 0, f"I2C open-drain violation on Tx2: {od_violations}"
+    assert s2_ok and p2_ok, "Missing START/STOP on Tx2!"
+    assert dec2_bytes == [mismatch_addr_byte], f"Expected only 0xA2 on wire before NACK abort, got {dec2_bytes}"
+    assert dec2_acks == [1], f"Expected on-chip NACK=1 for mismatched addr 0x51, got {dec2_acks}"
+
     nack_bit = await host.read(D.thr_csr(0, D.T_RXDATA))
     assert nack_bit == 1, f"Expected Controller to capture NACK=1, got {nack_bit}"
     # Verify byte 1 (0xFF) was NEVER sent (remains in T0 TX FIFO: tx_lvl == 1)
     t0_lvls = await host.read(D.thr_csr(0, D.T_TXDATA))
     assert ((t0_lvls >> 3) & 0x7) == 1, f"Controller did not abort after NACK! levels=0x{t0_lvls:04X}"
+    # Verify Target rejected 0x51 (mailbox empty!) and cleanly trapped on STOP back to idle!
+    mb_stat = await host.read(D.csr_addr(D.MB_STAT))
+    assert ((mb_stat >> 7) & 1) == 0, f"Mismatched 0x51 byte leaked into Host mailbox! MB_STAT=0x{mb_stat:04X}"
+    t1_ctrl2 = await host.read(D.thr_csr(1, D.T_CTRL))
+    assert (t1_ctrl2 & (1 << 7)) != 0 and (t1_ctrl2 & 0x1) == 0x1, f"T1 STOP re-arm failed on Tx2: 0x{t1_ctrl2:04X}"
 
     dut._log.info(
-        f"I2C FULL PASS: 0 OD violations, bytes={[hex(x) for x in dec_bytes]}, "
-        f"1-cyc TCAM ACK latencies={tcam_ack_latencies}, 120-cyc clock stretch OK, "
-        f"NACK abort OK, 1-cyc Pin-CLC0 STOP trap OK"
+        f"I2C FULL PASS (SINGLE LOAD, ZERO RELOAD): 0 OD violations, "
+        f"Tx1 addr 0x50 MATCH bytes={[hex(x) for x in dec_bytes]} 1-cyc TCAM ACK latencies={tcam_ack_latencies} "
+        f"+ 120-cyc clock stretch OK, Tx2 addr 0x51 MISMATCH -> on-chip NACK=1 & abort OK, Pin-CLC0 STOP traps OK"
     )
 
 
@@ -965,72 +1062,124 @@ async def test_05_usb11_ls_nrzi_stuff_crc16_se0_turnaround_ack(dut):
     )
 
 
+def _encode_usb_ls_wire_packet(sync_byte: int, pid_byte: int, data_bytes: bytes, crc_xor_err: int = 0):
+    """Build real USB 1.1 LS stuffed NRZI D- sequence (40 clks/bit) from idle J (D-=1, D+=0).
+
+    Returns (nrzi_dm_bits, expected_unstuffed_bytes, stuff_bit_count).
+    """
+    crc16 = (P.usb_crc16(data_bytes) ^ crc_xor_err) & 0xFFFF
+    raw_bytes = [sync_byte, pid_byte] + list(data_bytes) + [crc16 & 0xFF, (crc16 >> 8) & 0xFF]
+    raw_bits = [(b >> i) & 1 for b in raw_bytes for i in range(8)]
+
+    stuffed_bits = []
+    ones_run = 0
+    stuff_cnt = 0
+    for b in raw_bits:
+        stuffed_bits.append(b)
+        if b == 1:
+            ones_run += 1
+            if ones_run == 6:
+                stuffed_bits.append(0)  # USB 6-ones stuff '0'
+                stuff_cnt += 1
+                ones_run = 0
+        else:
+            ones_run = 0
+
+    nrzi_dm = []
+    cur_dm = 1  # Idle J: D-=1, D+=0
+    for b in stuffed_bits:
+        if b == 0:
+            cur_dm = 1 - cur_dm
+        nrzi_dm.append(cur_dm)
+    return nrzi_dm, raw_bytes, stuff_cnt
+
+
+@cocotb.test()
+async def test_05b_usb11_ls_rx_nrzi_destuff_crc16(dut):
+    """Verify real on-chip USB 1.1 LS RX: NRZI decode + 6-ones bit-destuffing + live HW CRC-16 + SE0 EOP.
+
+    Uses ONE loaded firmware to receive 3 variable-length stuffed USB packets back-to-back:
+      1. DATA0 (2 data bytes: 0xFF, 0x7E)       — 3 six-ones stuff bits, valid CRC-16 (0xB001)
+      2. DATA1 (3 data bytes: 0xFF, 0xFF, 0x7E) — 4 six-ones stuff bits (odd len!), valid CRC-16
+      3. DATA0 (2 data bytes: 0xFF, 0x7E)       — corrupted CRC-16 -> on-chip crc_ok == 0!
+    """
+    host = await reset_dut(dut)
+    bundle = P.build_usb11_ls_rx(dm_pin=0, dp_pin=1, rx_buf_base=0x0100)
+    rx_buf_base = bundle.metadata["rx_buf_base"]
+
+    # Hold bus in idle J (D-=1, D+=0) BEFORE enabling Pin-CLC0 SE0 detector!
+    dut.uio_ext_oe.value = 0x3
+    dut.uio_ext_val.value = 0x1  # J: D-=1, D+=0
+    await ClockCycles(dut.clk, 10)
+
+    await host.load_bundle(bundle, start=True)
+    await ClockCycles(dut.clk, 30)
+
+    test_packets = [
+        ("DATA0_2B_STUFFED", 0x80, 0xC3, bytes([0xFF, 0x7E]),       0x0000, 1, 3),
+        ("DATA1_3B_STUFFED", 0x80, 0x4B, bytes([0xFF, 0xFF, 0x7E]), 0x0000, 1, 4),
+        ("DATA0_BAD_CRC16",  0x80, 0xC3, bytes([0xFF, 0x7E]),       0x8000, 0, 3),
+    ]
+
+    for label, sync_b, pid_b, payload, crc_err, exp_crc_ok, min_stuffs in test_packets:
+        nrzi_dm, exp_bytes, stuff_cnt = _encode_usb_ls_wire_packet(sync_b, pid_b, payload, crc_err)
+        assert stuff_cnt >= min_stuffs, f"{label}: expected >={min_stuffs} stuff bits, got {stuff_cnt}"
+
+        # Drive stuffed NRZI bits onto D-/D+ at exact 1.500 Mbps (40 clks/bit)
+        for dm_bit in nrzi_dm:
+            dut.uio_ext_val.value = (dm_bit << 0) | ((1 - dm_bit) << 1)
+            await ClockCycles(dut.clk, 40)
+
+        # Drive EOP: 2 bits SE0 (80 clks) + 2 bits idle J (80 clks)
+        dut.uio_ext_val.value = 0x0  # SE0 (D-=0, D+=0)
+        await ClockCycles(dut.clk, 80)
+        dut.uio_ext_val.value = 0x1  # Idle J (D-=1, D+=0)
+        await ClockCycles(dut.clk, 120)
+
+        # Read on-chip Byte-Engine summary from Mailbox: (crc_ok << 8) | byte_count
+        mb_stat = await host.read(D.csr_addr(D.MB_STAT))
+        assert ((mb_stat >> 7) & 1) == 1, f"{label}: Byte-Engine did not report packet! MB_STAT=0x{mb_stat:04X}"
+        summary = await host.read(D.csr_addr(D.MB_DATA))
+        got_cnt = summary & 0xFF
+        got_crc_ok = (summary >> 8) & 1
+        got_crc1 = await host.read(D.csr_addr(D.CRC1_BASE + 5))
+
+        assert got_cnt == len(exp_bytes), f"{label}: byte count mismatch exp {len(exp_bytes)}, got {got_cnt}"
+        assert got_crc_ok == exp_crc_ok, (
+            f"{label}: on-chip CRC-16 check mismatch exp {exp_crc_ok}, got {got_crc_ok} (CRC1=0x{got_crc1:04X})"
+        )
+        if exp_crc_ok:
+            assert got_crc1 == 0xB001, f"{label}: expected USB CRC-16 residue 0xB001, got 0x{got_crc1:04X}"
+        else:
+            assert got_crc1 != 0xB001, f"{label}: corrupted packet unexpectedly hit 0xB001!"
+
+        # Burst-read unstuffed bytes from SRAM #3 RX buffer and verify exact byte-for-byte match!
+        got_buf = await host.read(rx_buf_base, got_cnt)
+        got_bytes = [w & 0xFF for w in got_buf]
+        assert got_bytes == exp_bytes, (
+            f"{label}: unstuffed RX bytes mismatch!\n"
+            f"  exp={[hex(x) for x in exp_bytes]}\n"
+            f"  got={[hex(x) for x in got_bytes]}"
+        )
+        dut._log.info(
+            f"USB 1.1 LS RX {label} PASS: {len(nrzi_dm)} wire bits ({stuff_cnt} stuff bits stripped) -> "
+            f"{got_cnt} unstuffed bytes={[hex(x) for x in got_bytes]}, "
+            f"CRC1=0x{got_crc1:04X} (crc_ok={got_crc_ok})"
+        )
+
+
 # =============================================================================
 # PROTOCOL 6: 10BASE-T Ethernet Full-Duplex (10.00 Mbps on 3-Slot Wheel [0,1,2])
 # =============================================================================
 @cocotb.test()
 async def test_06_10baset_ethernet_full_duplex(dut):
-    """Verify simultaneous 10.00 Mbps full-duplex 10BASE-T TX+RX with dual live HW CRC-32."""
-    host = await reset_dut(dut)
-    bundle = P.build_10baset_full_duplex()
-    await host.load_bundle(bundle, start=False)
-
+    """Verify simultaneous 10.00 Mbps full-duplex 10BASE-T TX+RX with dual live HW CRC-32
+    across ALL 3 initial RX clock arrival phases (`phase_offset = 0, 1, 2`) relative to the TDM wheel!
+    """
     tx_words = [0xD555, 0xBEEF, 0xDEAD, 0xCAFE]
     rx_words = [0xD555, 0x1234, 0x5678, 0x9ABC]
-    for w in tx_words:
-        await host.write(D.thr_csr(0, D.T_TXDATA), w)
-
-    dut.uio_ext_oe.value = (1 << 4) | (1 << 5)
-    dut.uio_ext_val.value = 0
-
     rx_bits = [(w >> b) & 1 for w in rx_words for b in range(16)]
-    tx_trace = []
 
-    async def eth_peer():
-        while int(dut.user_project.t_running.value) != 0x3:
-            await RisingEdge(dut.clk)
-        for _ in range(12):
-            await RisingEdge(dut.clk)
-            uout, uoe = int(dut.uio_out.value), int(dut.uio_oe.value)
-            tx_trace.append((uout & 1, (uout >> 1) & 1, uoe & 1, (uoe >> 1) & 1))
-        for bit in rx_bits:
-            for p, n in ((1 - bit, bit), (bit, 1 - bit)):
-                dut.uio_ext_val.value = (p << 4) | (n << 5)
-                for _ in range(3):
-                    await RisingEdge(dut.clk)
-                    uout, uoe = int(dut.uio_out.value), int(dut.uio_oe.value)
-                    tx_trace.append((uout & 1, (uout >> 1) & 1, uoe & 1, (uoe >> 1) & 1))
-        dut.uio_ext_val.value = 0
-        for _ in range(60):
-            await RisingEdge(dut.clk)
-            uout, uoe = int(dut.uio_out.value), int(dut.uio_oe.value)
-            tx_trace.append((uout & 1, (uout >> 1) & 1, uoe & 1, (uoe >> 1) & 1))
-
-    peer_task = cocotb.start_soon(eth_peer())
-    await host.write(D.csr_addr(D.G_CTRL), 0x0003)
-    await peer_task
-
-    active = [s for s in tx_trace if s[2] or s[3]]
-    assert len(active) == 64 * 6, f"Expected 384 active cycles, got {len(active)}"
-    for i, (p, n, op, on) in enumerate(active):
-        assert op == 1 and on == 1 and n == (1 - p), f"10BASE-T diff violation at cyc {i}"
-
-    dec_bits = []
-    for b in range(64):
-        h1 = [active[b * 6 + k][0] for k in range(3)]
-        h2 = [active[b * 6 + 3 + k][0] for k in range(3)]
-        assert h1[0] == h1[1] == h1[2] and h2[0] == h2[1] == h2[2] and h1[0] == (1 - h2[0])
-        dec_bits.append(h2[0])
-
-    got_tx = [sum(dec_bits[16 * w + i] << i for i in range(16)) for w in range(4)]
-    assert got_tx == tx_words, f"10BASE-T TX mismatch: exp {tx_words}, got {got_tx}"
-    assert tx_trace[-1] == (0, 0, 0, 0), "10BASE-T TX did not halt in clean EOF"
-    assert (await host.read(D.csr_addr(D.G_CTRL)) & 0x3) == 0
-
-    got_rx = [await host.read(D.thr_csr(1, D.T_RXDATA)) for _ in range(4)]
-    assert got_rx == rx_words, f"10BASE-T RX mismatch: exp {rx_words}, got {got_rx}"
-
-    # Verify BOTH hardware CRC-32 units (CRC0 TX and CRC1 RX) match Python zlib.crc32!
     def words_to_bytes(ws):
         out = bytearray()
         for w in ws:
@@ -1039,17 +1188,75 @@ async def test_06_10baset_ethernet_full_duplex(dut):
 
     exp_tx_crc = (zlib.crc32(words_to_bytes(tx_words)) ^ 0xFFFFFFFF) & 0xFFFFFFFF
     exp_rx_crc = (zlib.crc32(words_to_bytes(rx_words)) ^ 0xFFFFFFFF) & 0xFFFFFFFF
-    c0_lo, c0_hi = await host.read(D.csr_addr(D.CRC0_BASE + 5), n=2)
-    c1_lo, c1_hi = await host.read(D.csr_addr(D.CRC1_BASE + 5), n=2)
-    got_tx_crc = (c0_hi << 16) | c0_lo
-    got_rx_crc = (c1_hi << 16) | c1_lo
-    assert got_tx_crc == exp_tx_crc, f"TX CRC32 mismatch: 0x{got_tx_crc:08X} != 0x{exp_tx_crc:08X}"
-    assert got_rx_crc == exp_rx_crc, f"RX CRC32 mismatch: 0x{got_rx_crc:08X} != 0x{exp_rx_crc:08X}"
 
-    dut._log.info(
-        f"10BASE-T FD PASS: 10.00 Mbps on [0,1,2], 384/384 cyc valid diff-Manchester, "
-        f"TX_CRC32=0x{got_tx_crc:08X}, RX_CRC32=0x{got_rx_crc:08X}, clean EOF"
-    )
+    for phase_offset in (0, 1, 2):
+        host = await reset_dut(dut)
+        bundle = P.build_10baset_full_duplex()
+        await host.load_bundle(bundle, start=False)
+
+        for w in tx_words:
+            await host.write(D.thr_csr(0, D.T_TXDATA), w)
+
+        dut.uio_ext_oe.value = (1 << 4) | (1 << 5)
+        dut.uio_ext_val.value = 0
+        tx_trace = []
+
+        async def eth_peer():
+            while int(dut.user_project.t_running.value) != 0x3:
+                await RisingEdge(dut.clk)
+            for _ in range(12 + phase_offset):
+                await RisingEdge(dut.clk)
+                uout, uoe = int(dut.uio_out.value), int(dut.uio_oe.value)
+                tx_trace.append((uout & 1, (uout >> 1) & 1, uoe & 1, (uoe >> 1) & 1))
+            for bit in rx_bits:
+                for p, n in ((1 - bit, bit), (bit, 1 - bit)):
+                    dut.uio_ext_val.value = (p << 4) | (n << 5)
+                    for _ in range(3):
+                        await RisingEdge(dut.clk)
+                        uout, uoe = int(dut.uio_out.value), int(dut.uio_oe.value)
+                        tx_trace.append((uout & 1, (uout >> 1) & 1, uoe & 1, (uoe >> 1) & 1))
+            dut.uio_ext_val.value = 0
+            for _ in range(60):
+                await RisingEdge(dut.clk)
+                uout, uoe = int(dut.uio_out.value), int(dut.uio_oe.value)
+                tx_trace.append((uout & 1, (uout >> 1) & 1, uoe & 1, (uoe >> 1) & 1))
+
+        peer_task = cocotb.start_soon(eth_peer())
+        await host.write(D.csr_addr(D.G_CTRL), 0x0003)
+        await peer_task
+
+        active = [s for s in tx_trace if s[2] or s[3]]
+        assert len(active) == 64 * 6, f"phase={phase_offset}: Expected 384 active cycles, got {len(active)}"
+        for i, (p, n, op, on) in enumerate(active):
+            assert op == 1 and on == 1 and n == (1 - p), f"phase={phase_offset}: 10BASE-T diff violation at cyc {i}"
+
+        dec_bits = []
+        for b in range(64):
+            h1 = [active[b * 6 + k][0] for k in range(3)]
+            h2 = [active[b * 6 + 3 + k][0] for k in range(3)]
+            assert h1[0] == h1[1] == h1[2] and h2[0] == h2[1] == h2[2] and h1[0] == (1 - h2[0])
+            dec_bits.append(h2[0])
+
+        got_tx = [sum(dec_bits[16 * w + i] << i for i in range(16)) for w in range(4)]
+        assert got_tx == tx_words, f"phase={phase_offset}: 10BASE-T TX mismatch: exp {tx_words}, got {got_tx}"
+        assert tx_trace[-1] == (0, 0, 0, 0), f"phase={phase_offset}: 10BASE-T TX did not halt in clean EOF"
+        assert (await host.read(D.csr_addr(D.G_CTRL)) & 0x3) == 0
+
+        got_rx = [await host.read(D.thr_csr(1, D.T_RXDATA)) for _ in range(4)]
+        assert got_rx == rx_words, f"phase={phase_offset}: 10BASE-T RX mismatch: exp {rx_words}, got {got_rx}"
+
+        c0_lo, c0_hi = await host.read(D.csr_addr(D.CRC0_BASE + 5), n=2)
+        c1_lo, c1_hi = await host.read(D.csr_addr(D.CRC1_BASE + 5), n=2)
+        got_tx_crc = (c0_hi << 16) | c0_lo
+        got_rx_crc = (c1_hi << 16) | c1_lo
+        assert got_tx_crc == exp_tx_crc, f"phase={phase_offset}: TX CRC32 mismatch: 0x{got_tx_crc:08X} != 0x{exp_tx_crc:08X}"
+        assert got_rx_crc == exp_rx_crc, f"phase={phase_offset}: RX CRC32 mismatch: 0x{got_rx_crc:08X} != 0x{exp_rx_crc:08X}"
+
+        dut._log.info(
+            f"10BASE-T FD PASS (phase_offset={phase_offset}): 10.00 Mbps on [0,1,2], "
+            f"384/384 cyc valid diff-Manchester, TX_CRC32=0x{got_tx_crc:08X}, "
+            f"RX_CRC32=0x{got_rx_crc:08X}, clean EOF"
+        )
 
 
 # =============================================================================

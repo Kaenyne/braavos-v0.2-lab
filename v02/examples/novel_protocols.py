@@ -32,126 +32,17 @@ import os
 import sys
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-_SW_DIR = os.path.join(os.path.dirname(_THIS_DIR), "sw")
-for _p in (_SW_DIR, _THIS_DIR):
+_V02_DIR = os.path.dirname(_THIS_DIR)
+_SW_DIR = os.path.join(_V02_DIR, "sw")
+_V01_SW_DIR = os.path.join(os.path.dirname(_V02_DIR), "sw")
+for _p in (_SW_DIR, _THIS_DIR, _V01_SW_DIR):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from braavos.byteasm import assemble as byte_assemble  # noqa: E402
 import protocols as P  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
-
-
-# =============================================================================
-# Lightweight Two-Pass Assembler for the 16-bit BRAAVOS Byte-Engine
-# =============================================================================
-class BeAsm:
-    """Two-pass symbolic assembler matching `src/braavos_byte_engine.v`."""
-
-    ALU_FN = {
-        "ADD": 0, "SUB": 1, "AND": 2, "OR": 3,
-        "XOR": 4, "SHL": 5, "SHR": 6, "MOV": 7,
-    }
-    BR_COND = {
-        "JMP": 0, "BZ": 1, "BNZ": 2, "BC": 3, "BNC": 4, "BN": 5, "BNN": 6,
-    }
-
-    def __init__(self):
-        self.labels = {}
-        self._items = []
-
-    @property
-    def pc(self) -> int:
-        return len(self._items)
-
-    def label(self, name: str) -> "BeAsm":
-        if name in self.labels:
-            raise ValueError(f"Duplicate BE label: {name}")
-        self.labels[name] = self.pc
-        return self
-
-    def alu(self, fn: str, rd: int, rs: int) -> "BeAsm":
-        code = self.ALU_FN[fn.upper()]
-        self._items.append(("word", (0 << 12) | ((rd & 7) << 9) | ((rs & 7) << 6) | code))
-        return self
-
-    def addi(self, rd: int, rs: int, s6: int) -> "BeAsm":
-        assert -32 <= s6 <= 31, f"ADDI immediate out of range: {s6}"
-        self._items.append(("word", (1 << 12) | ((rd & 7) << 9) | ((rs & 7) << 6) | (s6 & 0x3F)))
-        return self
-
-    def ldi(self, rd: int, imm8: int) -> "BeAsm":
-        self._items.append(("word", (2 << 12) | ((rd & 7) << 9) | (imm8 & 0xFF)))
-        return self
-
-    def lui(self, rd: int, imm8: int) -> "BeAsm":
-        self._items.append(("word", (3 << 12) | ((rd & 7) << 9) | (imm8 & 0xFF)))
-        return self
-
-    def ld(self, rd: int, rs: int, s6: int = 0) -> "BeAsm":
-        assert -32 <= s6 <= 31
-        self._items.append(("word", (4 << 12) | ((rd & 7) << 9) | ((rs & 7) << 6) | (s6 & 0x3F)))
-        return self
-
-    def st(self, rd: int, rs: int, s6: int = 0) -> "BeAsm":
-        assert -32 <= s6 <= 31
-        self._items.append(("word", (5 << 12) | ((rd & 7) << 9) | ((rs & 7) << 6) | (s6 & 0x3F)))
-        return self
-
-    def inp(self, rd: int, port8: int) -> "BeAsm":
-        assert 0 <= port8 <= 0xFF
-        self._items.append(("word", (6 << 12) | ((rd & 7) << 9) | (port8 & 0xFF)))
-        return self
-
-    def outp(self, rd: int, port8: int) -> "BeAsm":
-        assert 0 <= port8 <= 0xFF
-        self._items.append(("word", (7 << 12) | ((rd & 7) << 9) | (port8 & 0xFF)))
-        return self
-
-    def br(self, cond: str, target: str) -> "BeAsm":
-        c = self.BR_COND[cond.upper()]
-        self._items.append(("br", c, target))
-        return self
-
-    def waitev(self, mask8: int) -> "BeAsm":
-        self._items.append(("word", (11 << 12) | (mask8 & 0xFF)))
-        return self
-
-    def cmpi(self, rd: int, imm8: int) -> "BeAsm":
-        self._items.append(("word", (12 << 12) | ((rd & 7) << 9) | (imm8 & 0xFF)))
-        return self
-
-    def andi(self, rd: int, imm8: int) -> "BeAsm":
-        self._items.append(("word", (13 << 12) | ((rd & 7) << 9) | (imm8 & 0xFF)))
-        return self
-
-    def shl_i(self, rd: int, amt: int) -> "BeAsm":
-        assert 0 <= amt <= 15
-        self._items.append(("word", (14 << 12) | ((rd & 7) << 9) | (0 << 4) | (amt & 0xF)))
-        return self
-
-    def shr_i(self, rd: int, amt: int) -> "BeAsm":
-        assert 0 <= amt <= 15
-        self._items.append(("word", (14 << 12) | ((rd & 7) << 9) | (1 << 4) | (amt & 0xF)))
-        return self
-
-    def halt(self) -> "BeAsm":
-        self._items.append(("word", 0xF001))
-        return self
-
-    def assemble(self) -> list:
-        out = []
-        for idx, item in enumerate(self._items):
-            if item[0] == "word":
-                out.append(item[1] & 0xFFFF)
-            elif item[0] == "br":
-                _, cond, tgt = item
-                if tgt not in self.labels:
-                    raise ValueError(f"Undefined BE label: '{tgt}'")
-                rel = self.labels[tgt] - (idx + 1)
-                assert -128 <= rel <= 127, f"BE branch '{tgt}' out of range: {rel}"
-                out.append((8 << 12) | (cond << 8) | (rel & 0xFF))
-        return out
 
 
 # =============================================================================
@@ -684,19 +575,27 @@ def build_uart_spi_bridge(
     )
 
     # --- Byte-Engine Autonomous Routing & Framing Program (9 words in SRAM #3) ---
-    # Port offsets from 0x8000:
-    #   T0_RXDATA = 0x08, T1_TXDATA = 0x27, T1_RXDATA = 0x28, T2_TXDATA = 0x47
-    be = BeAsm()
-    be.ldi(3, transform_xor & 0xFF)                              # r3 = framing XOR mask (e.g. 0x55)
-    be.label("bridge_loop")
-    be.waitev(0x01)                                              # Wait for T0 UART RX byte (`be_events[0]`)
-    be.inp(1, (0 << 5) | D.T_RXDATA)                             # r1 = UART RX byte
-    be.alu("XOR", 1, 3)                                          # r1 = UART byte ^ transform_xor
-    be.outp(1, (1 << 5) | D.T_TXDATA)                            # Forward to T1 SPI MOSI
-    be.waitev(0x02)                                              # Wait for T1 SPI MISO byte (`be_events[1]`)
-    be.inp(2, (1 << 5) | D.T_RXDATA)                             # r2 = SPI MISO response byte
-    be.outp(2, (2 << 5) | D.T_TXDATA)                            # Forward straight to T2 UART TX!
-    be.br("JMP", "bridge_loop")                                  # Infinite autonomous hardware loop
+    be_words, _ = byte_assemble(
+        """
+            ldi    r3, XOR_MASK          ; r3 = framing XOR mask (e.g. 0x55)
+        bridge_loop:
+            waitev 0x01                  ; Wait for T0 UART RX byte (be_events[0])
+            in     r1, T0_RXDATA         ; r1 = UART RX byte
+            xor    r1, r3                ; r1 = UART byte ^ XOR_MASK
+            out    r1, T1_TXDATA         ; Forward to T1 SPI MOSI
+            waitev 0x02                  ; Wait for T1 SPI MISO byte (be_events[1])
+            in     r2, T1_RXDATA         ; r2 = SPI MISO response byte
+            out    r2, T2_TXDATA         ; Forward straight to T2 UART TX
+            b      bridge_loop           ; Infinite autonomous hardware loop
+        """,
+        consts={
+            "XOR_MASK": transform_xor & 0xFF,
+            "T0_RXDATA": (0 << 5) | D.T_RXDATA,
+            "T1_TXDATA": (1 << 5) | D.T_TXDATA,
+            "T1_RXDATA": (1 << 5) | D.T_RXDATA,
+            "T2_TXDATA": (2 << 5) | D.T_TXDATA,
+        },
+    )
 
     return P.ProtocolBundle(
         name="AUTONOMOUS_UART_SPI_BRIDGE",
@@ -709,7 +608,7 @@ def build_uart_spi_bridge(
             (spi_cs_pin,   1, 1, 3),
             (uart_tx_pin,  1, 2, 0),
         ],
-        be_words=be.assemble(),
+        be_words=be_words,
         metadata={
             "actual_baud": actual_baud,
             "uart_clocks_per_bit": tx_bit_slots * 4,
@@ -778,42 +677,58 @@ def build_autobaud_re(rx_pin=0):
     ]
 
     # --- Byte-Engine Autonomous Auto-Baud Engine ---
-    be = BeAsm()
-    # 1. Wait for Start bit falling edge (Pin-CLC0) & capture t_fall
-    be.waitev(0x40)                                              # Wake on CLC0 fire
-    be.inp(1, D.TCAP_LO)                                         # r1 = t_fall (60 MHz timestamp!)
-    # 2. Wait for Start bit rising edge (Pin-CLC1) & capture t_rise
-    be.waitev(0x40)                                              # Wake on CLC1 fire
-    be.inp(2, D.TCAP_LO)                                         # r2 = t_rise (60 MHz timestamp!)
-    # 3. Compute exact measured bit period in 60 MHz clocks: r3 = (t_rise - t_fall) & 0xFFFF
-    be.alu("MOV", 3, 2)                                          # r3 = t_rise
-    be.alu("SUB", 3, 1)                                          # r3 = measured bit_clks!
-    be.outp(3, D.MB_DATA)                                        # Report measured bit_clks to Host mailbox
-    # 4. Compute 8x oversampling divider: r4 = max(0, ((bit_clks + 16) >> 5) - 1)
-    be.addi(4, 3, 16)                                            # r4 = bit_clks + 16 (round to nearest)
-    be.shr_i(4, 5)                                               # r4 = round(bit_clks / 32)
-    be.addi(4, 4, -1)                                            # r4 = rx_div (signed check if < 0)
-    be.br("BNN", "div_ok")
-    be.ldi(4, 0)                                                 # Clamp rx_div >= 0
-    be.label("div_ok")
-    be.outp(4, D.MB_DATA)                                        # Report computed rx_div to Host mailbox
-    # 5. Dynamically reprogram Thread 0's baud divider CSR!
-    be.outp(4, (0 << 5) | D.T_DIV)                               # Write T0_DIV = computed rx_div!
-    # 6. Wait 8.5 * bit_clks from t_rise (lands dead center in Sync Byte's Stop bit!)
-    be.alu("MOV", 5, 3)                                          # r5 = bit_clks
-    be.shl_i(5, 3)                                               # r5 = 8 * bit_clks
-    be.alu("MOV", 6, 3)                                          # r6 = bit_clks
-    be.shr_i(6, 1)                                               # r6 = 0.5 * bit_clks
-    be.alu("ADD", 5, 6)                                          # r5 = target_delay = 8.5 * bit_clks
-    be.label("wait_stop")
-    be.inp(6, D.TMR_LO)                                          # r6 = current 60 MHz timer low 16b
-    be.alu("SUB", 6, 2)                                          # r6 = elapsed since t_rise (mod 65536)
-    be.alu("SUB", 6, 5)                                          # compare elapsed - target_delay (fc=1 if <)
-    be.br("BC", "wait_stop")                                     # loop while elapsed < 8.5 * bit_clks
-    # 7. Launch Thread 0 autonomously right on Sync Byte Stop bit to decode all remaining bytes!
-    be.ldi(7, 0x01)                                              # g_start = Thread 0!
-    be.outp(7, D.G_CTRL)                                         # Start Thread 0!
-    be.halt()
+    be_words, _ = byte_assemble(
+        """
+            ; 1. Wait for Start bit falling edge (Pin-CLC0) & capture t_fall
+            waitev 0x40                 ; Wake on CLC0 fire
+            in     r1, TCAP_LO          ; r1 = t_fall (60 MHz timestamp)
+
+            ; 2. Wait for Start bit rising edge (Pin-CLC1) & capture t_rise
+            waitev 0x40                 ; Wake on CLC1 fire
+            in     r2, TCAP_LO          ; r2 = t_rise (60 MHz timestamp)
+
+            ; 3. Measured bit period in 60 MHz clocks: r3 = (t_rise - t_fall) & 0xFFFF
+            mov    r3, r2
+            sub    r3, r1               ; r3 = measured bit_clks
+            out    r3, MB_DATA          ; Report measured bit_clks to Host mailbox
+
+            ; 4. Compute 8x oversampling divider: r4 = max(0, ((bit_clks + 16) >> 5) - 1)
+            addi   r4, r3, 16           ; round to nearest
+            shri   r4, 5                ; round(bit_clks / 32)
+            addi   r4, r4, -1           ; rx_div (signed check if < 0)
+            bpl    div_ok
+            ldi    r4, 0                ; Clamp rx_div >= 0
+        div_ok:
+            out    r4, MB_DATA          ; Report computed rx_div to Host mailbox
+
+            ; 5. Dynamically reprogram Thread 0 baud divider CSR
+            out    r4, T0_DIV           ; Write T0_DIV = computed rx_div
+
+            ; 6. Wait 8.5 * bit_clks from t_rise (dead center of Sync Byte Stop bit)
+            mov    r5, r3
+            shli   r5, 3                ; r5 = 8 * bit_clks
+            mov    r6, r3
+            shri   r6, 1                ; r6 = 0.5 * bit_clks
+            add    r5, r6               ; r5 = target_delay = 8.5 * bit_clks
+        wait_stop:
+            in     r6, TMR_LO           ; r6 = current 60 MHz timer low 16b
+            sub    r6, r2               ; r6 = elapsed since t_rise (mod 65536)
+            sub    r6, r5               ; compare elapsed - target_delay (fc=1 if <)
+            bcs    wait_stop            ; loop while elapsed < 8.5 * bit_clks
+
+            ; 7. Launch Thread 0 autonomously on Sync Byte Stop bit
+            ldi    r7, 0x01             ; g_start = Thread 0
+            out    r7, G_CTRL           ; Start Thread 0
+            halt
+        """,
+        consts={
+            "TCAP_LO": D.TCAP_LO,
+            "MB_DATA": D.MB_DATA,
+            "T0_DIV": (0 << 5) | D.T_DIV,
+            "TMR_LO": D.TMR_LO,
+            "G_CTRL": D.G_CTRL,
+        },
+    )
 
     return P.ProtocolBundle(
         name="AUTOBAUD_RE_ENGINE",
@@ -822,7 +737,7 @@ def build_autobaud_re(rx_pin=0):
         threads={0: t0},
         pinsel=[],
         clcs=clcs,
-        be_words=be.assemble(),
+        be_words=be_words,
         metadata={
             "oversample_ticks": 8,
             "clks_per_div_step": 32,
