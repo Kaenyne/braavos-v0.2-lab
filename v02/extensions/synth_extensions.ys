@@ -1,0 +1,178 @@
+# =============================================================================
+# BRAAVOS v0.2 Wave 4C — Next-Gen Silicon Extensions Yosys Area & Timing Audit
+#
+# Measures apples-to-apples Yosys `stat` (cells, NAND/NOT, flip-flops, latches,
+# weighted GE, calibrated % of 8x4 die) AND `ltp -noff` (both pure NAND and
+# standard-cell CMOS logic depth) matching `v02/synth_check.ys` and
+# `v02/physical/audit_timing_depth.ys`:
+#   1. Baseline BRAAVOS v0.2 Hybrid (tt_um_lucasew0_braavos_v02)
+#   2. Extension 1: ext1_pin_glitch_filter
+#   3. Extension 2: ext2_thread_xbar_dma
+#   4. Extension 3: ext3_tcam_auto_fuzzer
+#   5. Extension 4: ext4_stream_codec_lut
+#   6. Combined Bundle: braavos_v02_ext_bundle_top (v0.2 + All 4 Extensions)
+#
+# Run from repository root:
+#   yosys -s v02/extensions/synth_extensions.ys
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Baseline BRAAVOS v0.2 Hybrid (tt_um_lucasew0_braavos_v02)
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_host_spi.v
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_crc.v
+read_verilog src/braavos_byte_engine.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_barrel_core.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_pin_fe.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_la_fuzzer.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_top.v
+
+hierarchy -check -top tt_um_lucasew0_braavos_v02
+synth -top tt_um_lucasew0_braavos_v02
+abc -g NAND
+opt_clean -purge
+flatten
+opt_clean -purge
+abc -g NAND
+opt_clean -purge
+log === STAT_START: baseline_v02 ===
+stat
+log === STAT_END: baseline_v02 ===
+log === LTP_START: baseline_v02 [NAND] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: baseline_v02 [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: baseline_v02 [CMOS] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: baseline_v02 [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# 2. Extension 1: ext1_pin_glitch_filter
+# -----------------------------------------------------------------------------
+read_verilog v02/extensions/ext1_pin_glitch_filter.v
+hierarchy -check -top ext1_pin_glitch_filter
+synth -top ext1_pin_glitch_filter -flatten
+abc -g NAND
+opt_clean -purge
+log === STAT_START: ext1_pin_glitch_filter ===
+stat
+log === STAT_END: ext1_pin_glitch_filter ===
+log === LTP_START: ext1_pin_glitch_filter [NAND] ===
+ltp -noff *
+log === LTP_END: ext1_pin_glitch_filter [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: ext1_pin_glitch_filter [CMOS] ===
+ltp -noff *
+log === LTP_END: ext1_pin_glitch_filter [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# 3. Extension 2: ext2_thread_xbar_dma
+# -----------------------------------------------------------------------------
+read_verilog v02/extensions/ext2_thread_xbar_dma.v
+hierarchy -check -top ext2_thread_xbar_dma
+synth -top ext2_thread_xbar_dma -flatten
+abc -g NAND
+opt_clean -purge
+log === STAT_START: ext2_thread_xbar_dma ===
+stat
+log === STAT_END: ext2_thread_xbar_dma ===
+log === LTP_START: ext2_thread_xbar_dma [NAND] ===
+ltp -noff *
+log === LTP_END: ext2_thread_xbar_dma [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: ext2_thread_xbar_dma [CMOS] ===
+ltp -noff *
+log === LTP_END: ext2_thread_xbar_dma [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# 4. Extension 3: ext3_tcam_auto_fuzzer
+# -----------------------------------------------------------------------------
+read_verilog v02/extensions/ext3_tcam_auto_fuzzer.v
+hierarchy -check -top ext3_tcam_auto_fuzzer
+synth -top ext3_tcam_auto_fuzzer -flatten
+abc -g NAND
+opt_clean -purge
+log === STAT_START: ext3_tcam_auto_fuzzer ===
+stat
+log === STAT_END: ext3_tcam_auto_fuzzer ===
+log === LTP_START: ext3_tcam_auto_fuzzer [NAND] ===
+ltp -noff *
+log === LTP_END: ext3_tcam_auto_fuzzer [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: ext3_tcam_auto_fuzzer [CMOS] ===
+ltp -noff *
+log === LTP_END: ext3_tcam_auto_fuzzer [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# 5. Extension 4: ext4_stream_codec_lut
+# -----------------------------------------------------------------------------
+read_verilog v02/extensions/ext4_stream_codec_lut.v
+hierarchy -check -top ext4_stream_codec_lut
+synth -top ext4_stream_codec_lut -flatten
+abc -g NAND
+opt_clean -purge
+log === STAT_START: ext4_stream_codec_lut ===
+stat
+log === STAT_END: ext4_stream_codec_lut ===
+log === LTP_START: ext4_stream_codec_lut [NAND] ===
+ltp -noff *
+log === LTP_END: ext4_stream_codec_lut [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: ext4_stream_codec_lut [CMOS] ===
+ltp -noff *
+log === LTP_END: ext4_stream_codec_lut [CMOS] ===
+design -reset
+
+# -----------------------------------------------------------------------------
+# 6. Combined Bundle: v0.2 Hybrid + All 4 Extensions (braavos_v02_ext_bundle_top)
+# -----------------------------------------------------------------------------
+read_verilog src/sram_bb.v
+read_verilog src/braavos_host_spi.v
+read_verilog src/braavos_fifo.v
+read_verilog src/braavos_crc.v
+read_verilog src/braavos_byte_engine.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_barrel_core.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_pin_fe.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_la_fuzzer.v
+read_verilog -Iv02/rtl v02/rtl/braavos_v02_top.v
+read_verilog v02/extensions/ext1_pin_glitch_filter.v
+read_verilog v02/extensions/ext2_thread_xbar_dma.v
+read_verilog v02/extensions/ext3_tcam_auto_fuzzer.v
+read_verilog v02/extensions/ext4_stream_codec_lut.v
+read_verilog v02/extensions/braavos_v02_ext_bundle_top.v
+
+hierarchy -check -top braavos_v02_ext_bundle_top
+synth -top braavos_v02_ext_bundle_top
+abc -g NAND
+opt_clean -purge
+log === STAT_START: combined_v02_hier ===
+stat -top braavos_v02_ext_bundle_top
+log === STAT_END: combined_v02_hier ===
+
+flatten
+opt_clean -purge
+abc -g NAND
+opt_clean -purge
+log === STAT_START: combined_v02_flat ===
+stat
+log === STAT_END: combined_v02_flat ===
+log === LTP_START: combined_v02_flat [NAND] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: combined_v02_flat [NAND] ===
+abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX,AOI3,OAI3,AOI4,OAI4
+opt_clean -purge
+log === LTP_START: combined_v02_flat [CMOS] ===
+ltp -noff * t:RM_IHPSG13_1P_512x16_c2_bm_bist %d
+log === LTP_END: combined_v02_flat [CMOS] ===
+design -reset
