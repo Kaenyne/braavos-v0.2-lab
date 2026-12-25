@@ -1,19 +1,19 @@
 {
   "target": "BRAAVOS v0.2 Hybrid RTL",
   "workers": 4,
-  "elapsed_s": 96.16,
+  "elapsed_s": 121.21,
   "summary": {
     "total": 40,
     "errors": 0,
-    "baseline_killed": 12,
-    "baseline_survived": 28,
-    "baseline_score_pct": 30.0,
+    "baseline_killed": 14,
+    "baseline_survived": 26,
+    "baseline_score_pct": 35.0,
     "combined_killed": 40,
     "combined_survived": 0,
     "combined_score_pct": 100.0,
     "wave3b_layer_kills_on_baseline_survivors": {
-      "test_v02_mutkill": 27,
-      "fuzz_v02_barrel": 14,
+      "test_v02_mutkill": 25,
+      "fuzz_v02_barrel": 13,
       "formal_sat_v02": 3
     }
   },
@@ -29,9 +29,9 @@
     },
     "braavos_v02_pin_fe.v": {
       "total": 12,
-      "baseline_killed": 3,
-      "baseline_survived": 9,
-      "baseline_score_pct": 25.0,
+      "baseline_killed": 5,
+      "baseline_survived": 7,
+      "baseline_score_pct": 41.67,
       "combined_killed": 12,
       "combined_survived": 0,
       "combined_score_pct": 100.0
@@ -66,7 +66,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 4.99
+      "elapsed_s": 7.25
     },
     {
       "id": "CORE_TDM_SLOT4_MUX",
@@ -94,7 +94,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 10.54
+      "elapsed_s": 13.8
     },
     {
       "id": "CORE_OD_DRIVE_HIGH",
@@ -124,7 +124,7 @@
         "fuzzer_killed": true,
         "formal_killed": true
       },
-      "elapsed_s": 15.77
+      "elapsed_s": 19.38
     },
     {
       "id": "CORE_OD_OE_POL",
@@ -152,7 +152,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 9.98
+      "elapsed_s": 13.24
     },
     {
       "id": "CORE_RPT_FWD_OFF",
@@ -172,7 +172,7 @@
         "baseline:test_v02(test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 5.15
+      "elapsed_s": 7.63
     },
     {
       "id": "CORE_RPT_CNT_OFF1",
@@ -193,7 +193,7 @@
         "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 5.05
+      "elapsed_s": 7.01
     },
     {
       "id": "CORE_RPT_XSRC_OFF",
@@ -220,7 +220,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 12.05
+      "elapsed_s": 15.87
     },
     {
       "id": "CORE_OE_L0_HIZ_NOP",
@@ -241,7 +241,7 @@
         "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 5.69
+      "elapsed_s": 8.11
     },
     {
       "id": "CORE_DIFF_PEEK_CM",
@@ -261,7 +261,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 5.71
+      "elapsed_s": 8.28
     },
     {
       "id": "CORE_DIFF_SHIFT_CM",
@@ -281,7 +281,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 6.25
+      "elapsed_s": 8.32
     },
     {
       "id": "CORE_JNZ_X_INV",
@@ -306,7 +306,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 11.13
+      "elapsed_s": 14.83
     },
     {
       "id": "CORE_JNZ_Y_INV",
@@ -334,7 +334,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 11.07
+      "elapsed_s": 13.97
     },
     {
       "id": "CORE_ARB_CHK_OFF",
@@ -362,7 +362,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 9.97
+      "elapsed_s": 13.52
     },
     {
       "id": "CORE_WAIT60_NOP",
@@ -390,7 +390,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 9.82
+      "elapsed_s": 14.59
     },
     {
       "id": "CORE_TRAP_NO_RPT_CLR",
@@ -417,7 +417,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 12.91
+      "elapsed_s": 16.56
     },
     {
       "id": "CORE_RST_WHEEL_DIS",
@@ -444,7 +444,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 11.38
+      "elapsed_s": 14.85
     },
     {
       "id": "FE_CLC_LUT_IDX",
@@ -455,32 +455,23 @@
       "replace": "wire [3:0] lut_idx = {clc_src_bus[s3], clc_src_bus[s2], clc_src_bus[s0], clc_src_bus[s1]};",
       "occurrence": 1,
       "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_07_pin_clc_steady_high_no_wrap"
+      ],
       "combined_status": "KILLED",
       "killers": [
-        "mutkill:test_v02_mutkill(test_mk01_core_od_wheel_rpt_flow_arb,test_mk02_pin_fe_clc_tcam_timer_uo)",
-        "fuzzer:fuzz_v02_barrel"
+        "baseline:test_v02(test_07_pin_clc_steady_high_no_wrap)"
       ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk01_core_od_wheel_rpt_flow_arb",
-            "test_mk02_pin_fe_clc_tcam_timer_uo"
-          ]
-        },
-        "fuzzer_killed": true
-      },
-      "elapsed_s": 10.71
+      "stage2_detail": {},
+      "elapsed_s": 7.71
     },
     {
       "id": "FE_CLC_SUSTAIN_OFF",
       "module": "braavos_v02_pin_fe.v",
       "category": "pin_clc",
       "description": "Bypass Pin-CLC sustain filter (allows 1-cycle glitches to false-trigger)",
-      "find": "if ((clc_cfg[i][7:1] <= 7'd1) || (clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1])) begin",
+      "find": "if ((clc_cfg[i][7:1] <= 7'd1) || ({1'b0, clc_scnt[i]} + 8'd1 >= {1'b0, clc_cfg[i][7:1]})) begin",
       "replace": "if (1'b1) begin",
       "occurrence": 1,
       "formal_proof": "",
@@ -501,7 +492,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 10.95
+      "elapsed_s": 14.68
     },
     {
       "id": "FE_CLC_CHAIN0_OFF",
@@ -529,7 +520,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 9.65
+      "elapsed_s": 13.85
     },
     {
       "id": "FE_CLC_W1C_BROKEN",
@@ -540,23 +531,16 @@
       "replace": "          clc_latched <= clc_latched; // W1C broken",
       "occurrence": 1,
       "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_07_pin_clc_steady_high_no_wrap"
+      ],
       "combined_status": "KILLED",
       "killers": [
-        "mutkill:test_v02_mutkill(test_mk02_pin_fe_clc_tcam_timer_uo)"
+        "baseline:test_v02(test_07_pin_clc_steady_high_no_wrap)"
       ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk02_pin_fe_clc_tcam_timer_uo"
-          ]
-        },
-        "fuzzer_killed": false
-      },
-      "elapsed_s": 11.31
+      "stage2_detail": {},
+      "elapsed_s": 9.54
     },
     {
       "id": "FE_TCAM_MASK_OR",
@@ -576,7 +560,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 6.46
+      "elapsed_s": 10.79
     },
     {
       "id": "FE_TCAM_PRIO_SWAP",
@@ -604,7 +588,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 11.82
+      "elapsed_s": 15.33
     },
     {
       "id": "FE_TCAM_PULSE_OFF",
@@ -632,7 +616,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 10.99
+      "elapsed_s": 13.68
     },
     {
       "id": "FE_TCAM_CLRHOLD_OFF",
@@ -660,7 +644,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 11.26
+      "elapsed_s": 14.58
     },
     {
       "id": "FE_TCAM_OVR_MUX_OFF",
@@ -680,7 +664,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 5.83
+      "elapsed_s": 7.4
     },
     {
       "id": "FE_TMR_NO_INC",
@@ -700,7 +684,7 @@
         "baseline:test_v02(test_01_host_spi_sram_and_csrs)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 6.19
+      "elapsed_s": 7.53
     },
     {
       "id": "FE_TMR_RST_OFF",
@@ -727,7 +711,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 12.79
+      "elapsed_s": 15.3
     },
     {
       "id": "FE_UO_IDLE_LOW",
@@ -755,7 +739,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 10.77
+      "elapsed_s": 12.76
     },
     {
       "id": "LA_RLE_NO_COMP",
@@ -775,7 +759,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 5.44
+      "elapsed_s": 6.77
     },
     {
       "id": "LA_RLE_MAXCNT_OVF",
@@ -795,7 +779,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 6.18
+      "elapsed_s": 7.73
     },
     {
       "id": "LA_MODE4CH_MAX",
@@ -823,7 +807,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 9.83
+      "elapsed_s": 12.17
     },
     {
       "id": "LA_TRIG_PAT_INV",
@@ -849,7 +833,7 @@
           ]
         }
       },
-      "elapsed_s": 9.62
+      "elapsed_s": 11.62
     },
     {
       "id": "LA_TRIG_CLC_OFF",
@@ -875,7 +859,7 @@
           ]
         }
       },
-      "elapsed_s": 8.62
+      "elapsed_s": 11.55
     },
     {
       "id": "LA_FULL_NO_STOP",
@@ -903,7 +887,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 10.05
+      "elapsed_s": 12.44
     },
     {
       "id": "LA_WRAP_NO_RING",
@@ -929,7 +913,7 @@
           ]
         }
       },
-      "elapsed_s": 9.3
+      "elapsed_s": 12.95
     },
     {
       "id": "LA_STOP_NO_FLUSH",
@@ -949,7 +933,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 6.0
+      "elapsed_s": 7.82
     },
     {
       "id": "FUZZ_DLY_OFF1",
@@ -975,7 +959,7 @@
           ]
         }
       },
-      "elapsed_s": 10.3
+      "elapsed_s": 12.22
     },
     {
       "id": "FUZZ_TMR_TRIG_OFF",
@@ -1001,7 +985,7 @@
           ]
         }
       },
-      "elapsed_s": 9.89
+      "elapsed_s": 12.42
     },
     {
       "id": "FUZZ_OP_INVERT_OFF",
@@ -1027,7 +1011,7 @@
           ]
         }
       },
-      "elapsed_s": 10.04
+      "elapsed_s": 10.47
     },
     {
       "id": "FUZZ_OP_FORCEZ_OFF",
@@ -1053,7 +1037,7 @@
           ]
         }
       },
-      "elapsed_s": 9.91
+      "elapsed_s": 10.43
     }
   ]
 }

@@ -204,7 +204,7 @@ MUTANTS: List[MutantSpec] = [
         module="braavos_v02_pin_fe.v",
         category="pin_clc",
         description="Bypass Pin-CLC sustain filter (allows 1-cycle glitches to false-trigger)",
-        find="if ((clc_cfg[i][7:1] <= 7'd1) || (clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1])) begin",
+        find="if ((clc_cfg[i][7:1] <= 7'd1) || ({1'b0, clc_scnt[i]} + 8'd1 >= {1'b0, clc_cfg[i][7:1]})) begin",
         replace="if (1'b1) begin",
     ),
     MutantSpec(

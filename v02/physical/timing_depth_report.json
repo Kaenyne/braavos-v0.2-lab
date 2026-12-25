@@ -5,16 +5,18 @@
   "summary": {
     "v01_top_max_nand_depth": 77,
     "v01_top_max_cmos_depth": 38,
-    "v02_top_max_nand_depth": 71,
-    "v02_top_max_cmos_depth": 35,
-    "delta_top_nand": -6,
-    "delta_top_cmos": -3,
+    "v02_top_max_nand_depth": 65,
+    "v02_top_max_cmos_depth": 31,
+    "delta_top_nand": -12,
+    "delta_top_cmos": -7,
     "v01_worst_sram_input_cmos": 1,
-    "v02_worst_sram_input_cmos": 28,
-    "v02_worst_sram_input_nand": 53,
+    "v02_worst_sram_input_cmos": 11,
+    "v02_worst_sram_input_nand": 23,
+    "v02_code_sram_amen_cmos": 4,
+    "v02_code_sram_amen_nand": 8,
     "v01_worst_sram_output_cmos": 6,
     "v02_worst_sram_output_cmos": 9,
-    "verdict": "PASS_WITH_1LINE_SRAM_AMEN_RECOMMENDATION: v0.2 full-chip max FF-to-FF depth (71 NAND / 35 CMOS) is SHALLOWER than proven 60 MHz v0.1 (77 NAND / 38 CMOS), and SRAM A_DOUT -> ex_ir is 0 gates (direct FF capture). However, u_code_sram_{lo,hi}.A_MEN currently sees 28 CMOS / 53 NAND gates from EX-stage `if_killed_by_ex`; a 1-line speculative-read fix in braavos_v02_barrel_core.v cuts A_MEN depth to ~4 CMOS gates with zero behavioral change, guaranteeing generous 60 MHz slow-corner SRAM setup slack."
+    "verdict": "PASS_60MHZ_SIGNOFF_READY: v0.2-rc1 full-chip max FF-to-FF depth (65 NAND / 31 CMOS) is 12 NAND / 7 CMOS SHALLOWER than proven 60 MHz v0.1 (77 NAND / 38 CMOS). Code-SRAM A_MEN depth is 4 CMOS / 8 NAND (down from 28 CMOS / 53 NAND), worst SRAM-input (SRAM:u_core.u_code_sram_hi.A_ADDR[0]) is 11 CMOS / 23 NAND, and SRAM A_DOUT -> ex_ir is 0 gates (direct FF capture)."
   },
   "module_ltp_comparison": {
     "v01.braavos_bit_engine": {
@@ -68,48 +70,48 @@
     "v02.braavos_v02_barrel_core": {
       "nand": {
         "max_depth": 63,
-        "start_signal": "$abc$256907$new_n2596_",
-        "end_signal": "\\t_rpt_cnt[1] [5]"
+        "start_signal": "$abc$256887$new_n2798_",
+        "end_signal": "\\t_rpt_cnt[0] [5]"
       },
       "cmos": {
         "max_depth": 30,
-        "start_signal": "$abc$268628$new_n2569_",
+        "start_signal": "$abc$268601$new_n2655_",
         "end_signal": "\\t_rpt_cnt[3] [4]"
       }
     },
     "v02.braavos_v02_pin_fe": {
       "nand": {
         "max_depth": 40,
-        "start_signal": "$abc$303780$new_n1381_",
+        "start_signal": "$abc$304088$new_n1445_",
         "end_signal": "\\ovr_hold_en [6]"
       },
       "cmos": {
         "max_depth": 17,
-        "start_signal": "$abc$312348$new_n2758_",
+        "start_signal": "$abc$312611$new_n2752_",
         "end_signal": "\\timer_o [23]"
       }
     },
     "v02.braavos_v02_la_fuzzer": {
       "nand": {
         "max_depth": 49,
-        "start_signal": "$abc$322833$new_n551_",
+        "start_signal": "$abc$323064$new_n553_",
         "end_signal": "\\fuzz_cnt [23]"
       },
       "cmos": {
         "max_depth": 24,
-        "start_signal": "$abc$324724$new_n797_",
+        "start_signal": "$abc$324957$new_n787_",
         "end_signal": "\\la_total_cyc [23]"
       }
     },
     "v02.tt_um_lucasew0_braavos_v02": {
       "nand": {
-        "max_depth": 71,
-        "start_signal": "$abc$421190$new_n5275_",
-        "end_signal": "\\u_core.t_rpt_cnt[3] [5]"
+        "max_depth": 65,
+        "start_signal": "$abc$421767$new_n5775_",
+        "end_signal": "\\u_core.t_rpt_cnt[0] [5]"
       },
       "cmos": {
-        "max_depth": 35,
-        "start_signal": "$abc$452413$new_n5225_",
+        "max_depth": 31,
+        "start_signal": "$abc$452570$new_n5916_",
         "end_signal": "\\u_core.t_rpt_cnt[3] [4]"
       }
     }
@@ -447,61 +449,33 @@
   "v02_top_analysis": {
     "cmos": {
       "module": "tt_um_lucasew0_braavos_v02",
-      "comb_cell_count": 12324,
+      "comb_cell_count": 12214,
       "top_paths": [
         {
-          "depth": 35,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "FF:u_core.t_rpt_cnt[0][5].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 34,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "FF:u_core.t_pc[3][0].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 33,
+          "depth": 31,
           "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.fn.D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
+          "depth": 31,
           "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.fz.D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
+          "depth": 31,
           "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.r[0][15].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "FF:u_core.t_div_cnt[0][0].R",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 32,
-          "start": "FF:u_be.r[0][0]",
-          "end": "FF:u_be.fc.D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 32,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "FF:u_core.t_rpt_en[0].D",
+          "depth": 31,
+          "start": "FF:u_core.t_tx_cnt[0][0]",
+          "end": "FF:u_core.t_rpt_cnt[0][5].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
@@ -513,7 +487,35 @@
           "end_kind": "FF"
         },
         {
+          "depth": 30,
+          "start": "FF:u_be.r[0][0]",
+          "end": "FF:u_be.fc.D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 30,
+          "start": "FF:u_core.t_tx_cnt[0][0]",
+          "end": "FF:u_core.t_pc[3][0].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
           "depth": 29,
+          "start": "FF:u_pin_fe.src_vec[10]",
+          "end": "FF:u_core.t_rpt_en[0].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 28,
+          "start": "FF:u_core.t_tx_cnt[0][0]",
+          "end": "FF:u_core.t_rpt_en[3].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 26,
           "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.bus_addr[15].D",
           "start_kind": "FF",
@@ -521,20 +523,6 @@
         }
       ],
       "sram_input_paths": [
-        {
-          "depth": 28,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "SRAM:u_core.u_code_sram_hi.A_MEN[0]",
-          "start_kind": "FF",
-          "end_kind": "SRAM"
-        },
-        {
-          "depth": 28,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "SRAM:u_core.u_code_sram_lo.A_MEN[0]",
-          "start_kind": "FF",
-          "end_kind": "SRAM"
-        },
         {
           "depth": 11,
           "start": "FF:u_core.wheel_idx[1]",
@@ -550,30 +538,44 @@
           "end_kind": "SRAM"
         },
         {
-          "depth": 3,
-          "start": "FF:u_core.host_code_en",
-          "end": "SRAM:u_core.u_code_sram_hi.A_REN[0]",
+          "depth": 4,
+          "start": "FF:u_core.t_running[0]",
+          "end": "SRAM:u_core.u_code_sram_hi.A_MEN[0]",
+          "start_kind": "FF",
+          "end_kind": "SRAM"
+        },
+        {
+          "depth": 4,
+          "start": "FF:u_core.t_running[0]",
+          "end": "SRAM:u_core.u_code_sram_lo.A_MEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
           "depth": 3,
-          "start": "FF:u_core.host_code_hi",
-          "end": "SRAM:u_core.u_code_sram_lo.A_REN[0]",
-          "start_kind": "FF",
-          "end_kind": "SRAM"
-        },
-        {
-          "depth": 2,
           "start": "FF:u_core.host_code_en",
           "end": "SRAM:u_core.u_code_sram_hi.A_WEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 2,
+          "depth": 3,
           "start": "FF:u_core.host_code_hi",
           "end": "SRAM:u_core.u_code_sram_lo.A_WEN[0]",
+          "start_kind": "FF",
+          "end_kind": "SRAM"
+        },
+        {
+          "depth": 2,
+          "start": "FF:u_core.host_code_en",
+          "end": "SRAM:u_core.u_code_sram_hi.A_REN[0]",
+          "start_kind": "FF",
+          "end_kind": "SRAM"
+        },
+        {
+          "depth": 2,
+          "start": "FF:u_core.host_code_hi",
+          "end": "SRAM:u_core.u_code_sram_lo.A_REN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         }
@@ -639,33 +641,19 @@
     },
     "nand": {
       "module": "tt_um_lucasew0_braavos_v02",
-      "comb_cell_count": 31189,
+      "comb_cell_count": 30769,
       "top_paths": [
         {
-          "depth": 71,
-          "start": "FF:u_core.t_out[3][1]",
+          "depth": 65,
+          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
           "end": "FF:u_core.t_rpt_cnt[0][5].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 66,
+          "depth": 60,
           "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
-          "end": "FF:u_core.t_pc[1][0].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 64,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "FF:u_core.t_rpt_en[0].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 63,
-          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
-          "end": "FF:u_core.t_div_cnt[0][0].R",
+          "end": "FF:u_core.t_pc[3][0].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
@@ -673,6 +661,13 @@
           "depth": 59,
           "start": "FF:$\\u_be.r$rdreg[0]$q[0]",
           "end": "FF:u_be.fz.D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 58,
+          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
+          "end": "FF:u_core.t_rpt_en[0].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
@@ -691,42 +686,35 @@
           "end_kind": "FF"
         },
         {
-          "depth": 55,
+          "depth": 54,
+          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
+          "end": "FF:u_core.t_div_cnt[0][0].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 52,
+          "start": "FF:$\\u_be.r$rdreg[0]$q[0]",
+          "end": "FF:u_be.fc.D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 52,
+          "start": "FF:u_host.bus_addr[6]",
+          "end": "FF:rd_q1[2].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 51,
           "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
           "end": "FF:u_core.id_valid.D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 55,
-          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
-          "end": "FF:u_core.t_dly_slots[0][0].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 55,
-          "start": "FF:u_core.t_out[3][1]",
-          "end": "FF:u_core.g_fifo[1].u_rxf.cnt[2].D",
           "start_kind": "FF",
           "end_kind": "FF"
         }
       ],
       "sram_input_paths": [
-        {
-          "depth": 53,
-          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
-          "end": "SRAM:u_core.u_code_sram_hi.A_MEN[0]",
-          "start_kind": "FF",
-          "end_kind": "SRAM"
-        },
-        {
-          "depth": 53,
-          "start": "FF:$\\u_core.t_edge_fall$rdreg[2]$q[0]",
-          "end": "SRAM:u_core.u_code_sram_lo.A_MEN[0]",
-          "start_kind": "FF",
-          "end_kind": "SRAM"
-        },
         {
           "depth": 23,
           "start": "FF:u_core.wheel_idx[0]",
@@ -738,6 +726,20 @@
           "depth": 23,
           "start": "FF:u_core.wheel_idx[0]",
           "end": "SRAM:u_core.u_code_sram_lo.A_ADDR[0]",
+          "start_kind": "FF",
+          "end_kind": "SRAM"
+        },
+        {
+          "depth": 8,
+          "start": "FF:u_core.t_running[0]",
+          "end": "SRAM:u_core.u_code_sram_hi.A_MEN[0]",
+          "start_kind": "FF",
+          "end_kind": "SRAM"
+        },
+        {
+          "depth": 8,
+          "start": "FF:u_core.t_running[0]",
+          "end": "SRAM:u_core.u_code_sram_lo.A_MEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
@@ -830,34 +832,32 @@
       ]
     }
   },
-  "recommended_rtl_optimizations": [
+  "applied_rc1_rtl_optimizations": [
     {
-      "priority": "P0 (HIGHEST LEVERAGE \u2014 Before 60 MHz Sign-Off)",
-      "path": "FF:u_core.t_out[3][1] -> u_pin_fe -> u_core EX -> if_killed_by_ex -> SRAM:u_core.u_code_sram_{lo,hi}.A_MEN",
-      "current_depth": {
+      "id": "P0_SPECULATIVE_CODE_SRAM_AMEN",
+      "status": "APPLIED",
+      "location": "v02/rtl/braavos_v02_barrel_core.v",
+      "before_depth": {
         "cmos": 28,
         "nand": 53
       },
-      "expected_depth_after": {
+      "after_depth": {
         "cmos": 4,
         "nand": 8
-      },
-      "location": "v02/rtl/braavos_v02_barrel_core.v:241-242",
-      "fix": "Remove `!if_killed_by_ex` from `if_can_fetch` (so `sram_{lo,hi}_men` depends only on registered IF state) and apply `!if_killed_by_ex` only to `id_valid <= if_can_fetch && !if_killed_by_ex;`. A speculative SRAM read with A_WEN=0 never mutates SRAM contents and is squashed in ID, preserving 100% cycle-exact behavior while reclaiming ~3.5-4.5 ns of slow-corner SRAM A_MEN setup margin."
+      }
     },
     {
-      "priority": "P1 (OPTIONAL \u2014 Additional +2 ns FF-to-FF Slow-Corner Headroom)",
-      "path": "FF:u_core.t_out[3][1] -> u_pin_fe (xbar_out -> fe_uo_proto -> src_vec -> lane_in_flat) -> u_core.t_rpt_cnt / t_pc",
-      "current_depth": {
+      "id": "P1_REGISTERED_FE_UO_PROTO_LOOPBACK",
+      "status": "APPLIED",
+      "location": "v02/rtl/braavos_v02_pin_fe.v",
+      "before_depth": {
         "cmos": 35,
         "nand": 71
       },
-      "expected_depth_after": {
-        "cmos": 24,
-        "nand": 49
-      },
-      "location": "v02/rtl/braavos_v02_pin_fe.v:72",
-      "fix": "Register `fe_uo_proto` (1-cycle `uo_obs_r <= fe_uo_proto;`, matching `uio_s2`) before feeding it into `src_vec`, breaking the double-crossbar (16:1 -> 32:1) combinational loopback from `u_core.t_out` back into `u_core` EX-stage flow control."
+      "after_depth": {
+        "cmos": 31,
+        "nand": 65
+      }
     }
   ]
 }

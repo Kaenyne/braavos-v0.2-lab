@@ -236,10 +236,11 @@ module braavos_v02_barrel_core (
   reg        ex_halt_now;
   reg        ex_flush_same;
 
-  wire if_slot_busy = (t_div_cnt[if_tid] != 16'd0) || (t_dly_slots[if_tid] != 3'd0);
   wire if_killed_by_ex = ex_flush_same && (ex_tid == if_tid);
-  wire if_can_fetch = wheel_en && if_slot_valid && t_running[if_tid] &&
-                      !host_code_en && !if_slot_busy && !trap_req[if_tid] && !if_killed_by_ex;
+  // Speculative code-SRAM read (A_WEN=0 never mutates SRAM): keep A_MEN shallow (~4 CMOS)
+  // by omitting EX-stage flush, divider/delay compare, and trap muxes; Stage 1 gates id_valid
+  // with full (!dly && !div && !trap_req && !if_killed_by_ex) so unused reads are squashed.
+  wire if_can_fetch = wheel_en && (|t_running) && !host_code_en;
 
   wire [8:0] sram_code_addr = host_code_en ? host_code_addr : {if_tid, t_pc[if_tid]};
   wire       sram_lo_men    = host_code_en ? (~host_code_hi | ~host_code_we) : if_can_fetch;

@@ -376,6 +376,29 @@ def main() -> int:
         p5_script,
     )
 
+    # -------------------------------------------------------------------------
+    # Proof 6: Pin-CLC Sustain Counter Saturation (No 7-bit Wrap Erratum!)
+    # -------------------------------------------------------------------------
+    p6_clc_no_wrap = (
+        f"read_verilog {inc} {fe_v}; "
+        "hierarchy -check -top braavos_v02_pin_fe; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 2 rst 0 "
+        "-set-at 1 csr_we 0 -set-at 2 csr_we 0 "
+        "-set-at 1 clc_cfg[0][0] 1 "
+        "-set-at 1 clc_raw[0] 1 "
+        "-set-at 1 clc_out_r[0] 1 "
+        "-set-at 1 clc_scnt[0] 7'h7F "
+        "-prove clc_scnt[0] 7'h7F -prove clc_out_r[0] 1 -prove clc_fire_r[0] 0"
+    )
+    run_proof(
+        "proof_clc_no_wrap",
+        "Proof 6: Pin-CLC Sustain Counter Saturation",
+        "UNBOUNDED (all 2^N states & all 128 sustain settings 0..127): once clc_scnt[0] saturates at 7'h7F on steady-high clc_raw[0]==1, clc_scnt[0] remains 7'h7F (never wraps!), clc_out_r[0] stays 1, and clc_fire_r[0]==0 (never spuriously re-fires!)",
+        "Yosys MiniSAT unbounded 1-step saturation proof directly on braavos_v02_pin_fe",
+        p6_clc_no_wrap,
+    )
+
     # Summary statistics
     all_proofs = list(results["sat_proofs"].values())
     n_total = len(all_proofs)

@@ -880,3 +880,71 @@ async def test_06_turbo_60mhz_rpt_and_4thread_concurrency(dut):
         f"4-Thread Simultaneous [0,1,2,3] TX={[hex(x) for x in expected_bytes]}!"
     )
 
+
+# =============================================================================
+# TEST 7: Pin-CLC Sustain Counter Saturation Regression (>200 Cycles Steady-High)
+# =============================================================================
+@cocotb.test()
+async def test_07_pin_clc_steady_high_no_wrap(dut):
+    """Regression for ERRATA_V02_PIN_FE_CLC_SCNT_WRAP: steady-high >200 cycles fires ONCE, never wraps!"""
+    host = await reset_dut(dut)
+
+    # Ensure uio[2] starts LOW before configuring Pin-CLC so rising edge is cleanly observed
+    dut.uio_ext_oe.value = 1 << 2
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 4)
+
+    # Configure Pin-CLC0: detect uio[2]==1 with sustain=4 (clc_cfg = (4 << 1) | 1 = 0x09)
+    # Also test Pin-CLC1 with max sustain=127 ((127 << 1) | 1 = 0xFF) on uio[2]==1
+    clc_in = (D.CLC_UIO2 << 0) | (D.CLC_CONST1 << 4) | (D.CLC_CONST1 << 8) | (D.CLC_CONST1 << 12)
+    await host.write(D.clc_csr(0, 0), [0xAAAA, clc_in, (4 << 1) | 1])
+    await host.write(D.clc_csr(1, 0), [0xAAAA, clc_in, (127 << 1) | 1])
+
+    # Clear sticky latches
+    await host.write(D.csr_addr(D.CLC_STAT), 0x00F0)
+
+    # Drive steady-high on uio[2] for 260 cycles (> 2x 128-cycle wrap boundary!)
+    dut.uio_ext_oe.value = 1 << 2
+    dut.uio_ext_val.value = 1 << 2
+
+    clc0_fires = 0
+    clc1_fires = 0
+    clc0_drops_after_high = 0
+    clc1_drops_after_high = 0
+    clc0_seen_high = False
+    clc1_seen_high = False
+
+    for cyc in range(260):
+        await RisingEdge(dut.clk)
+        out_r = int(dut.user_project.u_pin_fe.clc_out_r.value)
+        fire_r = int(dut.user_project.u_pin_fe.clc_fire_r.value)
+        if fire_r & 1:
+            clc0_fires += 1
+        if fire_r & 2:
+            clc1_fires += 1
+        if out_r & 1:
+            clc0_seen_high = True
+        elif clc0_seen_high:
+            clc0_drops_after_high += 1
+        if out_r & 2:
+            clc1_seen_high = True
+        elif clc1_seen_high:
+            clc1_drops_after_high += 1
+
+    assert clc0_fires == 1, f"CLC0 (sustain=4) expected exactly 1 fire over 260 steady-high cycles, got {clc0_fires}!"
+    assert clc1_fires == 1, f"CLC1 (sustain=127) expected exactly 1 fire over 260 steady-high cycles, got {clc1_fires}!"
+    assert clc0_drops_after_high == 0, f"CLC0 glitched low {clc0_drops_after_high} times after asserting!"
+    assert clc1_drops_after_high == 0, f"CLC1 glitched low {clc1_drops_after_high} times after asserting!"
+
+    # Also verify via host CSR: clear sticky latch after cycle 260, wait 150 more steady-high cycles -> MUST remain 0!
+    await host.write(D.csr_addr(D.CLC_STAT), 0x0030)  # W1C CLC0 & CLC1 latches
+    await ClockCycles(dut.clk, 150)
+    clc_stat = await host.read(D.csr_addr(D.CLC_STAT))
+    assert (clc_stat & 0x03) == 0x03, f"CLC0/1 out should stay HIGH while steady-high, got CLC_STAT=0x{clc_stat:04X}"
+    assert (clc_stat & 0x30) == 0x00, f"CLC0/1 spuriously re-fired while steady-high! CLC_STAT=0x{clc_stat:04X}"
+
+    dut._log.info(
+        f"TEST 7 PASS: Pin-CLC steady-high >400 cycles (sustain=4 & sustain=127) fired exactly ONCE each, 0 wraps, 0 glitches!"
+    )
+
+

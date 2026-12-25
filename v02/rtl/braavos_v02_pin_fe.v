@@ -68,8 +68,11 @@ module braavos_v02_pin_fe (
                        (~xbar_oe[13:8] & {pinsel[13][4], pinsel[12][4], pinsel[11][4],
                                           pinsel[10][4], pinsel[9][4],  pinsel[8][4]});
 
+  // Registered observation of fe_uo_proto (matching uio_s2) to break combinational loopback
+  reg [5:0] uo_obs_r;
+
   // Input source vector (exact v0.1 bit indices)
-  wire [31:0] src_vec = {11'd0, ui_s2[4:0], 2'd0, fe_uo_proto, uio_s2};
+  wire [31:0] src_vec = {11'd0, ui_s2[4:0], 2'd0, uo_obs_r, uio_s2};
 
   genvar gl;
   generate
@@ -254,6 +257,7 @@ module braavos_v02_pin_fe (
     if (rst) begin
       for (i = 0; i < 14; i = i + 1) pinsel[i] <= 5'd0;
       prev_uio <= 6'd0;
+      uo_obs_r <= 6'd0;
 
       for (i = 0; i < 4; i = i + 1) begin
         clc_lut[i]    <= 16'd0;
@@ -284,6 +288,7 @@ module braavos_v02_pin_fe (
       tcap_src <= 8'd0;
     end else begin
       prev_uio        <= uio_s2[5:0];
+      uo_obs_r        <= fe_uo_proto;
       ovr_pulse_en    <= 8'd0;
       tcam_trap_en_o  <= 1'b0;
       clc_fire_r      <= 4'd0;
@@ -302,7 +307,7 @@ module braavos_v02_pin_fe (
           clc_scnt[i]  <= 7'd0;
           clc_out_r[i] <= 1'b0;
         end else if (clc_raw[i]) begin
-          if ((clc_cfg[i][7:1] <= 7'd1) || (clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1])) begin
+          if ((clc_cfg[i][7:1] <= 7'd1) || ({1'b0, clc_scnt[i]} + 8'd1 >= {1'b0, clc_cfg[i][7:1]})) begin
             clc_out_r[i] <= 1'b1;
             if (!clc_out_r[i]) begin
               clc_fire_r[i]  <= 1'b1;

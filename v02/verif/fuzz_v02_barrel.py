@@ -175,6 +175,7 @@ class V02BarrelPinFeGoldenModel:
         # Pin Front-End state
         self.pinsel = [0] * 14
         self.prev_uio = 0
+        self.uo_obs_r = 0
         self.clc_lut = [0] * 4
         self.clc_in_cfg = [0] * 4
         self.clc_cfg = [0] * 4
@@ -253,7 +254,7 @@ class V02BarrelPinFeGoldenModel:
         x_hi_oe = (xbar_oe >> 8) & 0x3F
         fe_uo_proto = (x_hi_out & x_hi_oe) | ((~x_hi_oe & 0x3F) & en_hi)
 
-        src_vec = ((ui_s2 & 0x1F) << 16) | ((fe_uo_proto & 0x3F) << 8) | (uio_s2 & 0xFF)
+        src_vec = ((ui_s2 & 0x1F) << 16) | ((self.uo_obs_r & 0x3F) << 8) | (uio_s2 & 0xFF)
         lane_in_flat = 0
         for gl in range(16):
             sel = (lane_in_sel_flat >> (gl * 5)) & 0x1F
@@ -652,19 +653,10 @@ class V02BarrelPinFeGoldenModel:
                 ex_redirect_pc = (self.ex_pc + 1) & 0x7F
                 ex_flush_same = 1
 
-        if_slot_busy = (self.t_div_cnt[if_tid] != 0) or (self.t_dly_slots[if_tid] != 0)
         if_killed_by_ex = 1 if (ex_flush_same and (ex_tid == if_tid)) else 0
         if_can_fetch = (
             1
-            if (
-                self.wheel_en
-                and if_slot_valid
-                and self.t_running[if_tid]
-                and not host_code_en
-                and not if_slot_busy
-                and not trap_req[if_tid]
-                and not if_killed_by_ex
-            )
+            if (self.wheel_en and any(self.t_running) and not host_code_en)
             else 0
         )
 
@@ -1129,6 +1121,7 @@ class V02BarrelPinFeGoldenModel:
         # 4. Pin Front-End sequential updates (exact Verilog NBA order!)
         # -----------------------------------------------------------------
         self.prev_uio = uio_s2 & 0x3F
+        self.uo_obs_r = c["fe_uo_proto"] & 0x3F
         self.ovr_pulse_en = 0
         self.tcam_trap_en_o = 0
         self.clc_fire_r = 0
@@ -1146,13 +1139,8 @@ class V02BarrelPinFeGoldenModel:
                 self.clc_scnt[i] = 0
                 self.clc_out_r &= ~(1 << i)
             elif (clc_raw >> i) & 1:
-                # Exact 7-bit Verilog width of `clc_scnt[i] + 7'd1 >= clc_cfg[i][7:1]`
-                # Note: discovers real RTL erratum at braavos_v02_pin_fe.v:305 where
-                # 7'h7F + 7'd1 wraps to 0 when sustain >= 2, glitching clc_out_r low!
-                scnt_p1_7b = (self.clc_scnt[i] + 1) & 0x7F
-                if self.clc_scnt[i] == 0x7F and sustain >= 2:
-                    self.clc_scnt_wrap_erratum_hits += 1
-                if sustain <= 1 or scnt_p1_7b >= sustain:
+                # 8-bit saturating sustain compare (ERRATA_V02_PIN_FE_CLC_SCNT_WRAP fixed in v0.2.0-rc.1)
+                if sustain <= 1 or (self.clc_scnt[i] + 1) >= sustain:
                     self.clc_out_r |= 1 << i
                     if not ((old_clc_out_r >> i) & 1):
                         self.clc_fire_r |= 1 << i
@@ -1162,7 +1150,7 @@ class V02BarrelPinFeGoldenModel:
                     if self.clc_scnt[i] != 0x7F:
                         self.clc_scnt[i] = (self.clc_scnt[i] + 1) & 0x7F
                 else:
-                    self.clc_scnt[i] = scnt_p1_7b
+                    self.clc_scnt[i] = (self.clc_scnt[i] + 1) & 0x7F
                     self.clc_out_r &= ~(1 << i)
             else:
                 self.clc_scnt[i] = 0
