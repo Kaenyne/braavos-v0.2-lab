@@ -168,7 +168,7 @@ MUTANTS: List[MutantSpec] = [
         module="braavos_v02_barrel_core.v",
         category="flow_control",
         description="Disable FLOW_WAIT_60 countdown stall",
-        find="        end else if (t_wait60[ex_tid] != 10'd0) begin",
+        find="        end else if (ex_wait60_cur != 10'd0) begin",
         replace="        end else if (1'b0) begin",
     ),
     MutantSpec(
@@ -236,8 +236,8 @@ MUTANTS: List[MutantSpec] = [
         module="braavos_v02_pin_fe.v",
         category="tcam_reflex",
         description="Swap TCAM priority encoder order (Rule 1 beats Rule 0)",
-        find="    if      (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end\n    else if (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end",
-        replace="    if      (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act[1]; end\n    else if (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act[0]; end",
+        find="    if      (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act0; end\n    else if (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act1; end",
+        replace="    if      (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act1; end\n    else if (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act0; end",
     ),
     MutantSpec(
         id="FE_TCAM_PULSE_OFF",
@@ -478,6 +478,7 @@ def run_cocotb_suite(
     env["COCOTB_TOPLEVEL"] = "tb_v02"
     env["COCOTB_RESULTS_FILE"] = str(xml_path)
     env["COCOTB_LOG_LEVEL"] = "ERROR"
+    env["WAVES"] = "0"
     env["PYTHONPATH"] = ":".join([str(p) for p in py_paths]) + ":" + env.get("PYTHONPATH", "")
 
     try:
@@ -651,7 +652,7 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2))
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--json-out", type=Path, default=verif_dir / "mutation_v02_results.json")
-    ap.add_argument("--md-out", type=Path, default=verif_dir / "MUTATION_V02_REPORT.md")
+    ap.add_argument("--md-out", type=Path, default=None)
     args = ap.parse_args()
 
     t0 = time.monotonic()
@@ -747,7 +748,8 @@ def main() -> int:
 
     args.json_out.parent.mkdir(parents=True, exist_ok=True)
     args.json_out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    args.md_out.write_text(render_markdown_report(payload), encoding="utf-8")
+    if args.md_out is not None:
+        args.md_out.write_text(render_markdown_report(payload), encoding="utf-8")
 
     print(
         f"\n=== BRAAVOS v0.2 MUTATION SCORE ===\n"
