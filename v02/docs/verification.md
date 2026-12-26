@@ -1,26 +1,29 @@
 # BRAAVOS v0.2 / v0.3 verification report
 
-Status: RTL simulation (`69` CI cocotb tests including 10 HFT/non-list real protocols, 4-thread
-concurrency, and 5 third-party MIT Verilog IP interop tests), strict lint, `27/27` formal SAT,
-differential barrel fuzzing, compiler translation validation + targeted adversarial fuzzing,
-`20/20` compiler mutation testing, blinded 7D random-protocol benchmarking (`300/300` + `504`
-adversarial sweep + `28/28` exact `+/-1`-cycle boundary probes), DPLL Shmoo characterization,
-adversarial chaos contention stress, wire-level VCD checks, full-chip `86/86` RTL mutation
-testing, and post-synthesis gate-level randomized flop-init simulation (`4,309` FFs across 6
-power-up modes) are complete on `v02/rtl/` and `v02/compiler/`. Post-P&R gate-level simulation
-on the final routed LibreLane Run 3 PDK netlist and FPGA hardware-in-the-loop testing remain open
-(see Section 10).
+Status: RTL simulation (`69` CI cocotb tests covering core protocols, 10 non-list/HFT real
+protocols, 4-thread concurrency, 5 third-party MIT Verilog IP interop tests, and 15 compiled
+`.bproto` v2 programs), strict lint (`0` warnings), `27/27` formal SAT proofs across all 8
+v0.2/v0.3 RTL blocks, differential barrel fuzzing (`152/152`), compiler translation validation
+(`145/145`) + targeted adversarial compiler fuzzing (`140/140` valid, `44/44` negative),
+`20/20` compiler mutation testing, blinded 7D random-protocol benchmarking (`300/300` 5-seed +
+`504`-protocol 9-seed adversarial sweep + `28/28` exact `+/-1`-cycle boundary probes), DPLL
+Shmoo characterization (`255` runs), adversarial chaos contention stress (`4/4`), wire-level
+VCD checks (`5/5`), full-chip `86/86` RTL mutation testing, and post-synthesis gate-level
+randomized flop-init simulation (`4,309` FFs across 6 power-up modes, plus `8/8` pin/CSR-only
+`test_v02.py` pass on the flattened 35,379-cell GL netlist) are complete on `v02/rtl/` and
+`v02/compiler/`. Final post-P&R gate-level simulation (`GATES=yes`) on LibreLane Run 4 and
+physical FPGA hardware-in-the-loop testing remain open (see Section 11).
 
-Toolchain: Icarus Verilog 12.0, Verilator 5.020, cocotb 2.1.0, Yosys 0.33 (MiniSAT `sat -verify`
-and `read_verilog -formal`), and the behavioral IHP `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM
-model (`test/sram_model/`).
+Toolchain: Icarus Verilog 12.0 (RTL and Yosys GL; Tiny Tapeout iverilog 13 for PDK `GATES=yes`),
+Verilator 5.020, cocotb 2.1.0, Yosys 0.33 (MiniSAT `sat -verify` and `read_verilog -formal`),
+and the behavioral IHP `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM model (`test/sram_model/`).
 
 ## 1. Summary scorecard
 
 | Check | Command | Result | Artifact |
 |---|---|---|---|
 | Strict RTL lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` and `iverilog -g2005 -Wall ...` | 0 warnings, 0 errors | `.github/workflows/v02_verify.yaml` |
-| Core RTL suite (incl. `FLOW_RPT` rollback) | `make -C v02/test WAVES=0` | 8/8 pass | `v02/test/test_v02.py` |
+| Core RTL suite (pin/CSR-only GL-ready, incl. `FLOW_RPT` rollback) | `make -C v02/test WAVES=0` | 8/8 pass | `v02/test/test_v02.py` |
 | Core protocol suite (8 protocols + USB RX + RP2350 loader) | `make -C v02/test protocols WAVES=0` | 10/10 pass | `v02/test/test_v02_protocols.py` |
 | Novel protocol & demo suite (4 protocols + 2 demos) | `make -C v02/test novel WAVES=0` | 6/6 pass | `v02/test/test_v02_novel.py` |
 | DPLL & integrated Extensions 1-3 suite | `make -C v02/test dpll_ext WAVES=0` | 5/5 pass | `v02/test/test_v02_dpll_ext.py` |
@@ -29,8 +32,8 @@ model (`test/sram_model/`).
 | HFT adversarial, non-list real protocols & 4-thread concurrency | `make -C v02/test hft_real WAVES=0` | 11/11 pass | `v02/test/test_v02_hft_real_protos.py` |
 | Third-party MIT Verilog IP interop (UART/I2C/SPI/Ethernet) | `make -C v02/test interop WAVES=0` | 5/5 pass | `v02/test/test_v02_interop.py` |
 | Compiled `.bproto` v2 live RTL suite | `make -C v02/compiler WAVES=0` | 15/15 pass | `v02/compiler/test_compiler_rtl.py` |
-| Python SW, assembler, compiler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 130/130 pass (40 + 16 + 63 + 5 + 6) | `v02/sw/`, `v02/compiler/`, `v02/physical/` |
-| Formal SAT proofs (all 7 v0.2/v0.3 RTL blocks) | `python3 v02/verif/formal/run_formal_v02.py` | 9/9 syntax pass; 27/27 Q.E.D. | `v02/verif/formal_v02_results.json` |
+| Python SW, assembler, compiler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 131/131 pass (40 + 16 + 63 + 5 + 7) | `v02/sw/`, `v02/compiler/`, `v02/physical/` |
+| Formal SAT proofs (all 8 v0.2/v0.3 RTL blocks) | `python3 v02/verif/formal/run_formal_v02.py` | 9/9 syntax pass; 27/27 Q.E.D. | `v02/verif/formal_v02_results.json` |
 | Extended barrel differential fuzzer | `python3 v02/verif/fuzz_v02_barrel.py` | 152/152 pass, 445,056 checks, 0 mismatches | `v02/verif/fuzz_v02_results.json` |
 | Blinded 7D random-protocol benchmark (5 seeds) | `python3 v02/verif/proto_space_bench.py --multi-seed` | 300/300 interior + 25/25 pairs pass; 10/10 probes rejected (100% frontier) | `v02/verif/proto_space_results.json` |
 | Expanded adversarial protocol-space sweep (9 fresh seeds) | `python3 v02/verif/proto_space_adversarial.py --workers 3` | 504/504 compiled (499/504 RTL, 99.01%); 53/54 tuples (16/16 3-way, 8/8 4-way); 28/28 exact `+/-1`-cyc probes | `v02/verif/proto_space_adversarial_results.json` |
@@ -41,19 +44,22 @@ model (`test/sram_model/`).
 | Full-chip parallel RTL mutation testing (all 8 RTL modules) | `python3 v02/verif/mutate_v02.py --workers 4` | 86/86 killed (100.0%), 0 survivors, 0 errors | `v02/verif/mutation_v02_results.json` |
 | Post-synthesis GL sim w/ randomized flop init (`4,309` FFs) | `python3 v02/verif/synth_gl_randinit.py --workers 3` | 18/18 pass across 6 power-up modes (4 seeds + ALL1 + ALL-X), 0 X-leakage | `v02/verif/synth_gl_randinit_results.json` |
 
-## 2. RTL simulation suites (`v02/test/` and `v02/compiler/`)
+## 2. RTL simulation suites (`v02/test/` and `v02/compiler/`, 69 CI cocotb tests)
 
-All 45 cocotb RTL tests run against `tt_um_lucasew0_braavos_v02` and four instances of the
-behavioral IHP `512x16` SRAM model at 60 MHz. Testbenches check three wire-safety invariants on
-every clock cycle: zero power-on pin glitches on idle-high signals, zero open-drain
+All 69 cocotb RTL tests run against `tt_um_lucasew0_braavos_v02` and four instances of the
+behavioral IHP `512x16` SRAM model at 60 MHz. Testbenches enforce three wire-safety invariants
+on every clock cycle: zero power-on pin glitches on idle-high signals, zero open-drain
 `uio_oe & uio_out` violations, and zero half-duplex bus contention cycles (`uio_oe & uio_ext_oe`).
 
-- **Core suite (`test_v02.py`, 7/7):** Host SPI + all 4 SRAM macros and CSRs (`G_ID = 0xC402`),
-  full-duplex 10BASE-T on `[0,1,2]` with hardware CRC-32, SWD half-duplex turnaround + Pin-CLC0
-  2-cycle sustain trap, 6-rule TCAM 1-cycle overrides (I2C ACK and CAN arbitration kill), RLE
-  logic analyzer capture (31.9x compression) + 1-cycle glitch injection, 60 MHz single-thread
-  `RPT` mode + 4-thread concurrency, and steady-high Pin-CLC saturation regression (>400 cycles,
-  sustain 4 and 127, 0 spurious re-triggers).
+- **Core suite (`test_v02.py`, 8/8, 100% external pin and Host SPI CSR checks):** Host SPI + all
+  4 SRAM macros and CSRs (`G_ID = 0xC402`), full-duplex 10BASE-T on `[0,1,2]` with hardware
+  CRC-32, SWD half-duplex turnaround + Pin-CLC0 2-cycle sustain trap, 6-rule TCAM 1-cycle
+  overrides (I2C ACK and CAN arbitration kill), RLE logic analyzer capture (31.9x compression) +
+  1-cycle glitch injection, 60 MHz single-thread `RPT` mode + 4-thread concurrency, steady-high
+  Pin-CLC saturation regression (>400 cycles, sustain 4 and 127, 0 spurious re-triggers), and
+  `FLOW_RPT` commit-rollback across `FLOW_WAIT`, `dly > 0`, and 1-instruction bodies on all 4
+  TDM wheels (`test_08_rpt_wait_delay_single_inst_all_wheels`). All 8 tests contain zero
+  `dut.user_project.*` probes and also pass 8/8 on the flattened 35,379-cell gate-level netlist.
 - **Core protocols (`test_v02_protocols.py`, 10/10):** Full-duplex UART (115.2 kbaud including
   +/-1.5% sender clock drift stress and 1.5 Mbps), SPI modes 0-3 (3.75 MHz, 0 power-on glitches),
   full I2C controller + re-entrant target with on-chip 7-bit address matching (single loaded
@@ -88,16 +94,87 @@ every clock cycle: zero power-on pin glitches on idle-high signals, zero open-dr
   alongside concurrent DMA traffic, mid-packet TCAM->Ext3 fault injection with synced RLE capture
   and clean next-frame recovery, and 4-thread `FLOW_EVT` wake ring + Pin-CLC/TCAM + continuous
   Host SPI polling across 3 dirty-state hard resets (0 bus contention cycles).
-- **Compiled `.bproto` live RTL suite (`v02/compiler/test_compiler_rtl.py`, 7/7):** End-to-end
-  live RTL verification of `uart_fd` (115.2k and 1.5 Mbps), `spi_mode0`, `eth_10baset_fd`,
-  `ws2812b`, `arm_swd`, and `i2c_tcam_clc`.
+- **Paired two-device comparator + drifting DPLL (`test_v02_paired_dpll.py`, 5/5):** Lockstep
+  comparison via `braavos_pair.v` (CSRs `0x150..0x154`) across oppositely drifting 64-byte
+  10BASE-T Ethernet (`+1.0%` vs `-1.0%`), 32-byte stuffed USB 1.1 LS (`+1.5%` vs `-1.5%` + 61
+  EMI spikes rejected by Ext1), exact single-bit fault localization (`Fault 1` data mismatch,
+  `Fault 2` overrun, `Fault 3` skew timeout) in a 12-byte SPI verdict burst, and sticky fault
+  freeze verification.
+- **HFT adversarial, non-list real protocols & 4-thread concurrency (`test_v02_hft_real_protos.py`,
+  11/11, zero internal probes):**
+  1. *MIL-STD-1553:* 1.000 Mbps differential Manchester II with exact 90-cycle illegal `1.5T`
+     Command (`+1.5T/-1.5T`) and Data (`-1.5T/+1.5T`) sync pulses discriminated on-chip by
+     Pin-CLC0/1 + 4-rule TCAM FSM, 16-bit payload + odd parity (parity computed by host).
+  2. *DMX512 (ANSI E1.11):* 250.0 kbaud 8N2 with real `92.0 us` TX / `88.0 us` RX BREAK,
+     `12.0 us` / `8.0 us` MAB, Start Code `0x00`, and 24 continuous dimmer slots via Dual-Ch DMA.
+  3. *Philips I2S digital audio:* 1.500 MHz BCLK (`40/40` clks, 0-cycle jitter, 50.0% duty),
+     exact 1-BCLK Philips LRCLK delay, 16-bit stereo L/R TX + RX DMA.
+  4. *QSPI 4-bit parallel nibble mode:* Seamless 1-bit SPI opcode/address (`0x32` Write, `0x6B`
+     Read) switching mid-transaction via 1-cycle Ext2 crossbar start into 4-bit parallel nibble
+     TX/RX (`7.50 Mbps` Quad across `IO0..IO3`, 0 contention cycles; host bit-slices 4 lanes).
+  5. *LIN 2.2A:* 100 kbps fast-mode (5x faster than standard 19.2 kbps for sim speed) open-drain
+     14-bit dominant BREAK + `0x55` Sync + PID + Enhanced Checksum (host-computed) + hardware
+     DPLL0 lock on a `+1.69%` drifted master (`trim = +1`).
+  6. *IEEE 1588v2 Layer-2 Ethernet PTP:* Full 14-byte Layer-2 Ethernet MAC header (`8B` Pre+SFD +
+     `6B` PTP multicast DstMAC `01:1B:19:00:00:00` + `6B` SrcMAC + `2B` EtherType `0x88F7`) +
+     PTPv2 header on MII. Pin-CLC2 locks on SFD (`0xD`), Thread 0 counts all 24 MAC nibbles, and
+     a 6-rule TCAM FSM validates all 16 bits of `0x88F7` before timestamping only `messageType ==
+     0x0` (`Sync`, `src = 0xA4`) at `16.67 ns` resolution with **0-cycle (`0.00 ns`) delta jitter**
+     across 4 prime-spaced frames; explicitly rejects IPv4 (`0x0800`), 1-bit-off EtherType
+     (`0x88E7`), and PTP `Follow_Up` (`0x8`) decoys (`hit_mask` bit 4 = 0, state reset to 0).
+  7. *NASDAQ ITCH/OUCH two-tier hybrid risk engine:* Tier-1 deterministic **3-cycle (`50.00 ns`)**
+     hardware TCAM `KILL_SWITCH` (`uio[7]=1`) + Thread 0 hardware trap on catastrophic fat-fingers
+     (`Shares >= 32,768`), paired with Tier-2 all-4-thread `DATA[3:0]` capture + on-chip 16-bit
+     Byte-Engine exact numeric comparison (`Shares > 25,000`). Verified live across 4 orders:
+     `1,000` (pass), `24,576` (pass), `25,088` (caught on-chip by Byte-Engine: `0xDEAD` Mailbox +
+     `HOST_IRQ` `uo_out[6]=1`), and `36,864` (killed in `50.00 ns` by Tier-1 TCAM).
+  8. *IEEE 802.3 Clause 22 MDIO:* Exact 2.500 MHz MDC, 32-bit preamble, bidirectional `TA` Hi-Z
+     turnaround, Write + Readback + BMSR Read against live PHY BFM with 0 bus contention cycles.
+  9. *IRIG-B ternary 2:5:8 PWM:* Exact `20%/50%/80%` duty ratios (600x time-scaled to `1,000`
+     clks/symbol for simulation) with an 11-symbol unaligned mid-frame prefix containing an
+     isolated decoy `'P'` before `P0 -> Pr`; Thread 1 hunts on-silicon for the double-marker
+     `P0 -> Pr` frame boundary, rejects the isolated decoy `'P'`, and decodes BCD `14:37:52`.
+  10. *8b/10b running-disparity line coding + dual-polarity K28.5 comma:* 5.00 Mbps 10-bit
+      framing; Pin-CLC0 (`5 ones`) and Pin-CLC1 (`5 zeros`) lock on **both** `K28.5(RD-)` (3-bit
+      misaligned) and `K28.5(RD+)` (7-bit misaligned); on-chip Byte-Engine with compact `64w`
+      6b->5b + `16w` 4b->3b LUTs in SRAM #3 decodes bytes and enforces strict running disparity
+      at wire speed (`~106 clks/symbol < 120 clks/symbol`), catching an injected wrong-polarity
+      RD violation (`0xEE03` in SRAM #3 + `HOST_IRQ=1`).
+  11. *True 4-thread simultaneous concurrency:* All 4 threads launched on the exact same cycle
+      (`G_CTRL = 0x0F`): T0 UART 1.50 Mbps DMA TX + T1 full-duplex SPI 1.875 MHz + T2 Clause-22
+      MDIO Read 2.50 MHz (0 contention) + T3 OUCH risk-filter with `50.00 ns` Kill-Switch firing
+      mid-flight (`1,103`-cycle 4-way overlap, `15.250 Mbps` aggregate, 0 crosstalk).
+- **Third-party MIT Verilog IP interoperability (`test_v02_interop.py`, 5/5):** Eliminates
+  self-grading bias by wiring BRAAVOS pins directly in `iverilog` (`tb_v02_interop.v`) to 9
+  unmodified MIT-licensed upstream Verilog files vendored with exact commit SHAs and SHA-256
+  hashes under `v02/test/third_party/`:
+  - `alexforencich/verilog-uart` (`1b867e5`): bidirectional full-duplex at 115.2k, 500k, and
+    1.5M baud (0 frame/overrun errors).
+  - `alexforencich/verilog-i2c` (`a65be40`): true wired-AND open-drain bus in both roles
+    (BRAAVOS controller <-> Forencich `i2c_slave` with 160-cycle SCL clock stretching +
+    Repeated-START; Forencich `i2c_master` 375 kHz <-> BRAAVOS target with 1-cycle TCAM ACK and
+    NACK; 0 `!(oe & out)` violations).
+  - `nandland/spi-master` (`1ab5819`): full-duplex across all 4 CPOL/CPHA modes (0..3), 0
+    contention cycles.
+  - `alexforencich/verilog-ethernet` (`77320a9`, `axis_gmii_rx` + `lfsr`): independently verified
+    BRAAVOS's 76-byte 10BASE-T Ethernet frame + live hardware CRC-32 FCS and rejected 1-bit
+    faults in both payload and FCS.
+  - 3-core simultaneous interop: UART + I2C + SPI running concurrently across `861` overlapping
+    clocks with 0 errors.
+- **Compiled `.bproto` v2 live RTL suite (`v02/compiler/test_compiler_rtl.py`, 15/15):**
+  End-to-end live RTL verification of `uart_fd` (115.2k and 1.5 Mbps), `spi_mode0`,
+  `eth_10baset_fd`, `ws2812b`, `arm_swd`, `i2c_tcam_clc`, plus 8 Compiler v2 tests covering
+  `dpll`/`wait_dpll` auto-fusion, `glitch_filter`, `event` crossbar + `dma`, `pair_compare`,
+  `auto_fuzzer`, arbitrary `L <= 8` asymmetric TDM wheels, and user counters (`counter`/`dec_nz`).
 
-## 3. Formal SAT proofs (`v02/verif/formal/run_formal_v02.py`)
+## 3. Formal SAT proofs (`v02/verif/formal/run_formal_v02.py`, 27/27 Q.E.D.)
 
-Five formal harnesses (`formal_v02_od_safety.v`, `formal_v02_diff_manchester.v`,
-`formal_v02_reflex_latency.v`, `formal_v02_la_safety.v`, `formal_v02_tdm_3slot.v`) pass
-`yosys -p "read_verilog -formal ...; prep"` (5/5) and 12 MiniSAT proofs (`sat -verify`)
-finish Q.E.D. (5,932,515 total variables, 15,968,342 clauses, 0 counterexamples):
+Nine formal harnesses covering every v0.2/v0.3 RTL module (`formal_v02_od_safety.v`,
+`formal_v02_diff_manchester.v`, `formal_v02_reflex_latency.v`, `formal_v02_la_safety.v`,
+`formal_v02_tdm_3slot.v`, `formal_v02_dpll_safety.v`, `formal_v02_ext2_dma.v`,
+`formal_v02_ext3_safety.v`, and `formal_v02_pair_safety.v`) pass `yosys -p "read_verilog
+-formal ...; prep"` (9/9) and all **27 MiniSAT proofs (`sat -verify`)** finish Q.E.D.
+(**7,003,964 total SAT variables, 18,844,559 total clauses, 0 counterexamples**):
 
 | Proof key | Scope | Method | Verdict |
 |---|---|---|---|
@@ -113,73 +190,98 @@ finish Q.E.D. (5,932,515 total variables, 15,968,342 clauses, 0 counterexamples)
 | `proof4e_la_no_write_after_full` | Once `la_full == 1`, `la_wr_en == 0` under all inputs and `stop_cmd` | Unbounded (all states) | Q.E.D. |
 | `proof5_tdm_3slot_zero_hazard` | On `[0,1,2]`, `if_killed_by_ex == 0` for all unconstrained 32-bit VLIW ops | BMC-14 | Q.E.D. |
 | `proof_clc_no_wrap` | Saturated `clc_scnt[0] == 7'h7F` stays `7'h7F` and never re-fires `clc_fire_r[0]` | Unbounded (all states, sustain 0..127) | Q.E.D. |
+| `proof6_rpt_stall_preserves_arch_cnt` | `FLOW_RPT` commit-rollback preserves architectural repeat count across stall/flush | Unbounded (all states), `barrel_core` | Q.E.D. |
+| `proof8a_dpll_trim_sat_pos_unbounded` | DPLL integral `freq_trim` saturates cleanly at `+511` without wrap | Unbounded (all states), `braavos_v02_dpll` | Q.E.D. |
+| `proof8b_dpll_trim_sat_neg_unbounded` | DPLL integral `freq_trim` saturates cleanly at `-512` without wrap | Unbounded (all states), `braavos_v02_dpll` | Q.E.D. |
+| `proof8c_dpll_disable_reset_q_bmc12` | `cfg_en==0` emits zero ticks/samples/edges, `q_cnt <= 4`, `trim` in `[-512,+511]` | BMC-12 | Q.E.D. |
+| `proof9a_ext2_dma_bounds_cons_bmc8` | Non-wrap DMA addr stays in `[base, base+len)`, lossless conservation, 1-cyc xbar | BMC-8 | Q.E.D. |
+| `proof9b_ext2_dma_addr_clamp_unbounded` | Non-wrap `dma_cur_addr` at `9'h1FF` clamps without wrapping to 0 | Unbounded (all states), `ext2_dma_ch` | Q.E.D. |
+| `proof9c_ext2_dma_rem_finish_unbounded` | Final RX->SRAM beat decrements cleanly to 0, asserts `dma_done`, drops `sram_req` | Unbounded (all states), `ext2_dma_ch` | Q.E.D. |
+| `proof9d_ext2_arb_mutex_tx_nocollide` | Dual-channel SRAM arbiter mutual exclusion and zero shared `tx_fifo_wdata` collision | Unbounded (all states), `ext2_thread_xbar_dma` | Q.E.D. |
+| `proof10a_ext3_od_safety_unbounded` | Active `CLK_STRETCH` keeps `top_uio_out==0`; `FORCE_Z` keeps `top_uio_oe==0` | Unbounded (all states), `ext3_tcam_auto_fuzzer` | Q.E.D. |
+| `proof10b_ext3_idle_gating_unbounded` | Disarmed `ST_IDLE` never fires `fuzz_active_o` or spurious `la_trig_o` | Unbounded (all states), `ext3_tcam_auto_fuzzer` | Q.E.D. |
+| `proof10c_ext3_stretch_sync_unbounded` | `CLK_STRETCH` with `stretch_sync==1` never enters `ST_ACTIVE` while SCL is high | Unbounded (all states), `ext3_tcam_auto_fuzzer` | Q.E.D. |
+| `proof10d_ext3_safety_bmc14` | All Ext3 OD-safe modes, unmasked-pin isolation, disarm, and `stretch_sync` hold | BMC-14 | Q.E.D. |
+| `proof11a_pair_count_sat_unbounded` | `braavos_pair` matched count is monotonic, step `<= 1`, saturates at `16'hFFFF` | Unbounded (all states), `braavos_pair` | Q.E.D. |
+| `proof11b_pair_first_fault_freeze_unbounded` | Fault 1/2 capture freezes `fault/count/first/second` until `rst \|\| configure` | Unbounded (all states), `braavos_pair` | Q.E.D. |
+| `proof11c_pair_contract_bmc16` | Full `braavos_pair` contract incl. Fault 1/2/3 classification and `age <= window` | BMC-16 | Q.E.D. |
 
 ## 4. Constrained-random differential fuzzer (`v02/verif/fuzz_v02_barrel.py`)
 
 An independent cycle-accurate Python golden model of `braavos_v02_barrel_core` and
-`braavos_v02_pin_fe` (including `FLOW_WAIT_DPLL = 0xE`, `FLOW_EVT = 0xF`, DPLL lane sources
-`24..31`, and Ext2 crossbar wake/start/trap ports) is checked against `iverilog` + `cocotb` +
-behavioral IHP SRAM models (`seed = 202602`):
+`braavos_v02_pin_fe` (including `FLOW_RPT` commit-rollback, `FLOW_WAIT_DPLL = 0xE`,
+`FLOW_EVT = 0xF`, DPLL lane sources `24..31`, and Ext2 crossbar wake/start/trap ports) is
+checked against `iverilog` + `cocotb` + behavioral IHP SRAM models (`seed = 202602`):
 
-- **140/140 programs passed** across 6 TDM wheels plus DPLL/event-focused stress cases.
-- **17,080 active cycles**, **409,920 signal-cycle checks**, **3,422** committed VLIW
-  instructions (`44` `FLOW_WAIT_DPLL`, `43` `FLOW_EVT` emits, `41` `FLOW_EVT` waits, `1,031`
-  crossbar traps, `1,060` crossbar starts), and **110,044** open-drain lane-cycle checks (0
-  violations).
+- **152/152 programs passed** across 6 TDM wheels (`[0,1,2,3]`, `[0,1,2]`, `[0,1,0,2]`,
+  `[0,0,0,0]`, `[0,1,2,3,0,1]`, `[0,2,None,1,3]`) plus `FLOW_RPT` stall/wait and DPLL/event
+  stress cases.
+- **18,544 active cycles**, **445,056 signal-cycle checks**, **3,743** committed VLIW
+  instructions (`150` `FLOW_RPT`, `57` `FLOW_WAIT_DPLL`, `52` `FLOW_EVT` emits, `52` `FLOW_EVT`
+  waits, `1,119` crossbar traps, `1,131` crossbar starts, `7,619` CLC fires, `6,236` TCAM fires,
+  `3,145` CSR audits), and **115,412** open-drain lane-cycle checks (0 violations).
 - **0 mismatches, 0 errata hits.** Earlier during development, this fuzzer found a 7-bit wrap
   in `braavos_v02_pin_fe.v` (`clc_scnt[i] + 7'd1` wrapping at 127 on steady-high inputs); the
   comparison was widened to 8 bits and closed with `test_07_pin_clc_steady_high_no_wrap` and
   `proof_clc_no_wrap`.
 
-## 5. Blinded 7D random-protocol space benchmark (`v02/verif/proto_space_bench.py`)
+## 5. Blinded 7D protocol-space benchmarks & Dual-Bound Schedulability Frontier
 
-To test protocols the chip was not specifically designed for, `proto_space_bench.py` defines a
-7-dimensional parametric protocol space `P` (line coding across NRZ async/sync, NRZI, IEEE and
-Thomas Manchester, PWM, and differential; word widths 5..16 bits; MSB/LSB bit order; none,
-parity, CRC-5/8/16, and random-polynomial 5..16b CRCs; push-pull, open-drain, and half-duplex
-bus modes; 0..8 bit preambles and bit-stuffing run limits; bitrates from 122.2 kbps to 7.50 Mbps)
-together with the closed-form Rate-Concurrency Schedulability Equation
-`f_bit <= (f_clk * w_i / L) / B_bit` subject to hazard-free spacing `d_min >= 3`, `<= 128` words/
-thread, and Tiny Tapeout's I/O pad ceiling:
+To verify reprogrammability on protocols the chip was never hand-tuned for,
+`v02/verif/proto_space_bench.py` and `v02/verif/proto_space_adversarial.py` sample unseen
+protocols across a 7-dimensional parametric space `P` (line coding across NRZ async/sync, NRZI,
+IEEE and Thomas Manchester, PWM, and differential; word widths 5..16 bits; MSB/LSB bit order;
+none, parity, CRC-5/8/16, and random-polynomial 5..16b CRCs; push-pull, open-drain, and
+half-duplex bus modes; 0..8 bit preambles and bit-stuffing run limits; bitrates from 122.2 kbps
+to 7.50 Mbps).
 
-- **Interior unseen protocols (`seed=20260601`):** 60/60 auto-emitted `.bproto` specs compiled
-  with zero human edits and passed **60/60 (100.0%)** live on `iverilog` RTL against drifting
-  wire-level peers (mean `18.87` VLIW words, max `57`, 0 open-drain violations, 0 contention).
-- **Out-of-frontier boundary probes:** 10/10 cleanly rejected with exact diagnostic classes
-  (`TimingError`, `ResourceError`, `PinSafetyError`), yielding **70/70 (100.0%)** analytical
-  frontier prediction accuracy (`v02/verif/proto_space_frontier.svg`).
-- **Concurrent multi-protocol pairs:** 5/5 random protocol pairs compiled and passed live
-  simultaneously on separate barrel threads.
-- **Documented limitations (`L1`..`L9` in `proto_space_results.json`):** Nine real compiler/
-  architecture edge limitations discovered during blinded generation (such as host-side NRZI
-  bit-stuffing partitioning, linear `at_rate` cycle summation over `if/else` diamonds, and
-  single-pin Manchester Lane-1 reservation) are recorded explicitly in the benchmark artifact.
+Each sampled protocol is evaluated against the **Dual-Bound Rate-Concurrency Schedulability
+Theorem** enforced by `v02/compiler/timing_verifier.py` and `v02/compiler/scheduler.py`:
+- **Average Throughput Bound:** `f_bit <= (f_clk * w_i / L) / B_bit`
+- **Hard Edge-Deadline / Circular Wheel-Gap Bound:** `d_max(i) <= D_edge`, with deterministic
+  wheel jitter `J_wheel = (d_max(i) - d_min(i)) / f_clk`, hazard-free slot spacing `d_min >= 3`,
+  `<= 128` words/thread, and Tiny Tapeout's I/O pad ceiling.
 
-## 6. Compiler translation validation (`v02/compiler/fuzz_compiler.py`)
+Results:
+- **Multi-seed blinded interior benchmark (`proto_space_bench.py --multi-seed`, 5 seeds:
+  `20260601, 777, 101, 202, 303`):** **300/300** auto-emitted `.bproto` specs compiled with
+  zero human edits and passed **300/300 (100.0%)** live on `iverilog` RTL against drifting
+  wire-level peers (0 open-drain violations, 0 contention); **25/25** random concurrent pairs
+  passed simultaneously; **10/10** out-of-frontier probes cleanly rejected with exact diagnostic
+  classes (`TimingError`, `ResourceError`, `PinSafetyError`, **100.0%** frontier accuracy;
+  plotted in `v02/verif/proto_space_frontier.svg`).
+- **Expanded adversarial sweep (`proto_space_adversarial.py`, 9 fresh unseen seeds):**
+  - **504/504** unseen synthetic protocols compiled; **499/504 (99.01%)** passed live on RTL
+    (the 5 misses are open-loop non-DPLL sample quantization edges at `>= 1.875 Mbps`, 0 RTL
+    bugs).
+  - **53/54** random multi-protocol tuples passed simultaneously (`16/16` 3-way, `8/8` 4-way).
+  - **28/28 (100.0%)** exact `+/-1`-cycle `d_max` and `R_i` mathematical boundary probes matched
+    the analytical theorem prediction.
+
+## 6. Compiler translation validation, adversarial fuzzing & 20/20 compiler mutation
 
 An independent sequential `.bproto` AST reference interpreter (`v02/compiler/ref_interp.py`,
-with zero VLIW packing, DAG reordering, or TDM wheel compilation) was differentially tested
-against the 5-pass VLIW compiler + live `iverilog` RTL across 145 randomly generated valid
-`.bproto` programs spanning 7 stress families plus 30 malformed/infeasible negative programs:
+with zero VLIW packing, DAG reordering, or TDM wheel compilation) differentially verifies the
+5-pass VLIW compiler against live `iverilog` RTL across two fuzzing suites plus a compiler
+mutation suite:
 
-- **145/145 valid programs passed live on RTL (100.0%)**, packing 1,902 micro-ops into 1,325
-  VLIW words (`1.435x` overall packing ratio, up to `3.143x`, 99 `FLOW_RPT` loops, 7,156 DAG
-  edges), and **30/30 negative programs** were rejected cleanly with structured `CompilerError`
-  subclasses (0 uncaught tracebacks).
-- **Six genuine VLIW compiler bugs found and root-cause fixed (`W6B-01`..`W6B-06`):**
-  1. `W6B-01`: `_peephole_merge_adjacent` merged trailing branches/halts into the final bundle
-     of an immediately preceding hardware `FLOW_RPT` body.
-  2. `W6B-02`: `_can_merge_trailing_branch` merged `JF_TX_EMPTY` into `TX_PULL` without checking
-     `RAW:TX_FIFO` hazards.
-  3. `W6B-03`: `build_dep_graph` lacked same-lane `PIN_OUT` <-> `PIN_OE` edges, allowing
-     `tristate` to hoist ahead of driven pulses.
-  4. `W6B-04`: `arb_check <pin>` did not bind `<pin>` to hardware Lane 0 during lane allocation.
-  5. `W6B-05`: Unabsorbed `dly` slot before a trailing loop-back `jflag` caused spurious
-     `TimingError` inside `do { at_rate ... } while ...;` loops.
-  6. `W6B-06`: `_get_last_bundle` allowed a subsequent `repeat`/`delay` to overwrite `FLOW`/`DLY`
-     inside an immediately preceding `FLOW_RPT` body.
-  All six fixes are locked with unit regression tests in `v02/compiler/test_compiler_unit.py`
-  (37/37 pass).
+- **Core differential fuzzing (`v02/compiler/fuzz_compiler.py`, `test_fuzz_compiler_rtl`):**
+  **145/145 valid programs** pass live on RTL (100.0%), shrinking from `1,325` to **`1,241`
+  VLIW words (`1.53x` packing, `-6.3%`)** under Compiler v2's 4-stage peephole optimizer;
+  **30/30 negative programs** rejected with structured `CompilerError` subclasses. Surfaced and
+  root-cause fixed 6 initial VLIW bugs (`W6B-01`..`W6B-06`: `FLOW_RPT` body merging,
+  `TX_PULL`/`JF_TX_EMPTY` RAW hazards, missing `PIN_OUT <-> PIN_OE` DAG edges, `arb_check`
+  Lane-0 binding, trailing loop-back `dly` absorption, and back-to-back `FLOW_RPT` overwrite).
+- **Targeted adversarial compiler fuzzing (`v02/verif/fuzz_compiler_adversarial.py`):**
+  Targets nested `repeat`/`while`/`if-else`/`break`, Hi-Z turnaround sequences, `d_max` spans,
+  and multi-thread interference. Surfaced 6 additional real compiler bugs (`BUG-8E-01`..`BUG-8E-06`,
+  including two silent RTL miscompiles on nested `repeat`/`break` and Hi-Z `enable_oe -> drive`).
+  All 6 were root-cause fixed in Compiler v2 and cross-verified live: **140/140 valid** + **44/44
+  negative** pass (`0/6` bugs remaining, `15` total compiler bugs fixed across Waves 6-8).
+- **Compiler mutation testing (`v02/verif/mutate_compiler.py`):** 20 targeted mutants injected
+  across all 5 compiler passes (`frontend_lut_synth` 3/3, `ir_lowering` 4/4, `scheduler_packer`
+  5/5, `timing_verifier` 4/4, `backend` 4/4) -> **20/20 killed (100.0%)**, 0 survivors (`18`
+  killed in Stage-1 unit/fuzz tests, `2` killed by Stage-2 live RTL equivalence).
 
 ## 7. Silicon-style DPLL Shmoo characterization (`v02/verif/dpll_shmoo.py`)
 
@@ -212,39 +314,58 @@ from external pins using the protocol checkers in `experiments/verif_factory/che
 | UART 8N1 TX | `UartChecker` (`max_edge_jitter=0`) | 10,162 | 4 bytes (`0x55, 0xA3, 0x00, 0xFF`) | 0 |
 | ARM SWD turnaround | Half-duplex contention checker | 10,162 | `req=0xA5`, `resp=0x5A3C`, 0 contention cycles | 0 |
 
-## 9. Full-chip parallel RTL mutation testing (`v02/verif/mutate_v02.py`)
+## 9. Full-chip parallel RTL mutation testing (`v02/verif/mutate_v02.py`, 86/86 killed)
 
-76 targeted, non-equivalent Verilog mutants are injected in isolated temporary directories
-across all seven new v0.2/v0.3 RTL modules (`--workers 4`, `WAVES=0`, 0 errors):
+86 targeted, non-equivalent Verilog mutants are injected in isolated temporary directories
+across all eight v0.2/v0.3 RTL modules (`--workers 4`, `WAVES=0`, 0 errors):
 
 | RTL module | Mutants | Baseline (`test_v02.py`) | Combined stack |
 |---|---:|---:|---:|
-| `braavos_v02_barrel_core.v` | 16 | 6 / 16 (37.5%) | 16 / 16 (100.0%) |
+| `braavos_v02_barrel_core.v` | 18 | 8 / 18 (44.4%) | 18 / 18 (100.0%) |
 | `braavos_v02_pin_fe.v` | 12 | 5 / 12 (41.7%) | 12 / 12 (100.0%) |
 | `braavos_v02_la_fuzzer.v` | 12 | 3 / 12 (25.0%) | 12 / 12 (100.0%) |
-| `braavos_v02_dpll.v` | 10 | 1 / 10 (10.0%) | 10 / 10 (100.0%) |
-| `ext1_pin_glitch_filter.v` | 8 | 0 / 8 (0.0%) | 8 / 8 (100.0%) |
-| `ext2_thread_xbar_dma.v` | 10 | 0 / 10 (0.0%) | 10 / 10 (100.0%) |
+| `braavos_v02_dpll.v` | 10 | 0 / 10 (0.0%) | 10 / 10 (100.0%) |
+| `ext1_pin_glitch_filter.v` | 8 | 1 / 8 (12.5%) | 8 / 8 (100.0%) |
+| `ext2_thread_xbar_dma.v` | 10 | 1 / 10 (10.0%) | 10 / 10 (100.0%) |
 | `ext3_tcam_auto_fuzzer.v` | 8 | 0 / 8 (0.0%) | 8 / 8 (100.0%) |
-| **Total (full chip)** | **76** | **15 / 76 (19.7%)** | **76 / 76 (100.0%)** |
+| `braavos_pair.v` | 8 | 0 / 8 (0.0%) | 8 / 8 (100.0%) |
+| **Total (full chip)** | **86** | **18 / 86 (20.9%)** | **86 / 86 (100.0%)** |
 
-Full per-mutant kill attribution (`test_v02_mutkill.py`, `fuzz_v02_barrel.py`, and formal SAT)
-is stored in `v02/verif/mutation_v02_results.json`.
+Per-mutant kill attribution across baseline `test_v02.py`, `test_v02_mutkill.py` (`66` survivor
+kills), `fuzz_v02_barrel.py` (`12` survivor kills), and formal SAT (`14` survivor kills) is
+stored in `v02/verif/mutation_v02_results.json`.
 
-## 10. Open verification items
+## 10. Post-synthesis gate-level simulation with randomized flop init (`4,309` FFs)
+
+Because ASIC flip-flops power up in arbitrary unknown states (unlike FPGA bitstreams),
+`v02/verif/synth_gl_randinit.py` synthesizes the entire `tt_um_lucasew0_braavos_v02` top-level
+in Yosys (`35,379` cells: `31,066` combinational gates, **`4,309` flip-flops**, `4` SRAM macros)
+and forces every flip-flop across 6 power-up modes before asserting `rst_n`:
+
+- `POWERUP_SEED = 1, 42, 1337, 2026` (pseudo-random 0/1 across all 4,309 FFs)
+- `POWERUP_ALL1` (all 4,309 FFs forced to `1`)
+- `POWERUP_X` (all 4,309 FFs forced to `X`)
+
+Results (`v02/verif/synth_gl_randinit_results.json`): **18/18 live tests pass (6/6 modes)** with
+**0 `X`/`Z` output leakage** after reset. In addition, the rewritten pin/CSR-only `v02/test/test_v02.py`
+passed **8/8** on the flattened 35,379-cell gate-level netlist (`+POWERUP_SEED=42`), confirming
+readiness for final routed PDK `GATES=yes` sign-off.
+
+## 11. Open verification items
 
 The following verification steps are not yet complete and are required before tapeout sign-off:
 
-1. **Post-P&R gate-level simulation (`GATES=yes`):** Post-synthesis gate-level simulation with
-   randomized flip-flop initialization across all 4,309 flip-flops (`6` power-up modes including
-   `POWERUP_SEED` and `ALL-X`, `18/18` pass) is complete (`v02/verif/synth_gl_randinit.py`).
-   True post-layout gate-level simulation against the final routed PDK netlist
-   (`tt_um_lucasew0_braavos_v02.nl.v` with `sg13cmos5l_stdcell`) awaits LibreLane Run 3.
-2. **Final post-layout physical sign-off (LibreLane Run 3):** Diagnostic Run 2 closed 60 MHz in
-   all 3 corners (`+0.639 ns` slow setup, `+0.158 ns` fast hold, `0` route DRC/antenna/LVS,
-   `0.35 mV` VPWR IR drop), and resizer/slew margins were tuned in `v02/physical/config_4sram.json`.
-   Stock Run 3 with 0 synthesis check errors, clean slow-corner max-slew, KLayout DRC = 0, and
-   Tiny Tapeout precheck pass is currently in progress.
-3. **FPGA hardware-in-the-loop testing:** No physical FPGA/RP2350 bench test against external
+1. **Final post-layout physical sign-off & PDK gate-level simulation (LibreLane Run 4):**
+   - Run 3 (`v02/physical/results/2026-12-26_4sram_v03_run3/`) passed stock `YosysSynthChecks`
+     (`0` errors) and passed **10/10 official Tiny Tapeout precheck checks** (`0` KLayout
+     SG13CMOS5L DRC, `0` route DRC/antenna/LVS, `0` PDN errors, `0.30 mV` VPWR / `0.34 mV` VGND),
+     but missed slow-corner setup by `-0.125 ns` on one path (`h_req -> rd_q1[3]`) and had `2`
+     SRAM pins above `0.595 ns` slew. Post-layout `GATES=yes` passed `test_01` and failed tests
+     2-8 on internal RTL probes (now removed in `test_v02.py`).
+   - Run 4 is in progress on `9f7c47a` (zero RTL changes) with post-GRT timing/design repair
+     enabled (`RUN_POST_GRT_RESIZER_TIMING: true`, `RUN_POST_GRT_DESIGN_REPAIR: true`,
+     `PL_RESIZER_SETUP_SLACK_MARGIN: 3.0`, `MAX_TRANSITION_CONSTRAINT: 0.75`) and pin/CSR-only
+     `test_v02.py` for full `8/8` `GATES=yes` sign-off under Tiny Tapeout's `iverilog 13`.
+2. **FPGA hardware-in-the-loop testing:** No physical FPGA/RP2350 bench test against external
    hardware transceivers has been run yet (simulated third-party Verilog IP interop against
    independent MIT UART, I2C, SPI, and Ethernet cores is complete in `test_v02_interop.py`).

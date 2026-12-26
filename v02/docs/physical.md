@@ -1,11 +1,12 @@
 # BRAAVOS v0.2 / v0.3 physical readiness and hardening guide
 
-> **Status: First local 4-SRAM LibreLane 3.1.0 diagnostic run (`2026-12-25`, commit `8048af1`)
-> routed cleanly and closed 60 MHz in all 3 corners (`+0.639 ns` slow setup, `+0.158 ns` fast
-> hold, `67.5%` util, `0` route DRC/antenna/LVS, `0.35 mV` VPWR / `0.29 mV` VGND IR drop).**
-> Official sign-off is pending Run 3 on `v0.3.0-beta.1` (which fixes the `ext2` shared loop
-> variable, tunes `MAX_TRANSITION_CONSTRAINT` / resizer margins to clear slow-corner slew
-> violations, and adds KLayout DRC + Tiny Tapeout precheck + `GATES=yes` simulation).
+> **Status: Stock 4-SRAM LibreLane 3.1.0 Run 3 (`2026-12-26`, commit `364b473`) passed
+> `YosysSynthChecks` (`0` errors) and passed 10/10 official Tiny Tapeout precheck checks (`0`
+> KLayout SG13CMOS5L DRC, `0` route DRC/antenna/LVS, `0` PDN errors, `0.30 mV` VPWR / `0.34 mV`
+> VGND IR drop), missing slow-corner setup by `-0.125 ns` on one path (`h_req -> rd_q1[3]`).**
+> Run 4 is in progress on `9f7c47a` (zero RTL changes) with post-GRT timing/design repair enabled
+> and pin/CSR-only `v02/test/test_v02.py` (8/8 pass on flattened 35,379-cell GL netlist) for
+> final 3-corner 60 MHz closure and 8/8 post-layout PDK `GATES=yes` sign-off.
 
 Target: Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles (`1724.16 x 710.64 um`, core
 `1718.40 x 703.08 um`), 60 MHz (`16.667 ns`), 4x `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros

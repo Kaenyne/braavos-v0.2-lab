@@ -2,6 +2,42 @@
 
 Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles, 60 MHz).
 
+## Unreleased (post-v0.3.0-rc.1, 2026-12-26)
+
+Zero RTL changes vs. `v0.3.0-beta.1` / `v0.3.0-rc.1` (keeps physical LibreLane Run 4 GDS valid):
+
+- **Upgraded HFT & real-world protocol tests (`v02/test/test_v02_hft_real_protos.py`, `2aa76d7`, 11/11 PASS):**
+  - *Test 6 (IEEE 1588v2 Layer-2 PTP):* Upgraded to full 14-byte Layer-2 Ethernet MAC header + all
+    16 bits of EtherType `0x88F7` validated on-chip via Pin-CLC0..2 + Thread 0 + 6-rule TCAM,
+    explicitly rejecting IPv4 (`0x0800`), 1-bit-off EtherType (`0x88E7`), and PTP `Follow_Up`
+    (`0x8`) decoys with `0.00 ns` (0-cycle) delta jitter across 4 Sync frames.
+  - *Test 7 (NASDAQ ITCH/OUCH two-tier hybrid risk engine):* Kept Tier-1 deterministic `50.00 ns`
+    (3-cycle) TCAM Kill-Switch (`Shares >= 32,768`) and added Tier-2 all-4-thread `DATA[3:0]`
+    capture + on-chip 16-bit Byte-Engine exact numeric risk limit (`Shares > 25,000`), passing
+    `1,000` and `24,576`, rejecting `25,088` on-chip (`0xDEAD` Mailbox + `HOST_IRQ`), and killing
+    `36,864` in `50.00 ns`.
+  - *Test 9 (IRIG-B ternary 2:5:8 PWM):* Prepended an 11-symbol unaligned mid-frame prefix with
+    an isolated decoy `'P'`; Thread 1 now hunts on-silicon for the double-marker `P0 -> Pr` frame
+    boundary before decoding BCD `14:37:52` (600x sim time-scale).
+  - *Test 10 (8b/10b + dual-polarity K28.5 comma):* Added Pin-CLC1 (`5 zeros`) alongside Pin-CLC0
+    (`5 ones`) to lock on both `K28.5(RD-)` (3-bit off) and `K28.5(RD+)` (7-bit off), and moved
+    5b/6b + 3b/4b LUT decode (`64w + 16w` in SRAM #3) and strict running-disparity checking onto
+    the on-chip Byte-Engine at full `5.00 Mbps` wire speed (`~106 clks/symbol < 120`), catching
+    an injected wrong-polarity RD violation (`0xEE03` + `HOST_IRQ`).
+- **LibreLane Run 3 import & Run 4 sign-off prep (`9f7c47a`):**
+  - Imported stock 4-SRAM Run 3 (`v02/physical/results/2026-12-26_4sram_v03_run3/`: `0` synth
+    checks, **10/10 Tiny Tapeout precheck pass**, `0` KLayout DRC/route DRC/antenna/LVS/PDN
+    errors, `-0.125 ns` slow setup on `h_req -> rd_q1[3]`).
+  - Enabled LibreLane 3.1.0 post-GRT timing/design repair in `config_{4,3}sram.json`, converted
+    `v02/test/test_v02.py` Tests 2-8 to 100% external pin/CSR-only checks (verified `8/8` pass on
+    RTL, staged `4sram` build, and flattened 35,379-cell GL netlist), fixed `stage_tapeout.py`
+    (`isa_spec.py` + `$(TEST_DIR)`), and deduplicated endpoints in `parse_librelane_summary.py`
+    (`131/131` pytest pass).
+- **Write-up-ready documentation sync (`README.md`, `v02/docs/verification.md`, `v02/docs/physical.md`):**
+  Synced all verification methodologies, formal SAT tables (`27/27 Q.E.D.`), mutation tables
+  (`86/86` RTL, `20/20` compiler), blinded protocol benchmarks (`300 + 504`), GL rand-init
+  (`4,309` FFs), and Run 3/4 status.
+
 ## v0.3.0-rc.1 (2026-12-26)
 
 Zero RTL changes vs. `v0.3.0-beta.1` (keeps physical LibreLane Run 3 GDS valid):
