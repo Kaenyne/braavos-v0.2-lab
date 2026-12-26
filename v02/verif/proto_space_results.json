@@ -27,11 +27,11 @@
     "concurrent_pairs_total": 5,
     "concurrent_pairs_compile_pass": 5,
     "concurrent_pairs_rtl_pass": 5,
-    "compile_elapsed_s": 0.11,
-    "rtl_elapsed_s": 76.6,
-    "total_elapsed_s": 76.71,
-    "avg_vliw_words_interior": 18.77,
-    "max_vliw_words_interior": 56
+    "compile_elapsed_s": 0.14,
+    "rtl_elapsed_s": 61.17,
+    "total_elapsed_s": 61.31,
+    "avg_vliw_words_interior": 18.87,
+    "max_vliw_words_interior": 57
   },
   "coverage_breakdown": {
     "by_line_coding": {
@@ -622,12 +622,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 37,
+      "vliw_words_total": 38,
       "vliw_words_per_thread": {
-        "0": 37
+        "0": 38
       },
       "micro_ops_total": 23,
-      "packing_ratio": 0.622,
+      "packing_ratio": 0.605,
       "wheel": [
         0,
         1,
@@ -3847,12 +3847,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 23,
+      "vliw_words_total": 24,
       "vliw_words_per_thread": {
-        "0": 23
+        "0": 24
       },
       "micro_ops_total": 26,
-      "packing_ratio": 1.13,
+      "packing_ratio": 1.083,
       "wheel": [
         0,
         1,
@@ -4223,12 +4223,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 23,
+      "vliw_words_total": 24,
       "vliw_words_per_thread": {
-        "0": 23
+        "0": 24
       },
       "micro_ops_total": 26,
-      "packing_ratio": 1.13,
+      "packing_ratio": 1.083,
       "wheel": [
         0,
         1,
@@ -4725,12 +4725,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 7,
+      "vliw_words_total": 8,
       "vliw_words_per_thread": {
-        "0": 7
+        "0": 8
       },
       "micro_ops_total": 10,
-      "packing_ratio": 1.429,
+      "packing_ratio": 1.25,
       "wheel": [
         0,
         1,
@@ -6394,12 +6394,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 11,
+      "vliw_words_total": 12,
       "vliw_words_per_thread": {
-        "0": 11
+        "0": 12
       },
       "micro_ops_total": 12,
-      "packing_ratio": 1.091,
+      "packing_ratio": 1.0,
       "wheel": [
         0,
         1,
@@ -7104,12 +7104,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 56,
+      "vliw_words_total": 57,
       "vliw_words_per_thread": {
-        "0": 56
+        "0": 57
       },
       "micro_ops_total": 24,
-      "packing_ratio": 0.429,
+      "packing_ratio": 0.421,
       "wheel": [
         0,
         1,

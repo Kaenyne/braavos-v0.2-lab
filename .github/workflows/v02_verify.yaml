@@ -69,7 +69,7 @@ jobs:
             exit 1
           fi
 
-      - name: Run v0.2 cocotb RTL suites (core, protocols, novel, dpll_ext, compiler)
+      - name: Run v0.2 cocotb RTL suites (core, protocols, novel, dpll_ext, chaos, compiler)
         shell: bash
         run: |
           cd v02/test
@@ -81,6 +81,8 @@ jobs:
           make novel WAVES=0
           python -m cocotb_tools.check_results results.xml
           make dpll_ext WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          make chaos WAVES=0
           python -m cocotb_tools.check_results results.xml
           cd ../compiler
           make clean

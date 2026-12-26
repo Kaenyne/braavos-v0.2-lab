@@ -2,6 +2,39 @@
 
 Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles, 60 MHz).
 
+## v0.3.0-alpha.2 (2026-12-26)
+
+- **Blinded 7D random-protocol benchmark & schedulability frontier (`v02/verif/proto_space_bench.py`):**
+  Defined a 7-dimensional parametric protocol space (line coding, 5-16b word width, bit order,
+  parity/CRC width and random polynomials, push-pull/open-drain/half-duplex bus mode, preamble/
+  stuffing, and arbitrary bitrates from 122 kbps to 7.50 Mbps). Sampled 60 unseen synthetic
+  protocols (`seed=20260601`), auto-emitted `.bproto` with zero human edits, compiled through
+  `v02/compiler/`, and verified 60/60 (100.0%) live on `iverilog` RTL (0 open-drain violations,
+  0 bus contention cycles). Verified 10/10 out-of-frontier boundary probes cleanly rejected
+  (100.0% 70/70 analytical schedulability frontier accuracy) and 5/5 random concurrent
+  multi-protocol pairs live on RTL; plotted `v02/verif/proto_space_frontier.svg` and documented
+  9 edge compiler/architecture limitations (`L1`..`L9`).
+- **Compiler translation validation & 6 root-cause VLIW fixes (`v02/compiler/`):**
+  Built an independent sequential `.bproto` AST reference interpreter (`ref_interp.py`) and
+  seeded differential fuzzer (`fuzz_compiler.py`, `test_fuzz_compiler_rtl.py`). Uncovered and
+  root-cause fixed 6 genuine VLIW compiler bugs (`W6B-01`..`W6B-06`: `FLOW_RPT` body merging,
+  `TX_PULL`/`JF_TX_EMPTY` FIFO hazard merging, missing `PIN_OUT` <-> `PIN_OE` DAG edges,
+  `arb_check` Lane-0 binding, trailing loop-back `dly` absorption, and back-to-back `FLOW_RPT`
+  slot overwrite). Verified 145/145 random fuzzed programs live on RTL (1,902 -> 1,325 VLIW
+  words = 1.435x packing), 30/30 malformed/infeasible specs cleanly rejected, and 37/37 unit
+  tests passing.
+- **DPLL Shmoo characterization, chaos contention storm, and 76-mutant full-chip score (`v02/verif/`, `v02/test/test_v02_chaos.py`):**
+  Swept 255 live 32-byte RTL runs across Drift x Jitter x Run-Length on `braavos_v02_dpll.v`
+  (`v02/verif/dpll_shmoo.py`: +/-4.0% symmetric lock at `R_max=6b` / 0-1 clk jitter, +/-3.0% at
+  +/-66.7 ns jitter, 97.25% 248/255 agreement with closed-form tracking model); added 4-test
+  adversarial chaos suite (`test_v02_chaos.py`: 4-master single-port SRAM #3 storm, 308 EMI
+  spikes rejected per drifting USB frame, mid-packet TCAM/Ext3 fault injection + RLE LA capture,
+  and 4-thread `FLOW_EVT` ring across dirty resets, 4/4 PASS, wired into CI); extended
+  `fuzz_v02_barrel.py` with `FLOW_WAIT_DPLL`/`FLOW_EVT` (140/140 PASS, 409,920 signal checks,
+  0 mismatches); expanded `mutate_v02.py` from 40 to 76 non-equivalent mutants across all 7
+  v0.2/v0.3 RTL modules (**76/76 = 100.0% KILLED**).
+- **Team update brief:** Added `docs/BRAAVOS_v0.3_Update_Brief.pdf`.
+
 ## v0.3.0-alpha.1 (2026-12-26)
 
 - **Continuous hardware clock recovery (2x fractional phase-nudge DPLLs):** Added
