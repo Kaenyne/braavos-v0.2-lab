@@ -1,0 +1,613 @@
+"""
+BRAAVOS v0.2 VLIW Protocol Compiler — Comprehensive Unit & Negative Verification Suite.
+
+Covers:
+  - Lexer / parser & line:col diagnostics
+  - All 6 real `.bproto` examples, JSON roundtrip, report generation, `rp2350_loader` compat
+  - Pass 2 automatic TDM wheel & divider solver
+  - Pass 3 DAG VLIW bundle packer (real slot merging + RAW/WAW/slot/wait/causal-IO hazards)
+  - Automatic `repeat` lowering (`FLOW_RPT` vs `X`/`Y` register loops) & long-delay splitting
+  - Pass 5 Pin-CLC LUT4 truth-table synthesis (arbitrary 4-var boolean exprs + chaining)
+    and Wildcard TCAM Reflex compilation
+  - Negative compile-time static verification (timing overruns, open-drain drive-high
+    violations, >128-word code SRAM overflow, >4 LUT vars, >4 CLCs, >6 TCAM rules,
+    >4 threads, >4 lanes, register exhaustion, crossbar conflicts, parse/semantic errors)
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import pytest
+
+_COMP_DIR = os.path.dirname(os.path.abspath(__file__))
+_V02_DIR = os.path.dirname(_COMP_DIR)
+_REPO_ROOT = os.path.dirname(_V02_DIR)
+_SW_DIR = os.path.join(_V02_DIR, "sw")
+_EX_DIR = os.path.join(_COMP_DIR, "examples")
+for _p in (_REPO_ROOT, _SW_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import rp2350_loader as L  # noqa: E402
+import v02_defs as D  # noqa: E402
+from v02.compiler import (  # noqa: E402
+    CompiledProtocol,
+    ParseError,
+    PinSafetyError,
+    ResourceError,
+    SemanticError,
+    TimingError,
+    build_dep_graph,
+    compile_file,
+    compile_protocol,
+    pack_block_dag,
+    parse_bproto,
+)
+from v02.compiler.ir import MicroOp  # noqa: E402
+
+
+# =============================================================================
+# 1. Lexer, Parser & Diagnostics
+# =============================================================================
+def test_parse_comments_units_and_quantities():
+    src = """
+    // Line comment
+    # Hash comment
+    /* Block
+       comment */
+    protocol TEST_SYNTAX {
+        clock 60 MHz;
+        bitrate 1.5 Mbps;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] input;
+        }
+        thread t0 [mode=tx, bits=8, order=lsb, autopull] {
+            drive a=1;
+            delay 100 ns;
+            halt;
+        }
+    }
+    """
+    ast = parse_bproto(src, filename="syntax.bproto")
+    assert ast.name == "TEST_SYNTAX"
+    assert ast.clock_hz == pytest.approx(60_000_000.0)
+    assert ast.bitrate_hz == pytest.approx(1_500_000.0)
+    assert len(ast.pins) == 2
+    assert len(ast.threads) == 1
+
+
+def test_parse_error_reports_line_and_col():
+    src = """protocol BAD {
+    clock 60 MHz;
+    pins { a: uio[0] push_pull; }
+    thread t0 {
+        bogus_stmt a;
+    }
+}"""
+    with pytest.raises(ParseError) as exc:
+        parse_bproto(src, filename="bad.bproto")
+    msg = str(exc.value)
+    assert "bad.bproto:5:9" in msg
+    assert "bogus_stmt" in msg
+    assert "^" in msg
+
+
+def test_unterminated_block_comment_rejected():
+    with pytest.raises(ParseError) as exc:
+        parse_bproto("protocol X { /* unclosed ")
+    assert "unterminated block comment" in str(exc.value)
+
+
+# =============================================================================
+# 2. All 6 Real `.bproto` Examples, JSON Roundtrip & RP2350 Loader Compatibility
+# =============================================================================
+@pytest.mark.parametrize(
+    "fname,exp_wheel,exp_min_packing",
+    [
+        ("uart_fd.bproto", [0, 1, 2, 3], 0.75),
+        ("spi_mode0.bproto", [0, 1, 2, 3], 1.50),
+        ("eth_10baset_fd.bproto", [0, 1, 2], 1.80),
+        ("ws2812b.bproto", [0, 1, 2], 1.00),
+        ("arm_swd.bproto", [0, 1, 2, 3], 1.50),
+        ("i2c_tcam_clc.bproto", [0, 1, 2, 3], 1.30),
+    ],
+)
+def test_all_six_examples_compile_json_and_rp2350_load(fname, exp_wheel, exp_min_packing):
+    path = os.path.join(_EX_DIR, fname)
+    compiled = compile_file(path)
+    assert compiled.wheel == exp_wheel
+    assert compiled.packing_ratio >= exp_min_packing
+    assert compiled.total_vliw_insns > 0
+
+    # Verify report generation produces clean output
+    report = compiled.format_report()
+    assert compiled.name in report
+    assert "TDM Wheel" in report
+
+    # Verify JSON roundtrip preserves every instruction word and CSR
+    jtxt = compiled.to_json()
+    reloaded = CompiledProtocol.from_json(jtxt)
+    assert reloaded.name == compiled.name
+    assert reloaded.wheel == compiled.wheel
+    assert reloaded.pinsel == compiled.pinsel
+    assert reloaded.clcs == compiled.clcs
+    assert reloaded.tcam_rules == compiled.tcam_rules
+    assert reloaded.tcam_ctrl == compiled.tcam_ctrl
+    assert reloaded.crcs == compiled.crcs
+    for tid, tb in compiled.threads.items():
+        rtb = reloaded.threads[tid]
+        assert rtb.words32 == tb.words32
+        assert rtb.div == tb.div
+        assert rtb.shift == tb.shift
+        assert rtb.lanecfg == tb.lanecfg
+        assert rtb.lanein0 == tb.lanein0
+        assert rtb.lanein1 == tb.lanein1
+        assert rtb.trap_pc == tb.trap_pc
+
+    # Verify direct compatibility with v02/sw/rp2350_loader.py!
+    loader = L.BraavosV02Loader()
+    loader.load_protocol(compiled, start=True)
+    assert len(loader.spi.transactions) >= 5
+
+
+def test_uart_bitrate_override_exact_matched_divs():
+    path = os.path.join(_EX_DIR, "uart_fd.bproto")
+    c115 = compile_file(path, bitrate_override=115200)
+    assert c115.threads[0].div == 129
+    assert c115.threads[1].div == 12
+    assert c115.threads[0].step_clks == 10 * c115.threads[1].step_clks
+
+    c1500 = compile_file(path, bitrate_override=1_500_000)
+    assert c1500.threads[0].div == 9
+    assert c1500.threads[1].div == 0
+    assert c1500.timing_reports[0].error_ns == pytest.approx(0.0)
+    assert c1500.timing_reports[1].error_ns == pytest.approx(0.0)
+
+
+# =============================================================================
+# 3. Pass 3: DAG VLIW Bundle Packer (Real Slot Merging + Hazard Blocking)
+# =============================================================================
+def test_dag_packs_four_independent_slots_into_one_bundle():
+    ops = [
+        MicroOp(uid=0, slot="TX", op="TX_PULL", reads=frozenset({"TX_FIFO"}), writes=frozenset({"TSR", "TX_FIFO"})),
+        MicroOp(uid=1, slot="OE", op="OE_L0_DRV", writes=frozenset({"PIN_OE:0"}), is_pin_out=True),
+        MicroOp(uid=2, slot="SS", op="SS_L1_0", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+        MicroOp(uid=3, slot="CRC", op="CRC_INIT", writes=frozenset({"CRC"})),
+        MicroOp(uid=4, slot="FLOW", op="FLOW_IRQ", imm=1, writes=frozenset({"IRQ"}), is_barrier=True),
+    ]
+    bundles, _dag = pack_block_dag(ops)
+    assert len(bundles) == 1
+    b = bundles[0]
+    assert b.tx == "TX_PULL"
+    assert b.oe == "OE_L0_DRV"
+    assert b.ss == "SS_L1_0"
+    assert b.crc == "CRC_INIT"
+    assert b.flow == "FLOW_IRQ"
+
+
+def test_dag_blocks_slot_and_waw_and_raw_hazards():
+    # RAW hazard: TX_PULL writes TSR -> TX_TSR reads TSR (also slot conflict on TX)
+    ops_raw = [
+        MicroOp(uid=0, slot="TX", op="TX_PULL", writes=frozenset({"TSR"})),
+        MicroOp(uid=1, slot="TX", op="TX_TSR", reads=frozenset({"TSR"}), writes=frozenset({"TSR", "PIN_OUT:0"}), is_pin_out=True),
+    ]
+    bundles, dag = pack_block_dag(ops_raw)
+    assert len(bundles) == 2
+    assert any(e.latency == 1 for e in dag.edges)
+
+    # RAW hazard across RX ops: RX_SAMP_L0 -> RX_PUSH
+    ops_rx = [
+        MicroOp(uid=0, slot="RX", op="RX_SAMP_L0", reads=frozenset({"PIN_IN:0", "RSR"}), writes=frozenset({"RSR"}), is_pin_in=True),
+        MicroOp(uid=1, slot="RX", op="RX_PUSH", reads=frozenset({"RSR"}), writes=frozenset({"RSR", "RX_FIFO"})),
+    ]
+    b_rx, _ = pack_block_dag(ops_rx)
+    assert len(b_rx) == 2
+
+    # WAW on SS slot: SS_L1_0 -> SS_L1_1
+    ops_waw = [
+        MicroOp(uid=0, slot="SS", op="SS_L1_0", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+        MicroOp(uid=1, slot="SS", op="SS_L1_1", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+    ]
+    b_waw, _ = pack_block_dag(ops_waw)
+    assert len(b_waw) == 2
+
+
+def test_dag_comb_forwarding_packs_rx_diff_crc_and_jflag_eof():
+    ops = [
+        MicroOp(uid=0, slot="RX", op="RX_SAMP_DIFF", reads=frozenset({"PIN_IN:2", "PIN_IN:3", "RSR"}), writes=frozenset({"RSR", "FLAG_EOF"}), is_pin_in=True),
+        MicroOp(uid=1, slot="CRC", op="CRC_RX", reads=frozenset({"RSR"}), writes=frozenset({"CRC"}), pin_same_cycle_with=0),
+        MicroOp(uid=2, slot="FLOW", op="FLOW_JFLAG", imm="done", imm_hi=D.JF_EOF, reads=frozenset({"FLAG_EOF"}), is_branch=True),
+    ]
+    bundles, _ = pack_block_dag(ops)
+    assert len(bundles) == 1
+    assert bundles[0].rx == "RX_SAMP_DIFF"
+    assert bundles[0].crc == "CRC_RX"
+    assert bundles[0].flow == "FLOW_JFLAG"
+
+
+def test_dag_prevents_io_before_wait_deadlock():
+    # RTL suppresses ex_commit while FLOW_WAIT stalls -> SS_L1_1 MUST commit BEFORE wait_high scl!
+    ops = [
+        MicroOp(uid=0, slot="SS", op="SS_L1_1", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+        MicroOp(uid=1, slot="FLOW", op="FLOW_WAIT", imm=1, imm_hi=D.WM_PIN_1, reads=frozenset({"PIN_IN:1"}), is_pin_in=True, is_barrier=True),
+    ]
+    bundles, dag = pack_block_dag(ops)
+    assert len(bundles) == 2
+    assert any(e.reason == "io_before_wait" and e.latency == 1 for e in dag.edges)
+
+
+def test_dag_enforces_pin_causal_io_order():
+    # SPI Mode 0 bit body: drive sclk=0; shift_out mosi; drive sclk=1; shift_in miso;
+    # MUST pack into [{sclk=0, shift_out mosi}, {sclk=1, shift_in miso}] — never hoisting shift_in to cycle 0!
+    ops = [
+        MicroOp(uid=0, slot="SS", op="SS_L1_0", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+        MicroOp(uid=1, slot="TX", op="TX_TSR", reads=frozenset({"TSR"}), writes=frozenset({"TSR", "PIN_OUT:0"}), is_pin_out=True),
+        MicroOp(uid=2, slot="SS", op="SS_L1_1", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+        MicroOp(uid=3, slot="RX", op="RX_SAMP_L2", reads=frozenset({"PIN_IN:2", "RSR"}), writes=frozenset({"RSR"}), is_pin_in=True),
+    ]
+    bundles, _ = pack_block_dag(ops)
+    assert len(bundles) == 2
+    assert bundles[0].ss == "SS_L1_0" and bundles[0].tx == "TX_TSR" and bundles[0].rx == "RX_NOP"
+    assert bundles[1].ss == "SS_L1_1" and bundles[1].rx == "RX_SAMP_L2"
+
+
+# =============================================================================
+# 4. Automatic Repeat Lowering (`RPT` vs `X`/`Y`) & Delay Expansion
+# =============================================================================
+def test_repeat_auto_selects_rpt_vs_xy_counter():
+    src = """
+    protocol RPT_MODES {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; }
+        thread t0 {
+            // Short branch-free -> hardware RPT
+            repeat 8 { drive p=1; drive p=0; }
+            // Large count (>127) -> automatic Y counter loop
+            repeat 200 { drive p=1; drive p=0; }
+            // Nested repeat -> outer Y loop, inner hardware RPT!
+            repeat 4 {
+                repeat 5 { drive p=1; drive p=0; }
+            }
+            halt;
+        }
+    }
+    """
+    c = compile_protocol(src)
+    t = c.threads[0]
+    assert t.rpt_loops_used == 2
+    assert t.reg_loops_used == 2
+    assert any("rpt 2, 8" in line for line in t.disassembly)
+    assert any("set_y 199" in line for line in t.disassembly)
+    assert any("rpt 2, 5" in line for line in t.disassembly)
+
+
+def test_long_delay_splits_cleanly_with_zero_error():
+    src = """
+    protocol LONG_DLY {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; }
+        thread t0 {
+            pulse p=1 for 4000 ns;
+            delay 12000 ns;
+            drive p=0;
+            halt;
+        }
+    }
+    """
+    c = compile_protocol(src)
+    assert c.threads[0].insn_count < 16
+    assert any("jnz_x" in line for line in c.threads[0].disassembly)
+
+
+# =============================================================================
+# 5. Pass 5: Pin-CLC LUT4 Truth-Table & Wildcard TCAM Synthesis
+# =============================================================================
+def test_lut4_arbitrary_boolean_truth_table_and_chain():
+    src = """
+    protocol LUT_TEST {
+        clock 60 MHz;
+        pins {
+            a: uio[0] input;
+            b: uio[1] input;
+            c: uio[2] input;
+            d: uio[3] input;
+            outp: uio[4] push_pull init=0;
+        }
+        trigger xor_and = (a ^ b) & (c | !d) sustain 3 edge;
+        trigger chained = xor_and & a sustain 1;
+        thread t0 { wait_trigger chained; drive outp=1; halt; }
+    }
+    """
+    comp = compile_protocol(src)
+    assert len(comp.clcs) == 2
+    idx0, lut0, in0, cfg0 = comp.clcs[0]
+    assert idx0 == 0
+    # Verify every single minterm 0..15 of (a ^ b) & (c | !d)
+    exp_lut0 = 0
+    for m in range(16):
+        a, b, c, d = (m >> 0) & 1, (m >> 1) & 1, (m >> 2) & 1, (m >> 3) & 1
+        if (a ^ b) & (c | (1 ^ d)):
+            exp_lut0 |= 1 << m
+    assert lut0 == exp_lut0
+    assert in0 == ((3 << 12) | (2 << 8) | (1 << 4) | 0)
+    assert cfg0 == (1 | (3 << 1) | (1 << 8))
+
+    # Verify CLC1 chains CLC0 via CLC_CHAIN0 (14)
+    idx1, lut1, in1, _cfg1 = comp.clcs[1]
+    assert idx1 == 1
+    assert (in1 & 0xF) == D.CLC_CHAIN0
+    assert ((in1 >> 4) & 0xF) == D.CLC_UIO0
+    # lut1 = b0 & b1 -> true when bits 0 and 1 are both 1 (m in {3, 7, 11, 15})
+    assert lut1 == 0x8888
+
+
+def test_tcam_reflex_synthesis_with_trap_and_tristate():
+    src = """
+    protocol TCAM_ARB {
+        clock 60 MHz;
+        pins {
+            tx:  uio[0] open_drain;
+            rx:  uio[1] input;
+            win: uio[2] push_pull init=0;
+        }
+        reflex arb_kill on (win=1, tx=1, rx=0) state 0 -> tristate tx hold next_state 1 trap can_tx capture_ts;
+        thread can_tx [on_trap=arb_lost] {
+            drive win=1;
+            drive tx=0;
+            halt;
+            trap arb_lost { drive win=0; irq host; halt; }
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert len(comp.tcam_rules) == 1
+    rule, val, mask, act = comp.tcam_rules[0]
+    assert rule == 0
+    assert val == ((0 << 12) | (1 << 2) | (1 << 0) | (0 << 1))
+    assert mask == ((3 << 12) | (1 << 2) | (1 << 0) | (1 << 1))
+    exp_act = D.pack_tcam_act(
+        pin=0, drv_en=1, out_val=0, oe_val=0, hold=1,
+        next_state=1, upd_state=1, trap_en=1, trap_tid=0, cap_ts=1, en=1,
+    )
+    assert act == exp_act
+    assert comp.tcam_ctrl == 0x0009
+
+
+# =============================================================================
+# 6. Negative Compile-Time Static Verification Tests
+# =============================================================================
+def test_rejects_at_rate_cycle_budget_overrun_high_speed():
+    # Two threads -> smallest feasible zero-bubble wheel is [0,1,2] (d=3 clks/slot).
+    # 3 sequential writes to same pin take 3*3 = 9 clks > 6 clks (10 Mbps budget)!
+    src = """
+    protocol TOO_SLOW {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+        }
+        thread t0 {
+            loop {
+                at_rate 10 Mbps {
+                    drive a=1;
+                    drive a=0;
+                    drive a=1;
+                }
+            }
+        }
+        thread t1 { loop { drive b=1; drive b=0; } }
+    }
+    """
+    with pytest.raises(TimingError) as exc:
+        compile_protocol(src)
+    msg = str(exc.value)
+    assert "overshoot" in msg
+    assert "cycles" in msg and "ns" in msg
+
+
+def test_rejects_at_rate_pulse_sum_overrun():
+    # Pulses sum to 1400 ns (84 clks), exceeding `at_rate 1250 ns` (75 clks)!
+    src = """
+    protocol PULSE_OVERRUN {
+        clock 60 MHz;
+        bit_time 1250 ns;
+        pins { din: uio[0] push_pull init=0; }
+        thread t0 {
+            at_rate 1250 ns {
+                pulse din=1 for 500 ns;
+                pulse din=0 for 900 ns;
+            }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(TimingError) as exc:
+        compile_protocol(src)
+    assert "overshoot" in str(exc.value)
+
+
+def test_rejects_open_drain_drive_high_violation():
+    src = """
+    protocol BAD_OD {
+        clock 60 MHz;
+        pins { sda: uio[0] open_drain; }
+        thread t0 {
+            drive sda=1;
+            halt;
+        }
+    }
+    """
+    with pytest.raises(PinSafetyError) as exc:
+        compile_protocol(src)
+    assert "open-drain safety violation" in str(exc.value)
+    assert "release sda" in str(exc.value)
+
+
+def test_rejects_open_drain_pulse_high_and_reflex_high():
+    src_pulse = """
+    protocol BAD_OD_PULSE {
+        clock 60 MHz;
+        pins { sda: uio[0] open_drain; }
+        thread t0 { pulse sda=1 for 100 ns; halt; }
+    }
+    """
+    with pytest.raises(PinSafetyError):
+        compile_protocol(src_pulse)
+
+    src_reflex = """
+    protocol BAD_OD_REFLEX {
+        clock 60 MHz;
+        pins { sda: uio[0] open_drain; scl: uio[1] input; }
+        reflex bad on (scl=0) -> drive sda=1 hold;
+        thread t0 { halt; }
+    }
+    """
+    with pytest.raises(PinSafetyError):
+        compile_protocol(src_reflex)
+
+
+def test_rejects_driving_input_pin():
+    src = """
+    protocol BAD_INPUT {
+        clock 60 MHz;
+        pins { rx: uio[1] input; }
+        thread t0 { drive rx=1; halt; }
+    }
+    """
+    with pytest.raises(PinSafetyError) as exc:
+        compile_protocol(src)
+    assert "input-only" in str(exc.value)
+
+
+def test_rejects_128_word_code_sram_overflow():
+    # Emit 130 alternating writes to same pin (cannot pack -> 130+ bundles > 128)
+    body = "\n".join(f"drive p={i & 1};" for i in range(132))
+    src = f"""
+    protocol HUGE_PROG {{
+        clock 60 MHz;
+        pins {{ p: uio[0] push_pull init=0; }}
+        thread t0 {{
+            {body}
+            halt;
+        }}
+    }}
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src)
+    assert "128-word" in str(exc.value)
+
+
+def test_rejects_more_than_4_lut4_variables():
+    src = """
+    protocol TOO_MANY_VARS {
+        clock 60 MHz;
+        pins {
+            p0: uio[0] input; p1: uio[1] input; p2: uio[2] input;
+            p3: uio[3] input; p4: uio[4] input;
+        }
+        trigger big = p0 & p1 & p2 & p3 & p4;
+        thread t0 { halt; }
+    }
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src)
+    assert "4-input Pin-CLC LUT4" in str(exc.value)
+
+
+def test_rejects_more_than_4_clcs():
+    src = """
+    protocol TOO_MANY_CLCS {
+        clock 60 MHz;
+        pins { p0: uio[0] input; }
+        trigger c0 = p0;
+        trigger c1 = !p0;
+        trigger c2 = p0 & prev(p0);
+        trigger c3 = !p0 & prev(p0);
+        trigger c4 = p0 | prev(p0);
+        thread t0 { halt; }
+    }
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src)
+    assert "4 Pin-CLCs" in str(exc.value)
+
+
+def test_rejects_more_than_6_tcam_rules():
+    rules = "\n".join(f"reflex r{i} on (p0=0) -> next_state {i & 3};" for i in range(7))
+    src = f"""
+    protocol TOO_MANY_TCAM {{
+        clock 60 MHz;
+        pins {{ p0: uio[0] input; }}
+        {rules}
+        thread t0 {{ halt; }}
+    }}
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src)
+    assert "6 TCAM rules" in str(exc.value)
+
+
+def test_rejects_more_than_4_threads_and_crossbar_conflicts():
+    threads = "\n".join(f"thread t{i} {{ halt; }}" for i in range(5))
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(f"protocol P5 {{ clock 60 MHz; {threads} }}")
+    assert "4 threads" in str(exc.value)
+
+    src_xbar = """
+    protocol XBAR_CONFLICT {
+        clock 60 MHz;
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 { drive p0=1; halt; }
+        thread t1 { drive p0=0; halt; }
+    }
+    """
+    with pytest.raises(ResourceError) as exc2:
+        compile_protocol(src_xbar)
+    assert "crossbar conflict" in str(exc2.value)
+
+
+def test_rejects_prev_on_uio6_and_register_exhaustion():
+    src_prev = """
+    protocol BAD_PREV {
+        clock 60 MHz;
+        pins { p6: uio[6] input; }
+        trigger t = prev(p6);
+        thread t0 { halt; }
+    }
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src_prev)
+    assert "prev_uio" in str(exc.value)
+
+    # Triple-nested non-RPT loops (count=200 > 127 forces counter registers on all 3 levels -> exceeds X & Y!)
+    src_reg = """
+    protocol REG_EXHAUST {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; }
+        thread t0 {
+            repeat 200 {
+                repeat 200 {
+                    repeat 200 { drive p=1; drive p=0; }
+                }
+            }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(ResourceError) as exc2:
+        compile_protocol(src_reg)
+    assert "counter registers" in str(exc2.value)
+
+
+def test_rejects_semantic_errors():
+    with pytest.raises(SemanticError):
+        compile_protocol("protocol S1 { clock 60 MHz; thread t0 { drive ghost=0; halt; } }")
+
+    with pytest.raises(SemanticError):
+        compile_protocol("protocol S2 { clock 60 MHz; thread t0 { break; halt; } }")
+
+    with pytest.raises(SemanticError):
+        compile_protocol("protocol S3 { clock 60 MHz; thread t0 [on_trap=missing_lbl] { halt; } }")

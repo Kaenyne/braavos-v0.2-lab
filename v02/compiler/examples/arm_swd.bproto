@@ -1,0 +1,34 @@
+protocol ARM_SWD {
+    clock 60 MHz;
+
+    pins {
+        swdio: uio[0] push_pull init=hiz;
+        swclk: uio[1] push_pull init=0;
+    }
+
+    thread swd_host [mode=txrx, tx_bits=8, rx_bits=16, order=lsb] {
+        // 8-bit Host Request (push-pull)
+        pull; enable_oe swdio; drive swclk=0;
+        repeat 8 { drive swclk=0; shift_out swdio; drive swclk=1; }
+
+        // Host -> Target turnaround (Hi-Z, 0 bus contention)
+        tristate swdio; drive swclk=0; drive swclk=1;
+
+        // 3-bit ACK + 32-bit IDCODE (2x16b) + 1-bit parity
+        repeat 3 { drive swclk=0; delay 1 slot; drive swclk=1; shift_in swdio; }
+        drive swclk=0; push;
+        repeat 2 {
+            repeat 16 { drive swclk=0; delay 1 slot; drive swclk=1; shift_in swdio; }
+            drive swclk=0; push;
+        }
+        drive swclk=0; delay 1 slot; drive swclk=1; shift_in swdio;
+        drive swclk=0; push;
+
+        // Target -> Host turnaround + 2 trailing idle clocks
+        tristate swdio; drive swclk=0; delay 1 slot;
+        pulse swclk=1 for 1 slot;
+        drive swdio=0; enable_oe swdio;
+        repeat 2 { drive swclk=0; drive swclk=1; }
+        drive swclk=0; halt;
+    }
+}

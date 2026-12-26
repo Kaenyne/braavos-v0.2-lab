@@ -1,0 +1,38 @@
+protocol UART_FD {
+    clock 60 MHz;
+    bitrate 115200 bps;
+
+    pins {
+        tx: uio[0] push_pull init=1;
+        rx: uio[1] input;
+    }
+
+    thread uart_tx [mode=tx, bits=8, order=lsb, autopull] {
+        loop {
+            wait_tx;
+            pull;
+            do {
+                drive tx=0;
+                repeat 8 {
+                    at_rate bitrate {
+                        shift_out tx;
+                    }
+                }
+                drive tx=1;
+            } while tsr_has;
+        }
+    }
+
+    thread uart_rx [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop {
+            wait_low rx;
+            delay 13 ticks;
+            repeat 8 {
+                at_rate bitrate {
+                    shift_in rx;
+                }
+            }
+            wait_high rx;
+        }
+    }
+}

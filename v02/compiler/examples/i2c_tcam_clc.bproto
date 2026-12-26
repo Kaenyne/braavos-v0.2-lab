@@ -1,0 +1,43 @@
+protocol I2C_TCAM_CLC {
+    clock 60 MHz;
+    bitrate 375 kHz;
+
+    pins {
+        sda: uio[0] open_drain;
+        scl: uio[1] open_drain;
+        arm: uio[2] push_pull init=0;
+    }
+
+    trigger i2c_stop  = scl & prev(scl) & !prev(sda) & sda sustain 1;
+    trigger i2c_start = scl & prev(scl) &  prev(sda) & !sda sustain 1;
+
+    reflex ack_pull    on (prev(scl)=1, scl=0, arm=1) state 0 -> drive sda=0 hold next_state 1 capture_ts;
+    reflex ack_release on (prev(scl)=1, scl=0)        state 1 -> release sda next_state 0;
+    reflex stop_clear  on (trigger=i2c_stop)                  -> release sda next_state 0;
+
+    thread i2c_ctrl [mode=txrx, tx_bits=8, rx_bits=1, order=msb] {
+        pulse sda=0 for 1 tick; drive scl=0;
+        do {
+            pull;
+            repeat 8 {
+                at_rate 375 kHz { drive scl=0; shift_out sda; release scl; wait_high scl; drive scl=0; }
+            }
+            release sda; drive scl=0; release scl; wait_high scl;
+            shift_in sda;
+            if pin_high sda { drive scl=0; push; break; }
+            drive scl=0; push;
+        } while tx_not_empty;
+        drive sda=0; drive scl=0; release scl; wait_high scl; release sda; halt;
+    }
+
+    thread i2c_tgt [mode=rx, bits=8, order=msb, autopush, on_trap=i2c_stop -> stop_handler] {
+        loop {
+            wait_high sda; wait_low sda;
+            loop {
+                repeat 8 { wait_low scl; wait_high scl; shift_in sda; }
+                drive arm=1; wait_low scl; wait_high scl; drive arm=0;
+            }
+        }
+        trap stop_handler { drive arm=0; rx_clear; irq; restart; }
+    }
+}
