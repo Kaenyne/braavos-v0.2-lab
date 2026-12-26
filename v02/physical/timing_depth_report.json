@@ -5,18 +5,18 @@
   "summary": {
     "v01_top_max_nand_depth": 77,
     "v01_top_max_cmos_depth": 38,
-    "v02_top_max_nand_depth": 72,
+    "v02_top_max_nand_depth": 73,
     "v02_top_max_cmos_depth": 34,
-    "delta_top_nand": -5,
+    "delta_top_nand": -4,
     "delta_top_cmos": -4,
     "v01_worst_sram_input_cmos": 1,
-    "v02_worst_sram_input_cmos": 15,
-    "v02_worst_sram_input_nand": 23,
+    "v02_worst_sram_input_cmos": 16,
+    "v02_worst_sram_input_nand": 24,
     "v02_code_sram_amen_cmos": 4,
     "v02_code_sram_amen_nand": 8,
     "v01_worst_sram_output_cmos": 6,
     "v02_worst_sram_output_cmos": 9,
-    "verdict": "PASS_60MHZ_SIGNOFF_READY: v0.2-rc1 full-chip max FF-to-FF depth (72 NAND / 34 CMOS) is 5 NAND / 4 CMOS SHALLOWER than proven 60 MHz v0.1 (77 NAND / 38 CMOS). Code-SRAM A_MEN depth is 4 CMOS / 8 NAND (down from 28 CMOS / 53 NAND), worst SRAM-input (SRAM:u_la_fuzz.u_la_sram.A_WEN[0]) is 15 CMOS / 23 NAND, and SRAM A_DOUT -> ex_ir is 0 gates (direct FF capture)."
+    "verdict": "PASS_60MHZ_SIGNOFF_READY: v0.2-rc1 full-chip max FF-to-FF depth (73 NAND / 34 CMOS) is 4 NAND / 4 CMOS SHALLOWER than proven 60 MHz v0.1 (77 NAND / 38 CMOS). Code-SRAM A_MEN depth is 4 CMOS / 8 NAND (down from 28 CMOS / 53 NAND), worst SRAM-input (SRAM:u_la_fuzz.u_la_sram.A_WEN[0]) is 16 CMOS / 24 NAND, and SRAM A_DOUT -> ex_ir is 0 gates (direct FF capture)."
   },
   "module_ltp_comparison": {
     "v01.braavos_bit_engine": {
@@ -70,49 +70,49 @@
     "v02.braavos_v02_barrel_core": {
       "nand": {
         "max_depth": 61,
-        "start_signal": "$abc$258246$new_n2788_",
-        "end_signal": "\\t_rpt_cnt[0] [5]"
+        "start_signal": "$abc$260571$new_n3100_",
+        "end_signal": "\\t_rpt_cnt[1] [6]"
       },
       "cmos": {
-        "max_depth": 30,
-        "start_signal": "$abc$270162$new_n2761_",
-        "end_signal": "\\t_rpt_cnt[2] [6]"
+        "max_depth": 29,
+        "start_signal": "$abc$273065$new_n3699_",
+        "end_signal": "\\t_rpt_cnt[1] [6]"
       }
     },
     "v02.braavos_v02_pin_fe": {
       "nand": {
-        "max_depth": 38,
-        "start_signal": "$abc$306196$new_n1459_",
-        "end_signal": "\\ovr_hold_en [4]"
+        "max_depth": 40,
+        "start_signal": "$abc$309337$new_n1533_",
+        "end_signal": "\\ovr_hold_en [6]"
       },
       "cmos": {
         "max_depth": 17,
-        "start_signal": "$abc$315292$new_n2751_",
+        "start_signal": "$abc$318337$new_n2766_",
         "end_signal": "\\timer_o [23]"
       }
     },
     "v02.braavos_v02_la_fuzzer": {
       "nand": {
         "max_depth": 48,
-        "start_signal": "$abc$325951$new_n1453_",
+        "start_signal": "$abc$328950$new_n1533_",
         "end_signal": "\\la_total_cyc [23]"
       },
       "cmos": {
         "max_depth": 24,
-        "start_signal": "$abc$327911$new_n812_",
+        "start_signal": "$abc$330906$new_n849_",
         "end_signal": "\\la_total_cyc [23]"
       }
     },
     "v02.tt_um_lucasew0_braavos_v02": {
       "nand": {
-        "max_depth": 72,
-        "start_signal": "$abc$459728$new_n6622_",
+        "max_depth": 73,
+        "start_signal": "$abc$466436$new_n6977_",
         "end_signal": "\\u_dpll.u_dpll0.q_cnt [1]"
       },
       "cmos": {
         "max_depth": 34,
-        "start_signal": "$abc$502498$new_n7492_",
-        "end_signal": "\\u_core.t_rpt_cnt[3] [4]"
+        "start_signal": "$abc$510481$new_n7597_",
+        "end_signal": "\\u_dpll.u_dpll0.q_cnt [2]"
       }
     }
   },
@@ -451,54 +451,61 @@
   "v02_top_analysis": {
     "cmos": {
       "module": "tt_um_lucasew0_braavos_v02",
-      "comb_cell_count": 17188,
+      "comb_cell_count": 17597,
       "top_paths": [
         {
           "depth": 34,
-          "start": "FF:u_core.ex_tid[1]",
-          "end": "FF:u_core.t_rpt_cnt[0][5].D",
+          "start": "FF:u_be.r[0][0]",
+          "end": "FF:u_be.fc.D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
-          "start": "FF:u_be.i8[1]",
+          "depth": 34,
+          "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.fn.D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
-          "start": "FF:u_be.i8[1]",
+          "depth": 34,
+          "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.fz.D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
-          "start": "FF:u_be.i8[1]",
+          "depth": 34,
+          "start": "FF:u_be.r[0][0]",
           "end": "FF:u_be.r[0][15].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
+          "depth": 34,
           "start": "FF:u_dpll.u_dpll0.cfg_kp_shift[1]",
           "end": "FF:u_dpll.u_dpll0.q_cnt[0].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 33,
+          "depth": 34,
           "start": "FF:u_dpll.u_dpll1.cfg_kp_shift[1]",
           "end": "FF:u_dpll.u_dpll1.q_cnt[0].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 32,
-          "start": "FF:u_be.i8[1]",
-          "end": "FF:u_be.fc.D",
+          "depth": 33,
+          "start": "FF:u_core.t_tx_cnt[0][1]",
+          "end": "FF:u_core.t_pc[3][0].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 33,
+          "start": "FF:u_core.t_tx_cnt[0][1]",
+          "end": "FF:u_core.t_rpt_cnt[0][0].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
@@ -515,68 +522,61 @@
           "end": "FF:u_dpll.u_dpll1.q_wp[0].D",
           "start_kind": "FF",
           "end_kind": "FF"
-        },
-        {
-          "depth": 31,
-          "start": "FF:u_be.bus_addr[6]",
-          "end": "FF:rd_q1[0].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
         }
       ],
       "sram_input_paths": [
         {
-          "depth": 15,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 16,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_la_fuzz.u_la_sram.A_WEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 14,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 15,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_be_sram.A_WEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 14,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 15,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_la_fuzz.u_la_sram.A_ADDR[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 14,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 15,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_la_fuzz.u_la_sram.A_DIN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 14,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 15,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_la_fuzz.u_la_sram.A_MEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 14,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 15,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_la_fuzz.u_la_sram.A_REN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 13,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 14,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_be_sram.A_ADDR[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 13,
-          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[2]",
+          "depth": 14,
+          "start": "FF:u_core.g_fifo[1].u_rxf.cnt[0]",
           "end": "SRAM:u_be_sram.A_DIN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
@@ -644,24 +644,17 @@
     },
     "nand": {
       "module": "tt_um_lucasew0_braavos_v02",
-      "comb_cell_count": 42736,
+      "comb_cell_count": 44011,
       "top_paths": [
         {
-          "depth": 72,
+          "depth": 73,
           "start": "FF:u_ext1.cfg_bypass[6]",
-          "end": "FF:u_dpll.u_dpll0.q_cnt[0].D",
+          "end": "FF:u_dpll.u_dpll0.q_cnt[1].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
         {
-          "depth": 71,
-          "start": "FF:u_dpll.u_dpll1.q_rp[0]",
-          "end": "FF:u_core.t_rpt_cnt[0][5].D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 71,
+          "depth": 72,
           "start": "FF:u_ext1.cfg_bypass[6]",
           "end": "FF:u_dpll.u_dpll1.q_cnt[0].D",
           "start_kind": "FF",
@@ -675,7 +668,7 @@
           "end_kind": "FF"
         },
         {
-          "depth": 68,
+          "depth": 69,
           "start": "FF:u_ext1.cfg_bypass[6]",
           "end": "FF:u_dpll.u_dpll1.q_wp[0].D",
           "start_kind": "FF",
@@ -689,16 +682,9 @@
           "end_kind": "FF"
         },
         {
-          "depth": 66,
+          "depth": 67,
           "start": "FF:u_ext1.cfg_bypass[6]",
           "end": "FF:u_dpll.u_dpll1.ovf_flag.D",
-          "start_kind": "FF",
-          "end_kind": "FF"
-        },
-        {
-          "depth": 65,
-          "start": "FF:u_dpll.u_dpll1.q_rp[0]",
-          "end": "FF:u_core.t_pc[0][0].D",
           "start_kind": "FF",
           "end_kind": "FF"
         },
@@ -710,14 +696,35 @@
           "end_kind": "FF"
         },
         {
-          "depth": 64,
-          "start": "FF:u_dpll.u_dpll1.q_rp[0]",
-          "end": "FF:u_core.t_rpt_en[0].D",
+          "depth": 65,
+          "start": "FF:u_ext1.cfg_bypass[6]",
+          "end": "FF:u_dpll.u_dpll1.err_is_late.D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 63,
+          "start": "FF:u_ext1.cfg_bypass[6]",
+          "end": "FF:u_dpll.u_dpll0.err_s1[13].D",
+          "start_kind": "FF",
+          "end_kind": "FF"
+        },
+        {
+          "depth": 63,
+          "start": "FF:u_ext1.cfg_bypass[6]",
+          "end": "FF:u_dpll.u_dpll1.err_s1[13].D",
           "start_kind": "FF",
           "end_kind": "FF"
         }
       ],
       "sram_input_paths": [
+        {
+          "depth": 24,
+          "start": "FF:u_ext2.u_dma0.dma_issue_rem[4]",
+          "end": "SRAM:u_la_fuzz.u_la_sram.A_DIN[0]",
+          "start_kind": "FF",
+          "end_kind": "SRAM"
+        },
         {
           "depth": 23,
           "start": "FF:u_core.wheel_idx[0]",
@@ -733,43 +740,36 @@
           "end_kind": "SRAM"
         },
         {
-          "depth": 22,
-          "start": "FF:u_core.g_fifo[3].u_rxf.cnt[1]",
-          "end": "SRAM:u_la_fuzz.u_la_sram.A_DIN[0]",
-          "start_kind": "FF",
-          "end_kind": "SRAM"
-        },
-        {
-          "depth": 21,
-          "start": "FF:u_core.g_fifo[3].u_rxf.cnt[1]",
+          "depth": 23,
+          "start": "FF:u_ext2.u_dma0.dma_issue_rem[4]",
           "end": "SRAM:u_la_fuzz.u_la_sram.A_ADDR[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 20,
-          "start": "FF:u_core.g_fifo[3].u_rxf.cnt[1]",
+          "depth": 22,
+          "start": "FF:u_ext2.u_dma0.dma_issue_rem[4]",
           "end": "SRAM:u_be_sram.A_DIN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 20,
-          "start": "FF:u_core.g_fifo[3].u_rxf.cnt[1]",
+          "depth": 22,
+          "start": "FF:u_ext2.u_dma0.dma_issue_rem[4]",
           "end": "SRAM:u_be_sram.A_MEN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 19,
-          "start": "FF:u_core.g_fifo[3].u_rxf.cnt[1]",
+          "depth": 21,
+          "start": "FF:u_ext2.u_dma0.dma_issue_rem[4]",
           "end": "SRAM:u_be_sram.A_ADDR[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
         },
         {
-          "depth": 19,
-          "start": "FF:u_core.g_fifo[3].u_rxf.cnt[1]",
+          "depth": 21,
+          "start": "FF:u_ext2.u_dma0.dma_issue_rem[4]",
           "end": "SRAM:u_be_sram.A_REN[0]",
           "start_kind": "FF",
           "end_kind": "SRAM"
@@ -860,7 +860,7 @@
       },
       "after_depth": {
         "cmos": 34,
-        "nand": 72
+        "nand": 73
       }
     }
   ]

@@ -15,24 +15,25 @@ model (`test/sram_model/`).
 | Check | Command | Result | Artifact |
 |---|---|---|---|
 | Strict RTL lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` and `iverilog -g2005 -Wall ...` | 0 warnings, 0 errors | `.github/workflows/v02_verify.yaml` |
-| Core RTL suite | `make -C v02/test WAVES=0` | 7/7 pass | `v02/test/test_v02.py` |
+| Core RTL suite (incl. `FLOW_RPT` rollback) | `make -C v02/test WAVES=0` | 8/8 pass | `v02/test/test_v02.py` |
 | Core protocol suite (8 protocols + USB RX + RP2350 loader) | `make -C v02/test protocols WAVES=0` | 10/10 pass | `v02/test/test_v02_protocols.py` |
 | Novel protocol & demo suite (4 protocols + 2 demos) | `make -C v02/test novel WAVES=0` | 6/6 pass | `v02/test/test_v02_novel.py` |
 | DPLL & integrated Extensions 1-3 suite | `make -C v02/test dpll_ext WAVES=0` | 5/5 pass | `v02/test/test_v02_dpll_ext.py` |
 | Adversarial chaos contention storm | `make -C v02/test chaos WAVES=0` | 4/4 pass | `v02/test/test_v02_chaos.py` |
+| Paired two-device comparator + drifting DPLL suite | `make -C v02/test paired_dpll WAVES=0` | 5/5 pass | `v02/test/test_v02_paired_dpll.py` |
 | Compiled `.bproto` live RTL suite | `make -C v02/compiler WAVES=0` | 7/7 pass | `v02/compiler/test_compiler_rtl.py` |
-| Python SW, assembler, compiler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 101/101 pass (40 + 16 + 37 + 5 + 3) | `v02/sw/`, `v02/compiler/`, `v02/physical/` |
-| Formal SAT proofs | `python3 v02/verif/formal/run_formal_v02.py` | 5/5 syntax pass; 12/12 Q.E.D. | `v02/verif/formal_v02_results.json` |
-| Extended barrel differential fuzzer | `python3 v02/verif/fuzz_v02_barrel.py` | 140/140 pass, 409,920 checks, 0 mismatches | `v02/verif/fuzz_v02_results.json` |
-| Blinded 7D random-protocol benchmark | `python3 v02/verif/proto_space_bench.py` | 60/60 interior + 5/5 pairs pass; 10/10 probes rejected (70/70 frontier) | `v02/verif/proto_space_results.json` |
-| Compiler translation validation fuzzing | `make -C v02/compiler WAVES=0 COCOTB_TEST_MODULES=test_fuzz_compiler_rtl` | 145/145 valid RTL pass; 30/30 negative rejected; 6 bugs fixed | `v02/compiler/fuzz_compiler_results.json` |
+| Python SW, assembler, compiler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 111/111 pass (40 + 16 + 47 + 5 + 3) | `v02/sw/`, `v02/compiler/`, `v02/physical/` |
+| Formal SAT proofs | `python3 v02/verif/formal/run_formal_v02.py` | 5/5 syntax pass; 13/13 Q.E.D. | `v02/verif/formal_v02_results.json` |
+| Extended barrel differential fuzzer | `python3 v02/verif/fuzz_v02_barrel.py` | 152/152 pass, 445,056 checks, 0 mismatches | `v02/verif/fuzz_v02_results.json` |
+| Blinded 7D random-protocol benchmark (5 seeds) | `python3 v02/verif/proto_space_bench.py --multi-seed` | 300/300 interior + 25/25 pairs pass; 10/10 probes rejected (100% frontier) | `v02/verif/proto_space_results.json` |
+| Compiler translation validation fuzzing | `make -C v02/compiler WAVES=0 COCOTB_TEST_MODULES=test_fuzz_compiler_rtl` | 145/145 valid RTL pass; 30/30 negative rejected; 9 bugs fixed total | `v02/compiler/fuzz_compiler_results.json` |
 | DPLL Shmoo characterization | `python3 v02/verif/dpll_shmoo.py` | 255 live 32B runs; 248/255 (97.25%) analytical match | `v02/verif/dpll_shmoo_results.json` |
 | Independent wire-level VCD checks | `python3 v02/verif/vcd_verify_v02.py` | 5/5 pass, 0 violations | `v02/verif/vcd_verify_v02_results.json` |
-| Full-chip parallel RTL mutation testing | `python3 v02/verif/mutate_v02.py --workers 4` | 76/76 killed (100.0%) across all 7 RTL modules, 0 errors | `v02/verif/mutation_v02_results.json` |
+| Full-chip parallel RTL mutation testing | `python3 v02/verif/mutate_v02.py --workers 4` | 78/78 killed (100.0%) across all 7 core/ext RTL modules, 0 errors | `v02/verif/mutation_v02_results.json` |
 
 ## 2. RTL simulation suites (`v02/test/` and `v02/compiler/`)
 
-All 39 cocotb RTL tests run against `tt_um_lucasew0_braavos_v02` and four instances of the
+All 45 cocotb RTL tests run against `tt_um_lucasew0_braavos_v02` and four instances of the
 behavioral IHP `512x16` SRAM model at 60 MHz. Testbenches check three wire-safety invariants on
 every clock cycle: zero power-on pin glitches on idle-high signals, zero open-drain
 `uio_oe & uio_out` violations, and zero half-duplex bus contention cycles (`uio_oe & uio_ext_oe`).

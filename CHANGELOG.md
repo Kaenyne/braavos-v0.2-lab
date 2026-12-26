@@ -2,6 +2,41 @@
 
 Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles, 60 MHz).
 
+## v0.3.0-beta.1 (2026-12-26)
+
+- **Architectural `FLOW_RPT` commit-rollback & strict Yosys loop-var hygiene (`v02/rtl/`):**
+  Added committed architectural repeat state (`t_rpt_en_arch`, `t_rpt_cnt_arch`) in
+  `braavos_v02_barrel_core.v` updated strictly on `ex_commit`, restoring speculative repeat
+  counters on `ex_stall`/`ex_redirect`/`ex_dly_flush` and handling 1-instruction `FLOW_RPT`
+  bodies on `[0,0,0,0]` (`ex_rpt_1inst_flush`) with 0 increase in max CMOS depth (`34` CMOS /
+  `73` NAND, code-SRAM `A_MEN` = `4` CMOS). Split shared `integer j` in
+  `ext2_thread_xbar_dma.v` into dedicated `j_comb` / `j_seq` for LibreLane strict synthesis.
+  Verified with `test_08_rpt_wait_delay_single_inst_all_wheels` (all 4 wheels), 13/13 MiniSAT
+  formal proofs (`proof6_rpt_stall_preserves_arch_cnt` Q.E.D.), 152/152 barrel differential
+  fuzzer (`445,056` checks, 0 mismatches), and 78/78 (100.0%) full-chip mutants killed.
+- **Dual-bound `d_max` schedulability theorem, compiler fixes (`L2/L6/L8/L9`), and 5-seed
+  300-protocol benchmark (`v02/compiler/`, `v02/verif/proto_space_bench.py`):**
+  Formalized both the Average Throughput Frontier (`w_i / L`) and the Hard Edge-Deadline /
+  Jitter Frontier (`d_max(i)` worst circular wheel gap, `J_wheel = (d_max - d_min) / f_clk`),
+  verifying `[0,1,2,3,0,1,2,3]` (`d_max=4`) passes while `[0,1,2,0,3,1,2,3]` (`d_max=5`) is
+  rejected on a 4-clock deadline. Fixed compiler limitations `L2` (CFG per-path `if/else`
+  timing inside `at_rate`), `L6` (`d<=2` branch-stall model), `L8` (per-thread `at_rate`
+  oversampling), and `L9` (single-pin Manchester Lane-1 reservation), plus 3 stress-discovered
+  edge fixes (`47/47` unit tests, `145/145` differential fuzz RTL pass). Multi-seed blinded
+  benchmark across 5 independent seeds (`20260601, 777, 101, 202, 303`): **300/300 unseen
+  protocols compiled and 300/300 live RTL PASS (100.0%)**, **25/25 concurrent pairs PASS**,
+  and **10/10 boundary probes rejected (100.0% frontier accuracy)**.
+- **Unified `braavos_pair` two-device comparator + drifting DPLL proof (`v02/rtl/braavos_pair.v`,
+  `v02/test/test_v02_paired_dpll.py`):**
+  Integrated `braavos_pair.v` (from upstream `codex/braavos-paired-vliw`) at collision-free
+  CSRs `0x150..0x154` (keeping `ext1` at `0x110..0x117`; full chip `47,349` Yosys cells,
+  `4,309` FFs, 0 latches, 0 Verilator/Icarus warnings, 30-file 4-SRAM `stage_tapeout.py` pass).
+  Verified `5/5` live RTL tests including oppositely drifting 64-byte 10BASE-T Ethernet
+  (`+1.0%` vs `-1.0%`) and 32-byte stuffed USB 1.1 LS (`+1.5%` vs `-1.5%` + 61 EMI spikes
+  rejected by Ext1) lockstep comparisons and single-bit fault localization in a 12-byte SPI
+  verdict burst. Wired `paired_dpll` into `.github/workflows/v02_verify.yaml` (`45/45` cocotb
+  RTL tests passing).
+
 ## v0.3.0-alpha.2 (2026-12-26)
 
 - **Blinded 7D random-protocol benchmark & schedulability frontier (`v02/verif/proto_space_bench.py`):**

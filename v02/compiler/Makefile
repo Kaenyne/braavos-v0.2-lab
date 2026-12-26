@@ -30,6 +30,7 @@ V02_SOURCES = \
 	$(V02_RTL)/ext1_pin_glitch_filter.v \
 	$(V02_RTL)/ext2_thread_xbar_dma.v \
 	$(V02_RTL)/ext3_tcam_auto_fuzzer.v \
+	$(V02_RTL)/braavos_pair.v \
 	$(V02_RTL)/braavos_v02_top.v
 
 VERILOG_SOURCES += $(SRAM_MODEL) $(V01_REUSED) $(V02_SOURCES) $(V02_TEST)/tb_v02.v

@@ -780,6 +780,7 @@ def run_cocotb_suite(
         rtl_dir / "ext1_pin_glitch_filter.v",
         rtl_dir / "ext2_thread_xbar_dma.v",
         rtl_dir / "ext3_tcam_auto_fuzzer.v",
+        rtl_dir / "braavos_pair.v",
         rtl_dir / "braavos_v02_top.v",
         tb_v,
     ]

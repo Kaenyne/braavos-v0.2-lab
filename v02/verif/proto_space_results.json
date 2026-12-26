@@ -77,8 +77,8 @@
     "seeds_count": 5,
     "interior_total": 300,
     "interior_compile_pass": 300,
-    "interior_rtl_pass": 293,
-    "empirical_coverage_rate_pct": 97.67,
+    "interior_rtl_pass": 300,
+    "empirical_coverage_rate_pct": 100.0,
     "boundary_total": 10,
     "boundary_rejected_correctly": 10,
     "boundary_frontier_match": 10,
@@ -86,9 +86,9 @@
     "concurrent_pairs_total": 25,
     "concurrent_pairs_compile_pass": 25,
     "concurrent_pairs_rtl_pass": 25,
-    "compile_elapsed_s": 0.81,
-    "rtl_elapsed_s": 322.12,
-    "total_elapsed_s": 322.97,
+    "compile_elapsed_s": 0.78,
+    "rtl_elapsed_s": 334.41,
+    "total_elapsed_s": 335.3,
     "avg_vliw_words_interior": 20.89,
     "max_vliw_words_interior": 71
   },
@@ -97,8 +97,8 @@
       "seed": 20260601,
       "interior_total": 60,
       "interior_compile_pass": 60,
-      "interior_rtl_pass": 59,
-      "empirical_coverage_rate_pct": 98.33,
+      "interior_rtl_pass": 60,
+      "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
       "boundary_rejected_correctly": 10,
       "boundary_frontier_match": 10,
@@ -106,9 +106,9 @@
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.16,
-      "rtl_elapsed_s": 62.37,
-      "total_elapsed_s": 62.53,
+      "compile_elapsed_s": 0.17,
+      "rtl_elapsed_s": 60.54,
+      "total_elapsed_s": 60.71,
       "avg_vliw_words_interior": 21.3,
       "max_vliw_words_interior": 52
     },
@@ -116,8 +116,8 @@
       "seed": 777,
       "interior_total": 60,
       "interior_compile_pass": 60,
-      "interior_rtl_pass": 58,
-      "empirical_coverage_rate_pct": 96.67,
+      "interior_rtl_pass": 60,
+      "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
       "boundary_rejected_correctly": 10,
       "boundary_frontier_match": 10,
@@ -126,8 +126,8 @@
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
       "compile_elapsed_s": 0.14,
-      "rtl_elapsed_s": 63.14,
-      "total_elapsed_s": 63.28,
+      "rtl_elapsed_s": 66.89,
+      "total_elapsed_s": 67.03,
       "avg_vliw_words_interior": 20.98,
       "max_vliw_words_interior": 57
     },
@@ -135,8 +135,8 @@
       "seed": 101,
       "interior_total": 60,
       "interior_compile_pass": 60,
-      "interior_rtl_pass": 59,
-      "empirical_coverage_rate_pct": 98.33,
+      "interior_rtl_pass": 60,
+      "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
       "boundary_rejected_correctly": 10,
       "boundary_frontier_match": 10,
@@ -145,8 +145,8 @@
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
       "compile_elapsed_s": 0.19,
-      "rtl_elapsed_s": 67.14,
-      "total_elapsed_s": 67.32,
+      "rtl_elapsed_s": 71.95,
+      "total_elapsed_s": 72.14,
       "avg_vliw_words_interior": 22.23,
       "max_vliw_words_interior": 52
     },
@@ -154,8 +154,8 @@
       "seed": 202,
       "interior_total": 60,
       "interior_compile_pass": 60,
-      "interior_rtl_pass": 59,
-      "empirical_coverage_rate_pct": 98.33,
+      "interior_rtl_pass": 60,
+      "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
       "boundary_rejected_correctly": 10,
       "boundary_frontier_match": 10,
@@ -163,9 +163,9 @@
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.2,
-      "rtl_elapsed_s": 65.4,
-      "total_elapsed_s": 65.59,
+      "compile_elapsed_s": 0.16,
+      "rtl_elapsed_s": 69.57,
+      "total_elapsed_s": 69.73,
       "avg_vliw_words_interior": 22.12,
       "max_vliw_words_interior": 71
     },
@@ -173,8 +173,8 @@
       "seed": 303,
       "interior_total": 60,
       "interior_compile_pass": 60,
-      "interior_rtl_pass": 58,
-      "empirical_coverage_rate_pct": 96.67,
+      "interior_rtl_pass": 60,
+      "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
       "boundary_rejected_correctly": 10,
       "boundary_frontier_match": 10,
@@ -183,8 +183,8 @@
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
       "compile_elapsed_s": 0.12,
-      "rtl_elapsed_s": 64.07,
-      "total_elapsed_s": 64.19,
+      "rtl_elapsed_s": 65.46,
+      "total_elapsed_s": 65.59,
       "avg_vliw_words_interior": 17.8,
       "max_vliw_words_interior": 52
     }
@@ -209,7 +209,7 @@
       "pwm": {
         "total": 40,
         "compile_pass": 40,
-        "rtl_pass": 33
+        "rtl_pass": 40
       },
       "nrzi": {
         "total": 45,
@@ -236,22 +236,22 @@
       "12": {
         "total": 37,
         "compile_pass": 37,
-        "rtl_pass": 36
+        "rtl_pass": 37
       },
       "7": {
         "total": 41,
         "compile_pass": 41,
-        "rtl_pass": 40
+        "rtl_pass": 41
       },
       "16": {
         "total": 37,
         "compile_pass": 37,
-        "rtl_pass": 36
+        "rtl_pass": 37
       },
       "10": {
         "total": 51,
         "compile_pass": 51,
-        "rtl_pass": 48
+        "rtl_pass": 51
       },
       "5": {
         "total": 33,
@@ -266,7 +266,7 @@
       "9": {
         "total": 32,
         "compile_pass": 32,
-        "rtl_pass": 31
+        "rtl_pass": 32
       }
     },
     "by_bus_mode": {
@@ -278,7 +278,7 @@
       "half_duplex": {
         "total": 100,
         "compile_pass": 100,
-        "rtl_pass": 93
+        "rtl_pass": 100
       },
       "push_pull": {
         "total": 114,
@@ -295,32 +295,32 @@
       "crc_rand": {
         "total": 52,
         "compile_pass": 52,
-        "rtl_pass": 51
+        "rtl_pass": 52
       },
       "none": {
         "total": 33,
         "compile_pass": 33,
-        "rtl_pass": 32
+        "rtl_pass": 33
       },
       "crc16": {
         "total": 52,
         "compile_pass": 52,
-        "rtl_pass": 51
+        "rtl_pass": 52
       },
       "crc8": {
         "total": 43,
         "compile_pass": 43,
-        "rtl_pass": 41
+        "rtl_pass": 43
       },
       "crc5": {
         "total": 41,
         "compile_pass": 41,
-        "rtl_pass": 40
+        "rtl_pass": 41
       },
       "parity_even": {
         "total": 39,
         "compile_pass": 39,
-        "rtl_pass": 38
+        "rtl_pass": 39
       }
     }
   },
@@ -5584,12 +5584,36 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P40_pwm_ha_7b_msb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [54, 0] != [54, 54]\nassert [54, 0] == [54, 54]",
-        "traceback": "ath_compiler/v02/verif/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [54, 0] != [54, 54]\nassert [54, 0] == [54, 54]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            38,
+            12
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 36,
+          "pulse_widths_clks": [
+            8,
+            24,
+            24,
+            8,
+            24,
+            24,
+            8,
+            8
+          ]
+        },
+        "post": {
+          "rx_words": [
+            54,
+            54
+          ],
+          "crc0_tx": "0x931F"
+        }
       },
       "seed": 20260601
     },
@@ -12599,12 +12623,36 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P34_pwm_ha_10b_msb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [313, 313] != [113, 337]\nassert [313, 313] == [113, 337]",
-        "traceback": "er/v02/verif/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [313, 313] != [113, 337]\nassert [313, 313] == [113, 337]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            289,
+            335
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 123,
+          "pulse_widths_clks": [
+            78,
+            24,
+            78,
+            78,
+            24,
+            78,
+            78,
+            78
+          ]
+        },
+        "post": {
+          "rx_words": [
+            113,
+            337
+          ],
+          "crc0_tx": "0xDEB6"
+        }
       },
       "seed": 777
     },
@@ -12726,12 +12774,36 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P35_pwm_ha_12b_msb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [313, 313] != [437, 1763]\nassert [313, 313] == [437, 1763]",
-        "traceback": "/v02/verif/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [313, 313] != [437, 1763]\nassert [313, 313] == [437, 1763]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            3183,
+            3106
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 126,
+          "pulse_widths_clks": [
+            39,
+            90,
+            90,
+            39,
+            90,
+            90,
+            39,
+            39
+          ]
+        },
+        "post": {
+          "rx_words": [
+            437,
+            1763
+          ],
+          "crc0_tx": "0xB"
+        }
       },
       "seed": 777
     },
@@ -18072,12 +18144,36 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P15_pwm_ha_10b_lsb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [37, 37] != [873, 970]\nassert [37, 37] == [873, 970]",
-        "traceback": "mpiler/v02/verif/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [37, 37] != [873, 970]\nassert [37, 37] == [873, 970]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            994,
+            46
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 108,
+          "pulse_widths_clks": [
+            84,
+            28,
+            84,
+            84,
+            84,
+            28,
+            84,
+            84
+          ]
+        },
+        "post": {
+          "rx_words": [
+            873,
+            970
+          ],
+          "crc0_tx": "0xA3"
+        }
       },
       "seed": 101
     },
@@ -31280,12 +31376,36 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P54_pwm_ha_16b_msb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [2518, 2518] != [49206, 52226]\nassert [2518, 2518] == [49206, 52226]",
-        "traceback": "/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [2518, 2518] != [49206, 52226]\nassert [2518, 2518] == [49206, 52226]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            38252,
+            1758
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 80,
+          "pulse_widths_clks": [
+            16,
+            16,
+            16,
+            52,
+            16,
+            52,
+            16,
+            52
+          ]
+        },
+        "post": {
+          "rx_words": [
+            49206,
+            52226
+          ],
+          "crc0_tx": "0x3"
+        }
       },
       "seed": 202
     },
@@ -39634,12 +39754,36 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P56_pwm_ha_10b_lsb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [895, 81] != [895, 78]\nassert [895, 81] == [895, 78]",
-        "traceback": "mpiler/v02/verif/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [895, 81] != [895, 78]\nassert [895, 81] == [895, 78]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            265,
+            154
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 104,
+          "pulse_widths_clks": [
+            60,
+            24,
+            24,
+            24,
+            60,
+            24,
+            60,
+            24
+          ]
+        },
+        "post": {
+          "rx_words": [
+            895,
+            78
+          ],
+          "crc0_tx": "0x1"
+        }
       },
       "seed": 303
     },
@@ -39758,12 +39902,35 @@
         }
       ],
       "rtl_executed": true,
-      "rtl_pass": false,
+      "rtl_pass": true,
       "rtl_details": {
         "proto_id": "P57_pwm_ha_9b_msb",
-        "passed": false,
-        "error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [383, 383] != [345, 304]\nassert [383, 383] == [345, 304]",
-        "traceback": "er/v02/verif/test_proto_space_rtl.py\", line 1315, in test_wave6a_proto_space_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/worktrees/w7b_math_compiler/v02/verif/test_proto_space_rtl.py\", line 1250, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [383, 383] != [345, 304]\nassert [383, 383] == [345, 304]\n"
+        "passed": true,
+        "wire": {
+          "decoded_tx": [
+            38,
+            78
+          ],
+          "od_violations": 0,
+          "contention_cycles": 0,
+          "clks_per_bit": 132,
+          "pulse_widths_clks": [
+            88,
+            28,
+            28,
+            88,
+            88,
+            88,
+            88,
+            28
+          ]
+        },
+        "post": {
+          "rx_words": [
+            345,
+            304
+          ]
+        }
       },
       "seed": 303
     },

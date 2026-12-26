@@ -2779,6 +2779,7 @@ def run_benchmark(
                 v02_rtl / "ext1_pin_glitch_filter.v",
                 v02_rtl / "ext2_thread_xbar_dma.v",
                 v02_rtl / "ext3_tcam_auto_fuzzer.v",
+                v02_rtl / "braavos_pair.v",
                 v02_rtl / "braavos_v02_top.v",
                 v02_test / "tb_v02.v",
             ]
