@@ -74,7 +74,7 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols novel dpll_ext chaos paired_dpll hft_real
+.PHONY: protocols novel dpll_ext chaos paired_dpll hft_real interop
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
@@ -92,3 +92,6 @@ paired_dpll:
 
 hft_real:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_hft_real_protos
+
+interop:
+	$(MAKE) -f Makefile.interop WAVES=$(WAVES)

@@ -1,0 +1,67 @@
+# Makefile for BRAAVOS Third-Party Open-Source Verilog IP Interoperability Suite
+# Runs unmodified MIT-licensed third-party Verilog protocol IP cores directly
+# against tt_um_lucasew0_braavos_v02 pins in iverilog + cocotb:
+#   make -f Makefile.interop           # Run full interop suite (WAVES=0 recommended for speed)
+#   make -f Makefile.interop WAVES=0   # Fast run without FST waveform dump
+SIM ?= icarus
+FST ?= -fst
+WAVES ?= 0
+TOPLEVEL_LANG ?= verilog
+
+REPO_ROOT  = $(abspath $(CURDIR)/../..)
+V01_SRC    = $(REPO_ROOT)/src
+V02_RTL    = $(REPO_ROOT)/v02/rtl
+SRAM_DIR   = $(REPO_ROOT)/test/sram_model
+TP_DIR     = $(CURDIR)/third_party
+
+# Third-party unmodified MIT-licensed Verilog IP cores (compiled before BRAAVOS
+# RTL because verilog-uart and verilog-i2c do not set `default_nettype).
+THIRD_PARTY_SOURCES = \
+	$(TP_DIR)/verilog-uart/uart_tx.v \
+	$(TP_DIR)/verilog-uart/uart_rx.v \
+	$(TP_DIR)/verilog-uart/uart.v \
+	$(TP_DIR)/verilog-i2c/i2c_master.v \
+	$(TP_DIR)/verilog-i2c/i2c_slave.v \
+	$(TP_DIR)/verilog-ethernet/lfsr.v \
+	$(TP_DIR)/verilog-ethernet/axis_gmii_rx.v \
+	$(TP_DIR)/spi-master/SPI_Master.v \
+	$(TP_DIR)/spi-master/SPI_Master_With_Single_CS.v
+
+SRAM_MODEL = \
+	$(SRAM_DIR)/RM_IHPSG13_1P_512x16_c2_bm_bist.v \
+	$(SRAM_DIR)/RM_IHPSG13_1P_core_behavioral_bm_bist.v
+
+V01_REUSED = \
+	$(V01_SRC)/braavos_host_spi.v \
+	$(V01_SRC)/braavos_fifo.v \
+	$(V01_SRC)/braavos_crc.v \
+	$(V01_SRC)/braavos_byte_engine.v \
+	$(V01_SRC)/sram_bb.v
+
+V02_SOURCES = \
+	$(V02_RTL)/braavos_v02_barrel_core.v \
+	$(V02_RTL)/braavos_v02_pin_fe.v \
+	$(V02_RTL)/braavos_v02_la_fuzzer.v \
+	$(V02_RTL)/braavos_v02_dpll.v \
+	$(V02_RTL)/ext1_pin_glitch_filter.v \
+	$(V02_RTL)/ext2_thread_xbar_dma.v \
+	$(V02_RTL)/ext3_tcam_auto_fuzzer.v \
+	$(V02_RTL)/braavos_pair.v \
+	$(V02_RTL)/braavos_v02_top.v
+
+SIM_BUILD        = sim_build/interop
+COMPILE_ARGS    += -g2005 -DFUNCTIONAL -DSIM -I$(V02_RTL)
+
+ifeq ($(WAVES),1)
+COMPILE_ARGS    += -DDUMP_FST
+endif
+
+VERILOG_SOURCES += $(THIRD_PARTY_SOURCES)
+VERILOG_SOURCES += $(SRAM_MODEL)
+VERILOG_SOURCES += $(V01_REUSED) $(V02_SOURCES)
+VERILOG_SOURCES += $(CURDIR)/tb_v02_interop.v
+
+TOPLEVEL             = tb_v02_interop
+COCOTB_TEST_MODULES ?= test_v02_interop
+
+include $(shell cocotb-config --makefiles)/Makefile.sim
