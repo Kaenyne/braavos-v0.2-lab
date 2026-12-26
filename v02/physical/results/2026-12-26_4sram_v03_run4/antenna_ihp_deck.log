@@ -1,0 +1,70 @@
+26-Dec-2026 16:16:40 | INFO    | KLayout version detected: 0.30.8
+26-Dec-2026 16:16:40 | INFO    | Using DRC JSON file: /home/builder/ttsetup/pdk/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.tech/klayout/python/sg13cmos5l_pycell_lib/sg13cmos5l_tech_mod.json
+26-Dec-2026 16:16:40 | INFO    | Running IHP-SG13CMOS5L antenna checks on design /home/builder/tt_braavos_v03_run4/runs/wokwi/final/gds/tt_um_lucasew0_braavos_v02.gds, topcell: tt_um_lucasew0_braavos_v02
+2026-12-26 16:16:40 -0500: Memory Usage (406584K) : Starting running IHP-SG13CMOS5L Klayout DRC antenna runset on /home/builder/tt_braavos_v03_run4/runs/wokwi/final/gds/tt_um_lucasew0_braavos_v02.gds
+2026-12-26 16:16:40 -0500: Memory Usage (406748K) : Ruby Version for klayout: 3.4.9
+2026-12-26 16:16:41 -0500: Memory Usage (442768K) : Loading database to memory is complete.
+2026-12-26 16:16:41 -0500: Memory Usage (442768K) : IHP-SG13CMOS5L Klayout DRC antenna runset output at: /home/builder/ant4/tt_um_lucasew0_braavos_v02_tt_um_lucasew0_braavos_v02_antenna.lyrdb
+2026-12-26 16:16:41 -0500: Memory Usage (442768K) : Evaluate switches.
+2026-12-26 16:16:41 -0500: Memory Usage (442768K) : KLayout will use 8 thread(s) in tiling mode.
+2026-12-26 16:16:41 -0500: Memory Usage (442768K) : deep mode is enabled for antenna table.
+2026-12-26 16:16:41 -0500: Memory Usage (442768K) : Read in polygons from layers.
+2026-12-26 16:16:42 -0500: Memory Usage (465224K) : Total no. of polygons in the design is 10412225
+2026-12-26 16:16:42 -0500: Memory Usage (465224K) : Loaded TECH DRC rules values from /home/builder/ttsetup/pdk/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.tech/klayout/python/sg13cmos5l_pycell_lib/sg13cmos5l_tech_mod.json
+2026-12-26 16:16:42 -0500: Memory Usage (465224K) : Loaded default DRC rules values from /home/builder/ttsetup/pdk/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26/ihp-sg13cmos5l/libs.tech/klayout/tech/drc/rule_decks/sg13cmos5l_tech_default.json
+2026-12-26 16:16:42 -0500: Memory Usage (460260K) : Total area of the design is 1225257.0624 um^2.
+2026-12-26 16:16:42 -0500: Memory Usage (460260K) : The design dimensions are 1724.16 um * 710.64 um.
+2026-12-26 16:16:42 -0500: Memory Usage (460260K) : Starting general IHP-SG13CMOS5L derivations.
+2026-12-26 16:16:51 -0500: Memory Usage (654420K) : Starting IHP-SG13CMOS5L DRC rules.
+2026-12-26 16:16:51 -0500: Memory Usage (654420K) : Starting 7.1 Antenna Rules table
+2026-12-26 16:16:51 -0500: Memory Usage (654548K) : Executing rule Ant.a
+2026-12-26 16:16:52 -0500: Memory Usage (756820K) : Executing rule Ant.c
+2026-12-26 16:16:52 -0500: Memory Usage (756820K) : Starting cumulative antenna ratio calculations
+2026-12-26 16:16:52 -0500: Memory Usage (756820K) : Evaluating metal1_drw ratio
+2026-12-26 16:16:59 -0500: Memory Usage (929012K) : Evaluating via1_drw ratio
+2026-12-26 16:17:05 -0500: Memory Usage (936564K) : Evaluating metal2_drw ratio
+2026-12-26 16:17:14 -0500: Memory Usage (1081404K) : Evaluating via2_drw ratio
+2026-12-26 16:17:24 -0500: Memory Usage (1094820K) : Evaluating metal3_drw ratio
+2026-12-26 16:17:36 -0500: Memory Usage (1156260K) : Evaluating via3_drw ratio
+2026-12-26 16:17:48 -0500: Memory Usage (1145952K) : Evaluating metal4_drw ratio
+2026-12-26 16:18:02 -0500: Memory Usage (1161228K) : Evaluating topvia1_drw ratio
+2026-12-26 16:18:16 -0500: Memory Usage (1171220K) : Evaluating topmetal1_drw ratio
+2026-12-26 16:18:30 -0500: Memory Usage (1179812K) : Evaluating diode presence
+2026-12-26 16:18:34 -0500: Memory Usage (1196352K) : Creating base layer with all individual ratios and diode flag
+2026-12-26 16:18:49 -0500: Memory Usage (1763508K) : Executing rules Ant.b and Ant.e
+2026-12-26 16:18:49 -0500: Memory Usage (1763508K) : Executing Ant.b_Metal1
+2026-12-26 16:18:49 -0500: Memory Usage (1694940K) : Executing Ant.e_Metal1
+2026-12-26 16:18:50 -0500: Memory Usage (1694940K) : Evaluating cumulative ratio after Metal2
+2026-12-26 16:18:52 -0500: Memory Usage (1694940K) : Executing Ant.b_Metal2
+2026-12-26 16:18:52 -0500: Memory Usage (1694940K) : Executing Ant.e_Metal2
+2026-12-26 16:18:52 -0500: Memory Usage (1694940K) : Evaluating cumulative ratio after Metal3
+2026-12-26 16:18:54 -0500: Memory Usage (1694940K) : Executing Ant.b_Metal3
+2026-12-26 16:18:54 -0500: Memory Usage (1694940K) : Executing Ant.e_Metal3
+2026-12-26 16:18:55 -0500: Memory Usage (1694940K) : Evaluating cumulative ratio after Metal4
+2026-12-26 16:18:57 -0500: Memory Usage (1694940K) : Executing Ant.b_Metal4
+2026-12-26 16:18:57 -0500: Memory Usage (1694940K) : Executing Ant.e_Metal4
+2026-12-26 16:18:57 -0500: Memory Usage (1694940K) : Evaluating cumulative ratio after TopMetal1
+2026-12-26 16:18:59 -0500: Memory Usage (1724892K) : Executing Ant.b_TopMetal1
+2026-12-26 16:19:00 -0500: Memory Usage (1724892K) : Executing Ant.e_TopMetal1
+2026-12-26 16:19:00 -0500: Memory Usage (1724892K) : Executing rules Ant.d and Ant.f
+2026-12-26 16:19:00 -0500: Memory Usage (1724892K) : Evaluating cumulative ratio after Via1
+2026-12-26 16:19:02 -0500: Memory Usage (1872604K) : Executing Ant.d_Via1
+2026-12-26 16:19:02 -0500: Memory Usage (1872604K) : Executing Ant.f_Via1
+2026-12-26 16:19:02 -0500: Memory Usage (1872604K) : Evaluating cumulative ratio after Via2
+2026-12-26 16:19:05 -0500: Memory Usage (2036828K) : Executing Ant.d_Via2
+2026-12-26 16:19:05 -0500: Memory Usage (2036828K) : Executing Ant.f_Via2
+2026-12-26 16:19:05 -0500: Memory Usage (2036828K) : Evaluating cumulative ratio after Via3
+2026-12-26 16:19:08 -0500: Memory Usage (2210652K) : Executing Ant.d_Via3
+2026-12-26 16:19:08 -0500: Memory Usage (2210652K) : Executing Ant.f_Via3
+2026-12-26 16:19:09 -0500: Memory Usage (2210652K) : Evaluating cumulative ratio after TopVia1
+2026-12-26 16:19:11 -0500: Memory Usage (2391388K) : Executing Ant.d_TopVia1
+2026-12-26 16:19:12 -0500: Memory Usage (2391388K) : Executing Ant.f_TopVia1
+2026-12-26 16:19:12 -0500: Memory Usage (2391388K) : Executing rule Ant.g
+2026-12-26 16:19:13 -0500: Memory Usage (2413532K) : Executing rule Ant.h
+2026-12-26 16:19:14 -0500: Memory Usage (2438108K) : Executing rule Ant.i
+26-Dec-2026 16:19:20 | INFO    | Completed running Antenna checks.
+26-Dec-2026 16:19:20 | INFO    | =====================================================================================
+26-Dec-2026 16:19:20 | INFO    | KLayout DRC Check Passed: No DRC violations detected in the layout.
+26-Dec-2026 16:19:20 | INFO    | =====================================================================================
+26-Dec-2026 16:19:20 | INFO    | Total DRC Run time: 160.32 seconds (including execution, analysis, and reporting)
+antenna deck exit 0

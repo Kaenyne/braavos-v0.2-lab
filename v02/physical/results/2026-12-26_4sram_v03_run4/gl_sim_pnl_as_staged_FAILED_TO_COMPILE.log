@@ -1,0 +1,25 @@
+make: Entering directory '/home/builder/tt_braavos_v03_run4/test'
+rm -f results.xml
+mkdir -p /home/builder/tt_braavos_v03_run4/test/sim_build/gl
+/usr/bin/iverilog -o /home/builder/tt_braavos_v03_run4/test/sim_build/gl/sim.vvp -s tb -g2012 -g2005 -DFUNCTIONAL -DSIM -DGL_TEST -DUSE_POWER_PINS -I/home/builder/tt_braavos_v03_run4/src -f /home/builder/tt_braavos_v03_run4/test/sim_build/gl/cmds.f  /home/builder/tt_braavos_v03_run4/test/sram_model/RM_IHPSG13_1P_512x16_c2_bm_bist.v /home/builder/tt_braavos_v03_run4/test/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v /home/builder/ttsetup/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v /home/builder/ttsetup/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v /home/builder/ttsetup/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v /home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v /home/builder/tt_braavos_v03_run4/test/tb.v
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:355911: error: port ``VSS!'' is not a port of u_be_sram.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:355911: error: port ``VDD!'' is not a port of u_be_sram.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:355911: error: port ``VDDARRAY!'' is not a port of u_be_sram.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356211: error: port ``VSS!'' is not a port of u_core.u_code_sram_hi.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356211: error: port ``VDD!'' is not a port of u_core.u_code_sram_hi.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356211: error: port ``VDDARRAY!'' is not a port of u_core.u_code_sram_hi.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356511: error: port ``VSS!'' is not a port of u_core.u_code_sram_lo.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356511: error: port ``VDD!'' is not a port of u_core.u_code_sram_lo.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356511: error: port ``VDDARRAY!'' is not a port of u_core.u_code_sram_lo.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356811: error: port ``VSS!'' is not a port of u_la_fuzz.u_la_sram.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356811: error: port ``VDD!'' is not a port of u_la_fuzz.u_la_sram.
+/home/builder/tt_braavos_v03_run4/test/gate_level_netlist.v:356811: error: port ``VDDARRAY!'' is not a port of u_la_fuzz.u_la_sram.
+/home/builder/tt_braavos_v03_run4/test/tb.v:41: error: expression not valid as argument to inout port: 1'd1
+/home/builder/tt_braavos_v03_run4/test/tb.v:41: error: Inout port expression must support continuous assignment.
+/home/builder/tt_braavos_v03_run4/test/tb.v:41:      : Port 4 (VPWR) of tt_um_lucasew0_braavos_v02 is connected to 1'd1
+/home/builder/tt_braavos_v03_run4/test/tb.v:42: error: expression not valid as argument to inout port: 1'd0
+/home/builder/tt_braavos_v03_run4/test/tb.v:42: error: Inout port expression must support continuous assignment.
+/home/builder/tt_braavos_v03_run4/test/tb.v:42:      : Port 5 (VGND) of tt_um_lucasew0_braavos_v02 is connected to 1'd0
+14 error(s) during elaboration.
+make: *** [/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb_tools/makefiles/simulators/Makefile.icarus:54: /home/builder/tt_braavos_v03_run4/test/sim_build/gl/sim.vvp] Error 14
+make: Leaving directory '/home/builder/tt_braavos_v03_run4/test'

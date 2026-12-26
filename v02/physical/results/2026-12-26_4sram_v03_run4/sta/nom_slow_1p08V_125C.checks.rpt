@@ -1,0 +1,181 @@
+max slew
+
+Pin                                        Limit        Slew       Slack
+------------------------------------------------------------------------
+_37431_/A1                              0.750000    1.155098   -0.405098 (VIOLATED)
+_37427_/Y                               0.750000    1.152387   -0.402387 (VIOLATED)
+_28634_/B                               0.750000    1.150651   -0.400651 (VIOLATED)
+_28624_/Y                               0.750000    1.150146   -0.400146 (VIOLATED)
+_27900_/B                               0.750000    1.115375   -0.365375 (VIOLATED)
+_27889_/Y                               0.750000    1.114295   -0.364295 (VIOLATED)
+wire3502/A                              0.750000    0.964817   -0.214818 (VIOLATED)
+fanout3498/A                            0.750000    0.964570   -0.214570 (VIOLATED)
+_36773_/Y                               0.750000    0.964550   -0.214550 (VIOLATED)
+_26903_/C                               0.750000    0.917462   -0.167462 (VIOLATED)
+_26899_/Y                               0.750000    0.917329   -0.167329 (VIOLATED)
+_27179_/B                               0.750000    0.863909   -0.113909 (VIOLATED)
+_27163_/Y                               0.750000    0.863687   -0.113687 (VIOLATED)
+_29004_/A                               0.750000    0.850038   -0.100038 (VIOLATED)
+_28978_/Y                               0.750000    0.846652   -0.096652 (VIOLATED)
+_49061_/A                               0.750000    0.845865   -0.095865 (VIOLATED)
+_42228_/A                               0.750000    0.845346   -0.095346 (VIOLATED)
+_44466_/A                               0.750000    0.845340   -0.095341 (VIOLATED)
+fanout1678/A                            0.750000    0.844948   -0.094948 (VIOLATED)
+fanout1679/X                            0.750000    0.844899   -0.094899 (VIOLATED)
+_26904_/C                               0.750000    0.796295   -0.046295 (VIOLATED)
+_26893_/Y                               0.750000    0.796267   -0.046267 (VIOLATED)
+_27887_/B1                              0.750000    0.793375   -0.043375 (VIOLATED)
+_27886_/Y                               0.750000    0.793322   -0.043322 (VIOLATED)
+_28947_/C                               0.750000    0.765595   -0.015595 (VIOLATED)
+_28943_/Y                               0.750000    0.765330   -0.015330 (VIOLATED)
+wire837/A                               0.750000    0.763631   -0.013631 (VIOLATED)
+_27301_/Y                               0.750000    0.763474   -0.013474 (VIOLATED)
+_48946_/A1                              0.750000    0.755966   -0.005966 (VIOLATED)
+_42277_/A_N                             0.750000    0.755920   -0.005920 (VIOLATED)
+_42290_/B2                              0.750000    0.755838   -0.005838 (VIOLATED)
+max_cap4216/A                           0.750000    0.753073   -0.003073 (VIOLATED)
+_49492_/Q                               0.750000    0.753024   -0.003024 (VIOLATED)
+
+max fanout
+
+Pin                                   Limit Fanout  Slack
+---------------------------------------------------------
+wire17378/X                               8      9        (VIOLATED)
+
+
+
+===========================================================================
+report_parasitic_annotation -report_unannotated
+============================================================================
+Found 120 unannotated drivers.
+ ena
+ clkload0/X
+ clkload1/X
+ clkload10/X
+ clkload100/X
+ clkload101/X
+ clkload102/X
+ clkload103/X
+ clkload104/X
+ clkload105/X
+ clkload106/X
+ clkload107/X
+ clkload108/X
+ clkload109/X
+ clkload11/X
+ clkload110/X
+ clkload111/X
+ clkload112/X
+ clkload113/Y
+ clkload114/X
+ clkload115/Y
+ clkload116/Y
+ clkload117/Y
+ clkload118/Y
+ clkload12/X
+ clkload13/X
+ clkload14/X
+ clkload15/X
+ clkload16/X
+ clkload17/X
+ clkload18/X
+ clkload19/X
+ clkload2/X
+ clkload20/X
+ clkload21/X
+ clkload22/X
+ clkload23/X
+ clkload24/X
+ clkload25/X
+ clkload26/X
+ clkload27/X
+ clkload28/X
+ clkload29/X
+ clkload3/X
+ clkload30/X
+ clkload31/X
+ clkload32/X
+ clkload33/X
+ clkload34/X
+ clkload35/X
+ clkload36/X
+ clkload37/X
+ clkload38/X
+ clkload39/X
+ clkload4/X
+ clkload40/X
+ clkload41/X
+ clkload42/X
+ clkload43/X
+ clkload44/X
+ clkload45/X
+ clkload46/X
+ clkload47/X
+ clkload48/X
+ clkload49/X
+ clkload5/X
+ clkload50/X
+ clkload51/X
+ clkload52/X
+ clkload53/X
+ clkload54/X
+ clkload55/X
+ clkload56/X
+ clkload57/X
+ clkload58/X
+ clkload59/X
+ clkload6/X
+ clkload60/X
+ clkload61/X
+ clkload62/X
+ clkload63/X
+ clkload64/X
+ clkload65/X
+ clkload66/X
+ clkload67/X
+ clkload68/X
+ clkload69/X
+ clkload7/X
+ clkload70/X
+ clkload71/X
+ clkload72/X
+ clkload73/X
+ clkload74/X
+ clkload75/X
+ clkload76/X
+ clkload77/X
+ clkload78/X
+ clkload79/X
+ clkload8/X
+ clkload80/X
+ clkload81/X
+ clkload82/X
+ clkload83/X
+ clkload84/X
+ clkload85/X
+ clkload86/X
+ clkload87/X
+ clkload88/X
+ clkload89/X
+ clkload9/X
+ clkload90/X
+ clkload91/X
+ clkload92/X
+ clkload93/X
+ clkload94/X
+ clkload95/X
+ clkload96/X
+ clkload97/X
+ clkload98/X
+ clkload99/X
+Found 0 partially unannotated drivers.
+
+===========================================================================
+max slew violation count 33
+max fanout violation count 1
+max cap violation count 0
+============================================================================
+
+===========================================================================
+check_setup -verbose -unconstrained_endpoints -multiple_clock -no_clock -no_input_delay -loops -generated_clocks
+===========================================================================

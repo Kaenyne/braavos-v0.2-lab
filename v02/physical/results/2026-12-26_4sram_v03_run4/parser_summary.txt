@@ -1,0 +1,15 @@
+=== LIBRELANE PHYSICAL SUMMARY [FAIL] :: wokwi ===
+Area/Route : util=70.4% (stdcell=65.2%) | insts=91,050 | WL=2166160 um
+Timing (STA):
+  [MET] nom_fast_1p32V_m40C    setup WNS=+9.995 ns TNS=+0.000 ns | hold WNS=+0.035 ns TNS=+0.000 ns
+  [MET] nom_slow_1p08V_125C    setup WNS=+0.893 ns TNS=+0.000 ns | hold WNS=+0.444 ns TNS=+0.000 ns
+  [MET] nom_typ_1p20V_25C      setup WNS=+6.749 ns TNS=+0.000 ns | hold WNS=+0.181 ns TNS=+0.000 ns
+Top-5 Timing Paths (Setup + Hold):
+  1. [MET     ] +0.893ns (nom_slow_1p08V_125C/max) _49876_ -> _49104_
+  2. [MET     ] +1.163ns (nom_slow_1p08V_125C/max) _50406_ -> _49218_
+  3. [MET     ] +1.163ns (nom_slow_1p08V_125C/max) _49876_ -> _49094_
+  4. [MET     ] +0.035ns (nom_fast_1p32V_m40C/min) _50219_ -> _50219_
+  5. [MET     ] +0.111ns (nom_fast_1p32V_m40C/min) _51402_ -> _51402_
+DRV/Checks : FlowErr=0 | SynthChk=0 | MaxSlew=33 | MaxFanout=1 | MaxCap=0
+Sign-Off   : RouteDRC=0 | KLayoutDRC=SKIPPED | Antenna=1 | LVS=0 | MagicOvlp=104
+PDN/IR-Drop: Stripes=VPWR=49 / VGND=48 | VDD=0.28mV GND=0.24mV | Conn=OK (errs=0)
