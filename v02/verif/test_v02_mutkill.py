@@ -975,3 +975,104 @@ async def test_mk07_ext3_corners(dut):
     st_sdone = await host.read(D.csr_addr(D.EXT3_STAT))
     assert (st_sdone & (1 << 12)) != 0, f"Ext 3 stretch_sync did not finish after SCL low: STAT=0x{st_sdone:04X}"
 
+
+# =============================================================================
+# MK8: Paired VLIW Lockstep Comparator (`braavos_pair.v`) Corners
+#      (Equal Match Count, Fault 1 Mismatch + Subsequent Freeze, Reconfigure
+#       Clear, Fault 2 Same-Thread Overrun, Fault 3 Exact Skew Boundary G=W+1/W+2)
+# =============================================================================
+@cocotb.test()
+async def test_mk08_braavos_pair_corners(dut):
+    host = await reset_dut(dut)
+    no_ap = (15 << 0) | (15 << 4) | (1 << 8)  # 16b LSB-first, autopush=0
+
+    # Release uio[0..1] on chip side and drive external known values via uio_ext_oe/val
+    await host.write(D.csr_addr(D.PINSEL_BASE + 0), 0)
+    await host.write(D.csr_addr(D.PINSEL_BASE + 1), 0)
+    dut.uio_ext_oe.value = 0x3
+    dut.uio_ext_val.value = 0x3  # both uio[0]=1 and uio[1]=1 -> SAMP_L0 yields 0x8000
+
+    async def set_wheel_en(slots, en: bool):
+        tdm_cfg, w0, w1 = D.pack_wheel(slots)
+        if not en:
+            tdm_cfg &= ~(1 << 3)
+        await host.write(D.csr_addr(D.TDM_WHEEL0), [w0, w1])
+        await host.write(D.csr_addr(D.TDM_CFG), tdm_cfg)
+
+    async def run_pair_prog(p0: V02Asm, p1: V02Asm, win: int, en: bool = True, start_mask: int = 0x3, clks: int = 80):
+        await set_wheel_en([0, 1, 2, 3], False)
+        await host.write(D.csr_addr(D.G_CTRL), 0x00F0)
+        await host.load_program(0, p0)
+        await host.load_program(1, p1)
+        for tid in (0, 1):
+            await host.write(D.thr_csr(tid, D.T_SHIFT), no_ap)
+            await host.write(D.thr_csr(tid, D.T_LANEIN0), tid)
+            await host.write(D.thr_csr(tid, D.T_PC_CFG), 0)
+        await host.write(D.csr_addr(D.PAIR_CTRL), ((win & 0xFF) << 8) | (1 if en else 0))
+        await host.write(D.csr_addr(D.G_CTRL), start_mask)
+        await set_wheel_en([0, 1, 2, 3], True)
+        await ClockCycles(dut.clk, clks)
+        return await host.read(D.csr_addr(D.PAIR_STATUS), n=4)
+
+    # 1. Two matching pairs -> count==2, fault==0 (kills PAIR_COUNT_NO_INC & PAIR_DATA_CMP_INV)
+    p_two_eq = V02Asm()
+    p_two_eq.insn(rx="SAMP_L0")
+    p_two_eq.insn(rx="PUSH")
+    p_two_eq.insn(rx="SAMP_L0")
+    p_two_eq.insn(rx="PUSH")
+    p_two_eq.halt()
+
+    st, cnt, w1, w2 = await run_pair_prog(p_two_eq, p_two_eq, win=16)
+    assert (st & 0x3) == 0 and (st & 0x4) != 0 and cnt == 2, f"Pair equal failed: st=0x{st:04X} cnt={cnt}"
+
+    # 2. Fault 1 mismatch followed by a second pair with distinct words (0xC000 vs 0x0000):
+    #    1st pair pushes 0x8000 vs 0x0000 (mismatch), 2nd pair samples twice -> 0xC000 vs 0x0000.
+    #    MUST stay frozen at fault==1, count==0, w1==0x8000, w2==0x0000 (kills PAIR_FAULT_NO_FREEZE)
+    p_mis_then_diff = V02Asm()
+    p_mis_then_diff.insn(rx="SAMP_L0")
+    p_mis_then_diff.insn(rx="PUSH")
+    p_mis_then_diff.insn(rx="SAMP_L0")
+    p_mis_then_diff.insn(rx="SAMP_L0")
+    p_mis_then_diff.insn(rx="PUSH")
+    p_mis_then_diff.halt()
+
+    dut.uio_ext_val.value = 0x1  # uio[0]=1, uio[1]=0
+    st, cnt, w1, w2 = await run_pair_prog(p_mis_then_diff, p_mis_then_diff, win=16)
+    assert (st & 0x3) == 1 and cnt == 0 and w1 == 0x8000 and w2 == 0x0000, (
+        f"Pair Fault1 freeze failed: st=0x{st:04X} cnt={cnt} w1=0x{w1:04X} w2=0x{w2:04X}"
+    )
+
+    # 3. Reconfigure via PAIR_CTRL MUST clear latched fault & count (kills PAIR_CFG_NO_CLR)
+    await host.write(D.csr_addr(D.PAIR_CTRL), (16 << 8) | 1)
+    st_clr, cnt_clr, w1_clr, w2_clr = await host.read(D.csr_addr(D.PAIR_STATUS), n=4)
+    assert (st_clr & 0x3) == 0 and cnt_clr == 0 and w1_clr == 0 and w2_clr == 0, (
+        f"Pair configure clear failed: st=0x{st_clr:04X} cnt={cnt_clr}"
+    )
+
+    # 4. Fault 2 same-thread overrun: T0 pushes twice while T1 does not run (kills PAIR_SAME_TID_OFF)
+    dut.uio_ext_val.value = 0x3
+    p_idle = V02Asm()
+    p_idle.halt()
+    st, cnt, w1, w2 = await run_pair_prog(p_two_eq, p_idle, win=64, start_mask=0x1)
+    assert (st & 0x3) == 2 and cnt == 0, f"Pair Fault2 overrun failed: st=0x{st:04X} cnt={cnt}"
+
+    # 5. Fault 3 exact skew boundary: T0 commits at clk 6, T1 (dly=2) at clk 15 => gap G=9.
+    #    W=8 accepts G<=9 (fault=0, cnt=1); W=7 rejects G=9 (fault=3, cnt=0, kills PAIR_DEADLINE_OFF1).
+    p_t0 = V02Asm()
+    p_t0.insn(rx="SAMP_L0")
+    p_t0.insn(rx="PUSH")
+    p_t0.halt()
+
+    p_t1_d2 = V02Asm()
+    p_t1_d2.insn(rx="SAMP_L0", dly=2)
+    p_t1_d2.insn(rx="PUSH")
+    p_t1_d2.halt()
+
+    st_ok, cnt_ok, _, _ = await run_pair_prog(p_t0, p_t1_d2, win=8)
+    assert (st_ok & 0x3) == 0 and cnt_ok == 1, f"Pair W=8 boundary failed: st=0x{st_ok:04X} cnt={cnt_ok}"
+    st_f3, cnt_f3, w1_f3, w2_f3 = await run_pair_prog(p_t0, p_t1_d2, win=7)
+    assert (st_f3 & 0x3) == 3 and cnt_f3 == 0 and w1_f3 == 0x8000 and w2_f3 == 0, (
+        f"Pair W=7 Fault3 deadline failed: st=0x{st_f3:04X} cnt={cnt_f3} w1=0x{w1_f3:04X} w2=0x{w2_f3:04X}"
+    )
+
+

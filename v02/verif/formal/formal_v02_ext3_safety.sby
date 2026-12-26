@@ -1,0 +1,16 @@
+[options]
+mode bmc
+depth 14
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -I. ext3_tcam_auto_fuzzer.v
+read_verilog -formal -I. formal_v02_ext3_safety.v
+prep -top formal_v02_ext3_safety
+
+[files]
+../../rtl/braavos_v02_defs.vh
+../../rtl/ext3_tcam_auto_fuzzer.v
+formal_v02_ext3_safety.v

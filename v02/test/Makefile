@@ -8,7 +8,11 @@
 SIM ?= icarus
 FST ?= -fst
 WAVES ?= 1
+POWERUP_SEED ?= 1
+USE_POWER_PINS ?= 0
 TOPLEVEL_LANG ?= verilog
+export POWERUP_SEED
+export GATES
 
 REPO_ROOT = $(abspath $(CURDIR)/../..)
 V01_SRC   = $(REPO_ROOT)/src
@@ -56,14 +60,19 @@ else
 # Gate-level simulation (matches test/Makefile and tt-gds-action gl_test):
 SIM_BUILD        = sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
+ifeq ($(USE_POWER_PINS),1)
+COMPILE_ARGS    += -DUSE_POWER_PINS
+endif
+PLUSARGS        += +POWERUP_SEED=$(POWERUP_SEED)
 PDK             ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX  = $(patsubst ihp-%,%,$(PDK))
 PDK_LIBS_REF     = $(PDK_ROOT)/$(PDK)/libs.ref
+GL_NETLIST      ?= $(CURDIR)/gate_level_netlist.v
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREFIX)_io.v
 # Newer PDK versions ship the UDP (user-defined primitive) models in a separate file
 VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_udp.v)
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_stdcell.v
-VERILOG_SOURCES += $(CURDIR)/gate_level_netlist.v
+VERILOG_SOURCES += $(GL_NETLIST)
 
 endif
 
@@ -74,7 +83,7 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols novel dpll_ext chaos paired_dpll
+.PHONY: protocols novel dpll_ext chaos paired_dpll gl_randinit
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
@@ -89,3 +98,7 @@ chaos:
 
 paired_dpll:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_paired_dpll
+
+gl_randinit:
+	PYTHONPATH="$(REPO_ROOT)/v02/verif:$(REPO_ROOT)/v02/sw:$(REPO_ROOT)/v02/spec:$$PYTHONPATH" \
+		$(MAKE) COCOTB_TEST_MODULES=test_v02_gl_randinit

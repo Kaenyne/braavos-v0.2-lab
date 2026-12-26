@@ -1,0 +1,16 @@
+[options]
+mode bmc
+depth 8
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -I. ext2_thread_xbar_dma.v
+read_verilog -formal -I. formal_v02_ext2_dma.v
+prep -top formal_v02_ext2_dma
+
+[files]
+../../rtl/braavos_v02_defs.vh
+../../rtl/ext2_thread_xbar_dma.v
+formal_v02_ext2_dma.v

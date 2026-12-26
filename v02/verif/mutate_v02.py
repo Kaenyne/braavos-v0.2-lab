@@ -442,6 +442,7 @@ MUTANTS: List[MutantSpec] = [
         description="Remove positive +511 10-bit saturation clamp on freq_trim (allows wrap to -512)",
         find="  wire [9:0]  trim_inc_sat = (trim_inc[10:9] == 2'b01) ? 10'h1FF : trim_inc[9:0];",
         replace="  wire [9:0]  trim_inc_sat = trim_inc[9:0];",
+        formal_proof="proof8a_dpll_trim_sat_pos_unbounded",
     ),
     MutantSpec(
         id="DPLL_TRIM_SAT_NEG_OFF",
@@ -450,6 +451,7 @@ MUTANTS: List[MutantSpec] = [
         description="Remove negative -512 10-bit saturation clamp on freq_trim (allows wrap to +511)",
         find="  wire [9:0]  trim_dec_sat = (trim_dec[10:9] == 2'b10) ? 10'h200 : trim_dec[9:0];",
         replace="  wire [9:0]  trim_dec_sat = trim_dec[9:0];",
+        formal_proof="proof8b_dpll_trim_sat_neg_unbounded",
     ),
     MutantSpec(
         id="DPLL_MANCH_WIN_OFF",
@@ -634,6 +636,7 @@ MUTANTS: List[MutantSpec] = [
         description="Freeze RX->SRAM remaining word counter decrement (never finishes burst)",
         find="              dma_issue_rem  <= dma_issue_rem - 10'd1;",
         replace="              dma_issue_rem  <= dma_issue_rem;",
+        formal_proof="proof9a_ext2_dma_bounds_cons_bmc8",
     ),
     MutantSpec(
         id="EXT2_DMA_DONE_FLAG_OFF",
@@ -686,6 +689,7 @@ MUTANTS: List[MutantSpec] = [
         description="Break EXT3_FMODE_FORCE_Z tri-state override (drives oe=1 instead of 0)",
         find="            EXT3_FMODE_FORCE_Z: begin\n              top_uio_oe[k]  = 1'b0;",
         replace="            EXT3_FMODE_FORCE_Z: begin\n              top_uio_oe[k]  = 1'b1;",
+        formal_proof="proof10a_ext3_od_safety_unbounded",
     ),
     MutantSpec(
         id="EXT3_STRETCH_SYNC_OFF",
@@ -694,6 +698,7 @@ MUTANTS: List[MutantSpec] = [
         description="Disable stretch_sync SCL-low synchronization (glitches high SCL phase)",
         find="  wire need_sync        = (cfg_fault_mode == EXT3_FMODE_CLK_STRETCH) && cfg_stretch_sync;",
         replace="  wire need_sync        = 1'b0;",
+        formal_proof="proof10c_ext3_stretch_sync_unbounded",
     ),
     MutantSpec(
         id="EXT3_LA_TRIG_FAULT_OFF",
@@ -710,6 +715,80 @@ MUTANTS: List[MutantSpec] = [
         description="Disable auto_rearm multi-shot re-arming logic",
         find="  wire can_rearm        = cfg_auto_rearm &&\n                          ((cfg_max_shots == 8'd0) || (next_shots < cfg_max_shots));",
         replace="  wire can_rearm        = 1'b0;",
+    ),
+
+    # =========================================================================
+    # braavos_pair.v (8 mutants)
+    # =========================================================================
+    MutantSpec(
+        id="PAIR_EN_GATE_OFF",
+        module="braavos_pair.v",
+        category="pair_control",
+        description="Bypass enabled gate on paired lockstep comparator",
+        find="    end else if (enabled && (fault == 2'd0)) begin",
+        replace="    end else if (fault == 2'd0) begin",
+        formal_proof="proof11b_pair_first_fault_freeze_unbounded",
+    ),
+    MutantSpec(
+        id="PAIR_FAULT_NO_FREEZE",
+        module="braavos_pair.v",
+        category="pair_fault_latch",
+        description="Remove fault==0 freeze guard (allows later events to overwrite first divergence!)",
+        find="    end else if (enabled && (fault == 2'd0)) begin",
+        replace="    end else if (enabled) begin",
+        formal_proof="proof11b_pair_first_fault_freeze_unbounded",
+    ),
+    MutantSpec(
+        id="PAIR_SAME_TID_OFF",
+        module="braavos_pair.v",
+        category="pair_fault_detect",
+        description="Disable Fault 2 same-thread overrun check (accepts duplicate lane words as pair)",
+        find="          if (event_valid[1] == first_tid)",
+        replace="          if (1'b0)",
+        formal_proof="proof11b_pair_first_fault_freeze_unbounded",
+    ),
+    MutantSpec(
+        id="PAIR_DATA_CMP_INV",
+        module="braavos_pair.v",
+        category="pair_fault_detect",
+        description="Invert paired lane word mismatch comparison (!= -> ==)",
+        find="          else if (event_word != first_word)",
+        replace="          else if (event_word == first_word)",
+        formal_proof="proof11b_pair_first_fault_freeze_unbounded",
+    ),
+    MutantSpec(
+        id="PAIR_COUNT_NO_SAT",
+        module="braavos_pair.v",
+        category="pair_counter",
+        description="Remove 16-bit saturation clamp on count (wraps 0xFFFF -> 0x0000)",
+        find="          else if (!(&count))",
+        replace="          else if (1'b1)",
+        formal_proof="proof11a_pair_count_sat_unbounded",
+    ),
+    MutantSpec(
+        id="PAIR_COUNT_NO_INC",
+        module="braavos_pair.v",
+        category="pair_counter",
+        description="Freeze matched-pair counter increment",
+        find="            count <= count + 16'd1;",
+        replace="            count <= count;",
+    ),
+    MutantSpec(
+        id="PAIR_DEADLINE_OFF1",
+        module="braavos_pair.v",
+        category="pair_window",
+        description="Off-by-one skew window deadline check (age == window -> age > window)",
+        find="        if (age == window) begin",
+        replace="        if (age > window) begin",
+        formal_proof="proof11c_pair_contract_bmc16",
+    ),
+    MutantSpec(
+        id="PAIR_CFG_NO_CLR",
+        module="braavos_pair.v",
+        category="pair_control",
+        description="Skip clearing latched fault & count on PAIR_CTRL reconfiguration",
+        find="      fault       <= 2'd0;\n      count       <= 16'd0;",
+        replace="      fault       <= rst ? 2'd0 : fault;\n      count       <= rst ? 16'd0 : count;",
     ),
 ]
 
@@ -929,6 +1008,7 @@ ALL_MODULES = (
     "ext1_pin_glitch_filter.v",
     "ext2_thread_xbar_dma.v",
     "ext3_tcam_auto_fuzzer.v",
+    "braavos_pair.v",
 )
 
 
@@ -1062,7 +1142,7 @@ def main() -> int:
 
     elapsed = round(time.monotonic() - t0, 2)
     payload: Dict[str, object] = {
-        "target": "BRAAVOS v0.2 Hybrid Full-Chip RTL (7 modules)",
+        "target": "BRAAVOS v0.3 Hybrid Full-Chip RTL (8 modules)",
         "workers": args.workers,
         "elapsed_s": elapsed,
         "summary": {
