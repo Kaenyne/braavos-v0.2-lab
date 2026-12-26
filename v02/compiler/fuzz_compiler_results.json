@@ -1,6 +1,6 @@
 {
   "suite": "BRAAVOS v0.2 Wave 6B Compiler Translation Validation (Differential Fuzzing)",
-  "wall_time_s": 112.19,
+  "wall_time_s": 106.33,
   "valid_programs": {
     "total": 145,
     "passed": 145,
@@ -22,13 +22,13 @@
   },
   "vliw_packing_stats": {
     "total_micro_ops": 1902,
-    "total_vliw_insns": 1325,
-    "overall_packing_ratio": 1.435,
+    "total_vliw_insns": 1241,
+    "overall_packing_ratio": 1.533,
     "min_case_packing_ratio": 0.5,
     "max_case_packing_ratio": 3.143,
     "total_rpt_loops": 99,
     "total_reg_loops": 15,
-    "total_dag_edges": 7156,
+    "total_dag_edges": 6514,
     "wheel_histogram": {
       "[0, 1, 2, 3]": 135,
       "[0, 1, 2]": 10
@@ -40,8 +40,8 @@
       "passed": 25,
       "failed": 0,
       "micro_ops": 557,
-      "vliw_insns": 374,
-      "packing_ratio": 1.489
+      "vliw_insns": 344,
+      "packing_ratio": 1.619
     },
     "shift_loop_fifo": {
       "total": 25,
@@ -56,40 +56,40 @@
       "passed": 20,
       "failed": 0,
       "micro_ops": 278,
-      "vliw_insns": 188,
-      "packing_ratio": 1.479
+      "vliw_insns": 177,
+      "packing_ratio": 1.571
     },
     "vliw_dag_stress": {
       "total": 30,
       "passed": 30,
       "failed": 0,
       "micro_ops": 544,
-      "vliw_insns": 352,
-      "packing_ratio": 1.545
+      "vliw_insns": 312,
+      "packing_ratio": 1.744
     },
     "timed_at_rate": {
       "total": 15,
       "passed": 15,
       "failed": 0,
       "micro_ops": 80,
-      "vliw_insns": 96,
-      "packing_ratio": 0.833
+      "vliw_insns": 98,
+      "packing_ratio": 0.816
     },
     "multi_thread_wheels": {
       "total": 15,
       "passed": 15,
       "failed": 0,
       "micro_ops": 170,
-      "vliw_insns": 145,
-      "packing_ratio": 1.172
+      "vliw_insns": 135,
+      "packing_ratio": 1.259
     },
     "clc_tcam_frontend": {
       "total": 15,
       "passed": 15,
       "failed": 0,
       "micro_ops": 35,
-      "vliw_insns": 25,
-      "packing_ratio": 1.4
+      "vliw_insns": 30,
+      "packing_ratio": 1.167
     }
   },
   "bugs_found_and_fixed": [

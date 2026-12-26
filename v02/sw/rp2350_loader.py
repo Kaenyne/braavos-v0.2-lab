@@ -678,6 +678,10 @@ class BraavosV02Loader:
         if bundle.tcam_ctrl is not None:
             self.write_reg(CSR_BASE + TCAM_CTRL, bundle.tcam_ctrl)
 
+        # 6b. Configure Wave 5 / Wave 7 extension CSRs (Ext1, Ext2, Ext3, DPLL, Pair) if present
+        for csr_off, csr_val in getattr(bundle, "ext_csr_writes", ()):
+            self.write_reg(CSR_BASE + csr_off, csr_val & 0xFFFF)
+
         # 7. Optionally launch threads (+ Byte-Engine if used)
         if start:
             self.start_threads(bundle.thread_mask, start_be=bool(bundle.be_words))

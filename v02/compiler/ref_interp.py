@@ -25,6 +25,7 @@ from .frontend import (
     BoolLit,
     BreakStmt,
     CondExpr,
+    CounterDeclStmt,
     CrcDecl,
     CrcInitStmt,
     DelayStmt,
@@ -32,6 +33,7 @@ from .frontend import (
     DriveDiffStmt,
     DriveSe0Stmt,
     DriveStmt,
+    EmitEventStmt,
     EnableOeStmt,
     HaltStmt,
     IdleDiffStmt,
@@ -50,6 +52,7 @@ from .frontend import (
     RepeatStmt,
     RestartStmt,
     RxClearStmt,
+    SetCounterStmt,
     ShiftInDiffStmt,
     ShiftInStmt,
     ShiftOutManchesterStmt,
@@ -60,6 +63,8 @@ from .frontend import (
     TriggerDecl,
     TristateStmt,
     UnaryNot,
+    WaitDpllStmt,
+    WaitEventStmt,
     WaitStmt,
     WhileStmt,
 )
@@ -272,6 +277,7 @@ class _ThreadRefInterpreter:
         self.step_limit_hit: bool = False
         self.irq: bool = False
         self.host_irq: bool = False
+        self.counters: Dict[str, int] = {}
 
         self.steps: int = 0
         self.tick: int = 0
@@ -472,6 +478,14 @@ class _ThreadRefInterpreter:
             res = self._read_pin(cond.arg) == 0
         elif k == "clc_hit":
             res = False
+        elif k in ("dec_nz", "dec_jz"):
+            assert cond.arg is not None
+            cur = self.counters.get(cond.arg, 0)
+            if cur != 0:
+                self.counters[cond.arg] = (cur - 1) & 0xFFFF
+                res = (k == "dec_nz")
+            else:
+                res = (k == "dec_jz")
         else:
             raise ValueError(f"unsupported condition in ref_interp: {k!r}")
         return (not res) if cond.negated else res
@@ -689,9 +703,21 @@ class _ThreadRefInterpreter:
                 # Single-thread ref_interp assumes trigger fires when stimulus reaches it
                 self._charge_step()
 
+        elif isinstance(s, CounterDeclStmt):
+            self._charge_step()
+            self.counters[s.name] = 0 if s.init is None else int(s.init)
+
+        elif isinstance(s, SetCounterStmt):
+            self._charge_step()
+            self.counters[s.name] = int(s.value)
+
+        elif isinstance(s, (EmitEventStmt, WaitEventStmt, WaitDpllStmt)):
+            self._charge_step()
+
         elif isinstance(s, RepeatStmt):
+            cnt = self.counters.get(s.count, 0) if isinstance(s.count, str) else int(s.count)
             try:
-                for _ in range(s.count):
+                for _ in range(cnt):
                     self._exec_stmts(s.body)
             except _BreakSignal:
                 pass

@@ -1,0 +1,39 @@
+protocol DPLL_ETH_RX {
+    clock 60 MHz;
+    bitrate 10 Mbps;
+
+    pins {
+        rdp: uio[4] input;
+        rdn: uio[5] input;
+    }
+
+    glitch_filter {
+        rdp: maj3;
+        rdn: maj3;
+    }
+
+    dpll eth_dpll [unit=0] {
+        pin_p = rdp;
+        pin_n = rdn;
+        rate = 10 Mbps;
+        mode = manchester;
+        diff = true;
+        start = carrier;
+        kp = 1;
+        ki = 1;
+        eof_thresh = 4;
+    }
+
+    crc rx_crc = ieee802_3 on rx(eth_rx);
+
+    thread eth_rx [mode=rx, bits=16, order=lsb, autopush, step_rate=20 MHz] {
+        crc_init;
+        do {
+            repeat 16 {
+                wait_dpll eth_dpll eof;
+                shift_in eth_dpll.bit crc;
+            }
+        } while not_eof;
+        halt;
+    }
+}

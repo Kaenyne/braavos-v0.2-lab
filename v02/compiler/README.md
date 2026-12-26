@@ -1,10 +1,6 @@
-# BRAAVOS v0.2 VLIW Protocol Compiler
+# BRAAVOS v0.2 VLIW Protocol Compiler (v2)
 
-A standalone, zero-dependency Python compiler that translates declarative, timing-annotated protocol descriptions (`.bproto`) into verified BRAAVOS v0.2 unified load images: 32-bit VLIW instruction streams, TDM schedule wheel CSRs, per-thread clock dividers, lane crossbar mappings, Pin-CLC 4-input LUT truth tables, Wildcard TCAM reflex rules, and hardware CRC configurations.
-
-## Motivation
-
-Hand-programming a 32-bit barrel-threaded VLIW protocol processor requires simultaneously managing seven parallel instruction slots (`TX`, `RX`, `OE`, `SS`, `CRC`, `FLOW`, `DLY`), per-lane hardware constraints, TDM wheel periods, pipeline branch-flush latencies, open-drain electrical invariants, 16-bit Pin-CLC truth tables, and 16-bit ternary TCAM bitmasks. The `.bproto` compiler automates these steps through five deterministic passes while preserving cycle-exact real-time timing.
+A standalone, zero-dependency Python compiler that translates declarative, timing-annotated protocol descriptions (`.bproto`) into verified BRAAVOS v0.2 unified load images: 32-bit VLIW instruction streams, exact ordered CSR write tables, synthesized TDM schedule wheels (`L <= 8`), per-thread clock dividers, lane crossbar mappings, Pin-CLC 4-input LUT truth tables, Wildcard TCAM reflex rules, hardware CRC configurations, and full Wave 5 / Wave 7 peripheral blocks (dual DPLLs, Ext 1 Pin Glitch Filter, Ext 2 Event Crossbar and Dual-Channel DMA, Ext 3 Autonomous Fault Fuzzer, and `braavos_pair` lockstep comparator).
 
 ## Architecture (Five Compiler Passes)
 
@@ -17,22 +13,22 @@ Hand-programming a 32-bit barrel-threaded VLIW protocol processor requires simul
     +---> [Pass 5: lut_synth.py]      Boolean AST -> 16-bit Pin-CLC LUT4 + 6-rule Wildcard TCAM CSRs
     |
     v
-[Pass 1: ir.py]                 Pin-to-lane allocator (L0..L3), open-drain safety check, Micro-Op IR
+[Pass 1: ir.py]                 Slot-balanced pin-to-lane allocator (L0..L3), open-drain safety,
+    |                           Wave 5/7 peripheral CSR lowering, user counter X/Y allocation, Micro-Op IR
+    v
+[Pass 2: scheduler.py]          Exact L <= 8 arbitrary asymmetric TDM wheel synthesizer & T_DIV solver
     |
     v
-[Pass 2: scheduler.py]          TDM wheel & per-thread T_DIV solver ([0,1,2,3], [0,1,2], [0,1,0,2], [0,0,0,0])
+[Pass 3: scheduler.py]          Per-block dependence-DAG VLIW packer, RPT vs X/Y lowering,
+    |                           and 4-stage cross-bundle peephole optimizer
+    v
+[Pass 4: timing_verifier.py]    Delay-slot scheduler + static dual-bound timing, safety, and SRAM verifier
     |
     v
-[Pass 3: scheduler.py]          Per-block dependence-DAG VLIW bundle packer + automatic RPT vs X/Y lowering
-    |
-    v
-[Pass 4: timing_verifier.py]    Delay-slot scheduler + static timing, open-drain, and SRAM bound verifier
-    |
-    v
-[Backend: backend.py]           32-bit VLIW encoding, JSON image, RP2350 loader bundle, schedule report
+[Backend: backend.py]           32-bit VLIW encoding, ordered CSR write table, JSON image, RP2350 loader bundle
 ```
 
-### Pass 1: Lowering and Pin-to-Lane Allocation (`ir.py`)
+### Pass 1: Lowering, Slot-Balanced Lane Allocation, and Wave 5/7 Peripherals (`ir.py`)
 
 Each thread is assigned hardware lanes 0 through 3 automatically from its pin usage:
 
@@ -40,122 +36,133 @@ Each thread is assigned hardware lanes 0 through 3 automatically from its pin us
 - Lane 1: differential TX-, side-set `SS_L1_*` (clock / open-drain control independent of `TX`), `OE_L1_*`.
 - Lane 2: secondary `shift_in` (`RX_SAMP_L2`), differential RX+, `TX_L2_0`/`TX_L2_1`.
 - Lane 3: differential RX-, side-set `SS_L3_*` (chip-select / auxiliary output).
+- Remaining push-pull driven pins are balanced across `TX` (lanes 0, 2) and `SS` (lanes 1, 3) slots so independent GPIO writes pack into parallel VLIW bundles.
+- Virtual read-only DPLL input pins (`<dpll>.bit`, `<dpll>.last`, `<dpll>.eof`, `<dpll>.locked` and `dpll0.*`/`dpll1.*`) map directly onto input crossbar indices 24..31 (`LANE_DPLL0_BIT..LANE_DPLL1_LOCKED`). Consecutive `wait_dpll <ch> [eof]; shift_in <ch>.bit [inv] [crc];` pairs fuse into a single atomic VLIW bundle (`FLOW_WAIT_DPLL` + `RX_SAMP` + optional `CRC_RX`).
+- User `counter` declarations allocate hardware registers `X` and `Y` and reserve them in `live_regs` so compiler-generated `repeat` and `delay` loops never clobber user counters.
+- Top-level `dpll`, `glitch_filter`, `event`, `dma`, `pair_compare`, and `auto_fuzzer` blocks compile into exact hardware-safe ordered CSR write sequences (`ext_csr_writes` and the complete `csr_writes` table in `CompiledProtocol`).
 
-Output crossbar entries (`PINSEL`) are emitted only for pins a thread drives, allowing shared-bus multi-thread configurations such as I2C Controller + Target. Idle pin levels (`init=0`, `init=1`, `init=hiz`) and hardware open-drain masks (`od_mask`) are packed into `T_LANECFG` so outputs initialize glitch-free before `PINSEL` is enabled.
+### Pass 2: Exact Arbitrary Asymmetric TDM Wheel Synthesizer (`scheduler.py`)
 
-### Pass 2: TDM Wheel and Divider Solver (`scheduler.py`)
+Rather than selecting only among fixed presets, `synthesize_tdm_wheel` and `solve_tdm_wheel` perform exact branch-and-bound circular wheel synthesis across all lengths `L in 1..8` (matching `TDM_CFG` / `TDM_WHEEL0` / `TDM_WHEEL1`):
 
-Given the system clock and each thread's `at_rate`, `oversample`, `step_rate`, and explicit `pulse`/`delay` durations, the solver evaluates candidate TDM schedule wheels covering all active threads (`[0,1,2,3]`, `[0,1,2]`, `[0,1,0,2]`, `[0,0,0,0]`) and selects the wheel and per-thread `T_DIV` minimizing total timing error while satisfying all `at_rate` cycle budgets.
+- Respects per-thread `at_rate`, `oversample`, `step_rate`, `pulse`/`delay`, explicit `min_share` / `share` (`w_i / L`), and hard inter-slot gap deadlines `max_gap` / `d_max(i)`.
+- Synthesizes minimum-`d_max`, minimum-jitter schedules automatically: for example, `[0, 1, 0, 2]` (50%/25%/25%), `[0, 1, 0, 2, 0, 1, 0, 3]` (50%/25%/12.5%/12.5% with 0 jitter on all four threads), and `[0, 1, 2, 0, 1, 0, 2, 1]` (37.5%/37.5%/25% achieving `d_max = (3, 3, 4)`).
+- Zero-bubble uniform wheels (`[0, 1, 2, 3]` and `[0, 1, 2]`) remain preferred whenever feasible. Infeasible share sums (`sum(min_share) > 1`) or reciprocal gap sums (`sum(1/d_max) > 1`) are rejected statically with `TimingError`.
 
-- For 10BASE-T full-duplex Ethernet (`10 Mbps`, 6 clocks/bit, 2 bundles/bit), the solver selects `[0, 1, 2]` (`d = 3`, `div = 0`, 0.00 ns error).
-- For WS2812B (`1250 ns` bit time with 400 ns / 400 ns / 450 ns sub-bit pulses), the solver selects `[0, 1, 2]` (`d = 3`, 50 ns/slot, 0.00 ns error).
-- For full-duplex UART with `oversample=10` on RX, TX and RX dividers are locked as exact integer multiples (`tx_div = 10 * (rx_div + 1) - 1`), eliminating relative TX/RX baud drift.
+### Pass 3: Dependence-Graph VLIW Packer and Cross-Bundle Peephole Optimizer (`scheduler.py`)
 
-### Pass 3: Dependence-Graph VLIW Bundle Packer (`scheduler.py`)
+Within each basic block, `build_dep_graph` constructs a directed acyclic graph of micro-op dependencies across all seven VLIW slots (`TX`, `RX`, `OE`, `SS`, `CRC`, `FLOW`, `DLY`), enforcing slot conflicts, architectural RAW/WAW/WAR hazards, verified single-cycle combinational forwarding paths, external-bus causal pin ordering, and stalling-wait safety (`FLOW_WAIT`, `FLOW_WAIT_60`, `FLOW_WAIT_DPLL`, wait-mode `FLOW_EVT`).
 
-Within each basic block, `build_dep_graph` constructs a directed acyclic graph of micro-op dependencies across all seven VLIW slots:
+After scheduling, `_peephole_optimize_items` applies a 4-stage cycle-preserving optimization pass:
 
-- Hardware slot conflicts (`TX`, `RX`, `OE`, `SS`, `CRC`, `FLOW`, `DLY`): latency 1.
-- Architectural RAW, WAW, and WAR hazards on `TSR`, `RSR`, `TX_FIFO`, `RX_FIFO`, `X`, `Y`, `FLAG_EOF`, `FLAG_ARB`, `CRC`, `PIN_OUT`, and `PIN_OE`: latency 1, except for verified single-cycle combinational forwarding paths in `braavos_v02_barrel_core.v` (`OE` -> `TX`/`SS`, `TX` -> `CRC_TX`, `RX_SAMP_*` -> `CRC_RX`, `RX_SAMP_DIFF` -> `JFLAG EOF`, `RX_ARB_CHK` -> `JFLAG ARB`, and `TX_TSR`/`TX_DIFF_SHIFT` -> `JFLAG TSR_HAS`).
-- Causal external-bus I/O ordering: pin samples cannot hoist before a preceding pin drive, and subsequent pin drives cannot move into or before a sample cycle.
-- Wait-stall safety: because `FLOW_WAIT` suppresses `ex_commit` while stalled, pin outputs before a `FLOW_WAIT` are strictly ordered on an earlier cycle (latency 1) to prevent bus deadlocks.
-- Repeat lowering: `repeat N` lowers to zero-overhead hardware `FLOW_RPT` whenever `1 <= N <= 127`, the body is branch-free and non-nested, and the packed body is 1 to 8 bundles; otherwise it allocates `Y` or `X` counter loops automatically.
+1. Jump-to-jump trampoline threading (outside `at_rate` and `FLOW_RPT` bodies).
+2. Unreferenced internal label pruning (preserving entry and trap labels).
+3. Unreachable dead-code elimination after unconditional `FLOW_JMP` / `FLOW_HALT`.
+4. Cross-bundle multi-slot merging of hazard-free adjacent bundles across control-flow boundaries.
+
+Across the 145-program differential fuzzing suite, slot-balanced lane allocation and cross-bundle peephole optimization reduce total VLIW code size from 1325 words (1.44x) to 1241 words (1.53x, -6.3%) with 145/145 bit-exact RTL matches.
 
 ### Pass 4: Exact Delay-Slot Scheduling and Static Verification (`timing_verifier.py`)
 
-Bundle execution cycles follow the hardware barrel-core timing law:
-
-```
-cycles(bundle) = wheel_period * (1 + div + bundle.dly)
-```
-
-For fast wheels where `wheel_period * (1 + div) < 3`, taken branches and non-zero `dly` incur the exact hardware IF/ID pipeline flush penalty (`ceil((3 - fetch_gap) / wheel_period) * wheel_period` cycles).
-
-Pass 4 verifies and enforces the following static guarantees at compile time:
-
-| Check | Diagnostic Class | Condition Enforced |
-| --- | --- | --- |
-| Real-time bit budget | `TimingError` | Every path inside `at_rate` must fit within target cycle budget; reports exact overshoot in cycles and ns. |
-| Open-drain electrical safety | `PinSafetyError` | Rejects push-pull `drive pin=1`, `pulse pin=1`, `toggle pin`, and TCAM `drive pin=1` on `open_drain` pins; requires `release pin`. |
-| Input-only pin protection | `PinSafetyError` | Rejects driving or shifting out on `input` or `ui[0..4]` pins. |
-| Per-thread code SRAM | `ResourceError` | Rejects threads exceeding 128 32-bit VLIW words. |
-| Pin-CLC LUT4 limits | `ResourceError` | Rejects more than 4 triggers, more than 4 distinct variables per trigger, or `prev()` on `uio[6..7]`. |
-| Wildcard TCAM limits | `ResourceError` | Rejects more than 6 reflex rules, states outside `0..3`, or triggers outside CLC0..1. |
-| Thread, lane, and register bounds | `ResourceError` | Rejects more than 4 threads, more than 4 lanes per thread, crossbar conflicts, or counter register (`X`/`Y`) exhaustion. |
+Bundle execution cycles follow the hardware barrel-core timing law `cycles(bundle) = wheel_period * (1 + div + bundle.dly)` plus exact `d_min < 3` pipeline flush penalties and circular worst-case slot spans (`worst_slots_cycles`). Static checks enforce real-time `at_rate` budgets and `d_max` edge deadlines (`TimingError`), open-drain and input-only electrical safety (`PinSafetyError`), and hardware bounds (`ResourceError`: 128 words/thread SRAM, 4 threads, 4 lanes/thread, 4 Pin-CLCs, 6 TCAM rules, 2 CRCs, 2 DPLLs, 2 DMA channels, 2 counter registers `X`/`Y`).
 
 ### Pass 5: Pin-CLC LUT4 and Wildcard TCAM Synthesis (`lut_synth.py`)
 
-- `trigger <name> = <bool_expr> [sustain N] [edge];` supports `!`/`~`, `&`, `|`, `^`, parentheses, `0`/`1`, pin names, `prev(pin)`, and CLC0 chaining. The compiler extracts up to four unique inputs, assigns the 16-bit `CLC_IN` mux word, and evaluates all 16 minterms to emit `CLC_LUT` and `CLC_CFG`.
-- `reflex <name> on (<conds>) [state S] -> <actions>;` compiles pin, `prev(pin)`, `trigger`, and `state` conditions into the 16-bit ternary key `{clc_out[1:0], tcam_state[1:0], prev_uio[5:0], uio_s2[5:0]}` (`TCAM_VAL` and `TCAM_MASK`) and compiles `drive [hold]`, `release`, `tristate`, `next_state`, `trap`, and `capture_ts` into `TCAM_ACT`.
+- `trigger <name> = <bool_expr> [sustain N] [edge];` compiles arbitrary 4-variable boolean expressions (with `prev(pin)` and CLC0 chaining) into 16-bit `CLC_LUT`, `CLC_IN`, and `CLC_CFG`.
+- `reflex <name> on (<conds>) [state S] -> <actions>;` compiles pin, `prev(pin)`, `trigger`, and `state` conditions into 16-bit ternary `TCAM_VAL`, `TCAM_MASK`, and `TCAM_ACT`.
 
-## `.bproto` Language Reference
+## `.bproto` Language Reference (v2)
 
 ```text
 protocol <Name> {
     clock <num> <Hz|kHz|MHz>;
-    bitrate <num> <bps|kbps|Mbps|Hz|kHz|MHz>;   // optional
-    bit_time <num> <ns|us|ms>;                  // optional
+    bitrate <num> <bps|kbps|Mbps|Hz|kHz|MHz>;        // optional
+    bit_time <num> <ns|us|ms>;                       // optional
+    wheel = [<tid>, ...];                            // optional L in 1..8 override
 
     pins {
         <name>: <uio|uo|ui>[<idx>] <push_pull|open_drain|input|bidir> [init=<0|1|hiz>];
     }
 
+    glitch_filter {                                  // Ext 1 (CSRs 0x110..0x117)
+        <pin>: [bypass | maj3] [, deglitch(<2..7>)];
+    }
+
+    dpll <name> [unit=<0|1>] {                       // Clock Recovery DPLL (CSRs 0x140..0x14E)
+        pin_p = <pin>; [pin_n = <pin>;] [rate = <qty>; | step = <int>;]
+        [mode = nrz|manchester;] [diff = true|false;] [start = free|any|fall|carrier;]
+        [kp = <0..3>;] [ki = <0..3>;] [eof_thresh = <1..15>;] [window = <0..3>;]
+    }
+
+    event <src_thread> -> <dst_thread> [action=wake|start|trap|wake_dma];   // Ext 2 (0x120..0x121)
+
+    dma <name> [ch=<0|1>] {                          // Ext 2 Burst DMA (0x123..0x12A)
+        thread = <thr>; dir = sram_to_tx|rx_to_sram; base = <0..511>; len = <1..512>;
+        [sram = be|la;] [wrap = true|false;] [trigger = immediate|xbar;]
+    }
+
+    pair_compare {                                   // braavos_pair (CSR 0x150)
+        [enable = true|false;] [window = <0..255 | qty>;] [threads = (<t0>, <t1>);]
+    }
+
+    auto_fuzzer {                                    // Ext 3 Auto-Fuzzer (0x130..0x134)
+        triggers = <trig_or_reflex>, ...; pins = <uio_pin>, ...;
+        mode = bitflip|stuck0|stuck1|clk_stretch|pulse_shorten|force_z;
+        [delay = <qty>;] [width = <qty>;] [holdoff = <qty>;] [max_shots = <0..255>;]
+        [match = any|all;] [la_trigger = off|on_cond|on_fault|both;] [arm = true|false;]
+    }
+
     crc <name> = <ieee802_3|crc32|crc16_usb|crc15_can> on <tx|rx>(<thread>);
-    crc <name> { width=<N>; poly=<int>; init=<int>; [reflect;] tap=<tx|rx>(<thread>); }
-
     trigger <name> = <bool_expr> [sustain <N>] [edge];
-
-    reflex <name> on (<pin>=<0|1>, prev(<pin>)=<0|1>, trigger=<trig>) [state <0..3>]
-        -> [drive <pin>=<0|1> [hold]] [tristate <pin> [hold]] [release <pin>]
-           [next_state <0..3>] [trap <thread>] [capture_ts];
+    reflex <name> on (...) [state <0..3>] -> ...;
 
     thread <name> [mode=<tx|rx|txrx>, bits=<N>, tx_bits=<N>, rx_bits=<N>,
                    order=<lsb|msb>, autopull, autopush, oversample=<N>,
-                   step_rate=<qty>, on_trap=<trig> -> <label>] {
+                   step_rate=<qty>, div=<N>, min_share=<pct|frac>, max_gap=<1..8>,
+                   on_trap=<trig> -> <label>] {
         <statements...>
         trap <label> { <statements...> }
     }
 }
 ```
 
-Supported thread statements: `drive`, `toggle`, `release`, `drive_diff`, `drive_se0`, `idle_diff`, `tristate`, `enable_oe`, `shift_out [inv] [peek] [crc] [for <dur>]`, `shift_out_manchester [crc]`, `shift_in [inv] [crc]`, `shift_in_diff [crc]`, `rx_clear`, `arb_check`, `pull`, `pull_wait`, `push`, `crc_init`, `irq [host]`, `halt`, `restart`, `break`, `wait_high`, `wait_low`, `wait_rise`, `wait_fall`, `wait_diff_active`, `wait_diff_idle`, `wait_tx`, `wait_trigger`, `pulse <pin>=<0|1> for <dur>`, `delay <dur>`, `repeat <N> { ... }`, `loop { ... }`, `do { ... } while <cond>;`, `while <cond> { ... }`, `if <cond> { ... } [else { ... }]`, and `at_rate <rate|period|bitrate> { ... }`.
+Thread statements include all v1 primitives plus v2 additions: `wait_dpll <ch|name> [eof];`, `emit_event;`, `wait_event;`, `counter <name> [[X|Y]] [= <0..1023>];`, `set <name> = <0..1023>;` (or `<name> = <0..1023>;`), `dec_nz(<counter>)`, `dec_jz(<counter>)`, and dynamic `repeat <counter> { ... }`.
 
-## Benchmark Comparison Against Hand-Written VLIW Assembly
+## Live RTL Verified Protocol Suite (10 `.bproto` Specifications)
 
-All six example `.bproto` specifications in `v02/compiler/examples/` are compiled and verified live against `tt_um_lucasew0_braavos_v02` and behavioral IHP SRAM macros in `iverilog` + `cocotb`. Hand-written baselines come from `v02/examples/protocols.py` and `v02/examples/novel_protocols.py`.
+All ten example specifications in `v02/compiler/examples/` are compiled and verified live against `tt_um_lucasew0_braavos_v02` and behavioral IHP SRAM macros in `iverilog` + `cocotb` (plus an inline Ext 3 `auto_fuzzer` live RTL test):
 
-| Protocol | `.bproto` SLOC | Hand Python+Asm SLOC | Source Reduction | Micro-ops -> VLIW Words | Hand VLIW Words | Packing Ratio | Auto Wheel | Timing Error |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| `uart_fd.bproto` (115200) | 35 | 60 | 1.71x | 11 -> 14 | 14 | 0.79x | `[0, 1, 2, 3]` | -13.89 ns (-0.16%) |
-| `uart_fd.bproto` (1.5 Mbps) | 35 | 60 | 1.71x | 11 -> 13 | 14 | 0.85x | `[0, 1, 2, 3]` | 0.00 ns (0.00%) |
-| `spi_mode0.bproto` | 28 | 65 | 2.32x | 11 -> 6 | 6 | 1.83x | `[0, 1, 2, 3]` | 0.00 ns (0.00%) |
-| `eth_10baset_fd.bproto` | 34 | 51 | 1.50x | 16 -> 8 | 8 | 2.00x | `[0, 1, 2]` | 0.00 ns (0.00%) |
-| `ws2812b.bproto` | 21 | 46 | 2.19x | 8 -> 8 | 8 | 1.00x | `[0, 1, 2]` | 0.00 ns (0.00%) |
-| `arm_swd.bproto` | 25 | 53 | 2.12x | 37 -> 21 | 27 | 1.76x | `[0, 1, 2, 3]` | n/a |
-| `i2c_tcam_clc.bproto` | 38 | 162 | 4.26x | 41 -> 30 | 32 | 1.37x | `[0, 1, 2, 3]` | 0.00 ns (0.00%) |
-| **Total (6 base specs)** | **181** | **437** | **2.41x** | **124 -> 87** | **95** | **1.43x** | -- | -- |
-
-Notes:
-- On `uart_fd.bproto`, `uart_rx` expands high-level `delay 13 ticks` and `at_rate` padding into `X`/`Y` delay loops (or `RPT` + `dly` at 1.5 Mbps), producing more VLIW words than raw unexpanded micro-ops while matching or beating hand-written code size.
-- `arm_swd.bproto` reduces emitted code SRAM from 27 to 21 words (22.2% reduction) by nesting `repeat 2` (`Y` register) around `repeat 16` (hardware `RPT`) and packing loop control with `RX_PUSH` and `SS_L1_0`.
-- `i2c_tcam_clc.bproto` synthesizes Pin-CLC0 (`0x0800`, STOP), Pin-CLC1 (`0x0080`, START), and three Wildcard TCAM ACK/release/STOP-clear rules directly from declarative expressions.
+| Protocol | SLOC | Micro-ops -> VLIW Words | Packing Ratio | Auto Wheel | Ext CSRs | Timing Error |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| `uart_fd.bproto` (115200) | 35 | 11 -> 14 | 0.79x | `[0, 1, 2, 3]` | 0 | -13.89 ns (-0.16%) |
+| `uart_fd.bproto` (1.5 Mbps) | 35 | 11 -> 13 | 0.85x | `[0, 1, 2, 3]` | 0 | 0.00 ns (0.00%) |
+| `spi_mode0.bproto` | 28 | 11 -> 6 | 1.83x | `[0, 1, 2, 3]` | 0 | 0.00 ns (0.00%) |
+| `eth_10baset_fd.bproto` | 34 | 16 -> 8 | 2.00x | `[0, 1, 2]` | 0 | 0.00 ns (0.00%) |
+| `ws2812b.bproto` | 21 | 8 -> 8 | 1.00x | `[0, 1, 2]` | 0 | 0.00 ns (0.00%) |
+| `arm_swd.bproto` | 25 | 37 -> 21 | 1.76x | `[0, 1, 2, 3]` | 0 | n/a |
+| `i2c_tcam_clc.bproto` | 38 | 41 -> 29 | 1.41x | `[0, 1, 2, 3]` | 0 | 0.00 ns (0.00%) |
+| `dpll_eth_rx.bproto` | 34 | 6 -> 5 | 1.20x | `[0, 1, 2]` | 11 | n/a |
+| `xbar_dma_bridge.bproto` | 49 | 15 -> 15 | 1.00x | `[0, 1, 2, 3]` | 8 | n/a |
+| `pair_lockstep_rx.bproto` | 55 | 8 -> 8 | 1.00x | `[0, 1, 2]` | 7 | n/a |
+| `asym_4thr_wheel.bproto` | 50 | 16 -> 15 | 1.07x | `[0, 1, 0, 2, 0, 1, 0, 3]` | 0 | 0.00 ns (0.00%) |
 
 ## Usage
 
 ### Command Line
 
 ```bash
-python3 -m v02.compiler.cli v02/compiler/examples/eth_10baset_fd.bproto --report
-python3 -m v02.compiler.cli v02/compiler/examples/uart_fd.bproto --bitrate 1500000 --json uart_1500k.json
+python3 -m v02.compiler.cli v02/compiler/examples/dpll_eth_rx.bproto --report
+python3 -m v02.compiler.cli v02/compiler/examples/asym_4thr_wheel.bproto --json asym.json
 ```
 
 ### Python API and RP2350 Loader Integration
 
 ```python
-from v02.compiler import compile_file
+from v02.compiler import compile_file, synthesize_tdm_wheel
 from v02.sw.rp2350_loader import BraavosV02Loader
 
-compiled = compile_file("v02/compiler/examples/spi_mode0.bproto")
+wheel = synthesize_tdm_wheel([0, 1, 2, 3], min_shares={0: 0.5, 1: 0.25, 2: 0.125, 3: 0.125})
+compiled = compile_file("v02/compiler/examples/xbar_dma_bridge.bproto")
 print(compiled.format_report())
 
 loader = BraavosV02Loader()
@@ -165,9 +172,13 @@ loader.load_protocol(compiled, start=True)
 ### Running Tests
 
 ```bash
-# Compiler unit tests and negative static-verification tests
-pytest -v v02/compiler/test_compiler_unit.py
+# Compiler, loader, and assembler unit tests
+pytest -v v02/compiler/test_compiler_unit.py v02/sw/test_rp2350_loader.py v02/sw/test_v02_asm.py
 
-# Live RTL cocotb verification of all 6 compiled .bproto binaries
+# Live RTL cocotb verification (all 10 .bproto examples + Ext3 auto-fuzzer)
 make -C v02/compiler WAVES=0
+
+# 145-case differential fuzz suite (AST oracle vs live RTL)
+make -C v02/compiler COCOTB_TEST_MODULES=test_fuzz_compiler_rtl WAVES=0
 ```
+
