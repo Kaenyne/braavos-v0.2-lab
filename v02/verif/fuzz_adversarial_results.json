@@ -1,0 +1,305 @@
+{
+  "suite": "BRAAVOS v0.2 Track 8E Targeted Adversarial Compiler Differential Fuzzing",
+  "wall_time_s": 144.05,
+  "valid_programs": {
+    "total": 140,
+    "passed": 140,
+    "failed": 0,
+    "pass_rate_pct": 100.0
+  },
+  "negative_programs": {
+    "total": 44,
+    "passed": 44,
+    "failed": 0,
+    "pass_rate_pct": 100.0,
+    "by_error_type": {
+      "TimingError": 14,
+      "ResourceError": 18,
+      "PinSafetyError": 6,
+      "SemanticError": 4,
+      "ParseError": 2
+    },
+    "by_category": {
+      "timing_dmax": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "timing_d2_stall": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "timing_d1_stall": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "timing_cfg_max": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      },
+      "timing_oversample": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "timing_exact_bound": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "timing_pwm": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "timing_meta": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "timing_quant": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "resource_regs": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "resource_lane": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      },
+      "resource_sram": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "resource_threads": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "resource_crc": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "resource_clc": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0
+      },
+      "resource_tcam": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "resource_rpt": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "resource_wheel": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "pin_safety": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0
+      },
+      "resource_xbar": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "resource_pin": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      },
+      "semantic": {
+        "total": 4,
+        "passed": 4,
+        "failed": 0
+      },
+      "parse": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    "failures": []
+  },
+  "vliw_packing_stats": {
+    "total_micro_ops": 2505,
+    "total_vliw_insns": 1823,
+    "overall_packing_ratio": 1.374,
+    "min_case_packing_ratio": 0.714,
+    "max_case_packing_ratio": 3.111,
+    "total_rpt_loops": 229,
+    "total_reg_loops": 46,
+    "total_dag_edges": 2672,
+    "wheel_histogram": {
+      "[0, 1, 2, 3]": 107,
+      "[0, 1, 2, 0, 3, 1, 2, 3]": 6,
+      "[0, 1, 0, 2]": 9,
+      "[0, 0, 0, 0]": 7,
+      "[0, 1, 2]": 11
+    }
+  },
+  "by_family": {
+    "family_a_nested_cfg": {
+      "total": 35,
+      "passed": 35,
+      "failed": 0,
+      "micro_ops": 592,
+      "vliw_insns": 460,
+      "dag_edges": 223,
+      "packing_ratio": 1.287
+    },
+    "family_b_rpt_wait_boundary": {
+      "total": 35,
+      "passed": 35,
+      "failed": 0,
+      "micro_ops": 483,
+      "vliw_insns": 328,
+      "dag_edges": 343,
+      "packing_ratio": 1.473
+    },
+    "family_c_multi_thread_contention": {
+      "total": 35,
+      "passed": 35,
+      "failed": 0,
+      "micro_ops": 716,
+      "vliw_insns": 593,
+      "dag_edges": 248,
+      "packing_ratio": 1.207
+    },
+    "family_d_dag_reg_pressure": {
+      "total": 35,
+      "passed": 35,
+      "failed": 0,
+      "micro_ops": 714,
+      "vliw_insns": 442,
+      "dag_edges": 1858,
+      "packing_ratio": 1.615
+    }
+  },
+  "discovered_compiler_bugs": [
+    {
+      "bug_id": "BUG-8E-01",
+      "severity": "critical_silent_miscompile",
+      "file": "v02/compiler/ir.py",
+      "function": "_ThreadLowerer.lower_stmts (RepeatStmt)",
+      "lines": "1170-1186",
+      "repro_stage": "live_rtl_diff",
+      "wheel_override": null,
+      "tx_fifos": {
+        "0": [
+          8,
+          249
+        ]
+      },
+      "static_uio_in": {
+        "1": 1
+      },
+      "minimal_reproducer": "protocol BUG_8E_01 {\n    clock 60 MHz;\n    pins { tx: uio[0] push_pull init=0; in0: uio[1] input; }\n    thread t0 [mode=tx, bits=8, order=msb] {\n        while tx_not_empty {\n            pull;\n            repeat 4 { shift_out tx; if pin_high in0 { break; } }\n        }\n        halt;\n    }\n}\n",
+      "root_cause": "RepeatStmt does not push an end label onto self._break_stack (unlike LoopStmt, DoWhileStmt, and WhileStmt). A `break;` inside a `repeat` nested inside an outer `while`/`loop`/`do..while` silently jumps to the OUTER loop's end label instead of exiting the `repeat` loop (and a standalone `repeat { break; }` falsely raises SemanticError).",
+      "recommended_fix": "Allocate an `end_lbl = self._fresh_label('rpt_end')`, push it onto `self._break_stack` before lowering `RepeatStmt.body`, pop it after, and append `LabelNode(end_lbl)` after the `RepeatNode` (automatically preventing FLOW_RPT lowering when `break` is present).",
+      "reproduced": true,
+      "observed_evidence": "T0 pin 'tx' transition mismatch: rtl(1)=['0'] != ref(2)=['0', '1']"
+    },
+    {
+      "bug_id": "BUG-8E-02",
+      "severity": "high_packer_crash",
+      "file": "v02/compiler/scheduler.py",
+      "function": "pack_block_dag",
+      "lines": "307-354",
+      "repro_stage": "compile",
+      "wheel_override": null,
+      "minimal_reproducer": "protocol BUG_8E_02 {\n    clock 60 MHz;\n    pins { tx: uio[0] push_pull init=0; ck: uio[1] push_pull init=0; din: uio[2] input; }\n    crc c0 = ieee802_3 on tx(t0);\n    crc c1 = crc16_usb on rx(t0);\n    thread t0 [mode=txrx, bits=8, order=lsb] {\n        crc_init; pull;\n        drive ck=0; shift_out tx crc; drive ck=1; shift_in din crc;\n        push; halt;\n    }\n}\n",
+      "root_cause": "pack_block_dag schedules a leader op (RX_SAMP_L2) into the earliest cycle `c` where its own slot (RX) is free without checking slot availability and predecessor latencies for companion ops pinned to it via `pin_same_cycle_with` (CRC_RX). Because TX_TSR+CRC_TX occupy (TX, CRC) at cycle 0 and `io_out_to_in` has latency 0, RX_SAMP_L2 packs into cycle 0 and CRC_RX crashes with `ResourceError: unresolvable VLIW slot conflict on CRC for pinned op CRC_RX`.",
+      "recommended_fix": "When finding earliest cycle `c` for leader op `j` in pack_block_dag, compute `min_c` and check `bundles[c].is_slot_free(...)` across the entire pinned group `{j} U {k : pinned[k] == j}`.",
+      "reproduced": true,
+      "observed_evidence": "ResourceError: BUG-8E-02.bproto:8:51: [resource] unresolvable VLIW slot conflict on CRC for pinned op CRC_RX"
+    },
+    {
+      "bug_id": "BUG-8E-03",
+      "severity": "high_false_timing_reject",
+      "file": "v02/compiler/timing_verifier.py",
+      "function": "verify_and_finalize_thread",
+      "lines": "372-435",
+      "repro_stage": "compile",
+      "wheel_override": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "minimal_reproducer": "protocol BUG_8E_03 {\n    clock 60 MHz;\n    pins { tx: uio[0] push_pull init=0; ck: uio[1] push_pull init=0; sel: uio[2] input; b1: uio[4] push_pull; b2: uio[5] push_pull; }\n    thread t0 [mode=tx, bits=8, order=msb, div=0] {\n        pull;\n        do {\n            at_rate 2500 kHz {\n                if pin_high sel { drive ck=0; shift_out tx; drive ck=1; drive ck=0; } else { shift_out tx; }\n            }\n        } while tsr_has;\n        halt;\n    }\n    thread t1 { loop { drive b1=1; } }\n    thread t2 { loop { drive b2=1; } }\n}\n",
+      "root_cause": "Pass 4 div==0 padding computes `rem_slots = desired_slots - actual_slots` and inserts `nop dly=(take - 1)` without accounting for the `d_min < 3` `ex_dly_flush` penalty (`_bundle_slots` adds +1 slot on d=2 and +2 slots on d=1 whenever `b.dly != 0`). Pass 4 thus over-pads a 14-cycle path to 26 cycles for a 24-cycle budget and rejects its own padding.",
+      "recommended_fix": "When `d_min < 3` in Pass 4 padding, account for the `dly!=0` flush penalty per padded bundle (or emit `dly=0` nops when `rem_slots` is small) so padding never exceeds `desired_slots`.",
+      "reproduced": true,
+      "observed_evidence": "TimingError: BUG-8E-03.bproto:7:13: [timing] thread 't0': at_rate 2500 kHz budget is 24.00 cycles (400.0 ns), but scheduled path requires 26 cycles (433.3 ns) \u2014 overshoot of +2.00 cycles (+33.3 ns, +8.3%)"
+    },
+    {
+      "bug_id": "BUG-8E-04",
+      "severity": "medium_false_timing_reject",
+      "file": "v02/compiler/scheduler.py",
+      "function": "_collect_rate_and_duration_constraints / solve_tdm_wheel",
+      "lines": "475-535",
+      "repro_stage": "compile",
+      "wheel_override": null,
+      "minimal_reproducer": "protocol BUG_8E_04 {\n    clock 60 MHz;\n    pins { tx: uio[0] push_pull init=0; aux: uio[1] push_pull init=0; in0: uio[2] input; in1: uio[3] input; }\n    thread t0 [mode=tx, bits=8, order=msb] {\n        pull;\n        repeat 2 {\n            at_rate 1000 kHz {\n                if pin_high in0 {\n                    drive aux=1; shift_out tx; drive aux=0;\n                    if pin_high in1 { drive aux=1; shift_out tx; } else { drive aux=0; }\n                    drive aux=0;\n                } else {\n                    shift_out tx;\n                }\n            }\n        }\n        halt;\n    }\n}\n",
+      "root_cause": "When a `RepeatNode` wraps an `at_rate` region whose body contains a branch (`if/else`), Pass 3 cannot use zero-overhead FLOW_RPT and inserts a `FLOW_JNZ_Y` back-edge bundle inside `rate_start..rate_end`. Pass 2 omits this +1 bundle when computing `min_b` (5 instead of 6), choosing `div=2` (`60/5 = 12 clks/step`), which causes Pass 4 to see `6 * 12 = 72 > 60` clks and reject a program that is trivially feasible at `div=0` or `div=1`.",
+      "recommended_fix": "In `_collect_rate_and_duration_constraints`, when scanning a `RepeatNode` with `rate_region_id is not None` whose body cannot lower to FLOW_RPT (contains branches/nested repeats or >8 bundles), add +1 to the region's `min_b` for the `FLOW_JNZ_Y/X` back-edge.",
+      "reproduced": true,
+      "observed_evidence": "TimingError: BUG-8E-04.bproto:7:13: [timing] thread 't0': at_rate 1000 kHz budget is 60.00 cycles (1000.0 ns), but scheduled path requires 72 cycles (1200.0 ns) \u2014 overshoot of +12.00 cycles (+200.0 ns, +20.0%)"
+    },
+    {
+      "bug_id": "BUG-8E-05",
+      "severity": "medium_lane_alloc_reject",
+      "file": "v02/compiler/ir.py",
+      "function": "allocate_thread_lanes",
+      "lines": "486-506",
+      "repro_stage": "compile",
+      "wheel_override": null,
+      "minimal_reproducer": "protocol BUG_8E_05 {\n    clock 60 MHz;\n    pins { l0: uio[0] push_pull; l1: uio[1] push_pull; l2: uio[2] input; l3: uio[3] push_pull; }\n    thread t0 [mode=txrx, bits=8] {\n        drive l0=0; tristate l0; enable_oe l0;\n        toggle l1;\n        shift_in l2;\n        drive l3=1;\n        push; halt;\n    }\n}\n",
+      "root_cause": "Step 3 of `allocate_thread_lanes` greedily binds non-inverted `shift_in` pins to Lane 0 before Step 4 binds OE/toggle/open-drain pins (which strictly require Lanes 0 or 1). With two OE/toggle pins (`l0`, `l1`), one `shift_in` pin (`l2`), and one plain output (`l3`), Step 3 steals Lane 0 for `l2`, causing Step 4 to falsely raise ResourceError even though `{l0->L0, l1->L1, l2->L2, l3->L3}` is valid.",
+      "recommended_fix": "In `allocate_thread_lanes`, prefer Lane 2 over Lane 0 for non-inverted `shift_in` pins (or allocate OE/toggle/open-drain pins on Lanes 0/1 before non-inverted `shift_in` pins).",
+      "reproduced": true,
+      "observed_evidence": "ResourceError: BUG-8E-05.bproto:4:5: [resource] thread 't0': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin 'l1'"
+    },
+    {
+      "bug_id": "BUG-8E-06",
+      "severity": "critical_silent_miscompile",
+      "file": "v02/compiler/scheduler.py",
+      "function": "build_dep_graph",
+      "lines": "267-274",
+      "repro_stage": "live_rtl_diff",
+      "wheel_override": null,
+      "tx_fifos": {
+        "0": [
+          0
+        ]
+      },
+      "static_uio_in": {
+        "1": 1
+      },
+      "minimal_reproducer": "protocol BUG_8E_06 {\n    clock 60 MHz;\n    pins { l0: uio[0] push_pull init=0; in1: uio[1] input; }\n    thread t0 [mode=txrx, bits=8, order=msb] {\n        pull;\n        tristate l0;\n        drive l0=1;\n        shift_in in1;\n        enable_oe l0;\n        shift_out l0;\n        push; halt;\n    }\n}\n",
+      "root_cause": "build_dep_graph assigns latency 0 to `enable_oe` (OE_L0_DRV) -> `shift_out`/`drive` (TX_TSR/TX_C0). When `drive l0=1` is staged while Hi-Z and separated from `enable_oe l0` by an intervening input sample (`shift_in`), `enable_oe l0` cannot pack backward with `drive l0=1` and instead packs forward with `shift_out l0` (bit=0), overwriting `t_out[0]` on the exact cycle OE asserts and silently erasing the staged `'1'` pulse on the wire (RTL sees `['0','Z','0']` instead of `['0','Z','1','0']`).",
+      "recommended_fix": "In `build_dep_graph`, only allow latency-0 `oe_drv_before_pin_out` packing when no earlier unobserved `PIN_OUT:k` write preceded `enable_oe` while Hi-Z (or enforce latency 1 between `OE_L*_DRV` and a subsequent `PIN_OUT:k` write when an earlier `PIN_OUT:k` write is live).",
+      "reproduced": true,
+      "observed_evidence": "T0 pin 'l0' transition mismatch: rtl(3)=['0', 'Z', '0'] != ref(4)=['0', 'Z', '1', '0']"
+    }
+  ],
+  "failures": []
+}
