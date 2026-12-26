@@ -18,8 +18,17 @@ from .errors import (
 )
 from .frontend import ProtocolAST, Quantity, parse_bproto, tokenize
 from .lut_synth import FrontEndSynthesis, SynthesizedCLC, SynthesizedTCAM, synthesize_frontend
-from .scheduler import DepEdge, DepGraph, VliwBundle, WheelSolution, build_dep_graph, pack_block_dag, solve_tdm_wheel
-from .timing_verifier import TimingReportEntry, verify_protocol
+from .scheduler import (
+    DepEdge,
+    DepGraph,
+    VliwBundle,
+    WheelSolution,
+    build_dep_graph,
+    pack_block_dag,
+    solve_tdm_wheel,
+    wheel_gap_stats,
+)
+from .timing_verifier import TimingReportEntry, verify_protocol, worst_slots_cycles
 
 __all__ = [
     "CompiledProtocol",
@@ -50,4 +59,6 @@ __all__ = [
     "synthesize_frontend",
     "tokenize",
     "verify_protocol",
+    "wheel_gap_stats",
+    "worst_slots_cycles",
 ]
