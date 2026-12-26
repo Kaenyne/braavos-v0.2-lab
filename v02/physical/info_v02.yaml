@@ -24,6 +24,7 @@ project:
     - "ext1_pin_glitch_filter.v"
     - "ext2_thread_xbar_dma.v"
     - "ext3_tcam_auto_fuzzer.v"
+    - "braavos_pair.v"
     - "braavos_host_spi.v"
     - "braavos_byte_engine.v"
     - "braavos_crc.v"

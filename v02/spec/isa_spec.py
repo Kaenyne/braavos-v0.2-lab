@@ -174,6 +174,13 @@ GLOBAL_CSRS = {
     "DPLL1_STAT":       0x14C,
     "DPLL1_TRIM":       0x14D,
     "DPLL1_NUDGE":      0x14E,
+
+    # Paired VLIW Lockstep Comparator (0x150..0x154, from codex/braavos-paired-vliw)
+    "PAIR_CTRL":        0x150,  # W: [0] enable, [15:8] skew window minus 1 (write clears evidence)
+    "PAIR_STATUS":      0x151,  # RO: {age[7:0], 3'b0, first_tid, pending, enabled, fault[1:0]}
+    "PAIR_COUNT":       0x152,  # RO: saturating 16-bit matched pair count
+    "PAIR_FIRST":       0x153,  # RO: first arriving operand on capture/mismatch
+    "PAIR_SECOND":      0x154,  # RO: second arriving operand on capture/mismatch
 }
 
 # =============================================================================
