@@ -3,19 +3,27 @@
 Compact LibreLane / OpenROAD Physical Summary Parser (<= 25 lines output).
 
 Parses either:
-  (A) A LibreLane run directory (e.g. `runs/wokwi` or `runs/RUN_*`) containing
-      `final/metrics.json`, OpenSTA corner reports (`max.rpt`, `min.rpt`),
-      `irdrop.rpt`, and `extendpowerstripes` logs, OR
+  (A) A LibreLane run directory (e.g. `runs/wokwi` or archived diagnostic dir)
+      containing `final/metrics.json` (or `metrics.json`), OpenSTA corner reports
+      (`max.rpt`/`*max*.rpt`, `min.rpt`/`*min*.rpt`), `irdrop.rpt`, and
+      `extendpowerstripes` logs, OR
   (B) A single LibreLane / OpenROAD stdout log file.
 
 Prints a concise <= 25-line physical closure summary (die utilization, 3-corner
-setup/hold slacks, top-5 worst/failing timing paths, DRC/antenna/LVS/PDN/IR-drop
-sign-off status) to save ~5-10x LLM tokens during iterative 60 MHz closure.
+setup/hold slacks, DRV slew/fanout/cap counts, top-3 worst setup + top-2 worst
+hold paths, DRC/KLayout/antenna/LVS/Magic-overlap/PDN/IR-drop sign-off status).
+
+Status semantics:
+  - [FAIL] : Missing STA metrics, flow/synthesis check errors, negative setup or
+             hold slack, Route/KLayout DRC > 0, antenna > 0, LVS > 0, or IR-drop
+             connectivity failure/error.
+  - [WARN] : Timing, DRC, LVS, and IR-drop are clean, but DRV violations
+             (max-slew / max-fanout / max-cap > 0) remain or KLayout DRC was skipped.
+  - [PASS] : All timing, DRV, KLayout/Route DRC, antenna, LVS, and IR-drop checks
+             are present and cleanly zero/met.
 """
 import argparse
-import glob
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -30,7 +38,6 @@ def _fmt_ns(val):
 def parse_sta_report_text(text: str, default_corner: str = "unknown"):
     """Extract timing paths from OpenSTA report_checks text."""
     paths = []
-    # Split by Startpoint: blocks
     blocks = re.split(r"(?=^\s*Startpoint:\s+)", text, flags=re.M)
     for blk in blocks:
         ms = re.search(r"^\s*Startpoint:\s+(\S+)", blk, flags=re.M)
@@ -57,12 +64,12 @@ def parse_irdrop_text(text: str):
     info = {"vdd_mv": None, "gnd_mv": None, "connected": None, "errors": 0}
     cur_net = None
     for line in text.splitlines():
-        mn = re.search(r"Net:\s*(\S+)|analyze_power_grid.*-net\s+(\S+)", line)
+        mn = re.search(r"Net\s*:\s*(\S+)|analyze_power_grid.*-net\s+(\S+)", line)
         if mn:
             cur_net = (mn.group(1) or mn.group(2)).upper()
-        md = re.search(r"Worstcase voltage:\s*([\d.eE+-]+)\s*V.*drop.*:\s*([\d.eE+-]+)\s*V", line, flags=re.I)
+        md = re.search(r"Worstcase voltage\s*:\s*([\d.eE+-]+)\s*V.*drop.*:\s*([\d.eE+-]+)\s*V", line, flags=re.I)
         if not md:
-            md2 = re.search(r"Worstcase\s+(?:IR\s+)?drop:\s*([\d.eE+-]+)\s*(m?V)", line, flags=re.I)
+            md2 = re.search(r"Worstcase\s+(?:IR\s+)?drop\s*:\s*([\d.eE+-]+)\s*(m?V)", line, flags=re.I)
             if md2:
                 val = float(md2.group(1))
                 mv = val if md2.group(2).lower() == "mv" else val * 1000.0
@@ -85,16 +92,51 @@ def parse_irdrop_text(text: str):
     return info
 
 
-def parse_run_dir(run_dir: Path):
-    summary = {
-        "source": str(run_dir),
-        "design": run_dir.name,
+def _split_top_paths(all_paths):
+    """Return (top_setup_paths[:3], top_hold_paths[:2], combined[:5])."""
+    setup = [p for p in all_paths if p["type"] == "max"]
+    hold = [p for p in all_paths if p["type"] == "min"]
+    key_fn = lambda p: (0 if p["status"] == "VIOLATED" else 1, p["slack_ns"])
+    setup.sort(key=key_fn)
+    hold.sort(key=key_fn)
+    top_setup = setup[:3]
+    top_hold = hold[:2]
+    # Fill remaining slots up to 5 if one bucket is empty
+    combined = list(top_setup) + list(top_hold)
+    if len(combined) < 5:
+        extra = setup[3:] if len(top_hold) < 2 else hold[2:]
+        combined.extend(extra[: 5 - len(combined)])
+    return top_setup, top_hold, combined[:5]
+
+
+def _corner_from_rpt_path(rpt: Path, sta_dir: Path) -> str:
+    m = re.match(r"(nom_(?:slow|typ|fast)_[^.]+)\.", rpt.name)
+    if m:
+        return m.group(1)
+    if rpt.parent != sta_dir:
+        return rpt.parent.name
+    return "default"
+
+
+def _empty_summary(source: str, design: str):
+    return {
+        "source": source,
+        "design": design,
+        "has_metrics": False,
+        "flow_errors": None,
+        "synth_check_errors": None,
         "util_pct": None,
         "stdcell_util_pct": None,
         "inst_count": None,
         "wirelength_um": None,
-        "corners": {},  # corner -> {"setup_wns": f, "setup_tns": f, "hold_wns": f, "hold_tns": f}
+        "corners": {},
+        "top_setup_paths": [],
+        "top_hold_paths": [],
         "top_paths": [],
+        "max_slew_vios": None,
+        "max_fanout_vios": None,
+        "max_cap_vios": None,
+        "magic_overlaps": None,
         "drc_route": None,
         "drc_klayout": None,
         "antenna_vios": None,
@@ -103,14 +145,21 @@ def parse_run_dir(run_dir: Path):
         "irdrop": {"vdd_mv": None, "gnd_mv": None, "connected": None, "errors": 0},
     }
 
+
+def parse_run_dir(run_dir: Path):
+    summary = _empty_summary(str(run_dir), run_dir.name)
+
     # 1. Load final/metrics.json (or newest metrics.json)
     mfile = run_dir / "final" / "metrics.json"
     if not mfile.exists():
         cands = sorted(run_dir.glob("**/metrics.json"))
         mfile = cands[-1] if cands else None
     if mfile and mfile.exists():
+        summary["has_metrics"] = True
         m = json.loads(mfile.read_text(encoding="utf8"))
         summary["design"] = m.get("design__name", summary["design"])
+        summary["flow_errors"] = m.get("flow__errors__count")
+        summary["synth_check_errors"] = m.get("synthesis__check_error__count")
         summary["util_pct"] = m.get("design__instance__utilization")
         if summary["util_pct"] is not None and summary["util_pct"] <= 1.0:
             summary["util_pct"] *= 100.0
@@ -123,8 +172,11 @@ def parse_run_dir(run_dir: Path):
         summary["drc_klayout"] = m.get("klayout__drc_error__count")
         summary["antenna_vios"] = m.get("route__antenna_violation__count", m.get("antenna__violating__nets"))
         summary["lvs_errors"] = m.get("design__lvs_error__count")
+        summary["max_slew_vios"] = m.get("design__max_slew_violation__count")
+        summary["max_fanout_vios"] = m.get("design__max_fanout_violation__count")
+        summary["max_cap_vios"] = m.get("design__max_cap_violation__count")
+        summary["magic_overlaps"] = m.get("magic__illegal_overlap__count")
 
-        # Extract per-corner setup/hold WNS/TNS keys: timing__setup__ws__corner:<c>
         for k, v in m.items():
             if not isinstance(v, (int, float)):
                 continue
@@ -134,7 +186,6 @@ def parse_run_dir(run_dir: Path):
                 cdict = summary["corners"].setdefault(corner, {})
                 cdict[f"{kind}_{'wns' if stat == 'ws' else 'tns'}"] = float(v)
 
-        # Fallback aggregate timing if no per-corner keys exist
         if not summary["corners"] and ("timing__setup__ws" in m or "timing__hold__ws" in m):
             summary["corners"]["default"] = {
                 "setup_wns": m.get("timing__setup__ws"),
@@ -142,29 +193,45 @@ def parse_run_dir(run_dir: Path):
                 "hold_wns": m.get("timing__hold__ws"),
                 "hold_tns": m.get("timing__hold__tns"),
             }
+    else:
+        # Check for early failure logs (e.g., pre_synth_chk.rpt, chk.rpt, harden_tail.log)
+        for chk in sorted(run_dir.glob("*chk*.rpt")):
+            txt = chk.read_text(encoding="utf8", errors="ignore")
+            mp = re.search(r"Found and reported (\d+) problems", txt)
+            if mp and int(mp.group(1)) > 0:
+                summary["synth_check_errors"] = max(summary["synth_check_errors"] or 0, int(mp.group(1)))
+        for tail in sorted(run_dir.glob("*harden*.log")):
+            txt = tail.read_text(encoding="utf8", errors="ignore")
+            if re.search(r"ERROR|failed|Traceback", txt):
+                summary["flow_errors"] = max(summary["flow_errors"] or 0, 1)
 
-    # 2. Scan post-PNR STA reports for top-5 worst paths
+    # 2. Scan post-PNR STA reports (supports full LibreLane trees and trimmed sta/*.rpt dirs)
     sta_dirs = sorted(run_dir.glob("*stapostpnr*")) or sorted(run_dir.glob("*sta*"))
     all_paths = []
     if sta_dirs:
         sta_dir = sta_dirs[-1]
         for rpt in sorted(sta_dir.glob("**/*.rpt")):
-            if rpt.name not in ("max.rpt", "min.rpt", "checks.rpt"):
+            if not re.search(r"(^|\.)(max|min|checks)(\.top\d+)?\.rpt$", rpt.name):
                 continue
-            corner = rpt.parent.name if rpt.parent != sta_dir else "default"
+            corner = _corner_from_rpt_path(rpt, sta_dir)
             all_paths.extend(parse_sta_report_text(rpt.read_text(encoding="utf8", errors="ignore"), corner))
-    # Sort worst (most negative / smallest slack) first, prefer setup/max paths then any violated hold
-    all_paths.sort(key=lambda p: (0 if p["status"] == "VIOLATED" else 1, p["slack_ns"]))
-    summary["top_paths"] = all_paths[:5]
+    top_setup, top_hold, combined = _split_top_paths(all_paths)
+    summary["top_setup_paths"] = top_setup
+    summary["top_hold_paths"] = top_hold
+    summary["top_paths"] = combined
 
-    # 3. Scan IR-drop reports
-    ir_files = sorted(run_dir.glob("*irdropreport*/**/irdrop*.rpt")) + sorted(run_dir.glob("*irdropreport*/*.log"))
+    # 3. Scan IR-drop reports (supports both full run subdirs and flat archived dirs)
+    ir_files = (
+        sorted(run_dir.glob("*irdropreport*/**/irdrop*.rpt"))
+        + sorted(run_dir.glob("*irdropreport*/*.log"))
+        + sorted(run_dir.glob("irdrop*.rpt"))
+    )
     if ir_files:
-        combined = "\n".join(f.read_text(encoding="utf8", errors="ignore") for f in ir_files)
-        summary["irdrop"] = parse_irdrop_text(combined)
+        combined_ir = "\n".join(f.read_text(encoding="utf8", errors="ignore") for f in ir_files)
+        summary["irdrop"] = parse_irdrop_text(combined_ir)
 
     # 4. Scan ExtendPowerStripes log
-    pdn_logs = sorted(run_dir.glob("*extendpowerstripes*/*.log"))
+    pdn_logs = sorted(run_dir.glob("*extendpowerstripes*/*.log")) + sorted(run_dir.glob("*extendpowerstripes*.log"))
     if pdn_logs:
         txt = pdn_logs[-1].read_text(encoding="utf8", errors="ignore")
         vp = re.search(r"VPWR:\s*tidy:.*?(\d+)\s+stripes remain", txt)
@@ -177,22 +244,8 @@ def parse_run_dir(run_dir: Path):
 
 def parse_log_file(log_path: Path):
     txt = log_path.read_text(encoding="utf8", errors="ignore")
-    summary = {
-        "source": str(log_path),
-        "design": log_path.stem,
-        "util_pct": None,
-        "stdcell_util_pct": None,
-        "inst_count": None,
-        "wirelength_um": None,
-        "corners": {},
-        "top_paths": [],
-        "drc_route": None,
-        "drc_klayout": None,
-        "antenna_vios": None,
-        "lvs_errors": None,
-        "sram_stripes": None,
-        "irdrop": parse_irdrop_text(txt),
-    }
+    summary = _empty_summary(str(log_path), log_path.stem)
+    summary["irdrop"] = parse_irdrop_text(txt)
 
     md = re.search(r"Design(?:\s+name)?:\s*(\S+)", txt)
     if md:
@@ -202,6 +255,7 @@ def parse_log_file(log_path: Path):
     if mu:
         val = float(mu[-1])
         summary["util_pct"] = val * 100.0 if val <= 1.0 else val
+        summary["has_metrics"] = True
 
     mi = re.findall(r"design__instance__count[^0-9]*(\d+)", txt)
     if mi:
@@ -211,7 +265,6 @@ def parse_log_file(log_path: Path):
     if mw:
         summary["wirelength_um"] = float(mw[-1])
 
-    # Per-corner WNS/TNS lines (LibreLane table or OpenSTA summary)
     for m in re.finditer(
         r"(nom_(?:slow|typ|fast)_\S+)\s+.*?(?:setup|max)[^-\d+]*([-\d.+]+).*?(?:hold|min)[^-\d+]*([-\d.+]+)",
         txt,
@@ -226,7 +279,6 @@ def parse_log_file(log_path: Path):
         c = summary["corners"].setdefault(corner, {})
         c[f"{kind}_{'wns' if stat == 'ws' else 'tns'}"] = float(val)
 
-    # Fallback WNS/TNS
     if not summary["corners"]:
         wns = re.findall(r"wns\s+(?:max\s+)?([-\d.]+)", txt, flags=re.I)
         tns = re.findall(r"tns\s+(?:max\s+)?([-\d.]+)", txt, flags=re.I)
@@ -238,15 +290,26 @@ def parse_log_file(log_path: Path):
                 "hold_wns": float(hwns[-1]) if hwns else None,
             }
 
+    if summary["corners"]:
+        summary["has_metrics"] = True
+
     paths = parse_sta_report_text(txt, default_corner="log")
-    paths.sort(key=lambda p: (0 if p["status"] == "VIOLATED" else 1, p["slack_ns"]))
-    summary["top_paths"] = paths[:5]
+    top_setup, top_hold, combined = _split_top_paths(paths)
+    summary["top_setup_paths"] = top_setup
+    summary["top_hold_paths"] = top_hold
+    summary["top_paths"] = combined
 
     for pat, key in [
         (r"(?:Number of violations|route__drc_errors)[^0-9]*(\d+)", "drc_route"),
         (r"klayout__drc_error__count[^0-9]*(\d+)", "drc_klayout"),
         (r"(?:Found\s+(\d+)\s+pin\s+violations|route__antenna_violation__count[^0-9]*(\d+))", "antenna_vios"),
         (r"(?:design__lvs_error__count|Total errors)[^0-9]*(\d+)", "lvs_errors"),
+        (r"design__max_slew_violation__count[^0-9]*(\d+)", "max_slew_vios"),
+        (r"design__max_fanout_violation__count[^0-9]*(\d+)", "max_fanout_vios"),
+        (r"design__max_cap_violation__count[^0-9]*(\d+)", "max_cap_vios"),
+        (r"magic__illegal_overlap__count[^0-9]*(\d+)", "magic_overlaps"),
+        (r"flow__errors__count[^0-9]*(\d+)", "flow_errors"),
+        (r"synthesis__check_error__count[^0-9]*(\d+)", "synth_check_errors"),
     ]:
         matches = re.findall(pat, txt, flags=re.I)
         if matches:
@@ -262,16 +325,31 @@ def parse_log_file(log_path: Path):
     return summary
 
 
-def format_compact_report(s: dict) -> str:
-    """Format strictly <= 25 lines of dense physical sign-off signal."""
-    lines = []
-    # Determine overall PASS/FAIL status
+def evaluate_status(s: dict) -> str:
+    """Return 'FAIL', 'WARN', or 'PASS' with strict missing-metric protection."""
+    missing_core = (not s.get("has_metrics")) or (not s["corners"])
+    flow_fail = (s.get("flow_errors") or 0) > 0 or (s.get("synth_check_errors") or 0) > 0
     setup_fail = any((c.get("setup_wns") or 0.0) < 0.0 for c in s["corners"].values())
     hold_fail = any((c.get("hold_wns") or 0.0) < 0.0 for c in s["corners"].values())
     signoff_fail = any(
         (s.get(k) or 0) > 0 for k in ("drc_route", "drc_klayout", "antenna_vios", "lvs_errors")
     ) or s["irdrop"].get("errors", 0) > 0 or s["irdrop"].get("connected") is False
-    overall = "FAIL" if (setup_fail or hold_fail or signoff_fail) else "PASS"
+
+    if missing_core or flow_fail or setup_fail or hold_fail or signoff_fail:
+        return "FAIL"
+
+    drv_warn = any((s.get(k) or 0) > 0 for k in ("max_slew_vios", "max_fanout_vios", "max_cap_vios"))
+    klayout_skipped = s.get("drc_klayout") is None
+    if drv_warn or klayout_skipped:
+        return "WARN"
+
+    return "PASS"
+
+
+def format_compact_report(s: dict) -> str:
+    """Format strictly <= 25 lines of dense physical sign-off signal."""
+    lines = []
+    overall = evaluate_status(s)
 
     lines.append(f"=== LIBRELANE PHYSICAL SUMMARY [{overall}] :: {s['design']} ===")
     util_s = f"{s['util_pct']:.1f}%" if s["util_pct"] is not None else "n/a"
@@ -292,10 +370,10 @@ def format_compact_report(s: dict) -> str:
             tag = "VIO" if ((c.get("setup_wns") or 0) < 0 or (c.get("hold_wns") or 0) < 0) else "MET"
             lines.append(f"  [{tag}] {cname:<22} setup WNS={sw} TNS={st} | hold WNS={hw} TNS={ht}")
     else:
-        lines.append("  (no STA corner metrics found)")
+        lines.append("  (no STA corner metrics found — run incomplete or failed early)")
 
-    # Top-5 worst/failing timing paths
-    lines.append("Top-5 Timing Paths:")
+    # Top-5 timing paths split across worst setup (max, up to 3) + worst hold (min, up to 2)
+    lines.append("Top-5 Timing Paths (Setup + Hold):")
     if s["top_paths"]:
         for i, p in enumerate(s["top_paths"][:5], 1):
             lines.append(
@@ -305,24 +383,30 @@ def format_compact_report(s: dict) -> str:
     else:
         lines.append("  (no detailed path reports found)")
 
-    # Sign-off checklist
     def _cnt(v):
         return "n/a" if v is None else str(v)
 
+    kl_s = "SKIPPED" if s["drc_klayout"] is None else str(s["drc_klayout"])
     ir = s["irdrop"]
     vdd_s = f"{ir['vdd_mv']:.2f}mV" if ir["vdd_mv"] is not None else "n/a"
     gnd_s = f"{ir['gnd_mv']:.2f}mV" if ir["gnd_mv"] is not None else "n/a"
     conn_s = "OK" if ir["connected"] is True else ("FAIL" if ir["connected"] is False else "n/a")
+
     lines.append(
-        f"Sign-Off   : RouteDRC={_cnt(s['drc_route'])} | KLayoutDRC={_cnt(s['drc_klayout'])} | "
-        f"Antenna={_cnt(s['antenna_vios'])} | LVS={_cnt(s['lvs_errors'])}"
+        f"DRV/Checks : FlowErr={_cnt(s['flow_errors'])} | SynthChk={_cnt(s['synth_check_errors'])} | "
+        f"MaxSlew={_cnt(s['max_slew_vios'])} | MaxFanout={_cnt(s['max_fanout_vios'])} | "
+        f"MaxCap={_cnt(s['max_cap_vios'])}"
+    )
+    lines.append(
+        f"Sign-Off   : RouteDRC={_cnt(s['drc_route'])} | KLayoutDRC={kl_s} | "
+        f"Antenna={_cnt(s['antenna_vios'])} | LVS={_cnt(s['lvs_errors'])} | "
+        f"MagicOvlp={_cnt(s['magic_overlaps'])}"
     )
     lines.append(
         f"PDN/IR-Drop: Stripes={s['sram_stripes'] or 'n/a'} | "
         f"VDD={vdd_s} GND={gnd_s} | Conn={conn_s} (errs={ir['errors']})"
     )
 
-    # Hard cap guarantee: <= 25 lines
     assert len(lines) <= 25, f"Summary exceeded 25 lines ({len(lines)})"
     return "\n".join(lines)
 

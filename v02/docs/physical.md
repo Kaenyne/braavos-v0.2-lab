@@ -1,10 +1,11 @@
-# BRAAVOS v0.2 physical readiness and hardening guide
+# BRAAVOS v0.2 / v0.3 physical readiness and hardening guide
 
-> **Status: LibreLane place-and-route has not been run yet on BRAAVOS v0.2.**
-> All geometry checks, PDN unit tests, Yosys logic-depth audits, and staging builds below are
-> pre-P&R checks. Actual 60 MHz 3-corner timing closure (OpenSTA), routing congestion around
-> 4 SRAM macros, LVS, KLayout DRC, and static IR drop remain to be confirmed in a local
-> LibreLane (`ttihp27a`) run.
+> **Status: First local 4-SRAM LibreLane 3.1.0 diagnostic run (`2026-12-25`, commit `8048af1`)
+> routed cleanly and closed 60 MHz in all 3 corners (`+0.639 ns` slow setup, `+0.158 ns` fast
+> hold, `67.5%` util, `0` route DRC/antenna/LVS, `0.35 mV` VPWR / `0.29 mV` VGND IR drop).**
+> Official sign-off is pending Run 3 on `v0.3.0-beta.1` (which fixes the `ext2` shared loop
+> variable, tunes `MAX_TRANSITION_CONSTRAINT` / resizer margins to clear slow-corner slew
+> violations, and adds KLayout DRC + Tiny Tapeout precheck + `GATES=yes` simulation).
 
 Target: Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles (`1724.16 x 710.64 um`, core
 `1718.40 x 703.08 um`), 60 MHz (`16.667 ns`), 4x `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros
@@ -43,11 +44,10 @@ Key dimensions and validator checks (`python3 v02/physical/validate_floorplan.py
   `config_3sram.json --allow-subset` (containment, overlaps, site grid, PDN pitch, Verilog
   hierarchy match, and `PDN_MACRO_CONNECTIONS` coverage).
 
-## 2. Multi-SRAM PDN and IR-drop audit (`odb_stripes.py` / `irdrop_lef.py`)
+## 2. Multi-SRAM PDN and IR-drop audit (`odb_stripes_v02.py` / `irdrop_lef_v02.py`)
 
 Auditing v0.1's single-SRAM physical scripts for 3-4 vertically stacked SRAMs on SG13CMOS5L's
-single-layer Metal4 PDN uncovered defects in the v0.1 stack that require drop-in replacements
-under `v02/physical/`:
+single-layer Metal4 PDN uncovered defects in the v0.1 stack fixed under `v02/physical/`:
 
 | v0.1 file | Multi-SRAM issue found | Drop-in v0.2 fix |
 |---|---|---|
@@ -57,66 +57,69 @@ under `v02/physical/`:
 | `src/config.json` & `src/pdn_cfg.tcl` | `src/config.json` hardcodes v0.1's single `"sram"` instance (`pdn_cfg.tcl` already iterates all `PDN_MACRO_CONNECTIONS`). | `config_4sram.json`, `config_3sram.json`, and `pdn_cfg_v02.tcl` (adds explicit startup logging of all 8 macro power rules). |
 
 Unit test status: `python3 v02/physical/test_pdn_v02.py` passes 5/5 tests against a mock OpenDB
-block modeling the 8x4 die and `RM_IHPSG13_1P_512x16_c2_bm_bist` Metal4 columns (4-SRAM dual
-corridor with 0 vias inside any SRAM bbox and 0 duplicates, 3-SRAM fallback, fail-fast
-misalignment detection, fail-fast orientation check, and compact LEF parsing).
+block. Real LibreLane 3.1.0 execution (`results/2026-12-25_4sram_librelane-3.1.0/run2_diagnostic/`)
+confirmed all 4 SRAMs grouped cleanly into 2 corridors with 0 alignment warnings, 0 `PSM-0043`/
+`PSM-0069` errors at sign-off, and `0.35 mV` (`0.03%`) VPWR / `0.29 mV` (`0.02%`) VGND drop.
 
 ## 3. Yosys `ltp` combinational timing-depth audit
 
 Measured with Yosys 0.33 (`v02/physical/audit_timing_depth.ys` and
-`v02/physical/generate_timing_report.py`, `ltp -noff` excluding FFs and SRAM blackboxes). Two
-pre-tapeout RTL changes were applied to v0.2 before this measurement: speculative code-SRAM
-`A_MEN` enable in `braavos_v02_barrel_core.v` (cutting `A_MEN` depth from 28 to 4 CMOS gates)
-and registered `uo_obs_r` loopback in `braavos_v02_pin_fe.v`.
+`v02/physical/generate_timing_report.py`, `ltp -noff` excluding FFs and SRAM blackboxes):
 
-| Module / boundary | Proven 60 MHz v0.1 (CMOS / NAND) | v0.2 RC (CMOS / NAND) |
+| Module / boundary | Proven 60 MHz v0.1 (CMOS / NAND) | v0.3 Beta 1 (CMOS / NAND) |
 |---|---:|---:|
-| Full flattened top | 38 / 77 | 30 / 63 |
+| Full flattened top | 38 / 77 | 34 / 73 |
 | Core engine (`bit_engine` vs `barrel_core`) | 30 / 60 | 30 / 63 |
-| Pin front-end (`braavos_v02_pin_fe`) | — | 17 / 40 |
-| RLE LA and fuzzer (`braavos_v02_la_fuzzer`) | — | 24 / 49 |
-| Byte-engine (reused v0.1) | 29 / 59 | 29 / 59 |
-| CRC (reused v0.1) | 19 / 42 | 19 / 42 |
 | Code-SRAM `A_MEN` setup path | 1 / — | 4 / 8 |
-| Worst SRAM-input overall | 1 / — | 11 / 23 (`u_code_sram_hi.A_ADDR[0]`) |
+| Worst SRAM-input overall | 1 / — | 16 / 24 (`u_la_fuzz.u_la_sram.A_WEN[0]`) |
 | Worst SRAM-output (`A_DOUT -> FF`) | 6 / — | 9 / — (`A_DOUT -> ex_ir` is 0 gates) |
 
-Note: Yosys logic depth is a pre-layout proxy only. Wire delay across the 8x4 die and slow-corner
-SRAM setup/hold times (`nom_slow_1p08V_125C`, `nom_fast_1p32V_m40C`) must be verified by OpenSTA
-after place-and-route.
+## 4. First LibreLane 3.1.0 diagnostic run (`2026-12-25`) and Run 3 sign-off workflow
 
-## 4. Staging and LibreLane hardening workflow
+Archived reports live under `v02/physical/results/2026-12-25_4sram_librelane-3.1.0/` (from
+commit `8048af1`, LibreLane 3.1.0 Docker, `ihp-sg13cmos5l`, 8x4 tiles, 16.667 ns clock):
 
-`v02/physical/stage_tapeout.py` builds a self-contained 25-file Tiny Tapeout `ttihp27a`
-directory (`info.yaml`, `src/`, `test/`, `docs/info.md` copied from `v02/docs/info.md`, and the
-patched PDN scripts) and verifies both simulation and `-Wall` blackbox `iverilog` compiles:
+- **Run 1 (`run1_stock_failed/`):** Failed at step 8 (`YosysSynthChecks`) due to shared
+  `integer j` across combinational and clocked blocks in `ext2_thread_xbar_dma.v` (now fixed
+  via `j_comb`/`j_seq` in `v0.3.0-beta.1`).
+- **Run 2 (`run2_diagnostic/`, `ERROR_ON_SYNTH_CHECKS=false`):** Completed all 72 steps at
+  `67.5%` core utilization (`61.8%` stdcells), 3-corner 60 MHz closure (`+0.639 ns` slow setup,
+  `+6.616 ns` typ setup, `+0.158 ns` fast hold, `0 ns` TNS), `0` router DRC / antenna / LVS,
+  `0.35 mV` VPWR / `0.29 mV` VGND IR drop (`21.3 mW`), and `1,114` slow-corner max-slew
+  violations caused by the legacy `PL_RESIZER_SETUP_SLACK_MARGIN: 7.0` setting.
+- **Config tuning for Run 3 (`config_4sram.json` & `config_3sram.json`):** Lowered
+  `PL_RESIZER_SETUP_SLACK_MARGIN` to `1.5` (`GRT_RESIZER_SETUP_SLACK_MARGIN: 0.5`), tightened
+  `MAX_TRANSITION_CONSTRAINT` to `0.55` (below the `0.595 ns` IHP SRAM `A_DIN` slow-corner
+  limit), and set `MAX_FANOUT_CONSTRAINT: 10` with 20% slew/cap resizer margins.
+
+Reproducing Run 3 on a Docker host with `tt-support-tools`:
 
 ```bash
 # 1. Stage primary 4-SRAM submission (or --mode 3sram for fallback)
-python3 v02/physical/stage_tapeout.py --mode 4sram --out /tmp/tt_braavos_v02
+python3 v02/physical/stage_tapeout.py --mode 4sram --out ~/tt_braavos_v03
 
-# 2. Run local LibreLane hardening on a Docker host with tt-support-tools (ttihp27a branch)
-cd /tmp/tt_braavos_v02
+# 2. Initialize staged folder as a git repo and clone tt-support-tools (`main` branch) into tt/
+cd ~/tt_braavos_v03
+git init && git add . && git commit -m "stage v0.3.0-beta.1"
+git clone https://github.com/TinyTapeout/tt-support-tools.git tt
+
+# 3. Run local LibreLane hardening + Tiny Tapeout precheck (runs KLayout DRC)
 export PDK=ihp-sg13cmos5l
 export PDK_ROOT="${PDK_ROOT:-$HOME/ttsetup/pdk}"
-python3 /path/to/tt/tt_tool.py --create-user-config --pdk "$PDK"
-python3 /path/to/tt/tt_tool.py --harden --pdk "$PDK"
+python3 tt/tt_tool.py --create-user-config --pdk "$PDK"
+python3 tt/tt_tool.py --harden --pdk "$PDK"
+python3 tt/tt_tool.py --run-precheck --pdk "$PDK"
 
-# 3. Summarize the run into <= 25 lines (area, 3-corner WNS/TNS, top-5 paths, DRC/LVS/IR)
+# 4. Summarize the run (<= 25 lines: status, area, 3-corner WNS/TNS, DRV slews, top setup+hold, DRC/LVS/IR)
 python3 /path/to/repo/v02/physical/parse_librelane_summary.py runs/wokwi
 ```
 
-`v02/physical/parse_librelane_summary.py` is unit-tested (`test_parse_librelane_summary.py`,
-3/3 pass) and extracts die utilization, 3-corner setup/hold WNS and TNS, top-5 critical paths,
-DRC/LVS/antenna counts, and static IR drop from any LibreLane run directory.
+Post-hardening sign-off checklist:
 
-Post-hardening sign-off checklist (all items currently open):
-
-1. `ExtendPowerStripes` log confirms 4 SRAMs grouped into 2 X-corridors with zero alignment
-   warnings.
-2. `irdrop.rpt` confirms all `VPWR`/`VGND` shapes connected, 0 `PSM-0043`/`PSM-0069` errors,
-   and static IR drop within budget.
-3. 3-corner STA closes at 60 MHz (`setup WNS >= 0.0 ns` slow corner, `hold WNS >= 0.0 ns` fast
-   corner). If 4-SRAM routing overflows, re-stage with `--mode 3sram`.
-4. KLayout DRC, LVS, antenna, and Tiny Tapeout precheck pass cleanly.
+1. Stock `YosysSynthChecks` passes with 0 errors (no `ERROR_ON_SYNTH_CHECKS` override).
+2. `ExtendPowerStripes` groups all 4 SRAMs into 2 X-corridors with 0 alignment warnings and
+   `irdrop.rpt` confirms 0 `PSM-0043`/`PSM-0069` errors (verified in Run 2).
+3. 3-corner 60 MHz OpenSTA closes (`setup/hold WNS >= 0.0 ns`) with 0 (or bounded) max-slew
+   violations on all SRAM pins (`u_be_sram/A_DIN[*] < 0.595 ns`).
+4. KLayout DRC (via `--run-precheck`), LVS, antenna, and Tiny Tapeout precheck pass cleanly.
 5. Gate-level simulation (`make -C test GATES=yes`) passes against the final post-P&R netlist.

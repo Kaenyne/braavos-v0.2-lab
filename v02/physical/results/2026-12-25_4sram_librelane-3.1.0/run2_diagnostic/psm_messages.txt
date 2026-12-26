@@ -1,0 +1,6 @@
+21-openroad-generatepdn/openroad-generatepdn.log:[ERROR PSM-0069] Check connectivity failed on VPWR.
+21-openroad-generatepdn/openroad-generatepdn.log:[WARNING] Grid check for VPWR failed: PSM-0069
+21-openroad-generatepdn/openroad-generatepdn.log:[ERROR PSM-0069] Check connectivity failed on VGND.
+21-openroad-generatepdn/openroad-generatepdn.log:[WARNING] Grid check for VGND failed: PSM-0069
+58-project-irdropreport/project-irdropreport.log:[INFO PSM-0040] All shapes on net VPWR are connected.
+58-project-irdropreport/project-irdropreport.log:[INFO PSM-0040] All shapes on net VGND are connected.
