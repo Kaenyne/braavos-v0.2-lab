@@ -1289,10 +1289,10 @@ def generate_adversarial_negative_suite() -> List[AdversarialNegativeCase]:
         AdversarialNegativeCase(
             "aneg_02_dmax_span_2slot", "timing_dmax", TimingError,
             "protocol P { clock 60 MHz; pins { tx: uio[0] push_pull; ck: uio[1] push_pull; b1: uio[2] push_pull; b2: uio[3] push_pull; b3: uio[4] push_pull; } "
-            "thread t0 [mode=tx, bits=8, div=0] { pull; repeat 8 { at_rate 7500 kHz { drive ck=0; shift_out tx; } } halt; } "
+            "thread t0 [mode=tx, bits=8, div=0] { pull; repeat 8 { at_rate 5000 kHz { drive ck=0; drive ck=1; drive ck=0; shift_out tx; } } halt; } "
             "thread t1 { loop { drive b1=1; } } thread t2 { loop { drive b2=1; } } thread t3 { loop { drive b3=1; } } }",
             wheel_override=[0, 1, 0, 2, 3, 1, 2, 3],
-            notes="2-slot circular span on gaps=[2,6] has d_max=6; 2-bundle loop worst span exceeds 8 clks",
+            notes="3-bundle circular span on gaps=[2,6] has avg 3*4=12 clks (passes avg) but worst span 6+2+6=14 clks > 12 (5000 kHz)",
         ),
         AdversarialNegativeCase(
             "aneg_03_d2_branch_stall", "timing_d2_stall", TimingError,

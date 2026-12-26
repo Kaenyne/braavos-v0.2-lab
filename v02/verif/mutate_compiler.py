@@ -197,9 +197,21 @@ MUTANTS: List[CompilerMutant] = [
         id="M11_SCH_RPT_BACK2BACK",
         compiler_pass="scheduler_packer",
         file="scheduler.py",
-        description="Allow back-to-back FLOW_RPT slot collision by returning in_rpt_body bundle from _get_last_bundle",
-        find="                if it.bundle is not None and it.bundle.in_rpt_body:\n                    return None",
-        replace="                if False and it.bundle is not None and it.bundle.in_rpt_body:\n                    return None",
+        description="Allow back-to-back FLOW_RPT slot collision across repeat-end label/body barrier in _get_last_bundle",
+        find=(
+            "            if it.kind == \"bundle\":\n"
+            "                if it.bundle is not None and it.bundle.in_rpt_body:\n"
+            "                    return None\n"
+            "                return it.bundle\n"
+            "            if it.kind == \"label\":\n"
+            "                return None"
+        ),
+        replace=(
+            "            if it.kind == \"bundle\":\n"
+            "                return it.bundle\n"
+            "            if False and it.kind == \"label\":\n"
+            "                return None"
+        ),
         rtl_filter="adv_b_03",
     ),
     CompilerMutant(
