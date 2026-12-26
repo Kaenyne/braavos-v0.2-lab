@@ -1,0 +1,15 @@
+[options]
+mode bmc
+depth 16
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -I. braavos_pair.v
+read_verilog -formal -I. formal_v02_pair_safety.v
+prep -top formal_v02_pair_safety
+
+[files]
+../../rtl/braavos_pair.v
+formal_v02_pair_safety.v

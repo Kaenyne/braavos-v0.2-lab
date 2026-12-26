@@ -71,8 +71,8 @@ def run_yosys_sat(script: str, cwd: Path) -> Dict[str, object]:
     t0 = time.monotonic()
     p = subprocess.run(["yosys", "-p", script], cwd=cwd, capture_output=True, text=True)
     out = p.stdout + "\n" + p.stderr
-    proven = "no model found: SUCCESS!" in out
     cex = "model found: FAIL!" in out
+    proven = (p.returncode == 0) and ("no model found: SUCCESS!" in out) and (not cex)
     lines = [ln.rstrip() for ln in out.splitlines()]
     verdict_lines = [
         ln.strip() for ln in lines
@@ -116,19 +116,23 @@ def main() -> int:
     core_v = rtl / "braavos_v02_barrel_core.v"
     fe_v = rtl / "braavos_v02_pin_fe.v"
     la_v = rtl / "braavos_v02_la_fuzzer.v"
+    dpll_v = rtl / "braavos_v02_dpll.v"
+    ext2_v = rtl / "ext2_thread_xbar_dma.v"
+    ext3_v = rtl / "ext3_tcam_auto_fuzzer.v"
+    pair_v = rtl / "braavos_pair.v"
     inc = f"-I{rtl}"
 
     only_set = {x.strip() for x in args.only.split(",") if x.strip()} if args.only else set()
 
     results: Dict[str, object] = {
-        "target": "BRAAVOS v0.2 Hybrid RTL",
+        "target": "BRAAVOS v0.2/v0.3 Hybrid RTL",
         "yosys_version": subprocess.check_output(["yosys", "--version"], text=True).strip(),
         "syntax_checks": {},
         "sat_proofs": {},
     }
 
     # -------------------------------------------------------------------------
-    # 1. Syntax-verify all 5 formal harnesses with `read_verilog -formal`
+    # 1. Syntax-verify all 9 formal harnesses with `read_verilog -formal`
     # -------------------------------------------------------------------------
     harnesses = [
         ("formal_v02_od_safety", "", [stub, fifo_v, core_v, fe_v, formal_dir / "formal_v02_od_safety.v"]),
@@ -136,6 +140,10 @@ def main() -> int:
         ("formal_v02_reflex_latency", "", [stub, fifo_v, core_v, fe_v, formal_dir / "formal_v02_reflex_latency.v"]),
         ("formal_v02_la_safety", "", [stub, la_v, formal_dir / "formal_v02_la_safety.v"]),
         ("formal_v02_tdm_3slot", "", [stub, fifo_v, core_v, formal_dir / "formal_v02_tdm_3slot.v"]),
+        ("formal_v02_dpll_safety", "", [dpll_v, formal_dir / "formal_v02_dpll_safety.v"]),
+        ("formal_v02_ext2_dma", "", [ext2_v, formal_dir / "formal_v02_ext2_dma.v"]),
+        ("formal_v02_ext3_safety", "", [ext3_v, formal_dir / "formal_v02_ext3_safety.v"]),
+        ("formal_v02_pair_safety", "", [pair_v, formal_dir / "formal_v02_pair_safety.v"]),
     ]
     if not only_set:
         for name, extra, files in harnesses:
@@ -420,6 +428,245 @@ def main() -> int:
         "UNBOUNDED (all 2^N states, arbitrary speculative t_rpt_en/t_rpt_cnt, arbitrary ex_pc & TDM wheel): whenever ex_active && ex_stall on thread 0 without trap/start, t_rpt_en_arch[0] and t_rpt_cnt_arch[0] are preserved AND speculative t_rpt_en[0]/t_rpt_cnt[0] are restored to the architectural count",
         "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_barrel_core",
         p7_rpt_stall,
+    )
+
+    # -------------------------------------------------------------------------
+    # Proof 8: Hardware Clock-Recovery DPLL Safety (braavos_v02_dpll.v)
+    # -------------------------------------------------------------------------
+    p8a_dpll_trim_pos = (
+        f"read_verilog {inc} {dpll_v}; "
+        "hierarchy -check -top braavos_v02_dpll_ch; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 reg_we 0 "
+        "-set-at 1 cfg_en 1 -set-at 1 active 1 -set-at 1 cfg_ki_en 1 "
+        "-set-at 1 do_nudge 1 -set-at 1 err_is_late 1 -set-at 1 err_is_early 0 "
+        "-set-at 1 freq_trim[9] 0 "
+        "-prove freq_trim[9] 0"
+    )
+    run_proof(
+        "proof8a_dpll_trim_sat_pos_unbounded",
+        "Proof 8: Hardware DPLL Safety",
+        "UNBOUNDED (all 512 non-negative freq_trim values & all cfg_ki_shift in 0..3): late-edge integral increment NEVER wraps negative (clamped at +511 = 10'h1FF)",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_dpll_ch",
+        p8a_dpll_trim_pos,
+    )
+
+    p8b_dpll_trim_neg = (
+        f"read_verilog {inc} {dpll_v}; "
+        "hierarchy -check -top braavos_v02_dpll_ch; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 reg_we 0 "
+        "-set-at 1 cfg_en 1 -set-at 1 active 1 -set-at 1 cfg_ki_en 1 "
+        "-set-at 1 do_nudge 1 -set-at 1 err_is_early 1 "
+        "-set-at 1 freq_trim[9] 1 "
+        "-prove freq_trim[9] 1"
+    )
+    run_proof(
+        "proof8b_dpll_trim_sat_neg_unbounded",
+        "Proof 8: Hardware DPLL Safety",
+        "UNBOUNDED (all 512 negative freq_trim values & all cfg_ki_shift in 0..3): early-edge integral decrement NEVER wraps positive (clamped at -512 = 10'h200)",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_dpll_ch",
+        p8b_dpll_trim_neg,
+    )
+
+    rst_12 = " ".join(f"-set-at {t} rst 0" for t in range(2, 13))
+    p8c_dpll_bmc = (
+        f"read_verilog {inc} {dpll_v} {formal_dir / 'formal_v02_dpll_safety.v'}; "
+        "hierarchy -check -top formal_v02_dpll_safety; proc; flatten; memory; opt; "
+        f"sat -verify -seq 12 -set-init-zero -set-at 1 rst 1 {rst_12} -prove-skip 1 "
+        "-prove prop_reset_clean 1 -prove prop_disable_gated 1 -prove prop_q_bounded 1 "
+        "-prove prop_trim_sext_valid 1"
+    )
+    run_proof(
+        "proof8c_dpll_disable_reset_q_bmc12",
+        "Proof 8: Hardware DPLL Safety",
+        "Sequential BMC depth=12 over arbitrary symbolic CSR writes, pins, & pops: clean reset, cfg_en==0 emits zero spurious ticks/samples/edges, q_cnt <= 4 always, and trim_sext stays in [-512, +511]",
+        "Yosys MiniSAT sequential BMC depth=12 on formal_v02_dpll_safety",
+        p8c_dpll_bmc,
+    )
+
+    # -------------------------------------------------------------------------
+    # Proof 9: Ext 2 Thread Event Crossbar & Dual-Channel Burst DMA Safety
+    # -------------------------------------------------------------------------
+    p9a_ext2_bmc = (
+        f"read_verilog {inc} {ext2_v} {formal_dir / 'formal_v02_ext2_dma.v'}; "
+        "hierarchy -check -top formal_v02_ext2_dma; proc; flatten; memory; opt; "
+        f"sat -verify -seq 8 -set-init-zero -set-at 1 rst 1 {rst_8} -prove-skip 1 "
+        "-prove prop_ch0_sram_window 1 -prove prop_ch0_word_cons 1 -prove prop_xbar_1cyc_action 1"
+    )
+    run_proof(
+        "proof9a_ext2_dma_bounds_cons_bmc8",
+        "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+        "Sequential BMC depth=8 over arbitrary symbolic CSR writes, FIFO backpressure, & SRAM grants: non-wrap DMA SRAM addr stays strictly in [base, base + eff_len), lossless word conservation holds, and 1-cycle crossbar actions deliver even under W1C clear",
+        "Yosys MiniSAT sequential BMC depth=8 on formal_v02_ext2_dma",
+        p9a_ext2_bmc,
+    )
+
+    p9b_ext2_clamp = (
+        f"read_verilog {inc} {ext2_v}; "
+        "hierarchy -check -top ext2_dma_ch; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 reg_we 0 "
+        "-set-at 1 dma_busy 1 -set-at 1 dma_wrap 0 -set-at 1 dma_cur_addr 9'h1FF "
+        "-prove dma_cur_addr 9'h1FF"
+    )
+    run_proof(
+        "proof9b_ext2_dma_addr_clamp_unbounded",
+        "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+        "UNBOUNDED (all 2^N states, both TX and RX modes): non-wrap dma_cur_addr at 9'h1FF clamps cleanly and NEVER wraps around to SRAM address 0",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on ext2_dma_ch",
+        p9b_ext2_clamp,
+    )
+
+    p9c_ext2_rem_end = (
+        f"read_verilog {inc} {ext2_v}; "
+        "hierarchy -check -top ext2_dma_ch; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 reg_we 0 "
+        "-set-at 1 dma_busy 1 -set-at 1 dma_dir 1 -set-at 1 dma_issue_rem 10'd1 -set-at 1 do_rx_to_sram 1 "
+        "-prove dma_issue_rem 10'd0 -prove dma_busy 0 -prove dma_done 1 -prove dma_done_irq_o 1 -prove sram_req 0"
+    )
+    run_proof(
+        "proof9c_ext2_dma_rem_finish_unbounded",
+        "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+        "UNBOUNDED (all 2^N states): on final granted RX->SRAM beat (dma_issue_rem==1), burst counter decrements cleanly to 0 without underflow, asserts dma_done & dma_done_irq_o, deasserts dma_busy, and drops sram_req",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on ext2_dma_ch",
+        p9c_ext2_rem_end,
+    )
+
+    p9d_ext2_arb = (
+        f"read_verilog {inc} {ext2_v}; "
+        "hierarchy -check -top ext2_thread_xbar_dma; proc; flatten; memory; opt; "
+        "sat -verify -seq 1 "
+        "-set-at 1 grant_ch0 1 "
+        "-prove grant_ch1 0; "
+        "sat -verify -seq 1 "
+        "-set-at 1 ch0_tx_want 1 "
+        "-prove ch1_tx_push 4'd0"
+    )
+    run_proof(
+        "proof9d_ext2_arb_mutex_tx_nocollide",
+        "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+        "UNBOUNDED (all 2^N states): dual-channel SRAM arbiter enforces strict mutual exclusion (!(grant_ch0 && grant_ch1)) and CH0 priority guarantees zero shared tx_fifo_wdata bus collision (ch0_tx_want -> ch1_tx_push==0)",
+        "Yosys MiniSAT unconstrained-state SAT (-seq 1) directly on ext2_thread_xbar_dma",
+        p9d_ext2_arb,
+    )
+
+    # -------------------------------------------------------------------------
+    # Proof 10: Ext 3 Autonomous TCAM/CLC Compliance Fuzzer Safety
+    # -------------------------------------------------------------------------
+    p10a_ext3_od = (
+        f"read_verilog {inc} {ext3_v}; "
+        "hierarchy -check -top ext3_tcam_auto_fuzzer; proc; flatten; memory; opt; "
+        "sat -verify -seq 1 "
+        "-set-at 1 fe_uio_out 8'h00 -set-at 1 cfg_fault_mode 3'd3 "
+        "-prove top_uio_out 8'h00; "
+        "sat -verify -seq 1 "
+        "-set-at 1 fe_uio_oe 8'h00 -set-at 1 cfg_fault_mode 3'd5 "
+        "-prove top_uio_oe 8'h00"
+    )
+    run_proof(
+        "proof10a_ext3_od_safety_unbounded",
+        "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+        "UNBOUNDED (all 2^N states): under active CLK_STRETCH fault injection with OD-safe upstream pins, top_uio_out==8'h00 (never drives high); under FORCE_Z, top_uio_oe==8'h00 (never drives bus)",
+        "Yosys MiniSAT unconstrained-state SAT (-seq 1) directly on ext3_tcam_auto_fuzzer",
+        p10a_ext3_od,
+    )
+
+    p10b_ext3_idle = (
+        f"read_verilog {inc} {ext3_v}; "
+        "hierarchy -check -top ext3_tcam_auto_fuzzer; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 state 3'd0 "
+        "-prove state 3'd0 -prove fuzz_active_o 0 -prove la_trig_o 0"
+    )
+    run_proof(
+        "proof10b_ext3_idle_gating_unbounded",
+        "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+        "UNBOUNDED (all 2^N states): when disarmed (ST_IDLE) without CSR arm, arbitrary TCAM/CLC trigger vectors NEVER leave ST_IDLE, NEVER assert fuzz_active_o, and NEVER fire spurious la_trig_o",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on ext3_tcam_auto_fuzzer",
+        p10b_ext3_idle,
+    )
+
+    p10c_ext3_sync = (
+        f"read_verilog {inc} {ext3_v}; "
+        "hierarchy -check -top ext3_tcam_auto_fuzzer; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 state 3'd1 "
+        "-set-at 1 cfg_fault_mode 3'd3 -set-at 1 cfg_stretch_sync 1 "
+        "-set-at 1 cfg_delay 16'd0 -set-at 1 masked_pins_low 0 "
+        "-prove fuzz_active_o 0"
+    )
+    run_proof(
+        "proof10c_ext3_stretch_sync_unbounded",
+        "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+        "UNBOUNDED (all 2^N states): in CLK_STRETCH mode with stretch_sync==1, triggering while any masked SCL pin is high NEVER enters ST_ACTIVE (zero glitch on high clock phase)",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on ext3_tcam_auto_fuzzer",
+        p10c_ext3_sync,
+    )
+
+    p10d_ext3_bmc = (
+        f"read_verilog {inc} {ext3_v} {formal_dir / 'formal_v02_ext3_safety.v'}; "
+        "hierarchy -check -top formal_v02_ext3_safety; proc; flatten; memory; opt; "
+        f"sat -verify -seq 14 -set-init-zero -set-at 1 rst 1 {rst_14} -prove-skip 1 "
+        "-prove prop_od_unmasked_safe 1 -prove prop_od_safe_modes 1 -prove prop_nonactive_transparent 1 "
+        "-prove prop_idle_stays_idle 1 -prove prop_disarm_clean 1 -prove prop_stretch_sync_safe 1"
+    )
+    run_proof(
+        "proof10d_ext3_safety_bmc14",
+        "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+        "Sequential BMC depth=14 over arbitrary symbolic TCAM/CLC triggers, CSR writes, and pin states: all Ext 3 OD-safe modes, unmasked-pin isolation, idle transparency/gating, disarm, and stretch_sync properties hold",
+        "Yosys MiniSAT sequential BMC depth=14 on formal_v02_ext3_safety",
+        p10d_ext3_bmc,
+    )
+
+    # -------------------------------------------------------------------------
+    # Proof 11: Paired VLIW Lockstep Comparator Safety (braavos_pair.v)
+    # -------------------------------------------------------------------------
+    p11a_pair_sat = (
+        f"read_verilog {inc} {pair_v} {formal_dir / 'formal_v02_pair_safety.v'}; "
+        "hierarchy -check -top formal_v02_pair_safety; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-prove prop_count_sat_mono 1"
+    )
+    run_proof(
+        "proof11a_pair_count_sat_unbounded",
+        "Proof 11: Paired Lockstep Comparator Safety",
+        "UNBOUNDED (all 2^N states): matched-pair count is monotonically non-decreasing, increments by at most 1, and saturates cleanly at 16'hFFFF without ever wrapping to 0",
+        "Yosys MiniSAT unbounded 1-step transition proof on formal_v02_pair_safety",
+        p11a_pair_sat,
+    )
+
+    p11b_pair_freeze = (
+        f"read_verilog {inc} {pair_v} {formal_dir / 'formal_v02_pair_safety.v'}; "
+        "hierarchy -check -top formal_v02_pair_safety; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-prove prop_fault_freeze 1 -prove prop_fault1_mismatch 1 "
+        "-prove prop_fault2_overrun 1 -prove prop_disabled_quiescent 1"
+    )
+    run_proof(
+        "proof11b_pair_first_fault_freeze_unbounded",
+        "Proof 11: Paired Lockstep Comparator Safety",
+        "UNBOUNDED (all 2^N states): exact Fault 1 (data mismatch) & Fault 2 (same-thread overrun) capture without incrementing count; once any fault latches, fault/count/first_word/second_word are 100% frozen until rst||configure; enabled==0 is quiescent",
+        "Yosys MiniSAT unbounded 1-step transition proof on formal_v02_pair_safety",
+        p11b_pair_freeze,
+    )
+
+    rst_16 = " ".join(f"-set-at {t} rst 0" for t in range(2, 17))
+    p11c_pair_bmc = (
+        f"read_verilog {inc} {pair_v} {formal_dir / 'formal_v02_pair_safety.v'}; "
+        "hierarchy -check -top formal_v02_pair_safety; proc; flatten; memory; opt; "
+        f"sat -verify -seq 16 -set-init-zero -set-at 1 rst 1 {rst_16} -prove-skip 1 "
+        "-prove prop_count_sat_mono 1 -prove prop_fault_freeze 1 -prove prop_fault1_mismatch 1 "
+        "-prove prop_fault2_overrun 1 -prove prop_fault3_deadline 1 "
+        "-prove prop_disabled_quiescent 1 -prove prop_age_bounded 1"
+    )
+    run_proof(
+        "proof11c_pair_contract_bmc16",
+        "Proof 11: Paired Lockstep Comparator Safety",
+        "Sequential BMC depth=16 over arbitrary symbolic configure/events/words: full braavos_pair contract including sticky fault freeze, saturation, Fault 1/2/3 classification, disabled quiescence, and pending skew age <= window",
+        "Yosys MiniSAT sequential BMC depth=16 on formal_v02_pair_safety",
+        p11c_pair_bmc,
     )
 
     # Summary statistics

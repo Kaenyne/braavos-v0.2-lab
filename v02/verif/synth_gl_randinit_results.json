@@ -1,0 +1,185 @@
+{
+  "target": "tt_um_lucasew0_braavos_v02 (BRAAVOS v0.3 flat post-synthesis gate-level netlist)",
+  "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+  "synth_elapsed_s": 40.75,
+  "compile_elapsed_s": 1.54,
+  "synth_stats": {
+    "total_cells": 35379,
+    "total_flops": 4309,
+    "total_comb_gates": 31066,
+    "total_sram_macros": 4,
+    "flops_by_type": {
+      "$_DFFE_PP_": 1161,
+      "$_DFF_P_": 41,
+      "$_SDFFCE_PN0P_": 1053,
+      "$_SDFFCE_PN1P_": 18,
+      "$_SDFFCE_PP0P_": 32,
+      "$_SDFFE_PP0N_": 41,
+      "$_SDFFE_PP0P_": 1140,
+      "$_SDFFE_PP1P_": 46,
+      "$_SDFF_PP0_": 777
+    },
+    "comb_by_type": {
+      "$_ANDNOT_": 6229,
+      "$_AND_": 6570,
+      "$_MUX_": 3712,
+      "$_NAND_": 8803,
+      "$_NOR_": 893,
+      "$_NOT_": 746,
+      "$_ORNOT_": 591,
+      "$_OR_": 2464,
+      "$_XNOR_": 649,
+      "$_XOR_": 409
+    },
+    "sram_macros": {
+      "RM_IHPSG13_1P_512x16_c2_bm_bist": 4
+    }
+  },
+  "runs": [
+    {
+      "label": "seed_1",
+      "test_module": "test_v02_gl_randinit",
+      "test_filter": "",
+      "plusargs": [
+        "+POWERUP_SEED=1"
+      ],
+      "passed": true,
+      "tests_total": 3,
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "prng": {
+        "seed": 1,
+        "use_x": false,
+        "use_all1": false,
+        "flops_inited": 4309,
+        "flops_one": 2133,
+        "flops_x": 0
+      },
+      "elapsed_s": 143.91,
+      "error_excerpt": ""
+    },
+    {
+      "label": "seed_42",
+      "test_module": "test_v02_gl_randinit",
+      "test_filter": "",
+      "plusargs": [
+        "+POWERUP_SEED=42"
+      ],
+      "passed": true,
+      "tests_total": 3,
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "prng": {
+        "seed": 42,
+        "use_x": false,
+        "use_all1": false,
+        "flops_inited": 4309,
+        "flops_one": 2129,
+        "flops_x": 0
+      },
+      "elapsed_s": 149.04,
+      "error_excerpt": ""
+    },
+    {
+      "label": "seed_1337",
+      "test_module": "test_v02_gl_randinit",
+      "test_filter": "",
+      "plusargs": [
+        "+POWERUP_SEED=1337"
+      ],
+      "passed": true,
+      "tests_total": 3,
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "prng": {
+        "seed": 1337,
+        "use_x": false,
+        "use_all1": false,
+        "flops_inited": 4309,
+        "flops_one": 2162,
+        "flops_x": 0
+      },
+      "elapsed_s": 146.1,
+      "error_excerpt": ""
+    },
+    {
+      "label": "seed_2026",
+      "test_module": "test_v02_gl_randinit",
+      "test_filter": "",
+      "plusargs": [
+        "+POWERUP_SEED=2026"
+      ],
+      "passed": true,
+      "tests_total": 3,
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "prng": {
+        "seed": 2026,
+        "use_x": false,
+        "use_all1": false,
+        "flops_inited": 4309,
+        "flops_one": 2219,
+        "flops_x": 0
+      },
+      "elapsed_s": 165.37,
+      "error_excerpt": ""
+    },
+    {
+      "label": "all1",
+      "test_module": "test_v02_gl_randinit",
+      "test_filter": "",
+      "plusargs": [
+        "+POWERUP_ALL1"
+      ],
+      "passed": true,
+      "tests_total": 3,
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "prng": {
+        "seed": 1,
+        "use_x": false,
+        "use_all1": true,
+        "flops_inited": 4309,
+        "flops_one": 4309,
+        "flops_x": 0
+      },
+      "elapsed_s": 152.28,
+      "error_excerpt": ""
+    },
+    {
+      "label": "x_init",
+      "test_module": "test_v02_gl_randinit",
+      "test_filter": "",
+      "plusargs": [
+        "+POWERUP_X"
+      ],
+      "passed": true,
+      "tests_total": 3,
+      "tests_passed": 3,
+      "tests_failed": 0,
+      "failed_tests": [],
+      "prng": {
+        "seed": 1,
+        "use_x": true,
+        "use_all1": false,
+        "flops_inited": 4309,
+        "flops_one": 0,
+        "flops_x": 4309
+      },
+      "elapsed_s": 153.79,
+      "error_excerpt": ""
+    }
+  ],
+  "summary": {
+    "runs_passed": 6,
+    "runs_total": 6,
+    "total_flops_tested": 4309,
+    "all_flops_initialized": true,
+    "all_passed": true
+  }
+}

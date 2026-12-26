@@ -1,0 +1,16 @@
+[options]
+mode bmc
+depth 12
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -I. braavos_v02_dpll.v
+read_verilog -formal -I. formal_v02_dpll_safety.v
+prep -top formal_v02_dpll_safety
+
+[files]
+../../rtl/braavos_v02_defs.vh
+../../rtl/braavos_v02_dpll.v
+formal_v02_dpll_safety.v
