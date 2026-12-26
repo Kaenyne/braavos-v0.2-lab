@@ -399,6 +399,29 @@ def main() -> int:
         p6_clc_no_wrap,
     )
 
+    # -------------------------------------------------------------------------
+    # Proof 7: Unbounded FLOW_RPT Stall Preservation & Speculative Rollback
+    # -------------------------------------------------------------------------
+    p7_rpt_stall = (
+        f"read_verilog {inc} {stub} {fifo_v} {core_v}; "
+        "hierarchy -check -top braavos_v02_barrel_core; proc; flatten; memory_map; opt; "
+        "sat -verify -ignore_unknown_cells -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 2 rst 0 "
+        "-set-at 1 g_start 4'd0 -set-at 1 xbar_start 4'd0 "
+        "-set-at 1 trap_req 4'd0 "
+        "-set-at 1 ex_active 1 -set-at 1 ex_tid 2'd0 -set-at 1 ex_stall 1 "
+        "-set-at 1 t_rpt_en_arch[0] 1 -set-at 1 t_rpt_cnt_arch[0] 7'd7 "
+        "-prove t_rpt_en_arch[0] 1 -prove t_rpt_cnt_arch[0] 7'd7 "
+        "-prove t_rpt_en[0] 1 -prove t_rpt_cnt[0] 7'd7"
+    )
+    run_proof(
+        "proof6_rpt_stall_preserves_arch_cnt",
+        "Proof 7: FLOW_RPT Stall Rollback Preservation",
+        "UNBOUNDED (all 2^N states, arbitrary speculative t_rpt_en/t_rpt_cnt, arbitrary ex_pc & TDM wheel): whenever ex_active && ex_stall on thread 0 without trap/start, t_rpt_en_arch[0] and t_rpt_cnt_arch[0] are preserved AND speculative t_rpt_en[0]/t_rpt_cnt[0] are restored to the architectural count",
+        "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_barrel_core",
+        p7_rpt_stall,
+    )
+
     # Summary statistics
     all_proofs = list(results["sat_proofs"].values())
     n_total = len(all_proofs)

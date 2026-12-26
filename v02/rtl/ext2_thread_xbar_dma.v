@@ -359,23 +359,23 @@ module ext2_thread_xbar_dma (
   reg [3:0]  xbar_hit;
   reg [7:0]  xbar_hit_src;
   reg        xbar_dma_kick_c;
-  integer    j;
+  integer    j_comb;
   reg [3:0]  masked_src;
 
   always @* begin
     xbar_hit        = 4'd0;
     xbar_hit_src    = 8'd0;
     xbar_dma_kick_c = 1'b0;
-    for (j = 0; j < 4; j = j + 1) begin
-      masked_src = eff_evt & xbar_route[j*4 +: 4];
+    for (j_comb = 0; j_comb < 4; j_comb = j_comb + 1) begin
+      masked_src = eff_evt & xbar_route[j_comb*4 +: 4];
       if (|masked_src) begin
-        xbar_hit[j] = 1'b1;
-        if      (masked_src[0]) xbar_hit_src[j*2 +: 2] = 2'd0;
-        else if (masked_src[1]) xbar_hit_src[j*2 +: 2] = 2'd1;
-        else if (masked_src[2]) xbar_hit_src[j*2 +: 2] = 2'd2;
-        else                    xbar_hit_src[j*2 +: 2] = 2'd3;
+        xbar_hit[j_comb] = 1'b1;
+        if      (masked_src[0]) xbar_hit_src[j_comb*2 +: 2] = 2'd0;
+        else if (masked_src[1]) xbar_hit_src[j_comb*2 +: 2] = 2'd1;
+        else if (masked_src[2]) xbar_hit_src[j_comb*2 +: 2] = 2'd2;
+        else                    xbar_hit_src[j_comb*2 +: 2] = 2'd3;
 
-        if (xbar_action[j*2 +: 2] == EXT2_ACT_WAKE_DMA)
+        if (xbar_action[j_comb*2 +: 2] == EXT2_ACT_WAKE_DMA)
           xbar_dma_kick_c = 1'b1;
       end
     end
@@ -493,6 +493,8 @@ module ext2_thread_xbar_dma (
     end
   end
 
+  integer j_seq;
+
   always @(posedge clk) begin
     if (rst) begin
       xbar_route    <= 16'd0;
@@ -511,15 +513,15 @@ module ext2_thread_xbar_dma (
       if (ch0_sram_req && ch1_sram_req && sram_gnt)
         rr_prio <= ~rr_prio;
 
-      for (j = 0; j < 4; j = j + 1) begin
-        if (xbar_hit[j]) begin
-          doorbell_pend[j]       <= 1'b1;
-          doorbell_src[j*2 +: 2] <= xbar_hit_src[j*2 +: 2];
-          case (xbar_action[j*2 +: 2])
-            EXT2_ACT_WAKE:     t_wake_o[j]  <= 1'b1;
-            EXT2_ACT_START:    t_start_o[j] <= 1'b1;
-            EXT2_ACT_TRAP:     t_trap_o[j]  <= 1'b1;
-            EXT2_ACT_WAKE_DMA: t_wake_o[j]  <= 1'b1;
+      for (j_seq = 0; j_seq < 4; j_seq = j_seq + 1) begin
+        if (xbar_hit[j_seq]) begin
+          doorbell_pend[j_seq]       <= 1'b1;
+          doorbell_src[j_seq*2 +: 2] <= xbar_hit_src[j_seq*2 +: 2];
+          case (xbar_action[j_seq*2 +: 2])
+            EXT2_ACT_WAKE:     t_wake_o[j_seq]  <= 1'b1;
+            EXT2_ACT_START:    t_start_o[j_seq] <= 1'b1;
+            EXT2_ACT_TRAP:     t_trap_o[j_seq]  <= 1'b1;
+            EXT2_ACT_WAKE_DMA: t_wake_o[j_seq]  <= 1'b1;
           endcase
         end
       end
