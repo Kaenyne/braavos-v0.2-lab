@@ -374,7 +374,22 @@ def verify_and_finalize_thread(
                 desired_slots = int(math.floor(target_cycles / wheel_d + 1e-9))
                 actual_slots = actual_cycles // wheel_d
                 rem_slots = desired_slots - actual_slots
+                dly_flush_slots = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
                 if rem_slots > 0:
+                    def _absorb_dly(bundle: VliwBundle, slots_left: int) -> int:
+                        if bundle.dly >= 7 or slots_left <= 0:
+                            return slots_left
+                        if bundle.dly == 0:
+                            # Turning dly 0 -> k >= 1 incurs dly_flush_slots on d_min < 3 (BUG-8E-03)
+                            if slots_left <= dly_flush_slots:
+                                return slots_left
+                            add = min(slots_left - dly_flush_slots, 7)
+                            bundle.dly += add
+                            return slots_left - (add + dly_flush_slots)
+                        add = min(slots_left, 7 - bundle.dly)
+                        bundle.dly += add
+                        return slots_left - add
+
                     # Insert padding before any trailing branch/wait if the region ends with one
                     insert_at = end_idx
                     last_bundle_k: Optional[int] = None
@@ -386,9 +401,7 @@ def verify_and_finalize_thread(
                         lb = st.items[last_bundle_k].bundle
                         assert lb is not None
                         if not lb.is_branch() and not lb.is_wait() and lb.dly < 7:
-                            add = min(rem_slots, 7 - lb.dly)
-                            lb.dly += add
-                            rem_slots -= add
+                            rem_slots = _absorb_dly(lb, rem_slots)
                         elif lb.is_branch():
                             has_side_effect = (
                                 lb.tx != "TX_NOP"
@@ -413,22 +426,27 @@ def verify_and_finalize_thread(
                                 # Split branch itself consumes 1 slot
                                 rem_slots -= 1
                                 if rem_slots > 0 and lb.dly < 7:
-                                    add = min(rem_slots, 7 - lb.dly)
-                                    lb.dly += add
-                                    rem_slots -= add
+                                    rem_slots = _absorb_dly(lb, rem_slots)
                                 insert_at = last_bundle_k + 1
                             else:
                                 insert_at = last_bundle_k
-                    # Emit any remaining delay slots as `nop dly=...`
+                    # Emit any remaining delay slots as `nop dly=...`, honoring d_min < 3 ex_dly_flush (BUG-8E-03)
                     while rem_slots > 0:
-                        take = min(rem_slots, 8)
-                        st.items.insert(
-                            insert_at,
-                            ScheduledItem("bundle", bundle=VliwBundle(dly=take - 1, loc=rinfo.loc)),
-                        )
+                        if rem_slots <= 1 + dly_flush_slots:
+                            st.items.insert(
+                                insert_at,
+                                ScheduledItem("bundle", bundle=VliwBundle(dly=0, loc=rinfo.loc)),
+                            )
+                            rem_slots -= 1
+                        else:
+                            dly_val = min(7, rem_slots - 1 - dly_flush_slots)
+                            st.items.insert(
+                                insert_at,
+                                ScheduledItem("bundle", bundle=VliwBundle(dly=dly_val, loc=rinfo.loc)),
+                            )
+                            rem_slots -= 1 + dly_val + dly_flush_slots
                         insert_at += 1
                         end_idx += 1
-                        rem_slots -= take
                     sub = st.items[idx + 1 : end_idx]
                     min_cycles, actual_cycles, max_slots = _compute_region_cycle_bounds(
                         sub, wheel_d, div, d_min=d_min

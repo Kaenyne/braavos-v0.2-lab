@@ -1,6 +1,6 @@
 {
   "suite": "BRAAVOS v0.2 Wave 6B Compiler Translation Validation (Differential Fuzzing)",
-  "wall_time_s": 122.47,
+  "wall_time_s": 106.33,
   "valid_programs": {
     "total": 145,
     "passed": 145,

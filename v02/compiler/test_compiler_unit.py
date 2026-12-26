@@ -1614,6 +1614,169 @@ def test_v2_slot_balanced_lane_allocation_and_cross_bundle_peephole():
     assert comp_i2c.total_vliw_insns <= 29
 
 
+# =============================================================================
+# 10. Wave 8E Adversarial Fuzzing Regression Tests (BUG-8E-01 .. BUG-8E-06)
+# =============================================================================
+def test_regression_bug_8e_01_break_inside_repeat_exits_repeat_not_outer_while():
+    """BUG-8E-01: `break` inside `repeat` nested in `while` exits only the `repeat`, not outer `while`."""
+    src = """
+    protocol BUG_8E_01 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; in0: uio[1] input; }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            while tx_not_empty {
+                pull;
+                repeat 4 { shift_out tx; if pin_high in0 { break; } }
+            }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    # Must lower `repeat 4` to Y counter loop (not FLOW_RPT) because body contains `break`
+    assert not any("rpt " in ln for ln in dis), f"break inside repeat must not use FLOW_RPT: {dis}"
+    # The `jpin L2 high` from `break` must NOT jump to `halt` (`while_end`)!
+    jpin_ln = next(ln for ln in dis if "jpin " in ln)
+    assert "while_end" not in jpin_ln, f"break exited outer while instead of repeat: {dis}"
+
+    # Standalone `repeat` with `break` must also compile cleanly (not raise SemanticError)
+    src_standalone = """
+    protocol BUG_8E_01_SOLO {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; in0: uio[1] input; }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            pull;
+            repeat 4 { shift_out tx; if pin_high in0 { break; } }
+            halt;
+        }
+    }
+    """
+    comp_solo = compile_protocol(src_standalone)
+    assert comp_solo.threads[0].insn_count > 0
+
+
+def test_regression_bug_8e_02_dual_crc_pinned_group_slot_conflict():
+    """BUG-8E-02: pack_block_dag checks pinned companion slots/preds (CRC_RX) when scheduling leader RX_SAMP_L2."""
+    src = """
+    protocol BUG_8E_02 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; ck: uio[1] push_pull init=0; din: uio[2] input; }
+        crc c0 = ieee802_3 on tx(t0);
+        crc c1 = crc16_usb on rx(t0);
+        thread t0 [mode=txrx, bits=8, order=lsb] {
+            crc_init; pull;
+            drive ck=0; shift_out tx crc; drive ck=1; shift_in din crc;
+            push; halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    assert any("tx=TSR" in ln and "crc=TX" in ln for ln in dis), f"missing TX+CRC_TX bundle: {dis}"
+    assert any("rx=SAMP_L2" in ln and "crc=RX" in ln for ln in dis), f"missing RX+CRC_RX bundle: {dis}"
+
+
+def test_regression_bug_8e_03_div0_padding_on_d_lt_3_accounts_for_dly_flush():
+    """BUG-8E-03: Pass 4 div=0 padding on d_min < 3 accounts for ex_dly_flush penalty and never over-pads."""
+    src = """
+    protocol BUG_8E_03 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; ck: uio[1] push_pull init=0; sel: uio[2] input; b1: uio[4] push_pull; b2: uio[5] push_pull; }
+        thread t0 [mode=tx, bits=8, order=msb, div=0] {
+            pull;
+            do {
+                at_rate 2500 kHz {
+                    if pin_high sel { drive ck=0; shift_out tx; drive ck=1; drive ck=0; } else { shift_out tx; }
+                }
+            } while tsr_has;
+            halt;
+        }
+        thread t1 { loop { drive b1=1; } }
+        thread t2 { loop { drive b2=1; } }
+    }
+    """
+    comp = compile_protocol(src, wheel_override=[0, 1, 0, 2])
+    assert len(comp.timing_reports) == 1
+    assert comp.timing_reports[0].achieved_cycles == 24
+    assert comp.timing_reports[0].error_ns == pytest.approx(0.0)
+
+
+def test_regression_bug_8e_04_branching_repeat_at_rate_accounts_for_jnz_bundle():
+    """BUG-8E-04: branching repeat wrapping at_rate includes FLOW_JNZ_Y back-edge in Pass 2 divider selection."""
+    src = """
+    protocol BUG_8E_04 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; aux: uio[1] push_pull init=0; in0: uio[2] input; in1: uio[3] input; }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            pull;
+            repeat 2 {
+                at_rate 1000 kHz {
+                    if pin_high in0 {
+                        drive aux=1; shift_out tx; drive aux=0;
+                        if pin_high in1 { drive aux=1; shift_out tx; } else { drive aux=0; }
+                        drive aux=0;
+                    } else {
+                        shift_out tx;
+                    }
+                }
+            }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert len(comp.timing_reports) == 1
+    assert comp.timing_reports[0].achieved_cycles <= 60
+
+
+def test_regression_bug_8e_05_shift_in_does_not_steal_lane0_from_two_oe_toggle_pins():
+    """BUG-8E-05: allocate_thread_lanes places non-inverted shift_in on Lane 2 when 2 OE/toggle pins need L0/L1."""
+    src = """
+    protocol BUG_8E_05 {
+        clock 60 MHz;
+        pins { l0: uio[0] push_pull; l1: uio[1] push_pull; l2: uio[2] input; l3: uio[3] push_pull; }
+        thread t0 [mode=txrx, bits=8] {
+            drive l0=0; tristate l0; enable_oe l0;
+            toggle l1;
+            shift_in l2;
+            drive l3=1;
+            push; halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    lmap = comp.threads[0].lane_map
+    assert lmap[2] == "l2"
+    assert {lmap[0], lmap[1]} == {"l0", "l1"}
+    assert lmap[3] == "l3"
+
+
+def test_regression_bug_8e_06_enable_oe_exposes_prior_staged_drive_before_shift_out():
+    """BUG-8E-06: `tristate l0; drive l0=1; shift_in in1; enable_oe l0; shift_out l0;` must not merge enable_oe & shift_out."""
+    src = """
+    protocol BUG_8E_06 {
+        clock 60 MHz;
+        pins { l0: uio[0] push_pull init=0; in1: uio[1] input; }
+        thread t0 [mode=txrx, bits=8, order=msb] {
+            pull;
+            tristate l0;
+            drive l0=1;
+            shift_in in1;
+            enable_oe l0;
+            shift_out l0;
+            push; halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    oe_drv_idx = next(i for i, ln in enumerate(dis) if "oe=L0_DRV" in ln)
+    tsr_idx = next(i for i, ln in enumerate(dis) if "tx=TSR" in ln)
+    assert tsr_idx > oe_drv_idx, f"enable_oe and shift_out merged, clobbering staged drive l0=1: {dis}"
+
+
+
 
 
 

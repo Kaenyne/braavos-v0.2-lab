@@ -684,7 +684,12 @@ def allocate_thread_lanes(
         assign(usage.diff_rx[0], 2, "differential RX+")
         assign(usage.diff_rx[1], 3, "differential RX-")
 
-    # 3. Single-ended RX shift pins -> lane 0 if free, else lane 2
+    # Compute reserved output lanes early so Step 3 (rx_shift) can account for Lane 0/1 pressure
+    reserved_out_lanes: Set[int] = set()
+    if usage.manchester_clobbers_l1 and usage.diff_tx is None:
+        reserved_out_lanes.add(1)
+
+    # 3. Single-ended RX shift pins -> lane 0 if free (and not needed by pending OE/toggle/OD pins), else lane 2 (BUG-8E-05)
     for pn in usage.rx_shift:
         if pn in pin_to_lane:
             if pin_to_lane[pn] not in (0, 2):
@@ -695,10 +700,18 @@ def allocate_thread_lanes(
                     source,
                 )
             continue
-        if 0 not in lane_to_pin:
+        unassigned_l01 = sum(
+            1
+            for p in usage.driven
+            if p not in pin_to_lane and ((p in usage.needs_oe_or_tog) or (pins[p].mode == "open_drain"))
+        )
+        free_l01 = sum(1 for l in (0, 1) if l not in lane_to_pin and l not in reserved_out_lanes)
+        if 0 not in lane_to_pin and (free_l01 - 1 >= unassigned_l01):
             assign(pn, 0, "shift_in")
         elif 2 not in lane_to_pin:
             assign(pn, 2, "shift_in")
+        elif 0 not in lane_to_pin:
+            assign(pn, 0, "shift_in")
         else:
             raise ResourceError(
                 f"thread '{td.name}': no RX-capable lane (0 or 2) available for shift_in '{pn}'",
@@ -707,12 +720,8 @@ def allocate_thread_lanes(
             )
 
     # 4. Remaining driven pins: prioritize pins needing OE/toggle/open_drain, then pin declaration order
-    # Prefer lane 1 (SS_L1_*), then lane 3 (SS_L3_*), then lane 0 (TX_C0/1), then lane 2 (TX_L2_0/1).
-    # If single-pin shift_out_manchester is used without an explicit differential TX pair, reserve
-    # Lane 1 from output allocation because TX_DIFF_PEEK/TX_DIFF_SHIFT writes both t_out[0] and t_out[1].
-    reserved_out_lanes: Set[int] = set()
-    if usage.manchester_clobbers_l1 and usage.diff_tx is None:
-        reserved_out_lanes.add(1)
+    # If single-pin shift_out_manchester is used without an explicit differential TX pair, Lane 1
+    # stays reserved because TX_DIFF_PEEK/TX_DIFF_SHIFT writes both t_out[0] and t_out[1].
 
     decl_rank = {name: i for i, name in enumerate(pin_decl_order)}
     rem_driven = [p for p in usage.driven if p not in pin_to_lane]
@@ -1567,6 +1576,8 @@ class _ThreadLowerer:
                     cnt_val = 0
                 else:
                     cnt_val = s.count
+                end_lbl = self._fresh_label("rpt_end")
+                self._break_stack.append(end_lbl)
                 # Check if sole body statement is `at_rate` -> tag repeat with rate region!
                 if len(s.body) == 1 and isinstance(s.body[0], AtRateStmt):
                     ar = s.body[0]
@@ -1589,6 +1600,8 @@ class _ThreadLowerer:
                 else:
                     inner = self.lower_stmts(s.body)
                     nodes.append(RepeatNode(count=cnt_val, body=inner, dynamic_counter=dyn_reg, loc=s.loc))
+                self._break_stack.pop()
+                nodes.append(LabelNode(end_lbl))
 
             elif isinstance(s, LoopStmt):
                 flush()

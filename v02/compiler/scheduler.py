@@ -282,9 +282,24 @@ def build_dep_graph(ops: List[MicroOp]) -> DepGraph:
             if ui_oe_lanes & vj_out_lanes:
                 # OE change on lane k followed by drive/shift on lane k:
                 # - Disabling OE followed by drive must wait 1 cycle so Hi-Z takes effect first.
-                # - Enabling OE followed by drive uses hardware OE->TX comb forwarding (lat=0).
-                lat = 1 if ui.op in _OE_DISABLE_OPS else 0
-                reason = "hiz_before_pin_out" if lat == 1 else "oe_drv_before_pin_out"
+                # - Enabling OE followed by drive uses hardware OE->TX comb forwarding (lat=0),
+                #   EXCEPT when an earlier PIN_OUT:k write preceded OE_DRV (BUG-8E-06: staging a
+                #   value while Hi-Z, then enabling OE must expose the staged level for 1 cycle
+                #   before a subsequent PIN_OUT:k overwrites it!).
+                shared_lanes = ui_oe_lanes & vj_out_lanes
+                has_prior_pin_out = any(
+                    bool(_pin_lanes_in(ops[m].writes, "PIN_OUT:") & shared_lanes)
+                    for m in range(i)
+                )
+                if ui.op in _OE_DISABLE_OPS:
+                    lat = 1
+                    reason = "hiz_before_pin_out"
+                elif has_prior_pin_out:
+                    lat = 1
+                    reason = "oe_drv_exposes_staged_out"
+                else:
+                    lat = 0
+                    reason = "oe_drv_before_pin_out"
                 edges.append(DepEdge(i, j, lat, reason))
                 continue
 
@@ -316,6 +331,11 @@ def pack_block_dag(ops: List[MicroOp]) -> Tuple[List[VliwBundle], DepGraph]:
     for e in dag.edges:
         preds[e.dst].append((e.src, e.latency))
 
+    # Map each leader op index to all companion ops pinned to execute in the same cycle (BUG-8E-02)
+    pinned_children: Dict[int, List[int]] = {}
+    for child_idx, leader_idx in dag.pinned_groups.items():
+        pinned_children.setdefault(leader_idx, []).append(child_idx)
+
     cycle_of: List[int] = [0] * n
     bundles: List[VliwBundle] = []
 
@@ -334,12 +354,19 @@ def pack_block_dag(ops: List[MicroOp]) -> Tuple[List[VliwBundle], DepGraph]:
             bundles[c].apply_op(vj)
             continue
 
-        # Earliest feasible cycle respecting all DAG predecessor edges
+        group = [j] + pinned_children.get(j, [])
+        group_set = set(group)
+
+        # Earliest feasible cycle respecting all DAG predecessor edges into ANY op in the pinned group
         min_c = 0
-        for p_idx, lat in preds[j]:
-            cand = cycle_of[p_idx] + lat
-            if cand > min_c:
-                min_c = cand
+        for g_idx in group:
+            for p_idx, lat in preds[g_idx]:
+                if p_idx in group_set:
+                    continue
+                if p_idx < j:
+                    cand = cycle_of[p_idx] + lat
+                    if cand > min_c:
+                        min_c = cand
 
         # If this op is a pure DELAY or timed op, place in its own fresh cycle
         if vj.slot == "DELAY" or vj.duration is not None:
@@ -350,17 +377,23 @@ def pack_block_dag(ops: List[MicroOp]) -> Tuple[List[VliwBundle], DepGraph]:
             bundles[c].apply_op(vj)
             continue
 
-        # Greedily find earliest cycle >= min_c with free slot (and not a pure delay/timed bundle)
+        group_has_branch_or_barrier = any(ops[g].is_branch or ops[g].is_barrier for g in group)
+
+        # Greedily find earliest cycle >= min_c where EVERY slot in the pinned group is free
         c = min_c
         while True:
             while len(bundles) <= c:
                 bundles.append(VliwBundle())
             b = bundles[c]
-            if not b.is_pure_delay and b.duration is None and b.is_slot_free(vj.slot):
+            if (
+                not b.is_pure_delay
+                and b.duration is None
+                and all(b.is_slot_free(ops[g].slot) for g in group)
+            ):
                 # Do not pack a non-branch op into a bundle that already has a branch/wait
                 if not b.is_branch() and not b.is_wait():
                     break
-                if vj.is_branch or vj.is_barrier:
+                if group_has_branch_or_barrier:
                     break
             c += 1
 
@@ -526,6 +559,38 @@ def _collect_rate_and_duration_constraints(
                         rate_items[cur_r].append(ScheduledItem("bundle", bundle=b))
             elif isinstance(nd, RepeatNode):
                 _scan_nodes(nd.body, cur_r, rate_items, rate_has_dur)
+                if nd.rate_region_id is not None:
+                    rid_r = nd.rate_region_id
+                    items_r = rate_items.setdefault(rid_r, [])
+                    has_nested_rpt = any(isinstance(ch, RepeatNode) for ch in nd.body)
+                    b_cnt_r = sum(1 for it in items_r if it.kind == "bundle")
+                    has_br_r = any(
+                        it.kind == "bundle" and it.bundle is not None and it.bundle.is_branch()
+                        for it in items_r
+                    )
+                    can_rpt = (
+                        (nd.dynamic_counter is not None or (1 <= nd.count <= 127))
+                        and not has_nested_rpt
+                        and not has_br_r
+                        and (1 <= b_cnt_r <= 8)
+                    )
+                    if not can_rpt:
+                        # Pass 3 will emit a FLOW_JNZ_Y/X back-edge inside rate_start..rate_end (BUG-8E-04).
+                        # If the body ends with a label or non-mergeable bundle, it consumes +1 full bundle.
+                        last_it = items_r[-1] if items_r else None
+                        can_merge_jnz = (
+                            last_it is not None
+                            and last_it.kind == "bundle"
+                            and last_it.bundle is not None
+                            and last_it.bundle.flow == "FLOW_NEXT"
+                            and last_it.bundle.dly == 0
+                            and not last_it.bundle.is_pure_delay
+                        )
+                        if can_merge_jnz:
+                            assert last_it is not None and last_it.bundle is not None
+                            last_it.bundle.flow = "FLOW_JNZ_Y"
+                        else:
+                            items_r.append(ScheduledItem("bundle", bundle=VliwBundle(flow="FLOW_JNZ_Y")))
 
     ri: Dict[int, List[ScheduledItem]] = {}
     rhd: Dict[int, bool] = {}
@@ -1466,7 +1531,7 @@ def _has_merge_hazard(prev_b: VliwBundle, next_b: VliwBundle) -> bool:
             v_oe_lanes = _pin_lanes_in(v.writes, "PIN_OE:")
             if (u_out_lanes & v_oe_lanes) and v.op in _OE_DISABLE_OPS:
                 return True
-            if (u_oe_lanes & v_out_lanes) and u.op in _OE_DISABLE_OPS:
+            if (u_oe_lanes & v_out_lanes):
                 return True
             # Keep FLOW_JPIN separate from a preceding write to the same lane
             if v.op == "FLOW_JPIN":
@@ -1899,32 +1964,53 @@ def schedule_thread(
                         if nd.rate_region_id is not None and div == 0:
                             rinfo = tir.rate_regions[nd.rate_region_id]
                             t_clks = _rate_target_clks(rinfo.rate_qty)
-                            cur_slots = sum(1 + it.bundle.dly for it in cand_body if it.kind == "bundle" and it.bundle)
+                            dly_flush_slots = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
+                            cur_slots = sum(
+                                1 + it.bundle.dly + (dly_flush_slots if it.bundle.dly != 0 else 0)
+                                for it in cand_body
+                                if it.kind == "bundle" and it.bundle
+                            )
                             tgt_slots = int(math.floor(t_clks / wheel_d + 1e-9))
                             rem_slots = tgt_slots - cur_slots
                             if rem_slots > 0:
-                                # Try absorbing into `dly` + up to (8 - b_cnt) nop bundles
+                                # Plan flush-aware padding bundles (honoring d_min < 3 ex_dly_flush, BUG-8E-03)
                                 last_b = _get_last_bundle(cand_body)
-                                if last_b is not None and not last_b.is_branch() and not last_b.is_wait():
-                                    add = min(rem_slots, 7 - last_b.dly)
-                                    last_b.dly += add
-                                    rem_slots -= add
-                                extra_nops = (rem_slots + 7) // 8 if rem_slots > 0 else 0
-                                if b_cnt + extra_nops <= 8:
+                                orig_last_dly = last_b.dly if last_b is not None else 0
+                                if last_b is not None and not last_b.is_branch() and not last_b.is_wait() and last_b.dly < 7:
+                                    if last_b.dly == 0:
+                                        if rem_slots > dly_flush_slots:
+                                            add = min(rem_slots - dly_flush_slots, 7)
+                                            last_b.dly += add
+                                            rem_slots -= add + dly_flush_slots
+                                    else:
+                                        add = min(rem_slots, 7 - last_b.dly)
+                                        last_b.dly += add
+                                        rem_slots -= add
+                                planned_nops: List[int] = []
+                                tmp_rem = rem_slots
+                                while tmp_rem > 0:
+                                    if tmp_rem <= 1 + dly_flush_slots:
+                                        planned_nops.append(0)
+                                        tmp_rem -= 1
+                                    else:
+                                        dly_v = min(7, tmp_rem - 1 - dly_flush_slots)
+                                        planned_nops.append(dly_v)
+                                        tmp_rem -= 1 + dly_v + dly_flush_slots
+                                if b_cnt + len(planned_nops) <= 8:
                                     # Insert nops BEFORE rate_end marker
                                     insert_pos = len(cand_body)
                                     for k in range(len(cand_body) - 1, -1, -1):
                                         if cand_body[k].kind == "rate_end":
                                             insert_pos = k
                                             break
-                                    while rem_slots > 0:
-                                        take = min(rem_slots, 8)
-                                        cand_body.insert(insert_pos, ScheduledItem("bundle", bundle=VliwBundle(dly=take - 1, loc=nd.loc)))
+                                    for dly_v in planned_nops:
+                                        cand_body.insert(insert_pos, ScheduledItem("bundle", bundle=VliwBundle(dly=dly_v, loc=nd.loc)))
                                         insert_pos += 1
-                                        rem_slots -= take
                                     b_cnt = _items_bundle_count(cand_body)
                                 else:
-                                    # Padding does not fit in 8-word FLOW_RPT body: fall back to X/Y counter loop
+                                    # Padding does not fit in 8-word FLOW_RPT body: revert last_b.dly & fall back
+                                    if last_b is not None:
+                                        last_b.dly = orig_last_dly
                                     rpt_pad_fits = False
                         if rpt_pad_fits and 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
                             use_rpt = True

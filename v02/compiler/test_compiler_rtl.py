@@ -946,3 +946,171 @@ async def test_12_compiled_asym_4thr_wheel_and_counter(dut):
         else:
             i += 1
     assert pulses == [8, 8, 8, 8], f"T3 counter loop pulses mismatch: {pulses} != [8, 8, 8, 8]"
+
+
+# =============================================================================
+# 12. Wave 8E Adversarial Bug Live RTL Regressions (BUG-8E-01, BUG-8E-02, BUG-8E-06)
+# =============================================================================
+def _extract_pin_transitions(trace_vals, trace_oes):
+    """Collapse per-clock (val, oe) samples into deduplicated wire state transitions ('0', '1', 'Z')."""
+    states = []
+    for v, oe in zip(trace_vals, trace_oes):
+        st = "Z" if oe == 0 else ("1" if v else "0")
+        if not states or states[-1] != st:
+            states.append(st)
+    return states
+
+
+@cocotb.test()
+async def test_13_regression_bug_8e_01_repeat_break_nested_while(dut):
+    """BUG-8E-01 live RTL: `break` inside `repeat` nested in `while` exits only `repeat`, matching ref_interp."""
+    from v02.compiler import compile_protocol, parse_bproto
+    from v02.compiler.ref_interp import interpret_protocol
+
+    src = """
+    protocol BUG_8E_01 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; in0: uio[1] input; }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            while tx_not_empty {
+                pull;
+                repeat 4 { shift_out tx; if pin_high in0 { break; } }
+            }
+            halt;
+        }
+    }
+    """
+    ast = parse_bproto(src)
+    proto = compile_protocol(src)
+    ref = interpret_protocol(ast, tx_fifos={0: [8, 249]}, pin_stimulus={"in0": 1})
+    exp_tx_trans = ref.threads[0].per_pin_transitions["tx"]
+    assert exp_tx_trans == ["0", "1"]
+
+    host = await reset_dut(dut)
+    dut.uio_ext_oe.value = 1 << 1
+    dut.uio_ext_val.value = 1 << 1
+    await ClockCycles(dut.clk, 6)
+
+    await host.load_compiled(proto, start=False)
+    await host.write(D.thr_csr(0, D.T_TXDATA), 8)
+    await host.write(D.thr_csr(0, D.T_TXDATA), 249)
+
+    vals, oes = [], []
+    capturing = [True]
+
+    async def cap():
+        while capturing[0]:
+            await RisingEdge(dut.clk)
+            vals.append(int(dut.uio_out.value) & 1)
+            oes.append(int(dut.uio_oe.value) & 1)
+
+    t_cap = cocotb.start_soon(cap())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+    await ClockCycles(dut.clk, 120)
+    capturing[0] = False
+    await t_cap
+
+    ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl & 0x2) != 0, f"BUG-8E-01 thread did not halt (T_CTRL=0x{ctrl:04X})"
+    got_trans = _extract_pin_transitions(vals, oes)
+    assert got_trans == exp_tx_trans, f"BUG-8E-01 RTL {got_trans} != ref {exp_tx_trans}"
+
+
+@cocotb.test()
+async def test_14_regression_bug_8e_02_dual_crc_pinned_pack(dut):
+    """BUG-8E-02 live RTL: dual-CRC SPI TX+RX loop compiles & matches hardware CRC0 + CRC1 + RX FIFO."""
+    from v02.compiler import compile_protocol, parse_bproto
+    from v02.compiler.ref_interp import interpret_protocol
+
+    src = """
+    protocol BUG_8E_02 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; ck: uio[1] push_pull init=0; din: uio[2] input; }
+        crc c0 = ieee802_3 on tx(t0);
+        crc c1 = crc16_usb on rx(t0);
+        thread t0 [mode=txrx, bits=8, order=lsb] {
+            crc_init; pull;
+            drive ck=0; shift_out tx crc; drive ck=1; shift_in din crc;
+            push; halt;
+        }
+    }
+    """
+    ast = parse_bproto(src)
+    proto = compile_protocol(src)
+    ref = interpret_protocol(ast, tx_fifos={0: [0xA5]}, pin_stimulus={"din": 1})
+
+    host = await reset_dut(dut)
+    dut.uio_ext_oe.value = 1 << 2
+    dut.uio_ext_val.value = 1 << 2
+    await ClockCycles(dut.clk, 6)
+
+    await host.load_compiled(proto, start=False)
+    await host.write(D.thr_csr(0, D.T_TXDATA), 0xA5)
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+    await ClockCycles(dut.clk, 80)
+
+    ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl & 0x2) != 0, f"BUG-8E-02 thread did not halt (T_CTRL=0x{ctrl:04X})"
+    rx_word = await host.read(D.thr_csr(0, D.T_RXDATA))
+    assert [rx_word] == ref.threads[0].rx_fifo, f"BUG-8E-02 RX mismatch: {[rx_word]} != {ref.threads[0].rx_fifo}"
+
+    c0_lo, c0_hi = await host.read(D.csr_addr(D.CRC0_BASE + 5), 2)
+    c1_lo = await host.read(D.csr_addr(D.CRC1_BASE + 5))
+    assert ((c0_hi << 16) | c0_lo) == ref.threads[0].crc_values["c0"]
+    assert c1_lo == ref.threads[0].crc_values["c1"]
+
+
+@cocotb.test()
+async def test_15_regression_bug_8e_06_oe_drv_exposes_staged_out(dut):
+    """BUG-8E-06 live RTL: `tristate l0; drive l0=1; shift_in in1; enable_oe l0; shift_out l0;` emits ['0','Z','1','0']."""
+    from v02.compiler import compile_protocol, parse_bproto
+    from v02.compiler.ref_interp import interpret_protocol
+
+    src = """
+    protocol BUG_8E_06 {
+        clock 60 MHz;
+        pins { l0: uio[0] push_pull init=0; in1: uio[1] input; }
+        thread t0 [mode=txrx, bits=8, order=msb] {
+            pull;
+            tristate l0;
+            drive l0=1;
+            shift_in in1;
+            enable_oe l0;
+            shift_out l0;
+            push; halt;
+        }
+    }
+    """
+    ast = parse_bproto(src)
+    proto = compile_protocol(src)
+    ref = interpret_protocol(ast, tx_fifos={0: [0]}, pin_stimulus={"in1": 1})
+    exp_l0_trans = ref.threads[0].per_pin_transitions["l0"]
+    assert exp_l0_trans == ["0", "Z", "1", "0"]
+
+    host = await reset_dut(dut)
+    dut.uio_ext_oe.value = 1 << 1
+    dut.uio_ext_val.value = 1 << 1
+    await ClockCycles(dut.clk, 6)
+
+    await host.load_compiled(proto, start=False)
+    await host.write(D.thr_csr(0, D.T_TXDATA), 0)
+
+    vals, oes = [], []
+    capturing = [True]
+
+    async def cap():
+        while capturing[0]:
+            await RisingEdge(dut.clk)
+            vals.append(int(dut.uio_out.value) & 1)
+            oes.append(int(dut.uio_oe.value) & 1)
+
+    t_cap = cocotb.start_soon(cap())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+    await ClockCycles(dut.clk, 80)
+    capturing[0] = False
+    await t_cap
+
+    ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl & 0x2) != 0, f"BUG-8E-06 thread did not halt (T_CTRL=0x{ctrl:04X})"
+    got_trans = _extract_pin_transitions(vals, oes)
+    assert got_trans == exp_l0_trans, f"BUG-8E-06 RTL {got_trans} != ref {exp_l0_trans}"
