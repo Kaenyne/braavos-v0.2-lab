@@ -141,6 +141,7 @@ class V02BarrelPinFeGoldenModel:
         self.t_flag_arb = [0] * 4
         self.t_rpt_en = [0] * 4
         self.t_wait60_armed = [0] * 4
+        self.t_wake_pend = [0] * 4
 
         self.t_pc = [0] * 4
         self.t_start_pc = [0] * 4
@@ -214,6 +215,11 @@ class V02BarrelPinFeGoldenModel:
         self,
         ui_s2: int,
         uio_s2: int,
+        dpll_avail: int = 0,
+        dpll_eof: int = 0,
+        dpll_in: int = 0,
+        xbar_wake: int = 0,
+        xbar_trap: int = 0,
         host_code_en: int = 0,
         host_code_we: int = 0,
         host_code_hi: int = 0,
@@ -254,7 +260,12 @@ class V02BarrelPinFeGoldenModel:
         x_hi_oe = (xbar_oe >> 8) & 0x3F
         fe_uo_proto = (x_hi_out & x_hi_oe) | ((~x_hi_oe & 0x3F) & en_hi)
 
-        src_vec = ((ui_s2 & 0x1F) << 16) | ((self.uo_obs_r & 0x3F) << 8) | (uio_s2 & 0xFF)
+        src_vec = (
+            ((dpll_in & 0xFF) << 24)
+            | ((ui_s2 & 0x1F) << 16)
+            | ((self.uo_obs_r & 0x3F) << 8)
+            | (uio_s2 & 0xFF)
+        )
         lane_in_flat = 0
         for gl in range(16):
             sel = (lane_in_sel_flat >> (gl * 5)) & 0x1F
@@ -325,7 +336,8 @@ class V02BarrelPinFeGoldenModel:
         for gt in range(4):
             clc_hit = (self.clc_fire_r & ((self.t_lanecfg[gt] >> 12) & 0xF)) != 0
             tcam_hit = bool(self.tcam_trap_en_o and (self.tcam_trap_tid_o == gt))
-            trap_req[gt] = 1 if (self.t_running[gt] and (clc_hit or tcam_hit)) else 0
+            xbar_hit = bool((xbar_trap >> gt) & 1)
+            trap_req[gt] = 1 if (self.t_running[gt] and (clc_hit or tcam_hit or xbar_hit)) else 0
 
         # 7. Core EX stage combinational decode & execution
         ex_ir = self.ex_ir
@@ -384,6 +396,11 @@ class V02BarrelPinFeGoldenModel:
         else:  # WM_DIFF_IDLE
             wait_met = 1 if (((ex_lin >> 2) & 1) == ((ex_lin >> 3) & 1)) else 0
 
+        ex_dpll_u = ex_imm & 1
+        ex_dpll_have_bit = (dpll_avail >> ex_dpll_u) & 1
+        ex_dpll_is_eof = 1 if (((ex_imm >> 1) & 1) and not ex_dpll_have_bit and ((dpll_eof >> ex_dpll_u) & 1)) else 0
+        ex_wake_ready = 1 if (self.t_wake_pend[ex_tid] or ((xbar_wake >> ex_tid) & 1)) else 0
+
         ex_stall = 0
         ex_start_wait60 = 0
         ex_clr_wait60 = 0
@@ -401,6 +418,10 @@ class V02BarrelPinFeGoldenModel:
                     ex_stall = 1
                 else:
                     ex_clr_wait60 = 1
+            elif ex_flow == D.FLOW_WAIT_DPLL and not (ex_dpll_have_bit or ex_dpll_is_eof):
+                ex_stall = 1
+            elif ex_flow == D.FLOW_EVT and ((ex_imm >> 9) & 1) and not ex_wake_ready:
+                ex_stall = 1
 
         ex_commit = 1 if (ex_active and not ex_stall) else 0
 
@@ -559,6 +580,13 @@ class V02BarrelPinFeGoldenModel:
         elif ex_rx == D.RX_ARB_CHK:
             next_arb = 1 if ((ex_lin & 1) != (ex_out_cur & 1)) else 0
 
+        if ex_flow == D.FLOW_WAIT_DPLL:
+            if ex_dpll_have_bit:
+                next_eof = 0
+            elif ex_dpll_is_eof:
+                next_eof = 1
+                rx_did_samp = 0
+
         if rx_did_samp:
             if ex_lsb:
                 next_rsr = ((ex_rsr_cur >> 1) & (~rsr_lsb_mask & 0xFFFF)) | (rsr_lsb_mask if rx_samp_bit else 0)
@@ -629,6 +657,14 @@ class V02BarrelPinFeGoldenModel:
             elif ex_flow == D.FLOW_HALT:
                 ex_halt_now = 1
 
+        dpll_pop = 0
+        t_evt_pulse_o = 0
+        if ex_commit:
+            if ex_flow == D.FLOW_WAIT_DPLL and ex_dpll_have_bit:
+                dpll_pop |= 1 << ex_dpll_u
+            if ex_flow == D.FLOW_EVT and not ((ex_imm >> 9) & 1):
+                t_evt_pulse_o |= 1 << ex_tid
+
         # Redirect / flush
         slot_enc = self._cur_slot_enc()
         if_slot_valid = (slot_enc >> 2) & 1
@@ -689,7 +725,11 @@ class V02BarrelPinFeGoldenModel:
             "crc_init_tx": self.crc_init_tx,
             "crc_init_rx": self.crc_init_rx,
             "core_host_irq_pulse": self.core_host_irq_pulse,
+            "dpll_pop": dpll_pop,
+            "t_evt_pulse_o": t_evt_pulse_o,
             # Internals for step()
+            "_ex_dpll_have_bit": ex_dpll_have_bit,
+            "_ex_dpll_is_eof": ex_dpll_is_eof,
             "_clc_raw": clc_raw,
             "_tcam_win": tcam_win,
             "_tcam_win_idx": tcam_win_idx,
@@ -787,6 +827,12 @@ class V02BarrelPinFeGoldenModel:
         self,
         ui_s2: int = 0,
         uio_s2: int = 0,
+        dpll_avail: int = 0,
+        dpll_eof: int = 0,
+        dpll_in: int = 0,
+        xbar_wake: int = 0,
+        xbar_start: int = 0,
+        xbar_trap: int = 0,
         tcsr_we: int = 0,
         tcsr_re: int = 0,
         tcsr_tid: int = 0,
@@ -815,6 +861,8 @@ class V02BarrelPinFeGoldenModel:
 
         c = comb if comb is not None else self.eval_comb(
             ui_s2=ui_s2, uio_s2=uio_s2,
+            dpll_avail=dpll_avail, dpll_eof=dpll_eof, dpll_in=dpll_in,
+            xbar_wake=xbar_wake, xbar_trap=xbar_trap,
             host_code_en=host_code_en, host_code_we=host_code_we,
             host_code_hi=host_code_hi, host_code_addr=host_code_addr,
         )
@@ -839,12 +887,14 @@ class V02BarrelPinFeGoldenModel:
         old_t_erise = list(self.t_edge_rise)
         old_t_efall = list(self.t_edge_fall)
         old_t_wait60 = list(self.t_wait60)
+        old_t_wake_pend = list(self.t_wake_pend)
         old_t_trap_pc = list(self.t_trap_pc)
         old_t_start_pc = list(self.t_start_pc)
         old_t_lanecfg = list(self.t_lanecfg)
         old_t_div = list(self.t_div)
         old_timer = self.timer
         old_clc_out_r = self.clc_out_r
+        eff_start = (g_start | xbar_start) & 0xF
 
         # -----------------------------------------------------------------
         # 1. Code SRAM synchronous update
@@ -876,7 +926,7 @@ class V02BarrelPinFeGoldenModel:
             tx_pop = 1 if (c["_ex_commit"] and old_ex_tid == gf and c["_do_tx_pop"]) else 0
             rx_push = 1 if (c["_ex_commit"] and old_ex_tid == gf and c["_do_rx_push"]) else 0
             self.txf[gf].step(csr_tx_push, tcsr_wdata, tx_pop, rst=0)
-            self.rxf[gf].step(rx_push, c["_rx_push_val"], csr_rx_pop, rst=((g_start >> gf) & 1))
+            self.rxf[gf].step(rx_push, c["_rx_push_val"], csr_rx_pop, rst=((eff_start >> gf) & 1))
 
         # -----------------------------------------------------------------
         # 3. Barrel Core sequential updates (exact Verilog NBA order!)
@@ -895,6 +945,7 @@ class V02BarrelPinFeGoldenModel:
 
         lane_in_flat = c["lane_in_flat"]
         for i in range(4):
+            self.t_wake_pend[i] = old_t_wake_pend[i] | ((xbar_wake >> i) & 1)
             lin = (lane_in_flat >> (i * 4)) & 0xF
             self.t_prev_in[i] = lin
             self.t_edge_rise[i] = old_t_erise[i] | (lin & (~old_t_prev_in[i] & 0xF))
@@ -997,6 +1048,8 @@ class V02BarrelPinFeGoldenModel:
                     self.t_edge_rise[old_ex_tid] &= ~(1 << (ex_imm & 3))
                 if c["_ex_flow"] == D.FLOW_WAIT and ((ex_imm >> 7) & 7) == D.WM_EDGE_FALL:
                     self.t_edge_fall[old_ex_tid] &= ~(1 << (ex_imm & 3))
+                if c["_ex_flow"] == D.FLOW_EVT and ((ex_imm >> 9) & 1):
+                    self.t_wake_pend[old_ex_tid] = 0
 
                 if c["_ex_dly"] != 0:
                     self.t_dly_slots[old_ex_tid] = c["_ex_dly"]
@@ -1051,11 +1104,11 @@ class V02BarrelPinFeGoldenModel:
                 self.t_wait60[i] = 0
                 self.t_wait60_armed[i] = 0
 
-        # Global Start / Stop
+        # Global Start / Stop (eff_start = g_start | xbar_start)
         for i in range(4):
             if (g_stop >> i) & 1:
                 self.t_running[i] = 0
-            if (g_start >> i) & 1:
+            if (eff_start >> i) & 1:
                 self.t_running[i] = 1
                 self.t_halted[i] = 0
                 self.t_irq[i] = 0
@@ -1067,6 +1120,7 @@ class V02BarrelPinFeGoldenModel:
                 self.t_dly_slots[i] = 0
                 self.t_wait60[i] = 0
                 self.t_wait60_armed[i] = 0
+                self.t_wake_pend[i] = 0
                 self.t_rpt_en[i] = 0
                 self.t_tsr[i] = 0
                 self.t_rsr[i] = 0
@@ -1276,8 +1330,9 @@ def gen_random_thread_prog(rng: random.Random, prog_len: int, turbo: bool) -> Li
         flow = rng.choices(
             [D.FLOW_NEXT, D.FLOW_JMP, D.FLOW_JNZ_X, D.FLOW_JNZ_Y, D.FLOW_JPIN,
              D.FLOW_JFLAG, D.FLOW_RPT, D.FLOW_WAIT, D.FLOW_SET_X, D.FLOW_SET_Y,
-             D.FLOW_IRQ, D.FLOW_PULL_WAIT, D.FLOW_HALT, D.FLOW_WAIT_60],
-            weights=[12, 2, 3, 3, 3, 4, 4, 2, 3, 3, 2, 1, 1, 2],
+             D.FLOW_IRQ, D.FLOW_PULL_WAIT, D.FLOW_HALT, D.FLOW_WAIT_60,
+             D.FLOW_WAIT_DPLL, D.FLOW_EVT],
+            weights=[12, 2, 3, 3, 3, 4, 4, 2, 3, 3, 2, 1, 1, 2, 3, 3],
             k=1,
         )[0]
         imm = 0
@@ -1311,6 +1366,13 @@ def gen_random_thread_prog(rng: random.Random, prog_len: int, turbo: bool) -> Li
             imm = rng.randint(0, 1)
         elif flow == D.FLOW_WAIT_60:
             imm = rng.randint(0, 6)
+        elif flow == D.FLOW_WAIT_DPLL:
+            unit = rng.randint(0, 1)
+            break_eof = rng.randint(0, 1)
+            imm = (break_eof << 1) | unit
+        elif flow == D.FLOW_EVT:
+            wait_mode = rng.randint(0, 1)
+            imm = (wait_mode << 9) | rng.randint(0, 0xF)
         elif flow == D.FLOW_HALT:
             # Avoid halting too early at pc==0
             if pc < 4:
@@ -1331,6 +1393,11 @@ def gen_random_scenario(rng: random.Random, idx: int) -> Dict[str, object]:
     active_tids = sorted({s for s in wheel if s is not None})
     prog_len = rng.randint(14, 24)
 
+    def pick_lane_in() -> int:
+        if rng.random() < 0.25:
+            return rng.randint(24, 31)  # DPLL0/1 bit/last/eof/locked sources
+        return rng.randint(0, 7)
+
     threads = {}
     for tid in range(4):
         prog = gen_random_thread_prog(rng, prog_len, turbo=turbo)
@@ -1346,8 +1413,8 @@ def gen_random_scenario(rng: random.Random, idx: int) -> Dict[str, object]:
         init_oe = rng.randint(0, 0xF)
         trap_clc = rng.choice([0x0, 0x1, 0x3, 0xF])
         lanecfg = od_mask | (init_out << 4) | (init_oe << 8) | (trap_clc << 12)
-        lanein0 = (rng.randint(0, 7) << 8) | rng.randint(0, 7)
-        lanein1 = (rng.randint(0, 7) << 8) | rng.randint(0, 7)
+        lanein0 = (pick_lane_in() << 8) | pick_lane_in()
+        lanein1 = (pick_lane_in() << 8) | pick_lane_in()
         div = rng.choice([0, 0, 0, 1, 2])
         tx_init = [rng.randint(0, 0xFFFF) for _ in range(rng.randint(1, 4))]
         threads[tid] = {
@@ -1460,6 +1527,13 @@ module tb_fuzz_v02_barrel (
     input  wire [7:0]  ui_s2,
     input  wire [7:0]  uio_s2,
 
+    input  wire [1:0]  dpll_avail,
+    input  wire [1:0]  dpll_eof,
+    input  wire [7:0]  dpll_in,
+    input  wire [3:0]  xbar_wake,
+    input  wire [3:0]  xbar_start,
+    input  wire [3:0]  xbar_trap,
+
     output wire [7:0]  fe_uio_out,
     output wire [7:0]  fe_uio_oe,
     output wire [5:0]  fe_uo_proto,
@@ -1481,14 +1555,15 @@ module tb_fuzz_v02_barrel (
     output wire [3:0]  rx_crc_bit,
     output wire [3:0]  crc_init_tx,
     output wire [3:0]  crc_init_rx,
-    output wire        core_host_irq_pulse
+    output wire        core_host_irq_pulse,
+    output wire [1:0]  dpll_pop,
+    output wire [3:0]  t_evt_pulse_o
 );
 
   wire [79:0] lane_in_sel_flat;
   wire [15:0] code_lo_dout, code_hi_dout;
   wire        fe_csr_hit;
-  wire [1:0]  dpll_pop_nc;
-  wire [3:0]  t_evt_pulse_nc, dma_tx_full_nc, dma_rx_empty_nc;
+  wire [3:0]  dma_tx_full_nc, dma_rx_empty_nc;
   wire [63:0] dma_rx_rdata_nc;
   wire [5:0]  tcam_hit_pulse_nc;
 
@@ -1513,16 +1588,16 @@ module tb_fuzz_v02_barrel (
       .crc_init_tx(crc_init_tx), .crc_init_rx(crc_init_rx),
       .t_irq_o(t_irq_o), .t_rx_avail_o(t_rx_avail_o),
       .t_tx_space_o(t_tx_space_o), .core_host_irq_pulse(core_host_irq_pulse),
-      .dpll_avail(2'd0), .dpll_eof(2'd0), .dpll_pop(dpll_pop_nc),
-      .t_evt_pulse_o(t_evt_pulse_nc),
-      .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
+      .dpll_avail(dpll_avail), .dpll_eof(dpll_eof), .dpll_pop(dpll_pop),
+      .t_evt_pulse_o(t_evt_pulse_o),
+      .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(dma_tx_full_nc),
       .dma_rx_pop(4'd0), .dma_rx_empty(dma_rx_empty_nc), .dma_rx_rdata_flat(dma_rx_rdata_nc)
   );
 
   braavos_v02_pin_fe u_pin_fe (
       .clk(clk), .rst(rst), .tmr_rst(tmr_rst),
-      .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(8'd0),
+      .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(dpll_in),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
       .csr_we(fe_csr_we), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
@@ -1553,12 +1628,13 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
         "clc_out_o", "clc_fire_o", "tcam_trap_en_o", "tcam_trap_tid_o",
         "timer_o", "tx_crc_v", "tx_crc_bit", "rx_crc_v", "rx_crc_bit",
         "crc_init_tx", "crc_init_rx", "core_host_irq_pulse",
+        "dpll_pop", "t_evt_pulse_o",
     ]
 
     @cocotb.test()
     async def test_differential_fuzz_v02_barrel(dut):
         seed = int(os.environ.get("FUZZ_SEED", "202602"))
-        n_progs = int(os.environ.get("FUZZ_PROGRAMS", "120"))
+        n_progs = int(os.environ.get("FUZZ_PROGRAMS", "140"))
         cycles_per_prog = int(os.environ.get("FUZZ_CYCLES", "120"))
         out_json = Path(os.environ["FUZZ_OUT_JSON"])
 
@@ -1575,6 +1651,13 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
         tcam_traps = 0
         tcam_fires = 0
         rpt_commits = 0
+        wait_dpll_commits = 0
+        dpll_pops_observed = 0
+        dpll_eofs_observed = 0
+        evt_emits_observed = 0
+        evt_waits_committed = 0
+        xbar_traps_observed = 0
+        xbar_starts_observed = 0
         csr_checks = 0
         rx_fifo_words = 0
         wheel_counts: Dict[str, int] = {}
@@ -1583,6 +1666,12 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
         async def tick(
             ui_s2: int = 0,
             uio_s2: int = 0,
+            dpll_avail: int = 0,
+            dpll_eof: int = 0,
+            dpll_in: int = 0,
+            xbar_wake: int = 0,
+            xbar_start: int = 0,
+            xbar_trap: int = 0,
             tcsr_we: int = 0,
             tcsr_re: int = 0,
             tcsr_tid: int = 0,
@@ -1609,6 +1698,8 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
         ) -> Tuple[int, int]:
             nonlocal total_cycles, total_signal_checks, total_ex_commits
             nonlocal od_lane_checks, od_violations, clc_fires, tcam_traps, tcam_fires, rpt_commits
+            nonlocal wait_dpll_commits, dpll_pops_observed, dpll_eofs_observed
+            nonlocal evt_emits_observed, evt_waits_committed, xbar_traps_observed, xbar_starts_observed
 
             dut.rst.value = rst
             dut.tmr_rst.value = tmr_rst
@@ -1632,10 +1723,18 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
             dut.host_code_din.value = host_code_din
             dut.ui_s2.value = ui_s2 & 0xFF
             dut.uio_s2.value = uio_s2 & 0xFF
+            dut.dpll_avail.value = dpll_avail & 0x3
+            dut.dpll_eof.value = dpll_eof & 0x3
+            dut.dpll_in.value = dpll_in & 0xFF
+            dut.xbar_wake.value = xbar_wake & 0xF
+            dut.xbar_start.value = xbar_start & 0xF
+            dut.xbar_trap.value = xbar_trap & 0xF
 
             await ReadOnly()
             comb = model.eval_comb(
                 ui_s2=ui_s2, uio_s2=uio_s2,
+                dpll_avail=dpll_avail, dpll_eof=dpll_eof, dpll_in=dpll_in,
+                xbar_wake=xbar_wake, xbar_trap=xbar_trap,
                 host_code_en=host_code_en, host_code_we=host_code_we,
                 host_code_hi=host_code_hi, host_code_addr=host_code_addr,
             )
@@ -1648,6 +1747,20 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
                     total_ex_commits += 1
                     if comb["_ex_set_rpt"]:
                         rpt_commits += 1
+                    if comb["_ex_flow"] == D.FLOW_WAIT_DPLL:
+                        wait_dpll_commits += 1
+                        if comb["_ex_dpll_is_eof"]:
+                            dpll_eofs_observed += 1
+                    if comb["_ex_flow"] == D.FLOW_EVT and ((comb["_ex_imm"] >> 9) & 1):
+                        evt_waits_committed += 1
+                if comb["dpll_pop"]:
+                    dpll_pops_observed += bin(comb["dpll_pop"]).count("1")
+                if comb["t_evt_pulse_o"]:
+                    evt_emits_observed += bin(comb["t_evt_pulse_o"]).count("1")
+                if xbar_trap:
+                    xbar_traps_observed += bin(xbar_trap).count("1")
+                if xbar_start:
+                    xbar_starts_observed += bin(xbar_start).count("1")
                 if comb["clc_fire_o"]:
                     clc_fires += bin(comb["clc_fire_o"]).count("1")
                 if comb["tcam_trap_en_o"]:
@@ -1688,6 +1801,8 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
             await RisingEdge(dut.clk)
             model.step(
                 ui_s2=ui_s2, uio_s2=uio_s2,
+                dpll_avail=dpll_avail, dpll_eof=dpll_eof, dpll_in=dpll_in,
+                xbar_wake=xbar_wake, xbar_start=xbar_start, xbar_trap=xbar_trap,
                 tcsr_we=tcsr_we, tcsr_re=tcsr_re, tcsr_tid=tcsr_tid, tcsr_addr=tcsr_addr, tcsr_wdata=tcsr_wdata,
                 tdm_we=tdm_we, tdm_addr=tdm_addr, tdm_wdata=tdm_wdata,
                 fe_csr_we=fe_csr_we, fe_ca=fe_ca, fe_csr_wdata=fe_csr_wdata,
@@ -1755,10 +1870,16 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
             start_mask = sum(1 << t for t in sc["active_tids"])
             await tick(g_start=start_mask, check=True, prog_idx=p_idx, cyc_idx=0)
 
-            # Run cycles_per_prog cycles with randomized external pins + occasional live TX refills / CSR actions
+            # Run cycles_per_prog cycles with randomized external pins + DPLL/xbar + live TX refills
             for cyc in range(1, cycles_per_prog + 1):
                 ui_v = rng.randint(0, 0xFF)
                 uio_v = rng.randint(0, 0xFF)
+                d_avail = rng.randint(0, 3) if rng.random() < 0.55 else 0
+                d_eof = rng.randint(0, 3) if rng.random() < 0.25 else 0
+                d_in = rng.randint(0, 0xFF)
+                x_wake = sum((1 << t) for t in range(4) if rng.random() < 0.14)
+                x_start = sum((1 << t) for t in sc["active_tids"] if rng.random() < 0.02)
+                x_trap = sum((1 << t) for t in sc["active_tids"] if rng.random() < 0.02)
                 t_we = 0
                 t_tid = 0
                 t_addr = 0
@@ -1770,6 +1891,8 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
                     t_wdata = rng.randint(0, 0xFFFF)
                 await tick(
                     ui_s2=ui_v, uio_s2=uio_v,
+                    dpll_avail=d_avail, dpll_eof=d_eof, dpll_in=d_in,
+                    xbar_wake=x_wake, xbar_start=x_start, xbar_trap=x_trap,
                     tcsr_we=t_we, tcsr_tid=t_tid, tcsr_addr=t_addr, tcsr_wdata=t_wdata,
                     check=True, prog_idx=p_idx, cyc_idx=cyc,
                 )
@@ -1820,6 +1943,13 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
             "total_signal_checks": total_signal_checks,
             "total_ex_instructions_committed": total_ex_commits,
             "rpt_instructions_committed": rpt_commits,
+            "wait_dpll_commits": wait_dpll_commits,
+            "dpll_pops_observed": dpll_pops_observed,
+            "dpll_eofs_observed": dpll_eofs_observed,
+            "evt_emits_observed": evt_emits_observed,
+            "evt_waits_committed": evt_waits_committed,
+            "xbar_traps_observed": xbar_traps_observed,
+            "xbar_starts_observed": xbar_starts_observed,
             "od_lane_cycle_checks": od_lane_checks,
             "od_violations": od_violations,
             "clc_fires_observed": clc_fires,
@@ -1856,7 +1986,7 @@ def run_fuzzer(
     v02_rtl: Path,
     v01_src: Path,
     sram_dir: Path,
-    programs: int = 120,
+    programs: int = 140,
     cycles: int = 120,
     seed: int = 202602,
     json_out: Optional[Path] = None,
@@ -1931,7 +2061,7 @@ def main() -> int:
     ap.add_argument("--v02-rtl", type=Path, default=_V02_DIR / "rtl")
     ap.add_argument("--v01-src", type=Path, default=repo_root / "src")
     ap.add_argument("--sram-dir", type=Path, default=repo_root / "test" / "sram_model")
-    ap.add_argument("--programs", type=int, default=120)
+    ap.add_argument("--programs", type=int, default=140)
     ap.add_argument("--cycles", type=int, default=120)
     ap.add_argument("--seed", type=int, default=202602)
     ap.add_argument("--json-out", type=Path, default=_THIS_DIR / "fuzz_v02_results.json")
@@ -1953,6 +2083,8 @@ def main() -> int:
         f"checks={res['total_signal_checks']:,} "
         f"ex_commits={res['total_ex_instructions_committed']:,} "
         f"rpt={res['rpt_instructions_committed']} "
+        f"wait_dpll={res['wait_dpll_commits']} (pops={res['dpll_pops_observed']}, eofs={res['dpll_eofs_observed']}) "
+        f"evt={res['evt_emits_observed']}/{res['evt_waits_committed']} "
         f"od_checks={res['od_lane_cycle_checks']:,} (viol={res['od_violations']}) "
         f"clc_fires={res['clc_fires_observed']} tcam_fires={res['tcam_fires_observed']} "
         f"csr={res['csr_audits_verified']} rxf={res['rx_fifo_words_verified']} "

@@ -73,7 +73,7 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols novel dpll_ext
+.PHONY: protocols novel dpll_ext chaos
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
@@ -82,3 +82,6 @@ novel:
 
 dpll_ext:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_dpll_ext
+
+chaos:
+	$(MAKE) COCOTB_TEST_MODULES=test_v02_chaos
