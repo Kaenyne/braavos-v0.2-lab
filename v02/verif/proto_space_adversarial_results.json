@@ -1,0 +1,3161 @@
+{
+  "benchmark": "wave8e_expanded_adversarial_protocol_space_stress",
+  "target_rtl": "tt_um_lucasew0_braavos_v02",
+  "clock_hz": 60000000.0,
+  "fresh_seeds": [
+    8101,
+    8102,
+    8103,
+    8104,
+    8105,
+    8106,
+    8107,
+    8108,
+    8109
+  ],
+  "workers": 3,
+  "summary": {
+    "unseen_protocols_total": 504,
+    "unseen_protocols_compile_pass": 504,
+    "unseen_protocols_rtl_pass": 499,
+    "unseen_protocols_rtl_pass_pct": 99.01,
+    "concurrent_tuples_total": 54,
+    "concurrent_tuples_compile_pass": 54,
+    "concurrent_tuples_rtl_pass": 53,
+    "concurrent_tuples_rtl_pass_pct": 98.15,
+    "sharp_boundary_probes_total": 28,
+    "sharp_boundary_probes_passed": 28,
+    "sharp_boundary_exact_limit_pass": "14/14",
+    "sharp_boundary_plus1_reject_pass": "14/14",
+    "sharp_boundary_tightness_pct": 100.0,
+    "compile_elapsed_s": 1.0,
+    "rtl_elapsed_s": 230.97,
+    "total_elapsed_s": 231.97,
+    "avg_vliw_words": 20.85,
+    "max_vliw_words": 73
+  },
+  "by_line_coding": {
+    "pwm": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 68
+    },
+    "nrz_sync": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 72
+    },
+    "nrzi": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 72
+    },
+    "manchester_thomas": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 71
+    },
+    "manchester_ieee": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 72
+    },
+    "nrz_async": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 72
+    },
+    "differential": {
+      "total": 72,
+      "compile_pass": 72,
+      "rtl_pass": 72
+    }
+  },
+  "by_seed": {
+    "8101": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 55
+    },
+    "8102": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 56
+    },
+    "8103": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 54
+    },
+    "8104": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 55
+    },
+    "8105": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 56
+    },
+    "8106": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 56
+    },
+    "8107": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 56
+    },
+    "8108": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 56
+    },
+    "8109": {
+      "total": 56,
+      "compile_pass": 56,
+      "rtl_pass": 55
+    }
+  },
+  "concurrent_tuples_by_arity": {
+    "2-way": {
+      "total": 30,
+      "compile_pass": 30,
+      "rtl_pass": 29
+    },
+    "3-way": {
+      "total": 16,
+      "compile_pass": 16,
+      "rtl_pass": 16
+    },
+    "4-way": {
+      "total": 8,
+      "compile_pass": 8,
+      "rtl_pass": 8
+    }
+  },
+  "sharp_boundary_by_type": {
+    "throughput_Ri": {
+      "total": 10,
+      "passed": 10
+    },
+    "d2_branch_stall": {
+      "total": 4,
+      "passed": 4
+    },
+    "edge_dmax": {
+      "total": 4,
+      "passed": 4
+    },
+    "circular_span": {
+      "total": 6,
+      "passed": 6
+    },
+    "oversample": {
+      "total": 2,
+      "passed": 2
+    },
+    "cfg_max_path": {
+      "total": 2,
+      "passed": 2
+    }
+  },
+  "sharp_boundary_probes": [
+    {
+      "probe_id": "PB01_R_d3_1b_PASS",
+      "pair_group": "PB01_R_d3_1b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 3,
+      "gaps": [
+        3
+      ],
+      "exact_cycles": 3,
+      "budget_cycles": 3.0,
+      "description": "d=3 uniform 1-bundle RPT (20.0 MHz) \u2014 EXACT limit (3 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=3, d_max=3, worst_span=3 vs budget=3 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB01_R_d3_1b_FAIL",
+      "pair_group": "PB01_R_d3_1b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 3,
+      "gaps": [
+        3
+      ],
+      "exact_cycles": 3,
+      "budget_cycles": 2.0,
+      "description": "d=3 uniform 1-bundle RPT (20.0 MHz) \u2014 1 cycle tighter (2 clks < 3 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=3, d_max=3, worst_span=3 vs budget=2 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB01_R_d3_1b_FAIL.bproto:11:13: [timing] thread 't0': at_rate 33.3343 ns budget is 2.00 cycles (33.3 ns), but scheduled path requires 3 cycles (50.0 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +50.0%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB02_R_d3_2b_PASS",
+      "pair_group": "PB02_R_d3_2b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 3,
+      "gaps": [
+        3
+      ],
+      "exact_cycles": 6,
+      "budget_cycles": 6.0,
+      "description": "d=3 uniform 2-bundle RPT (10.0 MHz 10BASE-T ceiling) \u2014 EXACT limit (6 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=6, d_max=3, worst_span=6 vs budget=6 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB02_R_d3_2b_FAIL",
+      "pair_group": "PB02_R_d3_2b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 3,
+      "gaps": [
+        3
+      ],
+      "exact_cycles": 6,
+      "budget_cycles": 5.0,
+      "description": "d=3 uniform 2-bundle RPT (10.0 MHz 10BASE-T ceiling) \u2014 1 cycle tighter (5 clks < 6 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=6, d_max=3, worst_span=6 vs budget=5 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB02_R_d3_2b_FAIL.bproto:11:13: [timing] thread 't0': at_rate 83.3343 ns budget is 5.00 cycles (83.3 ns), but scheduled path requires 6 cycles (100.0 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +20.0%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB03_R_d4_1b_PASS",
+      "pair_group": "PB03_R_d4_1b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 4,
+      "budget_cycles": 4.0,
+      "description": "d=4 uniform 1-bundle RPT (15.0 MHz) \u2014 EXACT limit (4 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=4, d_max=4, worst_span=4 vs budget=4 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB03_R_d4_1b_FAIL",
+      "pair_group": "PB03_R_d4_1b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 4,
+      "budget_cycles": 3.0,
+      "description": "d=4 uniform 1-bundle RPT (15.0 MHz) \u2014 1 cycle tighter (3 clks < 4 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=4, d_max=4, worst_span=4 vs budget=3 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB03_R_d4_1b_FAIL.bproto:12:13: [timing] thread 't0': at_rate 50.001 ns budget is 3.00 cycles (50.0 ns), but scheduled path requires 4 cycles (66.7 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +33.3%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB04_R_d4_2b_PASS",
+      "pair_group": "PB04_R_d4_2b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 8,
+      "budget_cycles": 8.0,
+      "description": "d=4 uniform 2-bundle RPT (7.5 MHz) \u2014 EXACT limit (8 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=8, d_max=4, worst_span=8 vs budget=8 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB04_R_d4_2b_FAIL",
+      "pair_group": "PB04_R_d4_2b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 8,
+      "budget_cycles": 7.0,
+      "description": "d=4 uniform 2-bundle RPT (7.5 MHz) \u2014 1 cycle tighter (7 clks < 8 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=8, d_max=4, worst_span=8 vs budget=7 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB04_R_d4_2b_FAIL.bproto:12:13: [timing] thread 't0': at_rate 116.668 ns budget is 7.00 cycles (116.7 ns), but scheduled path requires 8 cycles (133.3 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +14.3%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB05_R_d4_3b_PASS",
+      "pair_group": "PB05_R_d4_3b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 12,
+      "budget_cycles": 12.0,
+      "description": "d=4 uniform 3-bundle RPT (5.0 MHz) \u2014 EXACT limit (12 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=12, d_max=4, worst_span=12 vs budget=12 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB05_R_d4_3b_FAIL",
+      "pair_group": "PB05_R_d4_3b",
+      "bound_type": "throughput_Ri",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 12,
+      "budget_cycles": 11.0,
+      "description": "d=4 uniform 3-bundle RPT (5.0 MHz) \u2014 1 cycle tighter (11 clks < 12 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=12, d_max=4, worst_span=12 vs budget=11 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB05_R_d4_3b_FAIL.bproto:12:13: [timing] thread 't0': at_rate 183.334 ns budget is 11.00 cycles (183.3 ns), but scheduled path requires 12 cycles (200.0 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +9.1%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB06_STALL_d1_2b_PASS",
+      "pair_group": "PB06_STALL_d1_2b",
+      "bound_type": "d2_branch_stall",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "d_min": 1,
+      "d_max": 1,
+      "gaps": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "exact_cycles": 4,
+      "budget_cycles": 4.0,
+      "description": "d=1 Turbo 2-bundle do..while (+2 clk flush = 4 clks) \u2014 EXACT limit (4 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=4, d_max=1, worst_span=4 vs budget=4 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB06_STALL_d1_2b_FAIL",
+      "pair_group": "PB06_STALL_d1_2b",
+      "bound_type": "d2_branch_stall",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "d_min": 1,
+      "d_max": 1,
+      "gaps": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "exact_cycles": 4,
+      "budget_cycles": 3.0,
+      "description": "d=1 Turbo 2-bundle do..while (+2 clk flush = 4 clks) \u2014 1 cycle tighter (3 clks < 4 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=4, d_max=1, worst_span=4 vs budget=3 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB06_STALL_d1_2b_FAIL.bproto:10:13: [timing] thread 't0': at_rate 50.001 ns budget is 3.00 cycles (50.0 ns), but scheduled path requires 4 cycles (66.7 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +33.3%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB07_STALL_d2_2b_PASS",
+      "pair_group": "PB07_STALL_d2_2b",
+      "bound_type": "d2_branch_stall",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "d_min": 2,
+      "d_max": 2,
+      "gaps": [
+        2,
+        2
+      ],
+      "exact_cycles": 6,
+      "budget_cycles": 6.0,
+      "description": "d=2 [0,1,0,2] 2-bundle do..while (+2 clk flush = 6 clks) \u2014 EXACT limit (6 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=6, d_max=2, worst_span=6 vs budget=6 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB07_STALL_d2_2b_FAIL",
+      "pair_group": "PB07_STALL_d2_2b",
+      "bound_type": "d2_branch_stall",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "d_min": 2,
+      "d_max": 2,
+      "gaps": [
+        2,
+        2
+      ],
+      "exact_cycles": 6,
+      "budget_cycles": 5.0,
+      "description": "d=2 [0,1,0,2] 2-bundle do..while (+2 clk flush = 6 clks) \u2014 1 cycle tighter (5 clks < 6 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=6, d_max=2, worst_span=6 vs budget=5 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB07_STALL_d2_2b_FAIL.bproto:11:13: [timing] thread 't0': at_rate 83.3343 ns budget is 5.00 cycles (83.3 ns), but scheduled path requires 6 cycles (100.0 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +20.0%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB08_DMAX_5v4_PASS",
+      "pair_group": "PB08_DMAX_5v4",
+      "bound_type": "edge_dmax",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "d_min": 3,
+      "d_max": 5,
+      "gaps": [
+        3,
+        5
+      ],
+      "exact_cycles": 5,
+      "budget_cycles": 5.0,
+      "description": "Non-uniform [0,1,2,0,3,1,2,3] share=2/8 (avg=4, d_max=5) \u2014 EXACT limit (5 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=4, d_max=5, worst_span=5 vs budget=5 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB08_DMAX_5v4_FAIL",
+      "pair_group": "PB08_DMAX_5v4",
+      "bound_type": "edge_dmax",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "d_min": 3,
+      "d_max": 5,
+      "gaps": [
+        3,
+        5
+      ],
+      "exact_cycles": 5,
+      "budget_cycles": 4.0,
+      "description": "Non-uniform [0,1,2,0,3,1,2,3] share=2/8 (avg=4, d_max=5) \u2014 1 cycle tighter (4 clks < 5 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=4, d_max=5, worst_span=5 vs budget=4 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB08_DMAX_5v4_FAIL.bproto:12:13: [timing] thread 't0': hard edge-deadline violated on non-uniform wheel (d_max = 5 > 4.00006 cycles; d_min = 3, gaps = [3, 5], t_edge_max = 83.3 ns > 66.7 ns, wheel jitter J_wheel = 33.3 ns)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB09_DMAX_4v3p5_PASS",
+      "pair_group": "PB09_DMAX_4v3p5",
+      "bound_type": "edge_dmax",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 4,
+      "gaps": [
+        4,
+        3
+      ],
+      "exact_cycles": 4,
+      "budget_cycles": 4.0,
+      "description": "Non-uniform L=7 [0,1,2,3,0,1,2] share=2/7 (avg=3.5, d_max=4) \u2014 EXACT limit (4 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=3, d_max=4, worst_span=4 vs budget=4 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB09_DMAX_4v3p5_FAIL",
+      "pair_group": "PB09_DMAX_4v3p5",
+      "bound_type": "edge_dmax",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 4,
+      "gaps": [
+        4,
+        3
+      ],
+      "exact_cycles": 4,
+      "budget_cycles": 3.0,
+      "description": "Non-uniform L=7 [0,1,2,3,0,1,2] share=2/7 (avg=3.5, d_max=4) \u2014 1 cycle tighter (3 clks < 4 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=3, d_max=4, worst_span=4 vs budget=3 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB09_DMAX_4v3p5_FAIL.bproto:12:13: [timing] thread 't0': hard edge-deadline violated on non-uniform wheel (d_max = 4 > 3.00006 cycles; d_min = 3, gaps = [4, 3], t_edge_max = 66.7 ns > 50.0 ns, wheel jitter J_wheel = 16.7 ns)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB10_SPAN_13v12_PASS",
+      "pair_group": "PB10_SPAN_13v12",
+      "bound_type": "circular_span",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "d_min": 3,
+      "d_max": 5,
+      "gaps": [
+        3,
+        5
+      ],
+      "exact_cycles": 13,
+      "budget_cycles": 13.0,
+      "description": "Circular 3-slot span on gaps=[3,5] (avg=12, worst_span=13) \u2014 EXACT limit (13 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=12, d_max=5, worst_span=13 vs budget=13 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB10_SPAN_13v12_FAIL",
+      "pair_group": "PB10_SPAN_13v12",
+      "bound_type": "circular_span",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "d_min": 3,
+      "d_max": 5,
+      "gaps": [
+        3,
+        5
+      ],
+      "exact_cycles": 13,
+      "budget_cycles": 12.0,
+      "description": "Circular 3-slot span on gaps=[3,5] (avg=12, worst_span=13) \u2014 1 cycle tighter (12 clks < 13 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=12, d_max=5, worst_span=13 vs budget=12 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB10_SPAN_13v12_FAIL.bproto:12:13: [timing] thread 't0': worst-case circular wheel span exceeds at_rate 200.001 ns deadline (13 > 12.00 cycles; d_max = 5, d_min = 3, gaps = [3, 5], wheel jitter J_wheel = 33.3 ns)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB11_SPAN_21v20_PASS",
+      "pair_group": "PB11_SPAN_21v20",
+      "bound_type": "circular_span",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "d_min": 3,
+      "d_max": 5,
+      "gaps": [
+        3,
+        5
+      ],
+      "exact_cycles": 21,
+      "budget_cycles": 21.0,
+      "description": "Circular 5-slot span on gaps=[3,5] (avg=20, worst_span=21) \u2014 EXACT limit (21 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=20, d_max=5, worst_span=21 vs budget=21 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB11_SPAN_21v20_FAIL",
+      "pair_group": "PB11_SPAN_21v20",
+      "bound_type": "circular_span",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "d_min": 3,
+      "d_max": 5,
+      "gaps": [
+        3,
+        5
+      ],
+      "exact_cycles": 21,
+      "budget_cycles": 20.0,
+      "description": "Circular 5-slot span on gaps=[3,5] (avg=20, worst_span=21) \u2014 1 cycle tighter (20 clks < 21 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=20, d_max=5, worst_span=21 vs budget=20 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB11_SPAN_21v20_FAIL.bproto:12:13: [timing] thread 't0': worst-case circular wheel span exceeds at_rate 333.334 ns deadline (21 > 20.00 cycles; d_max = 5, d_min = 3, gaps = [3, 5], wheel jitter J_wheel = 33.3 ns)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB12_SPAN_11v10_PASS",
+      "pair_group": "PB12_SPAN_11v10",
+      "bound_type": "circular_span",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 4,
+      "gaps": [
+        4,
+        3
+      ],
+      "exact_cycles": 11,
+      "budget_cycles": 11.0,
+      "description": "Circular 3-slot span on L=7 gaps=[4,3] (avg=10.5, worst_span=11) \u2014 EXACT limit (11 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "avg=9, d_max=4, worst_span=11 vs budget=11 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB12_SPAN_11v10_FAIL",
+      "pair_group": "PB12_SPAN_11v10",
+      "bound_type": "circular_span",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 4,
+      "gaps": [
+        4,
+        3
+      ],
+      "exact_cycles": 11,
+      "budget_cycles": 10.0,
+      "description": "Circular 3-slot span on L=7 gaps=[4,3] (avg=10.5, worst_span=11) \u2014 1 cycle tighter (10 clks < 11 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "avg=9, d_max=4, worst_span=11 vs budget=10 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB12_SPAN_11v10_FAIL.bproto:12:13: [timing] thread 't0': worst-case circular wheel span exceeds at_rate 166.668 ns deadline (11 > 10.00 cycles; d_max = 4, d_min = 3, gaps = [4, 3], wheel jitter J_wheel = 16.7 ns)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB13_OS10_d3_PASS",
+      "pair_group": "PB13_OS10_d3",
+      "bound_type": "oversample",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 3,
+      "gaps": [
+        3
+      ],
+      "exact_cycles": 30,
+      "budget_cycles": 30.0,
+      "description": "Oversample M=10 on d=3 (30 clks = 2.0 MHz exact vs 29 clks) \u2014 EXACT limit (30 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "oversample=10*d_max(3)=30 <= 30 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB13_OS10_d3_FAIL",
+      "pair_group": "PB13_OS10_d3",
+      "bound_type": "oversample",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "d_min": 3,
+      "d_max": 3,
+      "gaps": [
+        3
+      ],
+      "exact_cycles": 30,
+      "budget_cycles": 29.0,
+      "description": "Oversample M=10 on d=3 (30 clks = 2.0 MHz exact vs 29 clks) \u2014 1 cycle tighter (29 clks < 30 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "oversample=10*d_max(3)=30 > 29 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB13_OS10_d3_FAIL.bproto:5:20: [timing] thread 't0': at_rate 483.334 ns budget is 29.00 cycles (483.3 ns), but scheduled path requires 30 cycles (500.0 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +3.4%)",
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB14_CFG_MAX16_PASS",
+      "pair_group": "PB14_CFG_MAX16",
+      "bound_type": "cfg_max_path",
+      "expect_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 16,
+      "budget_cycles": 16.0,
+      "description": "Unequal CFG if/else on d=4 (short=8 clks, long=16 clks exact vs 15 clks) \u2014 EXACT limit (16 clks -> PASS)",
+      "analytic_schedulable": true,
+      "analytic_reason": "cfg_max_path=16 <= 16 clks",
+      "analytic_match": true,
+      "compile_ok": true,
+      "error_class": null,
+      "error_message": null,
+      "compiler_match": true,
+      "passed": true
+    },
+    {
+      "probe_id": "PB14_CFG_MAX16_FAIL",
+      "pair_group": "PB14_CFG_MAX16",
+      "bound_type": "cfg_max_path",
+      "expect_pass": false,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_min": 4,
+      "d_max": 4,
+      "gaps": [
+        4
+      ],
+      "exact_cycles": 16,
+      "budget_cycles": 15.0,
+      "description": "Unequal CFG if/else on d=4 (short=8 clks, long=16 clks exact vs 15 clks) \u2014 1 cycle tighter (15 clks < 16 clks -> TimingError)",
+      "analytic_schedulable": false,
+      "analytic_reason": "cfg_max_path=16 > 15 clks",
+      "analytic_match": true,
+      "compile_ok": false,
+      "error_class": "TimingError",
+      "error_message": "PB14_CFG_MAX16_FAIL.bproto:5:9: [timing] thread 't0': at_rate 250.001 ns budget is 15.00 cycles (250.0 ns), but scheduled path requires 16 cycles (266.7 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +6.7%)",
+      "compiler_match": true,
+      "passed": true
+    }
+  ],
+  "concurrent_tuples": [
+    {
+      "tuple_id": "TUP2_01_manc_diff",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "differential"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        850000,
+        833333
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 34,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_02_manc_nrz_",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        234000,
+        193000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 56,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_03_manc_pwm",
+      "arity": 2,
+      "codings": [
+        "manchester_ieee",
+        "pwm"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        2500000,
+        2000000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 34,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_04_manc_pwm",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "pwm"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        462000,
+        253165
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 75,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_05_nrz__nrzi",
+      "arity": 2,
+      "codings": [
+        "nrz_async",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        250000,
+        195000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 53,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_06_nrz__nrzi",
+      "arity": 2,
+      "codings": [
+        "nrz_async",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        140200,
+        730000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 30,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_07_manc_pwm",
+      "arity": 2,
+      "codings": [
+        "manchester_ieee",
+        "pwm"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        1700000,
+        1875000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 34,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_08_diff_nrzi",
+      "arity": 2,
+      "codings": [
+        "differential",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        333333,
+        625000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 38,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_09_nrzi_diff",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "differential"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        600000,
+        513000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 19,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_10_manc_nrzi",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        436000,
+        937500
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 26,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_11_diff_nrzi",
+      "arity": 2,
+      "codings": [
+        "differential",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        1111111,
+        1428571
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 32,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_12_manc_nrzi",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        3333333,
+        312500
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 34,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_13_pwm_diff",
+      "arity": 2,
+      "codings": [
+        "pwm",
+        "differential"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        245902,
+        416667
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 32,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_14_nrz__manc",
+      "arity": 2,
+      "codings": [
+        "nrz_sync",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        183000,
+        1250000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 64,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_15_nrzi_pwm",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "pwm"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        500000,
+        1000000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 24,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_16_nrz__diff",
+      "arity": 2,
+      "codings": [
+        "nrz_sync",
+        "differential"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        2500000,
+        3333333
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 46,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_17_nrzi_nrz_",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        312500,
+        285000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 36,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_18_nrz__nrzi",
+      "arity": 2,
+      "codings": [
+        "nrz_sync",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        1875000,
+        468750
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 41,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_19_manc_nrz_",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        231000,
+        1437000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 24,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_20_nrzi_manc",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        1156000,
+        1250000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 38,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_21_nrzi_pwm",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "pwm"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        730000,
+        1000000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 24,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_22_nrz__nrzi",
+      "arity": 2,
+      "codings": [
+        "nrz_sync",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        10000000,
+        282000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 22,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_23_nrzi_nrz_",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        679000,
+        150000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 53,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_24_nrz__manc",
+      "arity": 2,
+      "codings": [
+        "nrz_async",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        150000,
+        3333333
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 65,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [4049, 3957] != [93, 276]\nassert [4049, 3957] == [93, 276]"
+    },
+    {
+      "tuple_id": "TUP2_25_nrz__pwm",
+      "arity": 2,
+      "codings": [
+        "nrz_sync",
+        "pwm"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        707000,
+        245902
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 81,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_26_manc_manc",
+      "arity": 2,
+      "codings": [
+        "manchester_ieee",
+        "manchester_thomas"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        937500,
+        1250000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 12,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_27_nrzi_nrz_",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        375000,
+        625000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 42,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_28_manc_nrzi",
+      "arity": 2,
+      "codings": [
+        "manchester_thomas",
+        "nrzi"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        2000000,
+        1069000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 2,
+      "vliw_words_total": 14,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_29_nrzi_manc",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        241000,
+        376000
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 36,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP2_30_nrzi_diff",
+      "arity": 2,
+      "codings": [
+        "nrzi",
+        "differential"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        571429,
+        3333333
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 27,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_01_man_man_nrz",
+      "arity": 3,
+      "codings": [
+        "manchester_ieee",
+        "manchester_thomas",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        10000000,
+        1250000,
+        1666667
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 39,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_02_man_man_man",
+      "arity": 3,
+      "codings": [
+        "manchester_thomas",
+        "manchester_ieee",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        937500,
+        1500000,
+        361000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 38,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_03_man_nrz_nrz",
+      "arity": 3,
+      "codings": [
+        "manchester_thomas",
+        "nrz_sync",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        1500000,
+        1875000,
+        468750
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        3
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 81,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_04_pwm_man_nrz",
+      "arity": 3,
+      "codings": [
+        "pwm",
+        "manchester_ieee",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        1000000,
+        10000000,
+        393000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 45,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_05_man_man_nrz",
+      "arity": 3,
+      "codings": [
+        "manchester_ieee",
+        "manchester_thomas",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        1250000,
+        1268000,
+        150000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 51,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_06_pwm_pwm_man",
+      "arity": 3,
+      "codings": [
+        "pwm",
+        "pwm",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        234375,
+        909091,
+        541000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 73,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_07_nrz_pwm_pwm",
+      "arity": 3,
+      "codings": [
+        "nrz_sync",
+        "pwm",
+        "pwm"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        193000,
+        416667,
+        1250000
+      ],
+      "pin_offsets": [
+        0,
+        2,
+        3
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 133,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_08_pwm_nrz_nrz",
+      "arity": 3,
+      "codings": [
+        "pwm",
+        "nrz_async",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "half_duplex",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        483871,
+        150000,
+        3750000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 105,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_09_man_nrz_man",
+      "arity": 3,
+      "codings": [
+        "manchester_ieee",
+        "nrz_sync",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        1875000,
+        608000,
+        1500000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        3
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 54,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_10_man_nrz_man",
+      "arity": 3,
+      "codings": [
+        "manchester_ieee",
+        "nrz_sync",
+        "manchester_thomas"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        2500000,
+        625000,
+        1250000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        3
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 40,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_11_pwm_pwm_man",
+      "arity": 3,
+      "codings": [
+        "pwm",
+        "pwm",
+        "manchester_thomas"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        1250000,
+        1818182,
+        196000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 46,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_12_nrz_man_nrz",
+      "arity": 3,
+      "codings": [
+        "nrz_sync",
+        "manchester_ieee",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        732000,
+        161000,
+        150000
+      ],
+      "pin_offsets": [
+        0,
+        2,
+        3
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 87,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_13_nrz_man_pwm",
+      "arity": 3,
+      "codings": [
+        "nrz_sync",
+        "manchester_thomas",
+        "pwm"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        732000,
+        219000,
+        652174
+      ],
+      "pin_offsets": [
+        0,
+        2,
+        3
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 87,
+      "wheel": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_14_man_man_man",
+      "arity": 3,
+      "codings": [
+        "manchester_ieee",
+        "manchester_thomas",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        5000000,
+        2500000,
+        1875000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 42,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_15_man_man_pwm",
+      "arity": 3,
+      "codings": [
+        "manchester_ieee",
+        "manchester_thomas",
+        "pwm"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "push_pull",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        1875000,
+        1250000,
+        444444
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 78,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_16_pwm_man_nrz",
+      "arity": 3,
+      "codings": [
+        "pwm",
+        "manchester_thomas",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        1250000,
+        196000,
+        300000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 83,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_01_ma_pw_nr_pw",
+      "arity": 4,
+      "codings": [
+        "manchester_ieee",
+        "pwm",
+        "nrz_async",
+        "pwm"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "push_pull",
+        "half_duplex",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        937500,
+        1333333,
+        468750,
+        909091
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 78,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_02_pw_ma_nr_ma",
+      "arity": 4,
+      "codings": [
+        "pwm",
+        "manchester_thomas",
+        "nrz_sync",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "open_drain",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        1250000,
+        219000,
+        1666667,
+        1250000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2,
+        4
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 86,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_03_nr_ma_ma_nr",
+      "arity": 4,
+      "codings": [
+        "nrz_sync",
+        "manchester_thomas",
+        "manchester_ieee",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "open_drain",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        209000,
+        219000,
+        1250000,
+        1666667
+      ],
+      "pin_offsets": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 85,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_04_ma_nr_ma_nr",
+      "arity": 4,
+      "codings": [
+        "manchester_ieee",
+        "nrz_async",
+        "manchester_thomas",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "half_duplex",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        2500000,
+        625000,
+        219000,
+        124500
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 110,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_05_ma_pw_ma_nr",
+      "arity": 4,
+      "codings": [
+        "manchester_thomas",
+        "pwm",
+        "manchester_thomas",
+        "nrz_sync"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "push_pull",
+        "open_drain",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        2500000,
+        714286,
+        1666667,
+        204000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 98,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_06_ma_ma_pw_nr",
+      "arity": 4,
+      "codings": [
+        "manchester_ieee",
+        "manchester_thomas",
+        "pwm",
+        "nrz_async"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "open_drain",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        1875000,
+        937500,
+        416667,
+        1875000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 103,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_07_ma_nr_nr_pw",
+      "arity": 4,
+      "codings": [
+        "manchester_ieee",
+        "nrz_sync",
+        "nrz_async",
+        "pwm"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "half_duplex",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        1250000,
+        3750000,
+        187500,
+        253165
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        3,
+        4
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 128,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP4_08_ma_pw_nr_ma",
+      "arity": 4,
+      "codings": [
+        "manchester_ieee",
+        "pwm",
+        "nrz_async",
+        "manchester_thomas"
+      ],
+      "bus_modes": [
+        "push_pull",
+        "open_drain",
+        "half_duplex",
+        "open_drain"
+      ],
+      "bitrates_bps": [
+        937500,
+        245902,
+        150000,
+        196000
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "num_threads": 4,
+      "vliw_words_total": 94,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    }
+  ],
+  "unseen_protocols_failures": [
+    {
+      "proto_id": "S8101_P11_manc_ha_16b_msb",
+      "seed": 8101,
+      "spec": {
+        "proto_id": "S8101_P11_manc_ha_16b_msb",
+        "line_coding": "manchester_thomas",
+        "word_width": 16,
+        "bit_order": "msb",
+        "frame_check": "crc16",
+        "crc_params": {
+          "width": 16,
+          "poly": "0x8005",
+          "init": "0xFFFF",
+          "reflect": true
+        },
+        "bus_mode": "half_duplex",
+        "framing": {
+          "preamble_bits": 4,
+          "sync_pattern": 7,
+          "bit_stuff_k": null,
+          "idle_polarity": 0,
+          "pwm_duty0_pct": 20,
+          "pwm_duty1_pct": 65,
+          "diff_coding": "manchester",
+          "clock_offset_pct": -0.685
+        },
+        "bitrate_bps": 1807000,
+        "num_words": 2,
+        "oversample": null
+      },
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "compile_error_class": null,
+      "compile_error": null,
+      "vliw_words_total": 22,
+      "packing_ratio": 1.182,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [28610, 31534] != [28622, 31544]\nassert [28610, 31534] == [28622, 31544]"
+    },
+    {
+      "proto_id": "S8103_P05_pwm_ha_6b_msb",
+      "seed": 8103,
+      "spec": {
+        "proto_id": "S8103_P05_pwm_ha_6b_msb",
+        "line_coding": "pwm",
+        "word_width": 6,
+        "bit_order": "msb",
+        "frame_check": "crc8",
+        "crc_params": {
+          "width": 8,
+          "poly": "0x31",
+          "init": "0x0",
+          "reflect": true
+        },
+        "bus_mode": "half_duplex",
+        "framing": {
+          "preamble_bits": 3,
+          "sync_pattern": 2,
+          "bit_stuff_k": null,
+          "idle_polarity": 0,
+          "pwm_duty0_pct": 33,
+          "pwm_duty1_pct": 67,
+          "diff_coding": "manchester",
+          "clock_offset_pct": 0.0
+        },
+        "bitrate_bps": 2857143,
+        "num_words": 2,
+        "oversample": null
+      },
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "compile_error_class": null,
+      "compile_error": null,
+      "vliw_words_total": 22,
+      "packing_ratio": 1.227,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [63, 19] != [33, 27]\nassert [63, 19] == [33, 27]"
+    },
+    {
+      "proto_id": "S8103_P23_pwm_ha_16b_msb",
+      "seed": 8103,
+      "spec": {
+        "proto_id": "S8103_P23_pwm_ha_16b_msb",
+        "line_coding": "pwm",
+        "word_width": 16,
+        "bit_order": "msb",
+        "frame_check": "crc16",
+        "crc_params": {
+          "width": 16,
+          "poly": "0x8005",
+          "init": "0xFFFF",
+          "reflect": true
+        },
+        "bus_mode": "half_duplex",
+        "framing": {
+          "preamble_bits": 4,
+          "sync_pattern": 14,
+          "bit_stuff_k": null,
+          "idle_polarity": 1,
+          "pwm_duty0_pct": 33,
+          "pwm_duty1_pct": 67,
+          "diff_coding": "manchester",
+          "clock_offset_pct": 0.0
+        },
+        "bitrate_bps": 1875000,
+        "num_words": 2,
+        "oversample": null
+      },
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "compile_error_class": null,
+      "compile_error": null,
+      "vliw_words_total": 25,
+      "packing_ratio": 1.16,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [32862, 47953]\nassert [65535, 65535] == [32862, 47953]"
+    },
+    {
+      "proto_id": "S8104_P16_pwm_op_7b_lsb",
+      "seed": 8104,
+      "spec": {
+        "proto_id": "S8104_P16_pwm_op_7b_lsb",
+        "line_coding": "pwm",
+        "word_width": 7,
+        "bit_order": "lsb",
+        "frame_check": "crc_rand",
+        "crc_params": {
+          "width": 9,
+          "poly": "0x1C3",
+          "init": "0x0",
+          "reflect": true
+        },
+        "bus_mode": "open_drain",
+        "framing": {
+          "preamble_bits": 6,
+          "sync_pattern": 0,
+          "bit_stuff_k": null,
+          "idle_polarity": 1,
+          "pwm_duty0_pct": 30,
+          "pwm_duty1_pct": 70,
+          "diff_coding": "manchester",
+          "clock_offset_pct": 0.0
+        },
+        "bitrate_bps": 2500000,
+        "num_words": 3,
+        "oversample": null
+      },
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "compile_error_class": null,
+      "compile_error": null,
+      "vliw_words_total": 19,
+      "packing_ratio": 1.526,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: PWM preamble mismatch: [1, 1, 1, 1, 1, 1] != [0, 0, 0, 0, 0, 0]\nassert [1, 1, 1, 1, 1, 1] == [0, 0, 0, 0, 0, 0]"
+    },
+    {
+      "proto_id": "S8109_P19_pwm_ha_5b_msb",
+      "seed": 8109,
+      "spec": {
+        "proto_id": "S8109_P19_pwm_ha_5b_msb",
+        "line_coding": "pwm",
+        "word_width": 5,
+        "bit_order": "msb",
+        "frame_check": "parity_even",
+        "crc_params": {
+          "width": 1,
+          "poly": "0x1",
+          "init": "0x0",
+          "reflect": false
+        },
+        "bus_mode": "half_duplex",
+        "framing": {
+          "preamble_bits": 3,
+          "sync_pattern": 0,
+          "bit_stuff_k": null,
+          "idle_polarity": 1,
+          "pwm_duty0_pct": 30,
+          "pwm_duty1_pct": 70,
+          "diff_coding": "manchester",
+          "clock_offset_pct": 0.0
+        },
+        "bitrate_bps": 2500000,
+        "num_words": 2,
+        "oversample": null
+      },
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "compile_error_class": null,
+      "compile_error": null,
+      "vliw_words_total": 22,
+      "packing_ratio": 1.227,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [31, 31] != [23, 21]\nassert [31, 31] == [23, 21]"
+    }
+  ],
+  "concurrent_tuples_failures": [
+    {
+      "tuple_id": "TUP2_24_nrz__manc",
+      "arity": 2,
+      "codings": [
+        "nrz_async",
+        "manchester_ieee"
+      ],
+      "bus_modes": [
+        "half_duplex",
+        "half_duplex"
+      ],
+      "bitrates_bps": [
+        150000,
+        3333333
+      ],
+      "pin_offsets": [
+        0,
+        4
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 65,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": false,
+      "rtl_error": "AssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [4049, 3957] != [93, 276]\nassert [4049, 3957] == [93, 276]"
+    }
+  ],
+  "sharp_boundary_failures": []
+}
