@@ -46,6 +46,7 @@ read_verilog -Iv02/rtl v02/rtl/braavos_v02_dpll.v
 read_verilog -Iv02/rtl v02/rtl/ext1_pin_glitch_filter.v
 read_verilog -Iv02/rtl v02/rtl/ext2_thread_xbar_dma.v
 read_verilog -Iv02/rtl v02/rtl/ext3_tcam_auto_fuzzer.v
+read_verilog -Iv02/rtl v02/rtl/braavos_pair.v
 read_verilog -Iv02/rtl v02/rtl/braavos_v02_top.v
 
 hierarchy -check -top tt_um_lucasew0_braavos_v02

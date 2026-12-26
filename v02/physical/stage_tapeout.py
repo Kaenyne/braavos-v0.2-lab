@@ -61,6 +61,7 @@ V02_RTL_FILES: List[str] = [
     "ext1_pin_glitch_filter.v",
     "ext2_thread_xbar_dma.v",
     "ext3_tcam_auto_fuzzer.v",
+    "braavos_pair.v",
 ]
 
 V01_REUSED_SRC_FILES: List[str] = [
@@ -80,6 +81,7 @@ PROJECT_VERILOG_SOURCES: List[str] = [
     "ext1_pin_glitch_filter.v",
     "ext2_thread_xbar_dma.v",
     "ext3_tcam_auto_fuzzer.v",
+    "braavos_pair.v",
     "braavos_host_spi.v",
     "braavos_byte_engine.v",
     "braavos_crc.v",
@@ -110,6 +112,7 @@ PROJECT_SOURCES = \\
 \text1_pin_glitch_filter.v \\
 \text2_thread_xbar_dma.v \\
 \text3_tcam_auto_fuzzer.v \\
+\tbraavos_pair.v \\
 \tbraavos_host_spi.v \\
 \tbraavos_byte_engine.v \\
 \tbraavos_crc.v \\

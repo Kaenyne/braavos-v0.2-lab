@@ -42,6 +42,7 @@ V02_SOURCES = \
 	$(V02_RTL)/ext1_pin_glitch_filter.v \
 	$(V02_RTL)/ext2_thread_xbar_dma.v \
 	$(V02_RTL)/ext3_tcam_auto_fuzzer.v \
+	$(V02_RTL)/braavos_pair.v \
 	$(V02_RTL)/braavos_v02_top.v
 
 ifneq ($(GATES),yes)
@@ -73,7 +74,7 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols novel dpll_ext chaos
+.PHONY: protocols novel dpll_ext chaos paired_dpll
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
@@ -85,3 +86,6 @@ dpll_ext:
 
 chaos:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_chaos
+
+paired_dpll:
+	$(MAKE) COCOTB_TEST_MODULES=test_v02_paired_dpll

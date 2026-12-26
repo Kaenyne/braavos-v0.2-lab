@@ -14,6 +14,7 @@
  *   - Ext 1: 60 MHz Majority-3 Oversampling Voter + Symmetric Pin Deglitcher
  *   - Ext 2: 1-Cycle 4x4 Thread Event Crossbar + Dual-Channel Autonomous Burst DMA
  *   - Ext 3: TCAM/CLC-Triggered Autonomous Compliance Fuzzer w/ Simultaneous LA Trigger
+ *   - Paired VLIW Lockstep Comparator (0x150..0x154, from codex/braavos-paired-vliw)
  *   - 2x Programmable CRC-1..32 Units (reused src/braavos_crc.v)
  *   - Host <-> Byte-Engine Mailbox (reused src/braavos_fifo.v)
  */
@@ -264,6 +265,51 @@ module tt_um_lucasew0_braavos_v02 (
   reg  [3:0]  g_start, g_stop;
   reg         tmr_rst_req;
 
+  // =========================================================================
+  // Paired VLIW Lockstep Comparator (0x150..0x154, from codex/braavos-paired-vliw)
+  // =========================================================================
+  // Defaults to disabled (pair_mode == 0) after reset so T0/T1 RX FIFOs and
+  // Ext 2 DMA behave identically to non-paired mode. When pair_mode == 1,
+  // committed T0/T1 RX PUSH words are drained on the immediately following
+  // cycle into braavos_pair (preserving exact 1..W+1 commit-skew semantics
+  // and keeping T2/T3 RX FIFOs and Ext 2 DMA unaffected).
+  wire        pair_mode;
+  wire [15:0] pair_status, pair_count, pair_first, pair_second;
+  reg  [1:0]  t_running_d1;
+
+  always @(posedge clk) begin
+    if (rst)
+      t_running_d1 <= 2'b00;
+    else
+      t_running_d1 <= t_running[1:0];
+  end
+
+  wire        pair_t0_has   = pair_mode & ~dma_rx_empty[0];
+  wire        pair_t1_has   = pair_mode &  dma_rx_empty[0] & ~dma_rx_empty[1];
+  wire [1:0]  pair_rx_pop   = {pair_t1_has, pair_t0_has};
+  wire [1:0]  pair_evt_val  = {pair_t1_has & t_running_d1[1], pair_t0_has & t_running_d1[0]};
+  wire [15:0] pair_evt_word = pair_t0_has ? dma_rx_rdata_flat[15:0] : dma_rx_rdata_flat[31:16];
+
+  wire        pair_csr_sel  = (ca[8:4] == 5'h15);  // 0x150..0x15F
+  wire        pair_cfg_we   = csr_we & pair_csr_sel & (ca[3:0] == 4'h0);
+
+  braavos_pair u_pair (
+      .clk         (clk),
+      .rst         (rst),
+      .configure   (pair_cfg_we),
+      .config_word (b_wdata),
+      .event_valid (pair_evt_val),
+      .event_word  (pair_evt_word),
+      .enabled     (pair_mode),
+      .status      (pair_status),
+      .count       (pair_count),
+      .first_word  (pair_first),
+      .second_word (pair_second)
+  );
+
+  wire [3:0] core_dma_rx_pop = {dma_rx_pop[3:2],  pair_mode ? pair_rx_pop : dma_rx_pop[1:0]};
+  wire [3:0] ext2_rx_empty   = {dma_rx_empty[3:2], pair_mode ? 2'b11       : dma_rx_empty[1:0]};
+
   braavos_v02_barrel_core u_core (
       .clk(clk), .rst(rst),
       .tcsr_we(csr_we & tcsr_sel), .tcsr_re(csr_re & tcsr_sel),
@@ -289,7 +335,7 @@ module tt_um_lucasew0_braavos_v02 (
       .t_evt_pulse_o(core_evt_pulse),
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(dma_tx_full),
-      .dma_rx_pop(dma_rx_pop), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_flat)
+      .dma_rx_pop(core_dma_rx_pop), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_flat)
   );
 
   // =========================================================================
@@ -384,7 +430,7 @@ module tt_um_lucasew0_braavos_v02 (
       .tx_fifo_full       (dma_tx_full),
       .tx_fifo_push       (dma_tx_push),
       .tx_fifo_wdata      (dma_tx_wdata),
-      .rx_fifo_empty      (dma_rx_empty),
+      .rx_fifo_empty      (ext2_rx_empty),
       .rx_fifo_rdata_flat (dma_rx_rdata_flat),
       .rx_fifo_pop        (dma_rx_pop),
       .sram_req           (dma_sram_req),
@@ -490,6 +536,17 @@ module tt_um_lucasew0_braavos_v02 (
     else if (fe_csr_hit)         csr_rd_b1 = fe_csr_rdata;
   end
 
+  reg [15:0] pair_csr_rdata;
+  always @* begin
+    case (ca[3:0])
+      4'h1:    pair_csr_rdata = pair_status;
+      4'h2:    pair_csr_rdata = pair_count;
+      4'h3:    pair_csr_rdata = pair_first;
+      4'h4:    pair_csr_rdata = pair_second;
+      default: pair_csr_rdata = 16'd0;
+    endcase
+  end
+
   reg [15:0] csr_rd_b2;
   always @* begin
     case (ca[6:4])
@@ -498,6 +555,7 @@ module tt_um_lucasew0_braavos_v02 (
       3'h2: csr_rd_b2 = ext2_csr_rdata;
       3'h3: csr_rd_b2 = ext3_csr_rdata;
       3'h4: csr_rd_b2 = dpll_csr_rdata;
+      3'h5: csr_rd_b2 = pair_csr_rdata;
       default: csr_rd_b2 = 16'd0;
     endcase
   end
@@ -552,7 +610,8 @@ module tt_um_lucasew0_braavos_v02 (
   // =========================================================================
   // Byte-Engine Events & Top Outputs
   // =========================================================================
-  assign be_events = {(timer24[15:0] == 16'hFFFF), (|t_irq) | (|clc_fire) | dma_done_irq, ~h2b_empty, |t_txs, t_rxa};
+  wire [3:0] eff_t_rxa = {t_rxa[3:2], pair_mode ? 2'b00 : t_rxa[1:0]};
+  assign be_events = {(timer24[15:0] == 16'hFFFF), (|t_irq) | (|clc_fire) | dma_done_irq, ~h2b_empty, |t_txs, eff_t_rxa};
   assign uo_out    = {h_miso, host_irq, uo_proto};
 
   wire _unused_top = &{ena, h2b_full, b2h_full, timer24[23:16], b_addr[11:10],

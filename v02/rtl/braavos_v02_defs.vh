@@ -289,6 +289,11 @@ localparam [8:0] CSR_DPLL1_PHASE = 9'h14B;
 localparam [8:0] CSR_DPLL1_STAT = 9'h14C;
 localparam [8:0] CSR_DPLL1_TRIM = 9'h14D;
 localparam [8:0] CSR_DPLL1_NUDGE = 9'h14E;
+localparam [8:0] CSR_PAIR_CTRL = 9'h150;
+localparam [8:0] CSR_PAIR_STATUS = 9'h151;
+localparam [8:0] CSR_PAIR_COUNT = 9'h152;
+localparam [8:0] CSR_PAIR_FIRST = 9'h153;
+localparam [8:0] CSR_PAIR_SECOND = 9'h154;
 
 // Pin-CLC input sources (4-bit)
 localparam [3:0] CLC_UIO0 = 4'd0;
