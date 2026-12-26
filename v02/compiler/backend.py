@@ -62,6 +62,14 @@ def _format_bundle_disasm(pc: int, b: VliwBundle, labels_by_pc: Dict[int, List[s
             parts.append(f"wait {mode} {b.imm}")
         elif b.flow in ("FLOW_SET_X", "FLOW_SET_Y", "FLOW_WAIT_60"):
             parts.append(f"{fl} {b.imm}")
+        elif b.flow == "FLOW_WAIT_DPLL":
+            iv = int(b.imm)
+            u = iv & 1
+            eof = (iv >> 1) & 1
+            parts.append(f"wait_dpll {u} eof" if eof else f"wait_dpll {u}")
+        elif b.flow == "FLOW_EVT":
+            iv = int(b.imm)
+            parts.append("wait_evt" if (iv & (1 << 9)) else "evt")
         elif b.flow == "FLOW_IRQ":
             parts.append("irq host=1" if b.imm else "irq")
         else:
@@ -205,6 +213,16 @@ class CompiledProtocol:
     tcam_summaries: List[str] = field(default_factory=list)
     wheel_rationale: str = ""
     metadata: Dict[str, Any] = field(default_factory=dict)
+    # Wave 5 & Wave 7 silicon peripherals + exact CSR write tables
+    dplls: List[Dict[str, Any]] = field(default_factory=list)
+    xbar_events: Optional[Tuple[int, int]] = None
+    dmas: List[Dict[str, Any]] = field(default_factory=list)
+    glitch_filter: Optional[Dict[str, Any]] = None
+    pair_compare: Optional[int] = None
+    auto_fuzzer: Optional[Dict[str, Any]] = None
+    ext_csr_writes: List[Tuple[int, int]] = field(default_factory=list)
+    csr_writes: List[Tuple[int, int]] = field(default_factory=list)
+    ext_summaries: List[str] = field(default_factory=list)
 
     @property
     def total_vliw_insns(self) -> int:
@@ -228,7 +246,7 @@ class CompiledProtocol:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "format": "braavos-v0.2-compiled-protocol",
-            "version": 1,
+            "version": 2,
             "name": self.name,
             "description": self.description,
             "clock_hz": self.clock_hz,
@@ -240,6 +258,14 @@ class CompiledProtocol:
             "tcam_rules": [[r, f"0x{v:04X}", f"0x{m:04X}", f"0x{a:04X}"] for r, v, m, a in self.tcam_rules],
             "tcam_ctrl": f"0x{self.tcam_ctrl:04X}" if self.tcam_ctrl is not None else None,
             "crcs": [[idx, f"0x{cfg:04X}", f"0x{poly:08X}", f"0x{ini:08X}"] for idx, cfg, poly, ini in self.crcs],
+            "dplls": list(self.dplls),
+            "xbar_events": [f"0x{self.xbar_events[0]:04X}", f"0x{self.xbar_events[1]:04X}"] if self.xbar_events is not None else None,
+            "dmas": list(self.dmas),
+            "glitch_filter": dict(self.glitch_filter) if self.glitch_filter is not None else None,
+            "pair_compare": f"0x{self.pair_compare:04X}" if self.pair_compare is not None else None,
+            "auto_fuzzer": dict(self.auto_fuzzer) if self.auto_fuzzer is not None else None,
+            "ext_csr_writes": [[f"0x{off:03X}", f"0x{val:04X}"] for off, val in self.ext_csr_writes],
+            "csr_writes": [[f"0x{off:03X}", f"0x{val:04X}"] for off, val in self.csr_writes],
             "be_words": list(self.be_words),
             "timing_reports": [
                 {
@@ -283,6 +309,11 @@ class CompiledProtocol:
         tcam_ctrl = _p(data["tcam_ctrl"]) if data.get("tcam_ctrl") is not None else None
         crcs = [tuple(_p(x) for x in row) for row in data.get("crcs", [])]
         be_words = [_p(x) for x in data.get("be_words", [])]
+        xbar_raw = data.get("xbar_events")
+        xbar_events = (_p(xbar_raw[0]), _p(xbar_raw[1])) if xbar_raw is not None else None
+        pair_compare = _p(data["pair_compare"]) if data.get("pair_compare") is not None else None
+        ext_csr_writes = [(_p(row[0]), _p(row[1])) for row in data.get("ext_csr_writes", [])]
+        csr_writes = [(_p(row[0]), _p(row[1])) for row in data.get("csr_writes", [])]
         return cls(
             name=str(data["name"]),
             description=str(data.get("description", "")),
@@ -296,6 +327,14 @@ class CompiledProtocol:
             crcs=crcs,      # type: ignore[arg-type]
             be_words=be_words,
             metadata=dict(data.get("metadata", {})),
+            dplls=list(data.get("dplls", [])),
+            xbar_events=xbar_events,
+            dmas=list(data.get("dmas", [])),
+            glitch_filter=dict(data["glitch_filter"]) if data.get("glitch_filter") is not None else None,
+            pair_compare=pair_compare,
+            auto_fuzzer=dict(data["auto_fuzzer"]) if data.get("auto_fuzzer") is not None else None,
+            ext_csr_writes=ext_csr_writes,
+            csr_writes=csr_writes,
         )
 
     @classmethod
@@ -357,6 +396,18 @@ class CompiledProtocol:
             lines.append("Hardware CRC Units:")
             for cidx, cfg, poly, init in self.crcs:
                 lines.append(f"  CRC{cidx}: cfg=0x{cfg:04X} poly=0x{poly:08X} init=0x{init:08X}")
+
+        if self.ext_summaries:
+            lines.append("")
+            lines.append("Wave 5 / Wave 7 Peripherals (DPLL / Ext1 / Ext2 / Ext3 / Pair):")
+            for s in self.ext_summaries:
+                lines.append(f"  {s}")
+
+        if self.ext_csr_writes:
+            lines.append("")
+            lines.append("Extension CSR Write Table (offset from 0x8000):")
+            for off, val in self.ext_csr_writes:
+                lines.append(f"  0x{D.CSR_BASE + off:04X} (+0x{off:03X}) <= 0x{val:04X}")
 
         lines.append("")
         lines.append("Scheduled VLIW Bundles:")
@@ -517,6 +568,81 @@ def compile_protocol(
     ]
     crc_tuples = [c.as_tuple() for c in pir.crcs]
 
+    # Build complete ordered CSR write table (offsets relative to CSR_BASE = 0x8000)
+    csr_writes: List[Tuple[int, int]] = []
+    tdm_cfg, w0, w1 = D.pack_wheel(wheel_sol.wheel)
+    csr_writes.append((D.TDM_WHEEL0, w0 & 0xFFFF))
+    csr_writes.append((D.TDM_WHEEL1, w1 & 0xFFFF))
+    csr_writes.append((D.TDM_CFG, tdm_cfg & 0xFFFF))
+
+    for tid, tb in sorted(compiled_threads.items()):
+        tbase = tid << 5
+        pc_cfg = ((tb.trap_pc & 0x7F) << 8) | (tb.start_pc & 0x7F)
+        csr_writes.append((tbase + D.T_PC_CFG, pc_cfg))
+        csr_writes.append((tbase + D.T_DIV, tb.div & 0xFFFF))
+        csr_writes.append((tbase + D.T_SHIFT, tb.shift & 0xFFFF))
+        csr_writes.append((tbase + D.T_LANECFG, tb.lanecfg & 0xFFFF))
+        csr_writes.append((tbase + D.T_LANEIN0, tb.lanein0 & 0xFFFF))
+        csr_writes.append((tbase + D.T_LANEIN1, tb.lanein1 & 0xFFFF))
+
+    for pin_idx, en, tid, lane in pinsel:
+        csr_writes.append((D.PINSEL_BASE + pin_idx, D.pinsel_val(en, tid, lane)))
+
+    for crc_idx, cfg, poly, init in crc_tuples:
+        cbase = D.CRC0_BASE if crc_idx == 0 else D.CRC1_BASE
+        csr_writes.extend(
+            [
+                (cbase + 0, cfg & 0xFFFF),
+                (cbase + 1, poly & 0xFFFF),
+                (cbase + 2, (poly >> 16) & 0xFFFF),
+                (cbase + 3, init & 0xFFFF),
+                (cbase + 4, (init >> 16) & 0xFFFF),
+                (cbase + 5, init & 0xFFFF),
+                (cbase + 6, (init >> 16) & 0xFFFF),
+            ]
+        )
+
+    for idx, lut, in_cfg, cfg in clc_tuples:
+        cbase = D.CLC_BASE + idx * D.CLC_STRIDE
+        csr_writes.extend(
+            [
+                (cbase + 0, lut & 0xFFFF),
+                (cbase + 1, in_cfg & 0xFFFF),
+                (cbase + 2, cfg & 0xFFFF),
+            ]
+        )
+
+    for rule, val, mask, act in tcam_tuples:
+        tbase = D.TCAM_BASE + rule * D.TCAM_STRIDE
+        csr_writes.extend(
+            [
+                (tbase + 0, val & 0xFFFF),
+                (tbase + 1, mask & 0xFFFF),
+                (tbase + 2, act & 0xFFFF),
+            ]
+        )
+    if frontend_syn.tcam_ctrl is not None:
+        csr_writes.append((D.TCAM_CTRL, frontend_syn.tcam_ctrl & 0xFFFF))
+
+    csr_writes.extend(pir.ext_csr_writes)
+
+    ext_summaries: List[str] = []
+    if pir.glitch_filter is not None:
+        ext_summaries.append(f"Ext1 Glitch Filter: {pir.glitch_filter.summary}")
+    if pir.event_xbar is not None:
+        ext_summaries.append(
+            f"Ext2 Event Crossbar (ROUTE=0x{pir.event_xbar.route:04X}, CTRL=0x{pir.event_xbar.ctrl:04X}): "
+            + "; ".join(pir.event_xbar.rules_summary)
+        )
+    for dm in pir.dmas:
+        ext_summaries.append(dm.summary)
+    if pir.auto_fuzzer is not None:
+        ext_summaries.append(pir.auto_fuzzer.summary)
+    for dp in pir.dplls:
+        ext_summaries.append(dp.summary)
+    if pir.pair_compare is not None:
+        ext_summaries.append(pir.pair_compare.summary)
+
     meta: Dict[str, Any] = {
         "clock_hz": ast.clock_hz,
         "bitrate_hz": ast.bitrate_hz,
@@ -544,6 +670,15 @@ def compile_protocol(
         tcam_summaries=tcam_summaries,
         wheel_rationale=wheel_sol.rationale,
         metadata=meta,
+        dplls=[d.to_dict() for d in pir.dplls],
+        xbar_events=(pir.event_xbar.route, pir.event_xbar.ctrl) if pir.event_xbar is not None else None,
+        dmas=[dm.to_dict() for dm in pir.dmas],
+        glitch_filter=pir.glitch_filter.to_dict() if pir.glitch_filter is not None else None,
+        pair_compare=pir.pair_compare.ctrl if pir.pair_compare is not None else None,
+        auto_fuzzer=pir.auto_fuzzer.to_dict() if pir.auto_fuzzer is not None else None,
+        ext_csr_writes=list(pir.ext_csr_writes),
+        csr_writes=csr_writes,
+        ext_summaries=ext_summaries,
     )
 
 

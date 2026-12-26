@@ -1,0 +1,55 @@
+protocol XBAR_DMA_BRIDGE {
+    clock 60 MHz;
+
+    pins {
+        tx_data: uio[0] push_pull init=0;
+        tx_clk:  uio[1] push_pull init=0;
+    }
+
+    event producer -> consumer action=wake;
+
+    dma tx_dma [ch=0] {
+        thread = producer;
+        dir = sram_to_tx;
+        sram = be;
+        base = 0x040;
+        len = 4;
+        trigger = immediate;
+    }
+
+    dma rx_dma [ch=1] {
+        thread = consumer;
+        dir = rx_to_sram;
+        sram = be;
+        base = 0x080;
+        len = 4;
+        trigger = immediate;
+    }
+
+    thread producer [mode=tx, bits=16, order=msb, div=3] {
+        counter frames = 3;
+        emit_event;
+        do {
+            pull_wait;
+            repeat 16 {
+                drive tx_clk=0;
+                shift_out tx_data;
+                drive tx_clk=1;
+            }
+            drive tx_clk=0;
+        } while dec_nz(frames);
+        halt;
+    }
+
+    thread consumer [mode=rx, bits=16, order=msb, autopush, div=0] {
+        counter frames = 3;
+        wait_event;
+        do {
+            repeat 16 {
+                wait_rise tx_clk;
+                shift_in tx_data;
+            }
+        } while dec_nz(frames);
+        halt;
+    }
+}

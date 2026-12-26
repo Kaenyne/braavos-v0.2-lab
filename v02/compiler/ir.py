@@ -29,21 +29,29 @@ from .errors import PinSafetyError, ResourceError, SemanticError, SourceLoc
 from .frontend import (
     ArbCheckStmt,
     AtRateStmt,
+    AutoFuzzerDecl,
     BreakStmt,
     CondExpr,
+    CounterDeclStmt,
     CrcDecl,
     CrcInitStmt,
     DelayStmt,
+    DmaDecl,
     DoWhileStmt,
+    DpllDecl,
     DriveDiffStmt,
     DriveSe0Stmt,
     DriveStmt,
+    EmitEventStmt,
     EnableOeStmt,
+    EventDecl,
+    GlitchFilterDecl,
     HaltStmt,
     IdleDiffStmt,
     IfStmt,
     IrqStmt,
     LoopStmt,
+    PairCompareDecl,
     PinDecl,
     ProtocolAST,
     PullStmt,
@@ -54,6 +62,7 @@ from .frontend import (
     RepeatStmt,
     RestartStmt,
     RxClearStmt,
+    SetCounterStmt,
     ShiftInDiffStmt,
     ShiftInStmt,
     ShiftOutManchesterStmt,
@@ -62,6 +71,8 @@ from .frontend import (
     ThreadDecl,
     ToggleStmt,
     TristateStmt,
+    WaitDpllStmt,
+    WaitEventStmt,
     WaitStmt,
     WhileStmt,
 )
@@ -79,16 +90,31 @@ def pin_input_sel(pin: PinDecl) -> int:
         return 8 + pin.index
     if pin.bank == "ui":
         return 16 + pin.index
+    if pin.bank == "dpll":
+        return pin.index
     raise SemanticError(f"unsupported pin bank {pin.bank!r}", pin.loc)
 
 
 def pin_output_idx(pin: PinDecl) -> Optional[int]:
-    """Return output crossbar PINSEL index (0..13), or None for input-only `ui`."""
+    """Return output crossbar PINSEL index (0..13), or None for input-only `ui` / `dpll`."""
     if pin.bank == "uio":
         return pin.index
     if pin.bank == "uo":
         return 8 + pin.index
     return None
+
+
+def pin_13_idx(pin: PinDecl, context: str, source: Optional[str]) -> int:
+    """Return 13-pin protocol input bus index (`uio[0..7]` -> 0..7, `ui[0..4]` -> 8..12)."""
+    if pin.bank == "uio" and 0 <= pin.index <= 7:
+        return pin.index
+    if pin.bank == "ui" and 0 <= pin.index <= 4:
+        return 8 + pin.index
+    raise ResourceError(
+        f"{context} only supports uio[0..7] and ui[0..4] input pins; '{pin.name}' is {pin.bank}[{pin.index}]",
+        pin.loc,
+        source,
+    )
 
 
 # =============================================================================
@@ -138,11 +164,12 @@ class OpBlockNode(IRNode):
 
 @dataclass
 class RepeatNode(IRNode):
-    """Structured `repeat N { ... }` region (resolved to RPT vs X/Y in Pass 3)."""
+    """Structured `repeat N { ... }` or dynamic `repeat <counter> { ... }` region."""
 
     count: int
     body: List[IRNode]
     rate_region_id: Optional[int] = None
+    dynamic_counter: Optional[str] = None
     loc: Optional[SourceLoc] = None
 
 
@@ -197,6 +224,8 @@ class ThreadIR:
     trap_label: Optional[str]
     trap_clc_mask: int
     total_micro_ops: int
+    user_counter_regs: FrozenSet[str] = frozenset()
+    counter_map: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -218,6 +247,171 @@ class CompiledCrc:
 
 
 @dataclass
+class CompiledDpll:
+    """Compiled hardware Clock Recovery DPLL channel (unit 0 @ 0x140, unit 1 @ 0x148)."""
+
+    unit: int
+    name: str
+    ctrl: int
+    step: int
+    pins: int
+    phase: int
+    summary: str
+
+    def csr_writes(self) -> List[Tuple[int, int]]:
+        base = D.DPLL_BASE + self.unit * D.DPLL_STRIDE
+        writes = [
+            (base + 1, self.step & 0xFFFF),
+            (base + 2, self.pins & 0xFFFF),
+        ]
+        if self.phase != 0:
+            writes.append((base + 3, self.phase & 0xFFFF))
+        writes.append((base + 0, self.ctrl & 0xFFFF))
+        return writes
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "unit": self.unit,
+            "name": self.name,
+            "ctrl": f"0x{self.ctrl:04X}",
+            "step": f"0x{self.step:04X}",
+            "pins": f"0x{self.pins:04X}",
+            "phase": f"0x{self.phase:04X}",
+            "summary": self.summary,
+        }
+
+
+@dataclass
+class CompiledEventXbar:
+    """Compiled Ext 2 4x4 Thread-to-Thread Event Crossbar (CSRs 0x120..0x121)."""
+
+    route: int
+    ctrl: int
+    rules_summary: List[str]
+
+    def csr_writes(self) -> List[Tuple[int, int]]:
+        return [
+            (D.EXT2_XBAR_ROUTE, self.route & 0xFFFF),
+            (D.EXT2_XBAR_CTRL, self.ctrl & 0xFFFF),
+        ]
+
+
+@dataclass
+class CompiledDma:
+    """Compiled Ext 2 Autonomous Burst DMA channel (CH0 @ 0x123..0x125, CH1 @ 0x128..0x12A)."""
+
+    channel: int
+    name: str
+    ctrl: int
+    base: int
+    length: int
+    summary: str
+
+    def csr_writes(self) -> List[Tuple[int, int]]:
+        if self.channel == 0:
+            return [
+                (D.EXT2_DMA_BASE, self.base & 0x1FF),
+                (D.EXT2_DMA_LEN, self.length & 0x3FF),
+                (D.EXT2_DMA_CTRL, self.ctrl & 0xFFFF),
+            ]
+        return [
+            (D.EXT2_DMA1_BASE, self.base & 0x1FF),
+            (D.EXT2_DMA1_LEN, self.length & 0x3FF),
+            (D.EXT2_DMA1_CTRL, self.ctrl & 0xFFFF),
+        ]
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "channel": self.channel,
+            "name": self.name,
+            "ctrl": f"0x{self.ctrl:04X}",
+            "base": self.base,
+            "length": self.length,
+            "summary": self.summary,
+        }
+
+
+@dataclass
+class CompiledGlitchFilter:
+    """Compiled Ext 1 60 MHz Pin Glitch Filter (CSRs 0x110..0x117)."""
+
+    bypass: int
+    maj3_en: int
+    degl_en: int
+    thresh0: int
+    thresh1: int
+    thresh2: int
+    summary: str
+
+    def csr_writes(self) -> List[Tuple[int, int]]:
+        return [
+            (D.EXT1_THRESH0, self.thresh0 & 0x7FFF),
+            (D.EXT1_THRESH1, self.thresh1 & 0x7FFF),
+            (D.EXT1_THRESH2, self.thresh2 & 0x01FF),
+            (D.EXT1_MAJ3_EN, self.maj3_en & 0x1FFF),
+            (D.EXT1_DEGL_EN, self.degl_en & 0x1FFF),
+            (D.EXT1_BYPASS, self.bypass & 0x1FFF),
+            (D.EXT1_GLITCH_CNT, 0),
+            (D.EXT1_GLITCH_FLG, 0x1FFF),
+        ]
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "bypass": f"0x{self.bypass:04X}",
+            "maj3_en": f"0x{self.maj3_en:04X}",
+            "degl_en": f"0x{self.degl_en:04X}",
+            "thresh0": f"0x{self.thresh0:04X}",
+            "thresh1": f"0x{self.thresh1:04X}",
+            "thresh2": f"0x{self.thresh2:04X}",
+            "summary": self.summary,
+        }
+
+
+@dataclass
+class CompiledPairCompare:
+    """Compiled Paired VLIW Lockstep Comparator (`braavos_pair`, CSR 0x150)."""
+
+    ctrl: int
+    enable: bool
+    window: int
+    summary: str
+
+    def csr_writes(self) -> List[Tuple[int, int]]:
+        return [(D.PAIR_CTRL, self.ctrl & 0xFFFF)]
+
+
+@dataclass
+class CompiledAutoFuzzer:
+    """Compiled Ext 3 TCAM/CLC Autonomous Fuzzer (CSRs 0x130..0x134)."""
+
+    ctrl: int
+    trig_mask: int
+    pin_mask: int
+    delay: int
+    width: int
+    summary: str
+
+    def csr_writes(self) -> List[Tuple[int, int]]:
+        return [
+            (D.EXT3_TRIG_MASK, self.trig_mask & 0x03FF),
+            (D.EXT3_PIN_MASK, self.pin_mask & 0xFFFF),
+            (D.EXT3_DELAY, self.delay & 0xFFFF),
+            (D.EXT3_WIDTH, self.width & 0xFFFF),
+            (D.EXT3_CTRL, self.ctrl & 0xFFFF),
+        ]
+
+    def to_dict(self) -> Dict[str, object]:
+        return {
+            "ctrl": f"0x{self.ctrl:04X}",
+            "trig_mask": f"0x{self.trig_mask:04X}",
+            "pin_mask": f"0x{self.pin_mask:04X}",
+            "delay": self.delay,
+            "width": f"0x{self.width:04X}",
+            "summary": self.summary,
+        }
+
+
+@dataclass
 class ProtocolIR:
     """Complete Pass 1 output for the entire protocol."""
 
@@ -227,6 +421,13 @@ class ProtocolIR:
     crcs: List[CompiledCrc]
     threads: Dict[int, ThreadIR]
     thread_ids: Dict[str, int]
+    dplls: List[CompiledDpll] = field(default_factory=list)
+    event_xbar: Optional[CompiledEventXbar] = None
+    dmas: List[CompiledDma] = field(default_factory=list)
+    glitch_filter: Optional[CompiledGlitchFilter] = None
+    pair_compare: Optional[CompiledPairCompare] = None
+    auto_fuzzer: Optional[CompiledAutoFuzzer] = None
+    ext_csr_writes: List[Tuple[int, int]] = field(default_factory=list)
     source: Optional[str] = None
 
 
@@ -523,7 +724,16 @@ def allocate_thread_lanes(
     )
     for pn in rem_driven:
         needs_l01 = (pn in usage.needs_oe_or_tog) or (pins[pn].mode == "open_drain")
-        pref = (1, 0) if needs_l01 else (1, 3, 2, 0)
+        if needs_l01:
+            pref: Tuple[int, ...] = (1, 0)
+        else:
+            tx_load = sum(
+                1 for l in (0, 2) if l in lane_to_pin and lane_to_pin[l].name in usage.driven
+            )
+            ss_load = sum(
+                1 for l in (1, 3) if l in lane_to_pin and lane_to_pin[l].name in usage.driven
+            )
+            pref = (0, 2, 1, 3) if tx_load < ss_load else (1, 3, 2, 0)
         placed = False
         for lane in pref:
             if lane not in lane_to_pin and lane not in reserved_out_lanes:
@@ -637,6 +847,8 @@ class _ThreadLowerer:
         pins: Dict[str, PinDecl],
         frontend: FrontEndSynthesis,
         source: Optional[str],
+        dpll_name_to_unit: Optional[Dict[str, int]] = None,
+        counter_map: Optional[Dict[str, str]] = None,
     ):
         self.tid = tid
         self.td = td
@@ -644,6 +856,8 @@ class _ThreadLowerer:
         self.pins = pins
         self.frontend = frontend
         self.source = source
+        self.dpll_name_to_unit = dict(dpll_name_to_unit or {})
+        self.counter_map = dict(counter_map or {})
         self._uid = 0
         self._lbl_cnt = 0
         self._rate_cnt = 0
@@ -669,9 +883,52 @@ class _ThreadLowerer:
             raise SemanticError(f"pin '{pin_name}' not bound in thread '{self.td.name}'", loc, self.source)
         return self.lanes.pin_to_lane[pin_name]
 
+    def _resolve_dpll_unit(self, ch: Union[int, str], loc: Optional[SourceLoc]) -> int:
+        if isinstance(ch, int):
+            if ch not in (0, 1):
+                raise ResourceError(f"DPLL channel {ch} out of range [0, 1]", loc, self.source)
+            return ch
+        if ch in self.dpll_name_to_unit:
+            return self.dpll_name_to_unit[ch]
+        if ch in ("dpll0", "DPLL0"):
+            return 0
+        if ch in ("dpll1", "DPLL1"):
+            return 1
+        raise SemanticError(f"undefined DPLL channel '{ch}'", loc, self.source)
+
+    def _counter_reg(self, name: str, loc: Optional[SourceLoc]) -> str:
+        if name not in self.counter_map:
+            raise SemanticError(
+                f"undefined counter '{name}' in thread '{self.td.name}' (declare with 'counter {name};')",
+                loc,
+                self.source,
+            )
+        return self.counter_map[name]
+
     def _emit_cond_jump(self, cond: CondExpr, target: str, invert: bool = False) -> Optional[MicroOp]:
         """Return a conditional branch MicroOp if hardware directly supports it (or None if not invertible)."""
         eff_neg = cond.negated ^ invert
+        if cond.kind in ("dec_nz", "dec_jz"):
+            assert cond.arg is not None
+            reg = self._counter_reg(cond.arg, cond.loc)
+            # Hardware FLOW_JNZ_X / FLOW_JNZ_Y jumps iff reg != 0 (and decrements reg).
+            # dec_nz jumps on non-zero (eff_neg == False); dec_jz jumps on zero, so its
+            # inverse (eff_neg == True) is directly FLOW_JNZ_X / FLOW_JNZ_Y!
+            want_jnz = (cond.kind == "dec_nz" and not eff_neg) or (cond.kind == "dec_jz" and eff_neg)
+            if not want_jnz:
+                return None
+            jnz_op = "FLOW_JNZ_X" if reg == "X" else "FLOW_JNZ_Y"
+            rname = f"REG_{reg}"
+            return self._op(
+                slot="FLOW",
+                op=jnz_op,
+                imm=target,
+                reads=frozenset({rname}),
+                writes=frozenset({rname}),
+                is_branch=True,
+                loc=cond.loc,
+            )
+
         if cond.kind in ("pin_high", "pin_low"):
             assert cond.arg is not None
             lane = self._lane(cond.arg, cond.loc)
@@ -790,6 +1047,68 @@ class _ThreadLowerer:
                 )
                 i += 2
                 continue
+
+            # Peephole: `wait_dpll <ch> [eof]; shift_in <ch>.bit [inv] [crc];` ->
+            # single atomic VLIW bundle (`FLOW_WAIT_DPLL` + `RX_SAMP` + optional `CRC_RX`)!
+            # Hardware pops DPLL queue on commit AND suppresses RX shift when ex_dpll_is_eof.
+            if (
+                isinstance(s, WaitDpllStmt)
+                and i + 1 < n
+                and isinstance(stmts[i + 1], ShiftInStmt)
+            ):
+                unit = self._resolve_dpll_unit(s.channel, s.loc)
+                si = stmts[i + 1]
+                assert isinstance(si, ShiftInStmt)
+                si_pin = self.pins.get(si.pin)
+                expected_bit_sel = D.LANE_DPLL0_BIT if unit == 0 else D.LANE_DPLL1_BIT
+                if si_pin is not None and si_pin.bank == "dpll" and si_pin.index == expected_bit_sel:
+                    lane = self._lane(si.pin, si.loc)
+                    if lane == 0:
+                        rx_name = "RX_SAMP_L0_INV" if si.inv else "RX_SAMP_L0"
+                    elif lane == 2:
+                        if si.inv:
+                            raise ResourceError("shift_in inv only supported on lane 0", si.loc, self.source)
+                        rx_name = "RX_SAMP_L2"
+                    else:
+                        raise ResourceError(f"shift_in unsupported on lane {lane}", si.loc, self.source)
+                    rx_writes = frozenset({"RSR", "RX_FIFO", "FLAG_EOF"}) if s.eof else frozenset({"RSR", "RX_FIFO"})
+                    rx_op = self._op(
+                        slot="RX",
+                        op=rx_name,
+                        reads=frozenset({f"PIN_IN:{lane}", "RSR", f"DPLL:{unit}"}),
+                        writes=rx_writes,
+                        is_pin_in=True,
+                        is_barrier=True,
+                        pin_name=si.pin,
+                        loc=si.loc,
+                    )
+                    cur_ops.append(rx_op)
+                    if si.crc:
+                        cur_ops.append(
+                            self._op(
+                                slot="CRC",
+                                op="CRC_RX",
+                                reads=frozenset({"RSR"}),
+                                writes=frozenset({"CRC"}),
+                                pin_same_cycle_with=rx_op.uid,
+                                loc=si.loc,
+                            )
+                        )
+                    dpll_imm = ((1 if s.eof else 0) << 1) | (unit & 1)
+                    cur_ops.append(
+                        self._op(
+                            slot="FLOW",
+                            op="FLOW_WAIT_DPLL",
+                            imm=dpll_imm,
+                            reads=frozenset({f"DPLL:{unit}"}),
+                            writes=frozenset({f"DPLL:{unit}", "FLAG_EOF"}),
+                            is_barrier=True,
+                            pin_same_cycle_with=rx_op.uid,
+                            loc=s.loc,
+                        )
+                    )
+                    i += 2
+                    continue
 
             if isinstance(s, DriveStmt):
                 cur_ops.append(self._emit_drive(s.pin, s.value, s.loc))
@@ -1167,8 +1486,87 @@ class _ThreadLowerer:
                         )
                     )
 
+            elif isinstance(s, WaitDpllStmt):
+                unit = self._resolve_dpll_unit(s.channel, s.loc)
+                dpll_imm = ((1 if s.eof else 0) << 1) | (unit & 1)
+                cur_ops.append(
+                    self._op(
+                        slot="FLOW",
+                        op="FLOW_WAIT_DPLL",
+                        imm=dpll_imm,
+                        reads=frozenset({f"DPLL:{unit}"}),
+                        writes=frozenset({f"DPLL:{unit}", "FLAG_EOF"}),
+                        is_barrier=True,
+                        loc=s.loc,
+                    )
+                )
+
+            elif isinstance(s, EmitEventStmt):
+                cur_ops.append(
+                    self._op(
+                        slot="FLOW",
+                        op="FLOW_EVT",
+                        imm=0,
+                        writes=frozenset({"XBAR_EVT"}),
+                        is_barrier=True,
+                        loc=s.loc,
+                    )
+                )
+
+            elif isinstance(s, WaitEventStmt):
+                cur_ops.append(
+                    self._op(
+                        slot="FLOW",
+                        op="FLOW_EVT",
+                        imm=(1 << 9),
+                        reads=frozenset({"XBAR_EVT"}),
+                        writes=frozenset({"XBAR_EVT"}),
+                        is_barrier=True,
+                        loc=s.loc,
+                    )
+                )
+
+            elif isinstance(s, CounterDeclStmt):
+                reg = self._counter_reg(s.name, s.loc)
+                if s.init is not None:
+                    set_op = "FLOW_SET_X" if reg == "X" else "FLOW_SET_Y"
+                    cur_ops.append(
+                        self._op(
+                            slot="FLOW",
+                            op=set_op,
+                            imm=s.init,
+                            writes=frozenset({f"REG_{reg}"}),
+                            loc=s.loc,
+                        )
+                    )
+
+            elif isinstance(s, SetCounterStmt):
+                reg = self._counter_reg(s.name, s.loc)
+                set_op = "FLOW_SET_X" if reg == "X" else "FLOW_SET_Y"
+                cur_ops.append(
+                    self._op(
+                        slot="FLOW",
+                        op=set_op,
+                        imm=s.value,
+                        writes=frozenset({f"REG_{reg}"}),
+                        loc=s.loc,
+                    )
+                )
+
             elif isinstance(s, RepeatStmt):
                 flush()
+                dyn_reg: Optional[str] = None
+                if isinstance(s.count, str):
+                    dyn_reg = self._counter_reg(s.count, s.loc)
+                    if dyn_reg != "X":
+                        raise ResourceError(
+                            f"dynamic repeat '{s.count}' requires hardware register X (allocated to {dyn_reg})",
+                            s.loc,
+                            self.source,
+                        )
+                    cnt_val = 0
+                else:
+                    cnt_val = s.count
                 # Check if sole body statement is `at_rate` -> tag repeat with rate region!
                 if len(s.body) == 1 and isinstance(s.body[0], AtRateStmt):
                     ar = s.body[0]
@@ -1179,10 +1577,18 @@ class _ThreadLowerer:
                         *inner,
                         RateMarkerNode(rid, is_start=False, rate_qty=ar.rate, is_loop_body=True, loc=ar.loc),
                     ]
-                    nodes.append(RepeatNode(count=s.count, body=wrapped, rate_region_id=rid, loc=s.loc))
+                    nodes.append(
+                        RepeatNode(
+                            count=cnt_val,
+                            body=wrapped,
+                            rate_region_id=rid,
+                            dynamic_counter=dyn_reg,
+                            loc=s.loc,
+                        )
+                    )
                 else:
                     inner = self.lower_stmts(s.body)
-                    nodes.append(RepeatNode(count=s.count, body=inner, loc=s.loc))
+                    nodes.append(RepeatNode(count=cnt_val, body=inner, dynamic_counter=dyn_reg, loc=s.loc))
 
             elif isinstance(s, LoopStmt):
                 flush()
@@ -1338,6 +1744,526 @@ def _count_micro_ops(nodes: List[IRNode]) -> int:
     return total
 
 
+def _resolve_cycles_param(
+    raw_int: Optional[int],
+    raw_qty: Optional[Quantity],
+    default: int,
+    lo: int,
+    hi: int,
+    clock_hz: float,
+    name: str,
+    loc: Optional[SourceLoc],
+    source: Optional[str],
+) -> int:
+    if raw_qty is not None:
+        if raw_qty.kind == "cycles":
+            val = int(round(raw_qty.value))
+        elif raw_qty.kind == "time":
+            val = int(round(raw_qty.to_ns() * clock_hz / 1e9))
+        else:
+            raise SemanticError(f"{name} expects cycles or time duration, got {raw_qty.unit!r}", raw_qty.loc, source)
+    elif raw_int is not None:
+        val = int(raw_int)
+    else:
+        val = default
+    if not (lo <= val <= hi):
+        raise ResourceError(f"{name} value {val} out of hardware range [{lo}, {hi}]", loc, source)
+    return val
+
+
+def _compile_dplls(
+    ast: ProtocolAST,
+    pins: Dict[str, PinDecl],
+    source: Optional[str],
+) -> Tuple[List[CompiledDpll], Dict[str, int]]:
+    if len(ast.dplls) > 2:
+        raise ResourceError(
+            f"protocol '{ast.name}' declares {len(ast.dplls)} DPLLs, exceeding hardware limit of 2",
+            ast.dplls[2].loc,
+            source,
+        )
+    used_units: Set[int] = set()
+    used_names: Set[str] = set()
+    # Reserve explicitly specified units first
+    for dd in ast.dplls:
+        if dd.name in used_names:
+            raise SemanticError(f"duplicate dpll name '{dd.name}'", dd.loc, source)
+        used_names.add(dd.name)
+        if dd.unit is not None:
+            if dd.unit not in (0, 1):
+                raise ResourceError(f"dpll '{dd.name}' unit {dd.unit} out of range [0, 1]", dd.loc, source)
+            if dd.unit in used_units:
+                raise ResourceError(f"dpll unit {dd.unit} assigned more than once", dd.loc, source)
+            used_units.add(dd.unit)
+
+    start_codes = {
+        "free": D.DPLL_START_FREE,
+        "any": D.DPLL_START_ANY,
+        "fall": D.DPLL_START_FALL,
+        "carrier": D.DPLL_START_CARRIER,
+    }
+
+    compiled: List[CompiledDpll] = []
+    name_to_unit: Dict[str, int] = {}
+    for dd in ast.dplls:
+        if dd.unit is not None:
+            unit = dd.unit
+        else:
+            unit = 0 if 0 not in used_units else 1
+            used_units.add(unit)
+
+        if dd.pin_p not in pins:
+            raise SemanticError(f"dpll '{dd.name}' references undefined pin_p '{dd.pin_p}'", dd.loc, source)
+        pin_p_idx = pin_13_idx(pins[dd.pin_p], f"dpll '{dd.name}' pin_p", source)
+
+        if dd.pin_n is not None:
+            if dd.pin_n not in pins:
+                raise SemanticError(f"dpll '{dd.name}' references undefined pin_n '{dd.pin_n}'", dd.loc, source)
+            pin_n_idx = pin_13_idx(pins[dd.pin_n], f"dpll '{dd.name}' pin_n", source)
+        else:
+            pin_n_idx = 1
+
+        diff_en = dd.diff if dd.diff is not None else (dd.pin_n is not None)
+
+        if dd.step is not None:
+            step = dd.step
+        elif dd.rate is not None:
+            if dd.rate.kind in ("protocol_bitrate", "protocol_bit_time"):
+                if ast.bitrate_hz is None:
+                    raise SemanticError(
+                        f"dpll '{dd.name}' references protocol bitrate, but none was declared",
+                        dd.rate.loc,
+                        source,
+                    )
+                rate_hz = ast.bitrate_hz
+            else:
+                rate_hz = dd.rate.to_hz()
+            step = int(round(65536.0 * rate_hz / ast.clock_hz))
+        elif ast.bitrate_hz is not None:
+            step = int(round(65536.0 * ast.bitrate_hz / ast.clock_hz))
+        else:
+            raise SemanticError(f"dpll '{dd.name}' requires rate or step", dd.loc, source)
+
+        if not (1 <= step <= 0xFFFF):
+            raise ResourceError(f"dpll '{dd.name}' step {step} out of 16-bit range [1, 65535]", dd.loc, source)
+        if not (0 <= dd.kp_shift <= 3):
+            raise ResourceError(f"dpll '{dd.name}' kp_shift {dd.kp_shift} out of range [0, 3]", dd.loc, source)
+        if not (0 <= dd.ki_shift <= 3):
+            raise ResourceError(f"dpll '{dd.name}' ki_shift {dd.ki_shift} out of range [0, 3]", dd.loc, source)
+        if not (1 <= dd.eof_thresh <= 15):
+            raise ResourceError(f"dpll '{dd.name}' eof_thresh {dd.eof_thresh} out of range [1, 15]", dd.loc, source)
+        if not (0 <= dd.win_cfg <= 3):
+            raise ResourceError(f"dpll '{dd.name}' window {dd.win_cfg} out of range [0, 3]", dd.loc, source)
+        if not (0 <= dd.phase <= 0xFFFF):
+            raise ResourceError(f"dpll '{dd.name}' phase {dd.phase} out of range [0, 65535]", dd.loc, source)
+
+        sm = start_codes[dd.start_mode]
+        ctrl = (
+            (1 if dd.enable else 0)
+            | ((1 if dd.manchester else 0) << 1)
+            | ((1 if diff_en else 0) << 2)
+            | ((sm & 0x3) << 3)
+            | ((dd.kp_shift & 0x3) << 5)
+            | ((1 if dd.ki_en else 0) << 7)
+            | ((dd.ki_shift & 0x3) << 8)
+            | ((1 if dd.invert else 0) << 10)
+            | ((1 if dd.enable else 0) << 11)
+        )
+        pins_word = (
+            (pin_p_idx & 0xF)
+            | ((pin_n_idx & 0xF) << 4)
+            | ((dd.eof_thresh & 0xF) << 8)
+            | ((dd.win_cfg & 0x3) << 12)
+        )
+        mode_str = "manchester" if dd.manchester else "nrz"
+        summary = (
+            f"DPLL{unit} ({dd.name}): mode={mode_str} diff={int(diff_en)} start={dd.start_mode} "
+            f"step=0x{step:04X} pins=({dd.pin_p},{dd.pin_n or '-'}) kp={dd.kp_shift} "
+            f"ki={dd.ki_shift if dd.ki_en else 'off'}"
+        )
+        compiled.append(
+            CompiledDpll(
+                unit=unit,
+                name=dd.name,
+                ctrl=ctrl,
+                step=step,
+                pins=pins_word,
+                phase=dd.phase,
+                summary=summary,
+            )
+        )
+        name_to_unit[dd.name] = unit
+
+    compiled.sort(key=lambda d: d.unit)
+    return compiled, name_to_unit
+
+
+def _compile_events(
+    ast: ProtocolAST,
+    thread_ids: Dict[str, int],
+    source: Optional[str],
+) -> Optional[CompiledEventXbar]:
+    if not ast.events:
+        return None
+    action_codes = {
+        "wake": D.EXT2_ACT_WAKE,
+        "start": D.EXT2_ACT_START,
+        "trap": D.EXT2_ACT_TRAP,
+        "wake_dma": D.EXT2_ACT_WAKE_DMA,
+    }
+    route = 0
+    dst_actions: Dict[int, str] = {}
+    summaries: List[str] = []
+    for ev in ast.events:
+        if ev.src_thread not in thread_ids:
+            raise SemanticError(f"event references undefined source thread '{ev.src_thread}'", ev.loc, source)
+        if ev.dst_thread not in thread_ids:
+            raise SemanticError(f"event references undefined destination thread '{ev.dst_thread}'", ev.loc, source)
+        src_tid = thread_ids[ev.src_thread]
+        dst_tid = thread_ids[ev.dst_thread]
+        if dst_tid in dst_actions and dst_actions[dst_tid] != ev.action:
+            raise SemanticError(
+                f"conflicting Ext2 event actions for destination thread '{ev.dst_thread}': "
+                f"'{dst_actions[dst_tid]}' vs '{ev.action}'",
+                ev.loc,
+                source,
+            )
+        dst_actions[dst_tid] = ev.action
+        route |= 1 << (dst_tid * 4 + src_tid)
+        summaries.append(f"T{src_tid}({ev.src_thread}) -> T{dst_tid}({ev.dst_thread}) [{ev.action}]")
+
+    action_byte = 0
+    for dst_tid, act in dst_actions.items():
+        action_byte |= (action_codes[act] & 0x3) << (dst_tid * 2)
+    ctrl = (action_byte & 0xFF) << 4
+    return CompiledEventXbar(route=route, ctrl=ctrl, rules_summary=summaries)
+
+
+def _compile_dmas(
+    ast: ProtocolAST,
+    thread_ids: Dict[str, int],
+    source: Optional[str],
+) -> List[CompiledDma]:
+    if len(ast.dmas) > 2:
+        raise ResourceError(
+            f"protocol '{ast.name}' declares {len(ast.dmas)} DMA channels, exceeding hardware limit of 2",
+            ast.dmas[2].loc,
+            source,
+        )
+    used_chs: Set[int] = set()
+    for dd in ast.dmas:
+        if dd.channel is not None:
+            if dd.channel not in (0, 1):
+                raise ResourceError(f"dma '{dd.name}' channel {dd.channel} out of range [0, 1]", dd.loc, source)
+            if dd.channel in used_chs:
+                raise ResourceError(f"dma channel {dd.channel} assigned more than once", dd.loc, source)
+            used_chs.add(dd.channel)
+
+    compiled: List[CompiledDma] = []
+    for dd in ast.dmas:
+        if dd.channel is not None:
+            ch = dd.channel
+        else:
+            ch = 0 if 0 not in used_chs else 1
+            used_chs.add(ch)
+        if dd.thread not in thread_ids:
+            raise SemanticError(f"dma '{dd.name}' references undefined thread '{dd.thread}'", dd.loc, source)
+        if not (0 <= dd.base <= 511):
+            raise ResourceError(f"dma '{dd.name}' base {dd.base} out of 9-bit SRAM range [0, 511]", dd.loc, source)
+        if not (1 <= dd.length <= 512):
+            raise ResourceError(f"dma '{dd.name}' len {dd.length} out of range [1, 512]", dd.loc, source)
+        tid = thread_ids[dd.thread]
+        dir_bit = 0 if dd.direction == "sram_to_tx" else 1
+        sram_bit = 0 if dd.sram == "be" else 1
+        ctrl = (
+            (1 if dd.start else 0)
+            | (dir_bit << 2)
+            | ((tid & 0x3) << 3)
+            | (sram_bit << 5)
+            | ((1 if dd.wrap else 0) << 6)
+            | ((1 if dd.xbar_trigger else 0) << 7)
+        )
+        summary = (
+            f"DMA{ch} ({dd.name}): T{tid}({dd.thread}) {dd.direction} "
+            f"sram={dd.sram} base=0x{dd.base:03X} len={dd.length} "
+            f"trig={'xbar' if dd.xbar_trigger else 'imm'} wrap={int(dd.wrap)}"
+        )
+        compiled.append(
+            CompiledDma(
+                channel=ch,
+                name=dd.name,
+                ctrl=ctrl,
+                base=dd.base,
+                length=dd.length,
+                summary=summary,
+            )
+        )
+    compiled.sort(key=lambda d: d.channel)
+    return compiled
+
+
+def _compile_glitch_filter(
+    ast: ProtocolAST,
+    pins: Dict[str, PinDecl],
+    source: Optional[str],
+) -> Optional[CompiledGlitchFilter]:
+    if not ast.glitch_filters:
+        return None
+    bypass = 0x1FFF
+    maj3_en = 0
+    degl_en = 0
+    thresh = [2] * 13
+    parts: List[str] = []
+
+    for gf in ast.glitch_filters:
+        for ent in gf.entries:
+            if ent.pin not in pins:
+                raise SemanticError(f"glitch_filter references undefined pin '{ent.pin}'", ent.loc, source)
+            idx = pin_13_idx(pins[ent.pin], "glitch_filter", source)
+            if ent.bypass and (ent.maj3 or ent.deglitch):
+                raise SemanticError(
+                    f"glitch_filter pin '{ent.pin}' cannot combine bypass with maj3/deglitch",
+                    ent.loc,
+                    source,
+                )
+            if ent.bypass:
+                bypass |= 1 << idx
+                maj3_en &= ~(1 << idx)
+                degl_en &= ~(1 << idx)
+                parts.append(f"{ent.pin}=bypass")
+            else:
+                if ent.deglitch and not (2 <= ent.thresh <= 7):
+                    raise ResourceError(
+                        f"glitch_filter deglitch threshold {ent.thresh} for '{ent.pin}' out of range [2, 7]",
+                        ent.loc,
+                        source,
+                    )
+                bypass &= ~(1 << idx)
+                if ent.maj3:
+                    maj3_en |= 1 << idx
+                else:
+                    maj3_en &= ~(1 << idx)
+                if ent.deglitch:
+                    degl_en |= 1 << idx
+                    thresh[idx] = ent.thresh
+                else:
+                    degl_en &= ~(1 << idx)
+                stages = []
+                if ent.maj3:
+                    stages.append("maj3")
+                if ent.deglitch:
+                    stages.append(f"deglitch({ent.thresh})")
+                parts.append(f"{ent.pin}={'+'.join(stages)}")
+
+    thresh0 = sum((thresh[i] & 0x7) << (3 * i) for i in range(5))
+    thresh1 = sum((thresh[5 + i] & 0x7) << (3 * i) for i in range(5))
+    thresh2 = sum((thresh[10 + i] & 0x7) << (3 * i) for i in range(3))
+    return CompiledGlitchFilter(
+        bypass=bypass,
+        maj3_en=maj3_en,
+        degl_en=degl_en,
+        thresh0=thresh0,
+        thresh1=thresh1,
+        thresh2=thresh2,
+        summary=", ".join(parts),
+    )
+
+
+def _compile_pair_compare(
+    ast: ProtocolAST,
+    thread_ids: Dict[str, int],
+    source: Optional[str],
+) -> Optional[CompiledPairCompare]:
+    pc = ast.pair_compare
+    if pc is None:
+        return None
+    if pc.enable and len(ast.threads) < 2:
+        raise ResourceError(
+            "pair_compare requires at least 2 threads (hardware compares T0 and T1 RX PUSH events)",
+            pc.loc,
+            source,
+        )
+    if pc.threads:
+        if len(pc.threads) != 2:
+            raise SemanticError("pair_compare threads must list exactly 2 threads (T0 and T1)", pc.loc, source)
+        tids = set()
+        for tn in pc.threads:
+            if tn not in thread_ids:
+                raise SemanticError(f"pair_compare references undefined thread '{tn}'", pc.loc, source)
+            tids.add(thread_ids[tn])
+        if tids != {0, 1}:
+            raise ResourceError(
+                f"braavos_pair hardware compares thread 0 and thread 1 only (got thread IDs {sorted(tids)})",
+                pc.loc,
+                source,
+            )
+    window = _resolve_cycles_param(
+        pc.window, pc.window_qty, 16, 0, 255, ast.clock_hz, "pair_compare window", pc.loc, source
+    )
+    ctrl = ((window & 0xFF) << 8) | (1 if pc.enable else 0)
+    summary = f"PAIR_CTRL=0x{ctrl:04X} (enable={int(pc.enable)}, window={window} clks -> max skew {window + 1} clks)"
+    return CompiledPairCompare(ctrl=ctrl, enable=pc.enable, window=window, summary=summary)
+
+
+def _compile_auto_fuzzer(
+    ast: ProtocolAST,
+    frontend: FrontEndSynthesis,
+    pins: Dict[str, PinDecl],
+    source: Optional[str],
+) -> Optional[CompiledAutoFuzzer]:
+    af = ast.auto_fuzzer
+    if af is None:
+        return None
+    tcam_by_name = {r.name: r.rule for r in frontend.tcam_rules}
+    trig_mask = 0
+    for tn in af.triggers:
+        if tn in tcam_by_name:
+            trig_mask |= 1 << tcam_by_name[tn]
+        elif tn in frontend.clc_by_name:
+            trig_mask |= 1 << (6 + frontend.clc_by_name[tn].idx)
+        else:
+            raise SemanticError(
+                f"auto_fuzzer references undefined trigger or reflex '{tn}'",
+                af.loc,
+                source,
+            )
+
+    pin_mask = 0
+    for pn in af.pins:
+        if pn not in pins:
+            raise SemanticError(f"auto_fuzzer references undefined pin '{pn}'", af.loc, source)
+        p = pins[pn]
+        if p.bank != "uio" or not (0 <= p.index <= 7):
+            raise ResourceError(
+                f"auto_fuzzer only supports uio[0..7] fault injection; '{pn}' is {p.bank}[{p.index}]",
+                af.loc,
+                source,
+            )
+        pin_mask |= 1 << p.index
+
+    delay = _resolve_cycles_param(af.delay, af.delay_qty, 0, 0, 65535, ast.clock_hz, "auto_fuzzer delay", af.loc, source)
+    width = _resolve_cycles_param(af.width, af.width_qty, 1, 1, 255, ast.clock_hz, "auto_fuzzer width", af.loc, source)
+    holdoff = _resolve_cycles_param(af.holdoff, af.holdoff_qty, 0, 0, 255, ast.clock_hz, "auto_fuzzer holdoff", af.loc, source)
+    if not (0 <= af.max_shots <= 255):
+        raise ResourceError(f"auto_fuzzer max_shots {af.max_shots} out of range [0, 255]", af.loc, source)
+
+    fmode_map = {
+        "bitflip": D.EXT3_FMODE_BITFLIP,
+        "stuck0": D.EXT3_FMODE_STUCK0,
+        "stuck1": D.EXT3_FMODE_STUCK1,
+        "clk_stretch": D.EXT3_FMODE_CLK_STRETCH,
+        "pulse_shorten": D.EXT3_FMODE_PULSE_SHORTEN,
+        "force_z": D.EXT3_FMODE_FORCE_Z,
+    }
+    latrig_map = {
+        "off": D.EXT3_LATRIG_OFF,
+        "on_cond": D.EXT3_LATRIG_ON_COND,
+        "on_fault": D.EXT3_LATRIG_ON_FAULT,
+        "both": D.EXT3_LATRIG_BOTH,
+    }
+    ctrl = (
+        (1 if af.arm else 0)
+        | ((1 if af.auto_rearm else 0) << 2)
+        | ((af.idle_pol & 1) << 3)
+        | ((fmode_map[af.fault_mode] & 0x7) << 4)
+        | ((latrig_map[af.la_trigger] & 0x3) << 7)
+        | ((1 if af.match_all else 0) << 10)
+        | ((1 if af.stretch_sync else 0) << 11)
+    )
+    pin_mask_word = ((af.max_shots & 0xFF) << 8) | (pin_mask & 0xFF)
+    width_word = ((holdoff & 0xFF) << 8) | (width & 0xFF)
+    summary = (
+        f"EXT3: mode={af.fault_mode} trig_mask=0x{trig_mask:03X} pin_mask=0x{pin_mask:02X} "
+        f"delay={delay} width={width} max_shots={af.max_shots} arm={int(af.arm)}"
+    )
+    return CompiledAutoFuzzer(
+        ctrl=ctrl,
+        trig_mask=trig_mask,
+        pin_mask=pin_mask_word,
+        delay=delay,
+        width=width_word,
+        summary=summary,
+    )
+
+
+def _allocate_thread_counters(
+    td: ThreadDecl,
+    source: Optional[str],
+) -> Dict[str, str]:
+    """Scan a thread for user `counter` declarations and allocate hardware registers X / Y."""
+    decls: List[CounterDeclStmt] = []
+    dyn_rpt_names: Set[str] = set()
+
+    def _scan(stmts: List[Stmt]) -> None:
+        for s in stmts:
+            if isinstance(s, CounterDeclStmt):
+                decls.append(s)
+            elif isinstance(s, RepeatStmt):
+                if isinstance(s.count, str):
+                    dyn_rpt_names.add(s.count)
+                _scan(s.body)
+            elif isinstance(s, (LoopStmt, AtRateStmt, DoWhileStmt, WhileStmt)):
+                _scan(s.body)
+            elif isinstance(s, IfStmt):
+                _scan(s.then_body)
+                _scan(s.else_body)
+
+    _scan(td.body)
+    for tb in td.traps:
+        _scan(tb.body)
+
+    if not decls:
+        return {}
+
+    cmap: Dict[str, str] = {}
+    used_regs: Set[str] = set()
+    # Validate duplicates and count limit
+    seen_names: Set[str] = set()
+    for d in decls:
+        if d.name in seen_names:
+            raise SemanticError(f"duplicate counter '{d.name}' in thread '{td.name}'", d.loc, source)
+        seen_names.add(d.name)
+    if len(decls) > 2:
+        raise ResourceError(
+            f"thread '{td.name}' declares {len(decls)} counters, exceeding 2 hardware counter registers (X and Y)",
+            decls[2].loc,
+            source,
+        )
+
+    # 1. Assign counters pinned by `repeat <counter>` or explicit register hint first
+    for d in decls:
+        req_reg = d.reg_hint
+        if d.name in dyn_rpt_names:
+            if req_reg is not None and req_reg != "X":
+                raise ResourceError(
+                    f"counter '{d.name}' used in dynamic repeat requires register X, not {req_reg}",
+                    d.loc,
+                    source,
+                )
+            req_reg = "X"
+        if req_reg is not None:
+            if req_reg in used_regs:
+                raise ResourceError(
+                    f"thread '{td.name}': hardware counter register {req_reg} assigned to multiple counters",
+                    d.loc,
+                    source,
+                )
+            cmap[d.name] = req_reg
+            used_regs.add(req_reg)
+
+    # 2. Assign remaining counters to free register (prefer X first so Y stays free for outer `repeat` loops)
+    for d in decls:
+        if d.name in cmap:
+            continue
+        for reg in ("X", "Y"):
+            if reg not in used_regs:
+                cmap[d.name] = reg
+                used_regs.add(reg)
+                break
+
+    return cmap
+
+
 # =============================================================================
 # Pass 1 Entry Point
 # =============================================================================
@@ -1360,6 +2286,49 @@ def lower_protocol(
         )
 
     pin_decl_order = [p.name for p in ast.pins]
+
+    # Compile Wave 5 & Wave 7 peripherals (DPLL, Ext1 glitch filter, Ext2 xbar & DMA, Ext3 fuzzer, Pair)
+    compiled_dplls, dpll_name_to_unit = _compile_dplls(ast, pins, source)
+    compiled_events = _compile_events(ast, thread_ids, source)
+    compiled_dmas = _compile_dmas(ast, thread_ids, source)
+    compiled_gf = _compile_glitch_filter(ast, pins, source)
+    compiled_pair = _compile_pair_compare(ast, thread_ids, source)
+    compiled_fuzzer = _compile_auto_fuzzer(ast, frontend, pins, source)
+
+    # Register virtual read-only DPLL pins (`<name>.bit`, `.last`, `.eof`, `.locked` + `dpll0/1.*`)
+    all_pins: Dict[str, PinDecl] = dict(pins)
+    dpll_fields = (
+        ("bit", 0),
+        ("last", 1),
+        ("eof", 2),
+        ("locked", 3),
+    )
+    for unit in (0, 1):
+        base_sel = D.LANE_DPLL0_BIT if unit == 0 else D.LANE_DPLL1_BIT
+        for fname, off in dpll_fields:
+            vname = f"dpll{unit}.{fname}"
+            all_pins.setdefault(vname, PinDecl(name=vname, bank="dpll", index=base_sel + off, mode="input"))
+    for cd in compiled_dplls:
+        base_sel = D.LANE_DPLL0_BIT if cd.unit == 0 else D.LANE_DPLL1_BIT
+        for fname, off in dpll_fields:
+            vname = f"{cd.name}.{fname}"
+            all_pins[vname] = PinDecl(name=vname, bank="dpll", index=base_sel + off, mode="input")
+
+    # Ordered hardware-safe extension CSR writes:
+    # Ext1 glitch filter -> Ext2 crossbar -> Ext2 DMA -> Ext3 auto fuzzer -> DPLL -> braavos_pair
+    ext_csr_writes: List[Tuple[int, int]] = []
+    if compiled_gf is not None:
+        ext_csr_writes.extend(compiled_gf.csr_writes())
+    if compiled_events is not None:
+        ext_csr_writes.extend(compiled_events.csr_writes())
+    for dm in compiled_dmas:
+        ext_csr_writes.extend(dm.csr_writes())
+    if compiled_fuzzer is not None:
+        ext_csr_writes.extend(compiled_fuzzer.csr_writes())
+    for dp in compiled_dplls:
+        ext_csr_writes.extend(dp.csr_writes())
+    if compiled_pair is not None:
+        ext_csr_writes.extend(compiled_pair.csr_writes())
 
     # Compile CRC declarations (max 2 hardware CRC units: CRC0, CRC1)
     if len(ast.crcs) > 2:
@@ -1418,7 +2387,7 @@ def lower_protocol(
                 )
             trap_clc_mask |= 1 << frontend.clc_by_name[trig_name].idx
 
-        lanes = allocate_thread_lanes(tid, td, pins, pin_decl_order, trap_clc_mask, source)
+        lanes = allocate_thread_lanes(tid, td, all_pins, pin_decl_order, trap_clc_mask, source)
 
         # Check for crossbar output pin conflicts across threads
         for pin_idx, _en, _t, _l in lanes.pinsel:
@@ -1439,7 +2408,17 @@ def lower_protocol(
             | ((1 if td.autopush else 0) << 10)
         )
 
-        lowerer = _ThreadLowerer(tid, td, lanes, pins, frontend, source)
+        counter_map = _allocate_thread_counters(td, source)
+        lowerer = _ThreadLowerer(
+            tid,
+            td,
+            lanes,
+            all_pins,
+            frontend,
+            source,
+            dpll_name_to_unit=dpll_name_to_unit,
+            counter_map=counter_map,
+        )
         nodes: List[IRNode] = [LabelNode(lowerer._start_label)]
         nodes.extend(lowerer.lower_stmts(td.body))
         nodes.extend(lowerer.cold_blocks)
@@ -1469,14 +2448,23 @@ def lower_protocol(
             trap_label=td.on_trap_label,
             trap_clc_mask=trap_clc_mask,
             total_micro_ops=_count_micro_ops(nodes),
+            user_counter_regs=frozenset(counter_map.values()),
+            counter_map=counter_map,
         )
 
     return ProtocolIR(
         ast=ast,
-        pins_by_name=pins,
+        pins_by_name=all_pins,
         frontend=frontend,
         crcs=compiled_crcs,
         threads=threads_ir,
         thread_ids=thread_ids,
+        dplls=compiled_dplls,
+        event_xbar=compiled_events,
+        dmas=compiled_dmas,
+        glitch_filter=compiled_gf,
+        pair_compare=compiled_pair,
+        auto_fuzzer=compiled_fuzzer,
+        ext_csr_writes=ext_csr_writes,
         source=source,
     )

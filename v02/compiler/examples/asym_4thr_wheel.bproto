@@ -1,0 +1,59 @@
+protocol ASYM_4THR_WHEEL {
+    clock 60 MHz;
+
+    pins {
+        fast_tx: uio[0] push_pull init=0;
+        med_tx:  uio[1] push_pull init=0;
+        slow_a:  uio[2] push_pull init=0;
+        slow_b:  uio[3] push_pull init=0;
+    }
+
+    // 50% share (d=2 -> 30 MHz)
+    thread t_fast [mode=tx, bits=8, order=msb] {
+        pull;
+        repeat 8 {
+            at_rate 30 MHz {
+                shift_out fast_tx;
+            }
+        }
+        halt;
+    }
+
+    // 25% share (d=4 -> 15 MHz)
+    thread t_med [mode=tx, bits=8, order=msb] {
+        pull;
+        repeat 8 {
+            at_rate 15 MHz {
+                shift_out med_tx;
+            }
+        }
+        halt;
+    }
+
+    // 12.5% share (d=8 -> 7.5 MHz)
+    thread t_slow_a [mode=tx, bits=8, order=msb] {
+        pull;
+        repeat 8 {
+            at_rate 7.5 MHz {
+                shift_out slow_a;
+            }
+        }
+        halt;
+    }
+
+    // 12.5% share (d=8 -> 7.5 MHz) with user counter
+    thread t_slow_b [mode=tx, bits=8, order=msb] {
+        counter n = 3;
+        pull;
+        repeat 8 {
+            at_rate 7.5 MHz {
+                shift_out slow_b;
+            }
+        }
+        do {
+            drive slow_b=1;
+            drive slow_b=0;
+        } while dec_nz(n);
+        halt;
+    }
+}

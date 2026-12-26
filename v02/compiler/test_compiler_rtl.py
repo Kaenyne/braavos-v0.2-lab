@@ -134,6 +134,9 @@ class V02Host:
         if proto.tcam_ctrl is not None:
             await self.write(D.csr_addr(D.TCAM_CTRL), proto.tcam_ctrl)
 
+        for csr_off, csr_val in getattr(proto, "ext_csr_writes", ()):
+            await self.write(D.csr_addr(csr_off), csr_val & 0xFFFF)
+
         if start:
             await self.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
 
@@ -633,3 +636,313 @@ async def test_07_compiled_i2c_tcam_clc(dut):
     tcam_stat = await host.read(D.csr_addr(D.TCAM_STAT))
     hit_mask = tcam_stat & 0x3F
     assert (hit_mask & 0x7) == 0x7, f"Expected TCAM rules 0,1,2 hit (0x7), got hit_mask=0x{hit_mask:02X}"
+
+
+# =============================================================================
+# 7. Compiler v2: DPLL0 Manchester 10BASE-T RX + Ext1 Glitch Filter + CRC-32
+# =============================================================================
+def _build_manchester_wire_clks(words, nominal_clks_per_bit: float = 6.0, drift: float = 0.0):
+    """Return per-clock (p, n) differential Manchester waveform for 16-bit LSB-first words."""
+    bit_clks = nominal_clks_per_bit / (1.0 + drift)
+    bits = []
+    for w in words:
+        for bi in range(16):
+            bits.append((w >> bi) & 1)
+    # Schedule half-bit transitions using exact fractional accumulator
+    samples = []
+    t = 0.0
+    for b in bits:
+        half = bit_clks * 0.5
+        t_mid = t + half
+        t_end = t + bit_clks
+        # Phase 1: (~b, b), Phase 2: (b, ~b)
+        while len(samples) < int(round(t_mid)):
+            samples.append((1 ^ b, b))
+        while len(samples) < int(round(t_end)):
+            samples.append((b, 1 ^ b))
+        t = t_end
+    return samples
+
+
+@cocotb.test()
+async def test_08_compiled_dpll_eth_rx(dut):
+    """Compiled `dpll_eth_rx.bproto`: DPLL0 Manchester RX + +1.5% drift + Ext1 maj3 + CRC-32."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "dpll_eth_rx.bproto"))
+    assert proto.wheel == [0, 1, 2]
+    assert len(proto.dplls) == 1
+    assert proto.glitch_filter is not None
+    assert len(proto.ext_csr_writes) >= 11
+
+    # Hold RD+/RD- (uio[4]/uio[5]) idle low (0, 0) before enabling Ext1 & DPLL0
+    dut.uio_ext_oe.value = (1 << 4) | (1 << 5)
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 10)
+
+    await host.load_compiled(proto, start=True)
+    await ClockCycles(dut.clk, 12)
+
+    # 4 words (64 bits) fit directly in T0's 4-deep RX FIFO without SPI polling stall
+    payload_words = [0xD555, 0x1234, 0xBEEF, 0xCAFE]
+    wire = _build_manchester_wire_clks(payload_words, nominal_clks_per_bit=6.0, drift=+0.015)
+
+    # Inject single-cycle EMI spikes on both RD+ and RD- in the middle of steady half-bits
+    spike_cycles = {25, 91, 187, 313}
+
+    for cyc, (p, n) in enumerate(wire):
+        if cyc in spike_cycles:
+            p ^= 1
+            n ^= 1
+        dut.uio_ext_val.value = ((p & 1) << 4) | ((n & 1) << 5)
+        await ClockCycles(dut.clk, 1)
+    # Clean EOF: RD+ == RD- == 0 for > eof_thresh bit periods
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 80)
+
+    ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl & 0x2) != 0, f"DPLL ETH RX thread did not halt on EOF (T_CTRL=0x{ctrl:04X})"
+
+    got_words = [await host.read(D.thr_csr(0, D.T_RXDATA)) for _ in payload_words]
+    assert got_words == payload_words, f"DPLL ETH RX mismatch: {got_words} != {payload_words}"
+
+    # Verify Ext1 glitch counter recorded the EMI spikes
+    glitch_cnt = await host.read(D.csr_addr(D.EXT1_GLITCH_CNT))
+    assert glitch_cnt >= len(spike_cycles), f"Expected Ext1 glitch_cnt >= {len(spike_cycles)}, got {glitch_cnt}"
+
+    # Verify hardware IEEE 802.3 CRC-32
+    payload_bytes = b"".join(w.to_bytes(2, "little") for w in payload_words)
+    exp_crc = (~zlib.crc32(payload_bytes)) & 0xFFFFFFFF
+    crc_lo, crc_hi = await host.read(D.csr_addr(D.CRC0_BASE + 5), 2)
+    got_crc = (crc_hi << 16) | crc_lo
+    assert got_crc == exp_crc, f"DPLL CRC0 mismatch: 0x{got_crc:08X} != 0x{exp_crc:08X}"
+
+
+# =============================================================================
+# 8. Compiler v2: Ext2 Event Crossbar + Dual-Channel Autonomous DMA + Counter
+# =============================================================================
+@cocotb.test()
+async def test_09_compiled_xbar_dma_bridge(dut):
+    """Compiled `xbar_dma_bridge.bproto`: Ext2 event wake + CH0/CH1 SRAM<->FIFO DMA + counter."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "xbar_dma_bridge.bproto"))
+    assert proto.xbar_events == (0x0010, 0x0000)
+    assert len(proto.dmas) == 2
+
+    src_words = [0xBEEF, 0xCAFE, 0x1234, 0xA55A]
+    # Pre-load source words into Byte-Engine SRAM #3 @ 0x040..0x043, clear dest @ 0x080..0x083
+    await host.write(D.BE_SRAM_BASE + 0x040, src_words)
+    await host.write(D.BE_SRAM_BASE + 0x080, [0, 0, 0, 0])
+
+    await host.load_compiled(proto, start=True)
+
+    # EXT2_DMA_STAT = {dma_busy[15], dma_done[14], dma_armed_xbar[13], 3'd0, dma_words_done[9:0]}
+    for _ in range(400):
+        await ClockCycles(dut.clk, 20)
+        d0_st = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
+        d1_st = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
+        if (d0_st & 0x4000) and (d1_st & 0x4000):
+            break
+
+    d0_st = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
+    d1_st = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
+    assert (d0_st & 0x4000) != 0 and (d0_st & 0x3FF) == 4, f"DMA0 did not finish (stat=0x{d0_st:04X})"
+    assert (d1_st & 0x4000) != 0 and (d1_st & 0x3FF) == 4, f"DMA1 did not finish (stat=0x{d1_st:04X})"
+
+    dst_words = await host.read(D.BE_SRAM_BASE + 0x080, 4)
+    assert dst_words == src_words, f"Ext2 DMA bridge mismatch: {dst_words} != {src_words}"
+
+    xbar_stat = await host.read(D.csr_addr(D.EXT2_XBAR_STAT))
+    assert (xbar_stat & 0xFFFF) != 0, f"Expected Ext2 crossbar activity, got 0x{xbar_stat:04X}"
+
+
+# =============================================================================
+# 9. Compiler v2: Dual Hardware DPLL + braavos_pair Lockstep Comparator
+# =============================================================================
+@cocotb.test()
+async def test_10_compiled_pair_lockstep_rx(dut):
+    """Compiled `pair_lockstep_rx.bproto`: Dual-DPLL + braavos_pair equal pass & Fault 1 mismatch."""
+    proto = compile_file(os.path.join(_EX_DIR, "pair_lockstep_rx.bproto"))
+    assert proto.wheel == [0, 1, 2]
+    assert len(proto.dplls) == 2
+    assert proto.pair_compare == ((96 << 8) | 1)
+
+    base_words = [0x1122, 0x3344, 0x5566, 0x7788, 0x99AA, 0xBBCC]
+    bad_words = list(base_words)
+    bad_words[3] ^= 0x0001
+
+    for mode_name, words_b, exp_fault, exp_cnt in (
+        ("equal", base_words, 0, len(base_words)),
+        ("mismatch", bad_words, 1, 3),
+    ):
+        host = await reset_dut(dut)
+        dut.uio_ext_oe.value = 0x0F
+        dut.uio_ext_val.value = 0x00
+        await ClockCycles(dut.clk, 10)
+
+        await host.load_compiled(proto, start=True)
+        await ClockCycles(dut.clk, 12)
+
+        wire_a = _build_manchester_wire_clks(base_words, nominal_clks_per_bit=6.0, drift=+0.010)
+        wire_b = _build_manchester_wire_clks(words_b, nominal_clks_per_bit=6.0, drift=-0.010)
+        total_clks = max(len(wire_a), len(wire_b))
+
+        for cyc in range(total_clks):
+            pa, na = wire_a[cyc] if cyc < len(wire_a) else (0, 0)
+            pb, nb = wire_b[cyc] if cyc < len(wire_b) else (0, 0)
+            dut.uio_ext_val.value = (
+                ((pa & 1) << 0)
+                | ((na & 1) << 1)
+                | ((pb & 1) << 2)
+                | ((nb & 1) << 3)
+            )
+            await ClockCycles(dut.clk, 1)
+        dut.uio_ext_val.value = 0
+        await ClockCycles(dut.clk, 100)
+
+        # PAIR_STATUS = {age[15:8], 3'b0, first_tid[4], pending[3], enabled[2], fault[1:0]}
+        st, cnt, w1, w2 = await host.read(D.csr_addr(D.PAIR_STATUS), 4)
+        fault = st & 0x3
+        enabled = (st >> 2) & 0x1
+        assert enabled == 1, f"{mode_name}: pair comparator not enabled (st=0x{st:04X})"
+        assert fault == exp_fault, f"{mode_name}: expected fault={exp_fault}, got {fault} (st=0x{st:04X}, cnt={cnt})"
+        assert cnt == exp_cnt, f"{mode_name}: expected count={exp_cnt}, got {cnt}"
+        if exp_fault == 1:
+            assert {w1, w2} == {base_words[3], bad_words[3]}, (
+                f"mismatch evidence wrong: w1=0x{w1:04X}, w2=0x{w2:04X}"
+            )
+
+
+# =============================================================================
+# 10. Compiler v2: Ext3 Autonomous Fault Fuzzer triggered by Pin-CLC
+# =============================================================================
+@cocotb.test()
+async def test_11_compiled_auto_fuzzer_ext3(dut):
+    """Compiled `.bproto` with Pin-CLC trigger + Ext3 `auto_fuzzer` injects exact 6-clk bitflip."""
+    from v02.compiler import compile_protocol
+
+    src = """
+    protocol EXT3_FUZZ_DEMO {
+        clock 60 MHz;
+        pins {
+            victim: uio[0] push_pull init=0;
+            trig:   uio[1] input;
+        }
+        trigger rise_go = trig & !prev(trig) sustain 1;
+        auto_fuzzer {
+            triggers = rise_go;
+            pins = victim;
+            mode = bitflip;
+            delay = 4 cycles;
+            width = 6 cycles;
+            max_shots = 1;
+            arm = true;
+        }
+        thread holder {
+            loop {
+                drive victim=0;
+            }
+        }
+    }
+    """
+    host = await reset_dut(dut)
+    proto = compile_protocol(src)
+    assert proto.auto_fuzzer is not None
+
+    dut.uio_ext_oe.value = 1 << 1
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 8)
+
+    await host.load_compiled(proto, start=True)
+    await ClockCycles(dut.clk, 12)
+
+    # Pulse trig rising edge on uio[1] and capture uio_out[0] every 60 MHz clock
+    trace = []
+    dut.uio_ext_val.value = 1 << 1
+    for cyc in range(40):
+        await RisingEdge(dut.clk)
+        trace.append(int(dut.uio_out.value) & 1)
+        if cyc == 4:
+            dut.uio_ext_val.value = 0
+
+    high_cycles = sum(trace)
+    assert high_cycles == 6, f"Expected exact 6-cycle Ext3 bitflip pulse, got {high_cycles} (trace={trace})"
+    # EXT3_STAT = {armed[15], delay[14], active[13], fuzz_done[12], wait_sync[11], 3'b0, shots_fired[7:0]}
+    ext3_stat = await host.read(D.csr_addr(D.EXT3_STAT))
+    fuzz_done = (ext3_stat >> 12) & 1
+    shots_fired = ext3_stat & 0xFF
+    assert fuzz_done == 1 and shots_fired == 1, (
+        f"Expected Ext3 fuzz_done=1, shots_fired=1, got stat=0x{ext3_stat:04X}"
+    )
+
+
+# =============================================================================
+# 11. Compiler v2: Synthesized 8-Slot Asymmetric Wheel [0,1,0,2,0,1,0,3] + Counter
+# =============================================================================
+@cocotb.test()
+async def test_12_compiled_asym_4thr_wheel_and_counter(dut):
+    """Compiled `asym_4thr_wheel.bproto`: auto [0,1,0,2,0,1,0,3] wheel (30/15/7.5/7.5 MHz) + counter."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "asym_4thr_wheel.bproto"))
+    assert proto.wheel == [0, 1, 0, 2, 0, 1, 0, 3], f"Unexpected synthesized wheel: {proto.wheel}"
+    assert all(r.error_ns == 0.0 for r in proto.timing_reports)
+
+    await host.load_compiled(proto, start=False)
+
+    # Distinct 8-bit patterns starting with 1 and ending with 1 (easy edge alignment)
+    patterns = [0xAD, 0xD5, 0xB3, 0x99]
+    for tid, val in enumerate(patterns):
+        await host.write(D.thr_csr(tid, D.T_TXDATA), val)
+
+    # Start capturing BEFORE writing G_CTRL so we never miss T0's first 2-clock (30 MHz) bit!
+    traces = [[], [], [], []]
+    capturing = [True]
+
+    async def capture_all():
+        while capturing[0]:
+            await RisingEdge(dut.clk)
+            out = int(dut.uio_out.value)
+            for tid in range(4):
+                traces[tid].append((out >> tid) & 1)
+
+    cap_task = cocotb.start_soon(capture_all())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+    await ClockCycles(dut.clk, 200)
+    capturing[0] = False
+    await cap_task
+
+    # Verify all 4 threads halted cleanly
+    for tid in range(4):
+        ctrl = await host.read(D.thr_csr(tid, D.T_CTRL))
+        assert (ctrl & 0x2) != 0, f"T{tid} did not halt (T_CTRL=0x{ctrl:04X})"
+
+    # Decode each thread's exact bit period (2, 4, 8, 8 clocks) from first rising edge
+    expected_clks = [2, 4, 8, 8]
+    for tid in range(4):
+        tr = traces[tid]
+        first_hi = next(i for i, v in enumerate(tr) if v == 1)
+        step = expected_clks[tid]
+        got_byte = 0
+        for bi in range(8):
+            sample_idx = first_hi + bi * step + (step // 2)
+            got_byte = (got_byte << 1) | tr[sample_idx]
+        assert got_byte == patterns[tid], (
+            f"T{tid} (@{step} clks/bit) mismatch: 0x{got_byte:02X} != 0x{patterns[tid]:02X}"
+        )
+
+    # Also verify T3's user `counter n = 3; do { drive slow_b=1; drive slow_b=0; } while dec_nz(n);`
+    # emitted 4 trailing 8-clock HIGH pulses right after the 8-bit shift!
+    tr3 = traces[3]
+    first_hi3 = next(i for i, v in enumerate(tr3) if v == 1)
+    tail = tr3[first_hi3 + 8 * 8 :]
+    pulses = []
+    i = 0
+    while i < len(tail):
+        if tail[i] == 1:
+            w = 0
+            while i < len(tail) and tail[i] == 1:
+                w += 1
+                i += 1
+            pulses.append(w)
+        else:
+            i += 1
+    assert pulses == [8, 8, 8, 8], f"T3 counter loop pulses mismatch: {pulses} != [8, 8, 8, 8]"

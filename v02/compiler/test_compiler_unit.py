@@ -1221,5 +1221,399 @@ def test_regression_w7b_div0_rpt_fallback_pads_inside_loop_after_io():
     assert comp.timing_reports[0].achieved_cycles == 249
 
 
+# =============================================================================
+# 9. Compiler v2: Wave 5/7 Peripherals, Arbitrary TDM Wheel Synthesis, Counters & Packing
+# =============================================================================
+@pytest.mark.parametrize(
+    "fname,exp_wheel",
+    [
+        ("dpll_eth_rx.bproto", [0, 1, 2]),
+        ("xbar_dma_bridge.bproto", [0, 1, 2, 3]),
+        ("pair_lockstep_rx.bproto", [0, 1, 2]),
+        ("asym_4thr_wheel.bproto", [0, 1, 0, 2, 0, 1, 0, 3]),
+    ],
+)
+def test_v2_examples_compile_json_roundtrip_and_loader(fname, exp_wheel):
+    path = os.path.join(_EX_DIR, fname)
+    comp = compile_file(path)
+    assert comp.wheel == exp_wheel
+    assert len(comp.csr_writes) > 0
+
+    reloaded = CompiledProtocol.from_json(comp.to_json())
+    assert reloaded.wheel == comp.wheel
+    assert reloaded.ext_csr_writes == comp.ext_csr_writes
+    assert reloaded.csr_writes == comp.csr_writes
+    assert reloaded.dplls == comp.dplls
+    assert reloaded.xbar_events == comp.xbar_events
+    assert reloaded.dmas == comp.dmas
+    assert reloaded.glitch_filter == comp.glitch_filter
+    assert reloaded.pair_compare == comp.pair_compare
+    assert reloaded.auto_fuzzer == comp.auto_fuzzer
+
+    loader = L.BraavosV02Loader()
+    loader.load_protocol(comp, start=True)
+    assert len(loader.spi.transactions) >= 5
+    report = comp.format_report()
+    assert comp.name in report
+
+
+def test_v2_dpll_ext1_ext2_ext3_pair_csr_tables_exact():
+    """Verify exact CSR offsets, bitfields, and write ordering for all Wave 5 & Wave 7 silicon blocks."""
+    src = """
+    protocol FULL_V2_CSRS {
+        clock 60 MHz;
+        bitrate 1.5 Mbps;
+
+        pins {
+            dm:     uio[0] input;
+            dp:     uio[1] input;
+            victim: uio[2] push_pull init=0;
+            trig:   uio[3] input;
+        }
+
+        glitch_filter {
+            dm: maj3, deglitch(3);
+            dp: maj3, deglitch(3);
+        }
+
+        trigger trig_rise = trig & !prev(trig) sustain 1;
+        reflex  r_hit on (trig=1) state 0 -> next_state 1;
+
+        dpll usb_dpll [unit=0] {
+            pin_p = dm;
+            pin_n = dp;
+            rate = 1.5 Mbps;
+            mode = nrz;
+            diff = true;
+            start = fall;
+            kp = 1;
+            ki = 2;
+            eof_thresh = 6;
+            window = 1;
+            phase = 0x1234;
+        }
+
+        event rx0 -> rx1 action=wake_dma;
+
+        dma rx_buf [ch=1] {
+            thread = rx1;
+            dir = rx_to_sram;
+            sram = la;
+            base = 0x100;
+            len = 64;
+            wrap = true;
+            trigger = xbar;
+        }
+
+        auto_fuzzer {
+            triggers = trig_rise, r_hit;
+            match = all;
+            pins = victim;
+            mode = clk_stretch;
+            delay = 10 cycles;
+            width = 12 cycles;
+            holdoff = 5 cycles;
+            max_shots = 3;
+            auto_rearm = true;
+            stretch_sync = true;
+            la_trigger = both;
+            arm = true;
+        }
+
+        pair_compare {
+            enable = true;
+            window = 24 cycles;
+            threads = (rx0, rx1);
+        }
+
+        thread rx0 [mode=rx, bits=8, order=lsb, autopush] {
+            wait_dpll usb_dpll;
+            shift_in usb_dpll.bit;
+            emit_event;
+            halt;
+        }
+
+        thread rx1 [mode=rx, bits=8, order=lsb, autopush] {
+            wait_event;
+            wait_dpll 0;
+            shift_in dpll0.last;
+            drive victim=1;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    ext_map = dict(comp.ext_csr_writes)
+    ext_order = [off for off, _ in comp.ext_csr_writes]
+
+    # Ext1 Glitch Filter
+    assert ext_map[D.EXT1_THRESH0] == ((2 << 12) | (2 << 9) | (2 << 6) | (3 << 3) | 3)
+    assert ext_map[D.EXT1_MAJ3_EN] == 0x0003
+    assert ext_map[D.EXT1_DEGL_EN] == 0x0003
+    assert ext_map[D.EXT1_BYPASS] == (0x1FFF & ~0x0003)
+
+    # Ext2 Crossbar + DMA CH1 (BASE & LEN before CTRL)
+    assert ext_map[D.EXT2_XBAR_ROUTE] == 0x0010
+    assert ext_map[D.EXT2_XBAR_CTRL] == (D.EXT2_ACT_WAKE_DMA << (4 + 2))
+    assert ext_map[D.EXT2_DMA1_BASE] == 0x0100
+    assert ext_map[D.EXT2_DMA1_LEN] == 64
+    assert ext_map[D.EXT2_DMA1_CTRL] == (1 | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 7))
+    assert ext_order.index(D.EXT2_DMA1_BASE) < ext_order.index(D.EXT2_DMA1_CTRL)
+
+    # Ext3 Auto Fuzzer (TRIG_MASK/PIN_MASK/DELAY/WIDTH before CTRL)
+    assert ext_map[D.EXT3_TRIG_MASK] == ((1 << 6) | (1 << 0))
+    assert ext_map[D.EXT3_PIN_MASK] == ((3 << 8) | (1 << 2))
+    assert ext_map[D.EXT3_DELAY] == 10
+    assert ext_map[D.EXT3_WIDTH] == ((5 << 8) | 12)
+    exp_ext3_ctrl = (
+        1 | (1 << 2) | (D.EXT3_FMODE_CLK_STRETCH << 4) | (D.EXT3_LATRIG_BOTH << 7) | (1 << 10) | (1 << 11)
+    )
+    assert ext_map[D.EXT3_CTRL] == exp_ext3_ctrl
+    assert ext_order.index(D.EXT3_WIDTH) < ext_order.index(D.EXT3_CTRL)
+
+    # DPLL0 (STEP/PINS/PHASE before CTRL; step = round(65536 * 1.5e6 / 60e6) = 1638)
+    assert ext_map[D.DPLL0_STEP] == 1638
+    assert ext_map[D.DPLL0_PINS] == (0 | (1 << 4) | (6 << 8) | (1 << 12))
+    assert ext_map[D.DPLL0_PHASE] == 0x1234
+    exp_dpll_ctrl = 1 | (0 << 1) | (1 << 2) | (D.DPLL_START_FALL << 3) | (1 << 5) | (1 << 7) | (2 << 8) | (1 << 11)
+    assert ext_map[D.DPLL0_CTRL] == exp_dpll_ctrl
+    assert ext_order.index(D.DPLL0_STEP) < ext_order.index(D.DPLL0_CTRL)
+
+    # braavos_pair
+    assert ext_map[D.PAIR_CTRL] == ((24 << 8) | 1)
+
+    # Fused wait_dpll + shift_in usb_dpll.bit on T0 vs separate wait_dpll + shift_in dpll0.last on T1
+    assert any("wait_dpll 0 rx=SAMP_L0" in ln for ln in comp.threads[0].disassembly)
+    assert (comp.threads[0].lanein0 & 0x1F) == D.LANE_DPLL0_BIT
+    assert (comp.threads[1].lanein0 & 0x1F) == D.LANE_DPLL0_LAST
+    assert any("evt" in ln for ln in comp.threads[0].disassembly)
+    assert any("wait_evt" in ln for ln in comp.threads[1].disassembly)
+
+
+def test_v2_peripheral_negative_validations():
+    """Verify static resource/safety rejection for invalid DPLL, DMA, Ext1, Ext3, and Pair configs."""
+    # >2 DPLLs
+    with pytest.raises(ResourceError):
+        compile_protocol("""
+        protocol BAD_DPLL3 {
+            clock 60 MHz;
+            pins { a: uio[0] input; }
+            dpll d0 { pin_p = a; rate = 1 Mbps; }
+            dpll d1 { pin_p = a; rate = 1 Mbps; }
+            dpll d2 { pin_p = a; rate = 1 Mbps; }
+            thread t0 { halt; }
+        }
+        """)
+
+    # Driving virtual DPLL pin -> PinSafetyError
+    with pytest.raises(PinSafetyError):
+        compile_protocol("""
+        protocol BAD_DPLL_DRV {
+            clock 60 MHz;
+            pins { a: uio[0] input; }
+            dpll d0 { pin_p = a; rate = 1 Mbps; }
+            thread t0 { drive d0.bit=1; halt; }
+        }
+        """)
+
+    # Ext1 glitch filter on uo pin or invalid threshold
+    with pytest.raises(ResourceError):
+        compile_protocol("""
+        protocol BAD_GF {
+            clock 60 MHz;
+            pins { o: uo[0] push_pull; }
+            glitch_filter { o: maj3; }
+            thread t0 { halt; }
+        }
+        """)
+
+    # Conflicting Ext2 actions for same destination thread
+    with pytest.raises(SemanticError):
+        compile_protocol("""
+        protocol BAD_EVT {
+            clock 60 MHz;
+            event t0 -> t2 wake;
+            event t1 -> t2 trap;
+            thread t0 { emit_event; halt; }
+            thread t1 { emit_event; halt; }
+            thread t2 { wait_event; halt; }
+        }
+        """)
+
+    # pair_compare on single thread or window > 255
+    with pytest.raises(ResourceError):
+        compile_protocol("""
+        protocol BAD_PAIR {
+            clock 60 MHz;
+            pair_compare { enable = true; window = 16; }
+            thread t0 { halt; }
+        }
+        """)
+    with pytest.raises(ResourceError):
+        compile_protocol("""
+        protocol BAD_PAIR_WIN {
+            clock 60 MHz;
+            pair_compare { enable = true; window = 300; }
+            thread t0 { halt; }
+            thread t1 { halt; }
+        }
+        """)
+
+
+def test_v2_synthesize_tdm_wheel_exact_asymmetric_schedules():
+    """Verify exact L<=8 arbitrary asymmetric TDM wheel synthesis across share & d_max profiles."""
+    from v02.compiler import synthesize_tdm_wheel, wheel_gap_stats
+
+    # 1. 50% / 25% / 25% -> [0, 1, 0, 2]
+    w1 = synthesize_tdm_wheel([0, 1, 2], min_shares={0: 0.5, 1: 0.25, 2: 0.25})
+    assert w1 == [0, 1, 0, 2]
+    assert wheel_gap_stats(w1, 0)[:2] == (2, 2)
+    assert wheel_gap_stats(w1, 1)[:2] == (4, 4)
+    assert wheel_gap_stats(w1, 2)[:2] == (4, 4)
+
+    # 2. 50% / 25% / 12.5% / 12.5% -> [0, 1, 0, 2, 0, 1, 0, 3] (0 jitter on all 4 threads!)
+    w2 = synthesize_tdm_wheel([0, 1, 2, 3], min_shares={0: 0.5, 1: 0.25, 2: 0.125, 3: 0.125})
+    assert w2 == [0, 1, 0, 2, 0, 1, 0, 3]
+    assert [wheel_gap_stats(w2, t)[:2] for t in range(4)] == [(2, 2), (4, 4), (8, 8), (8, 8)]
+
+    # 3. 37.5% / 37.5% / 25% -> optimal L=8 wheel achieving d_max=(3, 3, 4) (strictly beats naive d_max=5!)
+    w3 = synthesize_tdm_wheel([0, 1, 2], min_shares={0: 0.375, 1: 0.375, 2: 0.25})
+    assert len(w3) == 8
+    assert [w3.count(t) for t in range(3)] == [3, 3, 2]
+    assert [wheel_gap_stats(w3, t)[1] for t in range(3)] == [3, 3, 4]
+
+    # 4. 40% / 40% / 20% -> L=5 wheel achieving d_max=(3, 3, 5)
+    w4 = synthesize_tdm_wheel([0, 1, 2], min_shares={0: 0.4, 1: 0.4, 2: 0.2})
+    assert len(w4) == 5
+    assert [wheel_gap_stats(w4, t)[1] for t in range(3)] == [3, 3, 5]
+
+    # 5. Pure max_d_max constraint: (2, 4, 8, 8) -> [0, 1, 0, 2, 0, 1, 0, 3]
+    w5 = synthesize_tdm_wheel([0, 1, 2, 3], max_d_max={0: 2, 1: 4, 2: 8, 3: 8})
+    assert w5 == [0, 1, 0, 2, 0, 1, 0, 3]
+
+    # 6. Infeasible utilization -> sharp TimingError
+    with pytest.raises(TimingError) as exc1:
+        synthesize_tdm_wheel([0, 1, 2], min_shares={0: 0.5, 1: 0.4, 2: 0.2})
+    assert "sum of minimum slot shares" in str(exc1.value)
+
+    with pytest.raises(TimingError) as exc2:
+        synthesize_tdm_wheel([0, 1, 2, 3], max_d_max={0: 3, 1: 3, 2: 3, 3: 3})
+    assert "sum(1/d_max)" in str(exc2.value)
+
+
+def test_v2_bproto_auto_synthesizes_asymmetric_wheels_from_shares_and_rates():
+    """Verify end-to-end .bproto wheel synthesis for 37.5/37.5/25% and infeasible share rejection."""
+    src_375 = """
+    protocol SHARE_375 {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+            c: uio[2] push_pull init=0;
+        }
+        thread t0 [min_share=37.5%, max_gap=3] { loop { drive a=1; drive a=0; } }
+        thread t1 [min_share=3/8,   max_gap=3] { loop { drive b=1; drive b=0; } }
+        thread t2 [min_share=25%,   max_gap=4] { loop { drive c=1; drive c=0; } }
+    }
+    """
+    comp = compile_protocol(src_375)
+    assert len(comp.wheel) == 8
+    assert [comp.wheel.count(t) for t in range(3)] == [3, 3, 2]
+
+    # Infeasible max_gap on 4 threads -> TimingError
+    src_bad = """
+    protocol BAD_GAP4 {
+        clock 60 MHz;
+        thread t0 [max_gap=3] { halt; }
+        thread t1 [max_gap=3] { halt; }
+        thread t2 [max_gap=3] { halt; }
+        thread t3 [max_gap=3] { halt; }
+    }
+    """
+    with pytest.raises(TimingError):
+        compile_protocol(src_bad)
+
+
+def test_v2_user_counters_dec_jz_dynamic_repeat_and_register_protection():
+    """Verify user `counter`, `set`, `dec_jz`, `dec_nz`, dynamic `repeat`, and compiler register safety."""
+    src = """
+    protocol COUNTER_TEST {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; flag: uio[1] push_pull init=0; }
+        thread t0 {
+            counter ones = 6;
+            repeat 200 {
+                if dec_jz(ones) {
+                    drive flag=1;
+                    set ones = 6;
+                } else {
+                    drive p=1;
+                }
+            }
+            // Dynamic hardware FLOW_RPT reading X!
+            ones = 4;
+            repeat ones {
+                drive p=1;
+                drive p=0;
+            }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    # User counter `ones` got X; compiler `repeat 200` automatically used Y (no clobber!)
+    assert any("set_x 6" in ln for ln in dis)
+    assert any("set_y 199" in ln for ln in dis)
+    assert any("jnz_x" in ln for ln in dis)
+    assert any("jnz_y" in ln for ln in dis)
+    assert any("rpt 2, 0" in ln for ln in dis)
+
+    # Exhausting both X and Y with 2 user counters + non-RPT repeat 200 -> ResourceError!
+    src_exhaust = """
+    protocol COUNTER_EXHAUST {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; }
+        thread t0 {
+            counter a = 5;
+            counter b = 5;
+            repeat 200 { drive p=1; drive p=0; }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src_exhaust)
+    assert "counter registers" in str(exc.value)
+
+
+def test_v2_slot_balanced_lane_allocation_and_cross_bundle_peephole():
+    """Verify slot-balanced TX/SS lane allocation and dead-code / trampoline peephole optimization."""
+    # Two push-pull pins with no shift_out must allocate across SS (L1) and TX (L0) -> 1 bundle!
+    src_bal = """
+    protocol SLOT_BAL {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+        }
+        thread t0 {
+            drive a=1;
+            drive b=1;
+            drive a=0;
+            drive b=0;
+            halt;
+        }
+    }
+    """
+    comp_bal = compile_protocol(src_bal)
+    assert comp_bal.threads[0].insn_count == 2  # [tx=C1 ss=L1_1], [halt tx=C0 ss=L1_0]
+
+    # Dead code elimination on i2c_tcam_clc.bproto saves unreachable outer loop jmp (<=29 words)
+    comp_i2c = compile_file(os.path.join(_EX_DIR, "i2c_tcam_clc.bproto"))
+    assert comp_i2c.total_vliw_insns <= 29
+
+
+
 
 

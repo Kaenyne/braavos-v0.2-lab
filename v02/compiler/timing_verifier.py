@@ -213,7 +213,8 @@ def _compute_region_cycle_bounds(
             c_hdr = _bundle_cycles(b, wheel_d, div, branch_taken=False, d_min=d_min)
             s_hdr = _bundle_slots(b, wheel_d, div, branch_taken=False, d_min=d_min)
             body_len = ((b.imm >> 7) & 0x7) + 1
-            count = b.imm & 0x7F
+            raw_count = b.imm & 0x7F
+            count = raw_count if raw_count != 0 else max(1, const_reg_at[i].get("X", 1))
             body_clks = 0
             body_slots = 0
             found = 0

@@ -1,0 +1,61 @@
+protocol PAIR_LOCKSTEP_RX {
+    clock 60 MHz;
+    bitrate 10 Mbps;
+
+    pins {
+        a_p: uio[0] input;
+        a_n: uio[1] input;
+        b_p: uio[2] input;
+        b_n: uio[3] input;
+    }
+
+    dpll link_a [unit=0] {
+        pin_p = a_p;
+        pin_n = a_n;
+        rate = 10 Mbps;
+        mode = manchester;
+        diff = true;
+        start = carrier;
+        kp = 1;
+        ki = 1;
+        eof_thresh = 4;
+    }
+
+    dpll link_b [unit=1] {
+        pin_p = b_p;
+        pin_n = b_n;
+        rate = 10 Mbps;
+        mode = manchester;
+        diff = true;
+        start = carrier;
+        kp = 1;
+        ki = 1;
+        eof_thresh = 4;
+    }
+
+    pair_compare {
+        enable = true;
+        window = 96 cycles;
+        threads = (rx_a, rx_b);
+    }
+
+    thread rx_a [mode=rx, bits=16, order=lsb, autopush, step_rate=20 MHz] {
+        do {
+            repeat 16 {
+                wait_dpll link_a eof;
+                shift_in link_a.bit;
+            }
+        } while not_eof;
+        halt;
+    }
+
+    thread rx_b [mode=rx, bits=16, order=lsb, autopush, step_rate=20 MHz] {
+        do {
+            repeat 16 {
+                wait_dpll link_b eof;
+                shift_in link_b.bit;
+            }
+        } while not_eof;
+        halt;
+    }
+}

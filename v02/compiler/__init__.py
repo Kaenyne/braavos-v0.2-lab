@@ -26,6 +26,7 @@ from .scheduler import (
     build_dep_graph,
     pack_block_dag,
     solve_tdm_wheel,
+    synthesize_tdm_wheel,
     wheel_gap_stats,
 )
 from .timing_verifier import TimingReportEntry, verify_protocol, worst_slots_cycles
@@ -57,6 +58,7 @@ __all__ = [
     "parse_bproto",
     "solve_tdm_wheel",
     "synthesize_frontend",
+    "synthesize_tdm_wheel",
     "tokenize",
     "verify_protocol",
     "wheel_gap_stats",
