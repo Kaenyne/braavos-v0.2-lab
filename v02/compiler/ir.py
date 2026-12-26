@@ -274,6 +274,7 @@ def validate_pins(ast: ProtocolAST, source: Optional[str]) -> Dict[str, PinDecl]
 @dataclass
 class _PinUsage:
     tx_shift: List[str] = field(default_factory=list)
+    arb_pins: List[str] = field(default_factory=list)
     diff_tx: Optional[Tuple[str, str]] = None
     diff_rx: Optional[Tuple[str, str]] = None
     rx_shift: List[str] = field(default_factory=list)
@@ -387,6 +388,8 @@ def _scan_pin_usage(
         elif isinstance(s, ArbCheckStmt):
             if s.pin:
                 _chk(s.pin, s.loc)
+                if s.pin not in usage.arb_pins:
+                    usage.arb_pins.append(s.pin)
                 usage.add_read(s.pin)
         elif isinstance(s, WaitStmt):
             if s.kind in ("high", "low", "rise", "fall") and s.target:
@@ -462,6 +465,15 @@ def allocate_thread_lanes(
                 source,
             )
         assign(usage.tx_shift[0], 0, "shift_out")
+    if usage.arb_pins:
+        if len(usage.arb_pins) > 1:
+            raise ResourceError(
+                f"thread '{td.name}': arb_check only supported on lane 0, "
+                f"cannot arb_check multiple pins ({', '.join(usage.arb_pins)})",
+                td.loc,
+                source,
+            )
+        assign(usage.arb_pins[0], 0, "arb_check")
 
     # 2. Differential RX pair -> lanes 2 & 3
     if usage.diff_rx is not None:
@@ -987,6 +999,14 @@ class _ThreadLowerer:
                 cur_ops.append(self._op(slot="RX", op="RX_CLR", writes=frozenset({"RSR"}), loc=s.loc))
 
             elif isinstance(s, ArbCheckStmt):
+                if s.pin is not None:
+                    lane = self._lane(s.pin, s.loc)
+                    if lane != 0:
+                        raise ResourceError(
+                            f"arb_check requires lane 0, '{s.pin}' is on lane {lane}",
+                            s.loc,
+                            self.source,
+                        )
                 cur_ops.append(
                     self._op(
                         slot="RX", op="RX_ARB_CHK",

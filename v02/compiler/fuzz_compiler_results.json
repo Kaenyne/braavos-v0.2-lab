@@ -1,0 +1,225 @@
+{
+  "suite": "BRAAVOS v0.2 Wave 6B Compiler Translation Validation (Differential Fuzzing)",
+  "wall_time_s": 112.19,
+  "valid_programs": {
+    "total": 145,
+    "passed": 145,
+    "failed": 0,
+    "pass_rate_pct": 100.0
+  },
+  "negative_programs": {
+    "total": 30,
+    "passed": 30,
+    "failed": 0,
+    "by_error_type": {
+      "ParseError": 9,
+      "SemanticError": 7,
+      "PinSafetyError": 5,
+      "TimingError": 3,
+      "ResourceError": 6
+    },
+    "failures": []
+  },
+  "vliw_packing_stats": {
+    "total_micro_ops": 1902,
+    "total_vliw_insns": 1325,
+    "overall_packing_ratio": 1.435,
+    "min_case_packing_ratio": 0.5,
+    "max_case_packing_ratio": 3.143,
+    "total_rpt_loops": 99,
+    "total_reg_loops": 15,
+    "total_dag_edges": 7156,
+    "wheel_histogram": {
+      "[0, 1, 2, 3]": 135,
+      "[0, 1, 2]": 10
+    }
+  },
+  "by_family": {
+    "pin_oe_hazards": {
+      "total": 25,
+      "passed": 25,
+      "failed": 0,
+      "micro_ops": 557,
+      "vliw_insns": 374,
+      "packing_ratio": 1.489
+    },
+    "shift_loop_fifo": {
+      "total": 25,
+      "passed": 25,
+      "failed": 0,
+      "micro_ops": 238,
+      "vliw_insns": 145,
+      "packing_ratio": 1.641
+    },
+    "branches_and_waits": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "micro_ops": 278,
+      "vliw_insns": 188,
+      "packing_ratio": 1.479
+    },
+    "vliw_dag_stress": {
+      "total": 30,
+      "passed": 30,
+      "failed": 0,
+      "micro_ops": 544,
+      "vliw_insns": 352,
+      "packing_ratio": 1.545
+    },
+    "timed_at_rate": {
+      "total": 15,
+      "passed": 15,
+      "failed": 0,
+      "micro_ops": 80,
+      "vliw_insns": 96,
+      "packing_ratio": 0.833
+    },
+    "multi_thread_wheels": {
+      "total": 15,
+      "passed": 15,
+      "failed": 0,
+      "micro_ops": 170,
+      "vliw_insns": 145,
+      "packing_ratio": 1.172
+    },
+    "clc_tcam_frontend": {
+      "total": 15,
+      "passed": 15,
+      "failed": 0,
+      "micro_ops": 35,
+      "vliw_insns": 25,
+      "packing_ratio": 1.4
+    }
+  },
+  "bugs_found_and_fixed": [
+    {
+      "bug_id": "W6B-01",
+      "file": "v02/compiler/scheduler.py",
+      "function": "_peephole_merge_adjacent",
+      "seeds": [
+        20262607,
+        20263607,
+        20265614,
+        20266603,
+        20266604
+      ],
+      "trigger_cases": [
+        "shift_loop_05",
+        "shift_loop_20",
+        "branch_wait_05",
+        "timed_rate_12",
+        "multi_thr_01",
+        "multi_thr_02"
+      ],
+      "minimal_reproducer": "protocol P { clock 60 MHz; pins { p: uio[0] push_pull init=0; } thread t0 { repeat 5 { drive p=1; drive p=0; } halt; } }",
+      "root_cause": "_peephole_merge_adjacent blindly merged a trailing branch/halt bundle into the last bundle of an immediately preceding hardware FLOW_RPT body, causing the loop to halt or jump out on iteration 1 instead of executing all N iterations.",
+      "fix": "Added VliwBundle.in_rpt_body metadata and active rpt_remaining span tracking in _peephole_merge_adjacent so bundles inside a FLOW_RPT body are never merged with adjacent bundles."
+    },
+    {
+      "bug_id": "W6B-02",
+      "file": "v02/compiler/scheduler.py",
+      "function": "_can_merge_trailing_branch",
+      "seeds": [
+        20264603,
+        20264608,
+        20264613,
+        20264618,
+        20264623
+      ],
+      "trigger_cases": [
+        "dag_stress_01",
+        "dag_stress_06",
+        "dag_stress_11",
+        "dag_stress_16",
+        "dag_stress_21"
+      ],
+      "minimal_reproducer": "protocol P { clock 60 MHz; pins { tx: uio[0] push_pull; tag: uio[1] push_pull init=0; } thread t0 [mode=tx, bits=8] { pull; if tx_empty { drive tag=1; } halt; } }",
+      "root_cause": "_can_merge_trailing_branch merged FLOW_JFLAG (JF_TX_EMPTY / JF_TX_NEMPTY) into a preceding TX_PULL bundle without checking RAW:TX_FIFO hazards. Hardware JF_TX_EMPTY evaluates ex_txf_emp before TX_PULL pops the FIFO, inverting the branch outcome on the final FIFO word.",
+      "fix": "Added _has_merge_hazard() checking all non-forwarded RAW/WAW/WAR and barrier hazards (including explicit TX_FIFO pre-pop protection for JF_TX_EMPTY/JF_TX_NEMPTY) before merging any trailing branch."
+    },
+    {
+      "bug_id": "W6B-03",
+      "file": "v02/compiler/scheduler.py",
+      "function": "build_dep_graph",
+      "seeds": [
+        20261606,
+        20261611,
+        20261616,
+        20261621,
+        20261626
+      ],
+      "trigger_cases": [
+        "pin_oe_04",
+        "pin_oe_09",
+        "pin_oe_14",
+        "pin_oe_19",
+        "pin_oe_24"
+      ],
+      "minimal_reproducer": "protocol P { clock 60 MHz; pins { a: uio[0] push_pull init=0; } thread t0 [mode=tx, bits=8] { pull; shift_out a; drive a=1; tristate a; halt; } }",
+      "root_cause": "TX ops write PIN_OUT:k while OE ops write PIN_OE:k (disjoint resource names), so build_dep_graph created no dependency edges between them. This allowed tristate (OE_L0_HIZ) to hoist ahead of earlier drives or pack into the same cycle as a drive, erasing output pulses and allowing enable_oe to hoist before preceding drives.",
+      "fix": "Added same-lane PIN_OUT:k <-> PIN_OE:k dependency rules in build_dep_graph: latency 1 for drive->HIZ and HIZ->drive; latency 0 for drive->OE_DRV and OE_DRV->drive (forbidding upward hoisting while preserving glitch-free single-cycle enable_oe packing)."
+    },
+    {
+      "bug_id": "W6B-04",
+      "file": "v02/compiler/ir.py",
+      "function": "allocate_thread_lanes / _scan_pin_usage",
+      "seeds": [
+        20263605,
+        20263609,
+        20263613,
+        20263617,
+        20263621
+      ],
+      "trigger_cases": [
+        "branch_wait_03",
+        "branch_wait_07",
+        "branch_wait_11",
+        "branch_wait_15",
+        "branch_wait_19"
+      ],
+      "minimal_reproducer": "protocol P { clock 60 MHz; pins { bus: uio[0] open_drain; stat: uio[1] push_pull init=0; } thread t0 { release bus; arb_check bus; if arb_lost { drive stat=1; } halt; } }",
+      "root_cause": "Hardware RX_ARB_CHK always compares Lane 0 (ex_lin[0] != ex_out_cur[0]), but _scan_pin_usage only recorded arb_check pins as generic reads without constraining them to Lane 0. allocate_thread_lanes placed open-drain bus on Lane 1, causing RX_ARB_CHK to inspect unbound Lane 0.",
+      "fix": "Tracked arb_pins in _PinUsage, bound arb_check pins to Lane 0 in allocate_thread_lanes (rejecting >1 distinct arb_check pin per thread with ResourceError), and enforced lane == 0 during lowering."
+    },
+    {
+      "bug_id": "W6B-05",
+      "file": "v02/compiler/scheduler.py",
+      "function": "_peephole_merge_adjacent",
+      "seeds": [
+        20265613,
+        20265616
+      ],
+      "trigger_cases": [
+        "timed_rate_11",
+        "timed_rate_14"
+      ],
+      "minimal_reproducer": "protocol P { clock 60 MHz; bit_time 1200 ns; pins { din: uio[0] push_pull init=0; } thread t0 [mode=tx, bits=8, order=msb, autopull] { pull; do { at_rate 1200 ns { pulse din=1 for 400 ns; shift_out din for 400 ns; pulse din=0 for 400 ns; } } while tsr_has; halt; } }",
+      "root_cause": "When the final timed pulse in a `do { at_rate ... } while ...;` loop fit in a single bundle with dly >= 1 (e.g. 400 ns = 6 slots = dly=5 on d=4), the loop-back `jflag` added 1 extra unabsorbed slot (+4 clks), causing a spurious TimingError overshoot.",
+      "fix": "On zero-bubble div==0 wheels (wheel_d >= 3), when a non-RPT FLOW_NEXT bundle with dly >= 1 is immediately followed by a pure-flow branch/halt bundle, decrement cur.dly by 1 so the branch executes during the final held slot with exact 0.00 ns timing error."
+    },
+    {
+      "bug_id": "W6B-06",
+      "file": "v02/compiler/scheduler.py",
+      "function": "schedule_thread / _get_last_bundle",
+      "seeds": [
+        20265102,
+        20265103,
+        20265104,
+        20265105,
+        20265106
+      ],
+      "trigger_cases": [
+        "rpt_bound_00",
+        "rpt_bound_01",
+        "rpt_bound_02",
+        "rpt_bound_03",
+        "rpt_bound_04"
+      ],
+      "minimal_reproducer": "protocol P { clock 60 MHz; pins { a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; } thread t0 { repeat 4 { drive a=1; drive a=0; } repeat 5 { drive b=1; drive b=0; } halt; } }",
+      "root_cause": "_get_last_bundle returned the final bundle of a completed FLOW_RPT body, allowing a subsequent `repeat` (FLOW_RPT / FLOW_SET_Y) or `delay` to overwrite the FLOW or DLY slot inside the earlier FLOW_RPT body, corrupting its loop count/timing.",
+      "fix": "Marked all bundles emitted inside a FLOW_RPT body with in_rpt_body=True and updated _get_last_bundle to return None when the trailing bundle has in_rpt_body=True."
+    }
+  ],
+  "failures": []
+}

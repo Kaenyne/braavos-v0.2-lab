@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
-from typing import Dict, List, Optional, Set, Tuple, Union
+from typing import Dict, FrozenSet, List, Optional, Set, Tuple, Union
 
 from .errors import ResourceError, SourceLoc
 from .frontend import Quantity
@@ -58,6 +58,7 @@ class VliwBundle:
     duration: Optional[Quantity] = None          # Pending duration to expand in Pass 4
     is_pure_delay: bool = False                  # True if bundle came from `delay <dur>`
     rate_regions: Tuple[int, ...] = ()           # Active enclosing `at_rate` region IDs
+    in_rpt_body: bool = False                    # True if bundle belongs to a hardware FLOW_RPT body
     loc: Optional[SourceLoc] = None
 
     def is_slot_free(self, slot: str) -> bool:
@@ -159,6 +160,13 @@ class DepGraph:
     pinned_groups: Dict[int, int]  # op_idx -> leader_idx (must occupy same cycle)
 
 
+_OE_DISABLE_OPS = frozenset({"OE_L0_HIZ", "OE_L1_HIZ", "OE_DIFF_HIZ", "OE_ALL_HIZ", "TX_IDLE_DIFF"})
+
+
+def _pin_lanes_in(res_set: FrozenSet[str], prefix: str) -> Set[int]:
+    return {int(r[len(prefix):]) for r in res_set if r.startswith(prefix)}
+
+
 def _is_comb_forwarded(u: MicroOp, v: MicroOp) -> bool:
     """Return True if BRAAVOS v0.2 EX stage forwards `u` to `v` combinationally in 1 cycle."""
     # OE_OP executes before TX_OP and SS_OP in the same EX cycle (rtl lines 394-489)
@@ -177,8 +185,8 @@ def _is_comb_forwarded(u: MicroOp, v: MicroOp) -> bool:
     # JFLAG ARB evaluates next_arb from RX_ARB_CHK combinationally
     if u.op == "RX_ARB_CHK" and v.op == "FLOW_JFLAG" and v.imm_hi == 2:
         return True
-    # JFLAG TSR_HAS evaluates post-shift/autopull next_txc combinationally
-    if u.op in ("TX_TSR", "TX_TSR_INV", "TX_DIFF_SHIFT") and v.op == "FLOW_JFLAG" and v.imm_hi == 5:
+    # JFLAG TSR_HAS evaluates post-shift/autopull/pull next_txc combinationally
+    if u.op in ("TX_TSR", "TX_TSR_INV", "TX_DIFF_SHIFT", "TX_PULL") and v.op == "FLOW_JFLAG" and v.imm_hi == 5:
         return True
     return False
 
@@ -240,6 +248,29 @@ def build_dep_graph(ops: List[MicroOp]) -> DepGraph:
                     kind = "RAW" if raw else ("WAW" if waw else "WAR")
                     res = sorted(raw or waw or war)[0]
                     edges.append(DepEdge(i, j, 1, f"{kind}:{res}"))
+                continue
+
+            # 5b. Same-lane pin output (PIN_OUT:k) <-> output-enable (PIN_OE:k) ordering
+            ui_out_lanes = _pin_lanes_in(ui.writes, "PIN_OUT:")
+            ui_oe_lanes = _pin_lanes_in(ui.writes, "PIN_OE:")
+            vj_out_lanes = _pin_lanes_in(vj.writes, "PIN_OUT:")
+            vj_oe_lanes = _pin_lanes_in(vj.writes, "PIN_OE:")
+
+            if ui_out_lanes & vj_oe_lanes:
+                # Drive/shift on lane k followed by OE change on lane k:
+                # - Disabling OE (tristate/release) must wait 1 cycle so driven level appears on the wire.
+                # - Enabling OE cannot hoist before earlier drives, but may pack with the immediate drive.
+                lat = 1 if vj.op in _OE_DISABLE_OPS else 0
+                reason = "pin_out_before_hiz" if lat == 1 else "pin_out_before_oe_drv"
+                edges.append(DepEdge(i, j, lat, reason))
+                continue
+            if ui_oe_lanes & vj_out_lanes:
+                # OE change on lane k followed by drive/shift on lane k:
+                # - Disabling OE followed by drive must wait 1 cycle so Hi-Z takes effect first.
+                # - Enabling OE followed by drive uses hardware OE->TX comb forwarding (lat=0).
+                lat = 1 if ui.op in _OE_DISABLE_OPS else 0
+                reason = "hiz_before_pin_out" if lat == 1 else "oe_drv_before_pin_out"
+                edges.append(DepEdge(i, j, lat, reason))
                 continue
 
             # 6. External-bus causal pin I/O ordering
@@ -781,37 +812,106 @@ def _items_bundle_count(items: List[ScheduledItem]) -> int:
     return sum(1 for it in items if it.kind == "bundle")
 
 
+def _is_pure_trailing_branch(branch_b: VliwBundle) -> bool:
+    """Return True if `branch_b` is a single-slot pure-flow branch/halt with no other active slots."""
+    if branch_b.dly != 0:
+        return False
+    if (
+        branch_b.tx != "TX_NOP"
+        or branch_b.rx != "RX_NOP"
+        or branch_b.oe != "OE_KEEP"
+        or branch_b.ss != "SS_NONE"
+        or branch_b.crc != "CRC_NONE"
+    ):
+        return False
+    return branch_b.flow in ("FLOW_JFLAG", "FLOW_JMP", "FLOW_JNZ_X", "FLOW_JNZ_Y", "FLOW_HALT")
+
+
+def _has_merge_hazard(prev_b: VliwBundle, branch_b: VliwBundle) -> bool:
+    """Return True if packing `branch_b` into `prev_b` would violate a non-forwarded data or barrier hazard."""
+    # Explicit hardware check for JF_TX_EMPTY(3) / JF_TX_NEMPTY(4): reads pre-pop ex_txf_emp!
+    if branch_b.flow == "FLOW_JFLAG" and branch_b.imm_hi in (3, 4):
+        if prev_b.tx in ("TX_PULL", "TX_TSR", "TX_TSR_INV", "TX_DIFF_SHIFT"):
+            return True
+    for u in prev_b.ops:
+        if u.is_barrier or u.is_branch:
+            return True
+        for v in branch_b.ops:
+            if v.op == "FLOW_WAIT" and (u.is_pin_out or u.is_pin_in):
+                return True
+            raw = u.writes & v.reads
+            waw = u.writes & v.writes
+            war = u.reads & v.writes
+            if (raw or waw or war) and not _is_comb_forwarded(u, v):
+                return True
+    return False
+
+
 def _can_merge_trailing_branch(prev_b: VliwBundle, branch_b: VliwBundle) -> bool:
-    """Check if a 1-slot trailing bundle (`tx=C0 dly=0`) can pack with an adjacent branch (`jflag TSR_HAS`)."""
+    """Check if a 1-slot trailing bundle (`tx=C0 dly=0`) can pack safely with an adjacent branch."""
+    if prev_b.in_rpt_body or branch_b.in_rpt_body:
+        return False
     if prev_b.dly != 0 or branch_b.dly != 0:
         return False
     if prev_b.flow != "FLOW_NEXT":
         return False
-    if branch_b.tx != "TX_NOP" or branch_b.rx != "RX_NOP" or branch_b.oe != "OE_KEEP" or branch_b.ss != "SS_NONE" or branch_b.crc != "CRC_NONE":
+    if not _is_pure_trailing_branch(branch_b):
         return False
-    if branch_b.flow not in ("FLOW_JFLAG", "FLOW_JMP", "FLOW_JNZ_X", "FLOW_JNZ_Y", "FLOW_HALT"):
+    if _has_merge_hazard(prev_b, branch_b):
         return False
     return True
 
 
-def _peephole_merge_adjacent(items: List[ScheduledItem]) -> List[ScheduledItem]:
-    """Merge safe adjacent bundles created across duration/repeat boundaries (e.g. `tx=C0` + `jflag TSR_HAS`)."""
+def _peephole_merge_adjacent(
+    items: List[ScheduledItem],
+    div: int = 0,
+    wheel_d: int = 4,
+) -> List[ScheduledItem]:
+    """Merge safe adjacent bundles created across duration/repeat boundaries (e.g. `tx=C0` + `jflag TSR_HAS`).
+
+    Never mutates or merges bundles belonging to a hardware `FLOW_RPT` body (which would
+    corrupt `t_rpt_end` or inject post-loop control flow inside the loop body).
+    """
     out: List[ScheduledItem] = []
     i = 0
     n = len(items)
+    rpt_remaining = 0
+
     while i < n:
         cur = items[i]
-        # Look ahead past rate markers for mergeable branch (e.g. `tx=C0` followed by `jflag TSR_HAS`)
-        if cur.kind == "bundle" and cur.bundle is not None and i + 1 < n:
-            nxt = items[i + 1]
-            if nxt.kind == "bundle" and nxt.bundle is not None and _can_merge_trailing_branch(cur.bundle, nxt.bundle):
-                cur.bundle.flow = nxt.bundle.flow
-                cur.bundle.imm = nxt.bundle.imm
-                cur.bundle.imm_hi = nxt.bundle.imm_hi
-                cur.bundle.ops.extend(nxt.bundle.ops)
-                out.append(cur)
-                i += 2
-                continue
+        if cur.kind == "bundle" and cur.bundle is not None:
+            inside_rpt = (rpt_remaining > 0) or cur.bundle.in_rpt_body
+            if rpt_remaining > 0:
+                rpt_remaining -= 1
+            if cur.bundle.flow == "FLOW_RPT" and isinstance(cur.bundle.imm, int):
+                rpt_remaining = ((cur.bundle.imm >> 7) & 0x7) + 1
+
+            if not inside_rpt and i + 1 < n:
+                nxt = items[i + 1]
+                if nxt.kind == "bundle" and nxt.bundle is not None and not nxt.bundle.in_rpt_body:
+                    if _can_merge_trailing_branch(cur.bundle, nxt.bundle):
+                        cur.bundle.flow = nxt.bundle.flow
+                        cur.bundle.imm = nxt.bundle.imm
+                        cur.bundle.imm_hi = nxt.bundle.imm_hi
+                        cur.bundle.ops.extend(nxt.bundle.ops)
+                        out.append(cur)
+                        i += 2
+                        continue
+                    # On zero-bubble div==0 wheels, a trailing pure-flow branch immediately
+                    # after a held `dly>=1` bundle can execute during the final held slot,
+                    # preserving exact pulse/bit timing without any same-cycle data hazard.
+                    if (
+                        div == 0
+                        and wheel_d >= 3
+                        and cur.bundle.flow == "FLOW_NEXT"
+                        and cur.bundle.dly >= 1
+                        and _is_pure_trailing_branch(nxt.bundle)
+                    ):
+                        cur.bundle.dly -= 1
+                        out.append(cur)
+                        out.append(nxt)
+                        i += 2
+                        continue
         out.append(cur)
         i += 1
     return out
@@ -847,6 +947,8 @@ def schedule_thread(
     def _get_last_bundle(items: List[ScheduledItem]) -> Optional[VliwBundle]:
         for it in reversed(items):
             if it.kind == "bundle":
+                if it.bundle is not None and it.bundle.in_rpt_body:
+                    return None
                 return it.bundle
             if it.kind == "label":
                 return None
@@ -918,7 +1020,7 @@ def schedule_thread(
                 if can_try_rpt:
                     saved_stats = dict(stats)
                     cand_body = _schedule_nodes(nd.body, live_regs, in_rpt_ancestor=True)
-                    cand_body = _peephole_merge_adjacent(cand_body)
+                    cand_body = _peephole_merge_adjacent(cand_body, div=div, wheel_d=wheel_d)
                     b_cnt = _items_bundle_count(cand_body)
                     if 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
                         # Also check if div == 0 rate padding fits inside <=8 branch-free bundles
@@ -957,6 +1059,9 @@ def schedule_thread(
 
                 if use_rpt:
                     b_cnt = _items_bundle_count(body_items)
+                    for bit in body_items:
+                        if bit.kind == "bundle" and bit.bundle is not None:
+                            bit.bundle.in_rpt_body = True
                     rpt_imm = (((b_cnt - 1) & 0x7) << 7) | (nd.count & 0x7F)
                     # Pack FLOW_RPT into preceding bundle if its FLOW slot is free & dly == 0!
                     prev_b = _get_last_bundle(out)
@@ -987,7 +1092,7 @@ def schedule_thread(
 
                     loop_lbl = lbl_gen("rpt")
                     body_items = _schedule_nodes(nd.body, live_regs | {reg}, in_rpt_ancestor=False)
-                    body_items = _peephole_merge_adjacent(body_items)
+                    body_items = _peephole_merge_adjacent(body_items, div=div, wheel_d=wheel_d)
 
                     # If this repeat wraps an `at_rate` needing step padding (e.g. uart_rx at 115200 baud):
                     if needs_rate_pad_loop:
@@ -1050,7 +1155,7 @@ def schedule_thread(
 
     raw_items = _schedule_nodes(tir.nodes, live_regs=set(), in_rpt_ancestor=False)
     before_cnt = _items_bundle_count(raw_items)
-    merged_items = _peephole_merge_adjacent(raw_items)
+    merged_items = _peephole_merge_adjacent(raw_items, div=div, wheel_d=wheel_d)
     after_cnt = _items_bundle_count(merged_items)
 
     return ScheduledThread(

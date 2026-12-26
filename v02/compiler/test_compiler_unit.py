@@ -611,3 +611,146 @@ def test_rejects_semantic_errors():
 
     with pytest.raises(SemanticError):
         compile_protocol("protocol S3 { clock 60 MHz; thread t0 [on_trap=missing_lbl] { halt; } }")
+
+
+# =============================================================================
+# 7. Wave 6B Differential Fuzzing Regression Tests (W6B-01 .. W6B-06)
+# =============================================================================
+def test_regression_w6b_01_peephole_does_not_merge_branch_into_rpt_body():
+    """W6B-01: trailing halt/branch after `repeat` must not merge into the FLOW_RPT body."""
+    src = """
+    protocol RPT_HALT {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; }
+        thread t0 {
+            repeat 5 { drive p=1; drive p=0; }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    assert any("rpt 2, 5" in ln for ln in dis)
+    # The 2 bundles following `rpt 2, 5` must NOT contain `halt`
+    rpt_idx = next(i for i, ln in enumerate(dis) if "rpt 2, 5" in ln)
+    assert "halt" not in dis[rpt_idx + 1]
+    assert "halt" not in dis[rpt_idx + 2]
+    assert "halt" in dis[rpt_idx + 3]
+
+
+def test_regression_w6b_02_peephole_blocks_pull_tx_empty_raw_hazard():
+    """W6B-02: `pull; if tx_empty` must keep TX_PULL and FLOW_JFLAG TX_NEMPTY in separate cycles."""
+    src = """
+    protocol PULL_TX_EMPTY {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; tag: uio[1] push_pull init=0; }
+        thread t0 [mode=tx, bits=8] {
+            pull;
+            if tx_empty { drive tag=1; } else { drive tag=0; }
+            shift_out tx;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    for ln in comp.threads[0].disassembly:
+        assert not ("tx=PULL" in ln and ("TX_EMPTY" in ln or "TX_NEMPTY" in ln)), (
+            f"illegal RAW:TX_FIFO merge in bundle: {ln}"
+        )
+
+
+def test_regression_w6b_03_same_lane_tx_oe_ordering_no_hoist_or_collapse():
+    """W6B-03: `drive a=1; tristate a;` must not hoist or collapse OE_L0_HIZ into the drive cycle."""
+    src = """
+    protocol TX_OE_ORDER {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8] {
+            pull;
+            shift_out a;
+            drive a=1;
+            tristate a;
+            drive a=0;
+            enable_oe a;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    hiz_idx = next(i for i, ln in enumerate(dis) if "oe=L0_HIZ" in ln)
+    c1_idx = next(i for i, ln in enumerate(dis) if "tx=C1" in ln)
+    drv_idx = next(i for i, ln in enumerate(dis) if "oe=L0_DRV" in ln)
+    assert hiz_idx > c1_idx, f"tristate hoisted or collapsed onto drive a=1: {dis}"
+    assert drv_idx > hiz_idx, f"enable_oe reordered ahead of tristate: {dis}"
+
+
+def test_regression_w6b_04_arb_check_binds_pin_to_lane_0():
+    """W6B-04: `arb_check <pin>` must bind `<pin>` to hardware Lane 0 (used by RX_ARB_CHK)."""
+    src = """
+    protocol ARB_LANE0 {
+        clock 60 MHz;
+        pins { bus: uio[0] open_drain; stat: uio[1] push_pull init=0; }
+        thread t0 {
+            release bus;
+            arb_check bus;
+            if arb_lost { drive stat=1; }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert comp.threads[0].lane_map[0] == "bus"
+
+
+def test_regression_w6b_05_timed_pulse_absorbs_trailing_jflag_with_zero_skew():
+    """W6B-05: `do { at_rate 1200 ns { pulse 400; shift_out 400; pulse 400; } } while tsr_has;` fits in 72 clks."""
+    src = """
+    protocol TIMED_ABSORB {
+        clock 60 MHz;
+        bit_time 1200 ns;
+        pins { din: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, autopull] {
+            pull;
+            do {
+                at_rate 1200 ns {
+                    pulse din=1 for 400 ns;
+                    shift_out din for 400 ns;
+                    pulse din=0 for 400 ns;
+                }
+            } while tsr_has;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert len(comp.timing_reports) == 1
+    assert comp.timing_reports[0].achieved_cycles == 72
+    assert comp.timing_reports[0].error_ns == pytest.approx(0.0)
+
+
+def test_regression_w6b_06_back_to_back_repeats_do_not_corrupt_rpt_body():
+    """W6B-06: consecutive `repeat` loops and `repeat; delay` must not overwrite prior FLOW_RPT body."""
+    src = """
+    protocol TWO_RPTS {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }
+        thread t0 {
+            repeat 4 { drive a=1; drive a=0; }
+            repeat 5 { drive b=1; drive b=0; }
+            delay 2 slots;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    r1_idx = next(i for i, ln in enumerate(dis) if "rpt 2, 4" in ln)
+    r2_idx = next(i for i, ln in enumerate(dis) if "rpt 2, 5" in ln)
+    # Second RPT must start strictly AFTER the 2-bundle body of the first RPT!
+    assert r2_idx >= r1_idx + 3, f"second FLOW_RPT overwrote first RPT body: {dis}"
+    # Delay after second RPT must not fold into the second RPT body!
+    assert "dly=" not in dis[r2_idx + 1] and "dly=" not in dis[r2_idx + 2], (
+        f"post-loop delay folded into RPT body: {dis}"
+    )
+
