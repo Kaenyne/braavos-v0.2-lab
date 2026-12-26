@@ -987,3 +987,220 @@ async def test_07_pin_clc_steady_high_no_wrap(dut):
     )
 
 
+# =============================================================================
+# TEST 8: FLOW_RPT Pipeline Rollback Regression (Wait / Delay / 1-Inst / All Wheels)
+# =============================================================================
+@cocotb.test()
+async def test_08_rpt_wait_delay_single_inst_all_wheels(dut):
+    """
+    Verify architectural FLOW_RPT rollback across all TDM wheels:
+      A) 8-pass FLOW_RPT whose last instruction is FLOW_WAIT (EDGE_RISE) on
+         [0,1,2,3], [0,1,2], [0,1,0,2], and [0,0,0,0] -> exact 8 toggles each.
+      B) 3-pass 1-instruction FLOW_RPT body on [0,0,0,0] (plain + stalling) -> exact 3 toggles.
+      C) 3-pass FLOW_RPT with dly > 0 on rpt_end on [0,1,0,2] and [0,0,0,0] -> exact 3 pulses.
+      D) 4-pass FLOW_RPT whose last instruction is FLOW_EVT (wait_evt) and
+         4-pass FLOW_RPT whose last instruction is FLOW_WAIT_DPLL -> exact 4 passes each.
+    """
+    host = await reset_dut(dut)
+
+    # Route T0 lane 0 -> uio[0] output, and uio[2] -> T0 lane 1 input
+    await host.write(D.csr_addr(D.PINSEL_BASE + 0), D.pinsel_val(1, 0, 0))
+    await host.write(D.thr_csr(0, D.T_PC_CFG), 0)
+    await host.write(D.thr_csr(0, D.T_DIV), 0)
+    await host.write(D.thr_csr(0, D.T_LANECFG), 0)
+    await host.write(D.thr_csr(0, D.T_LANEIN0), (2 << 8) | 2)
+
+    async def count_uio0_transitions(max_clks: int, stimulus_coro=None):
+        """Run T0 until halted and count total transitions and rising edges on uio[0]."""
+        res = {"transitions": 0, "rises": 0, "halted": False}
+
+        async def recorder():
+            while (int(dut.user_project.t_running.value) & 1) == 0:
+                await RisingEdge(dut.clk)
+            prev = None
+            for _ in range(max_clks):
+                await RisingEdge(dut.clk)
+                running = int(dut.user_project.t_running.value) & 1
+                oe0 = int(dut.uio_oe.value) & 1
+                out0 = int(dut.uio_out.value) & 1
+                if oe0:
+                    if prev is not None and out0 != prev:
+                        res["transitions"] += 1
+                        if out0 == 1:
+                            res["rises"] += 1
+                    prev = out0
+                if running == 0 and prev is not None:
+                    res["halted"] = True
+                    break
+
+        rec_task = cocotb.start_soon(recorder())
+        stim_task = cocotb.start_soon(stimulus_coro) if stimulus_coro is not None else None
+        await host.write(D.csr_addr(D.G_CTRL), 0x0001)
+        await rec_task
+        if stim_task is not None:
+            await stim_task
+        tctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+        assert res["halted"] and ((tctrl & 0x02) != 0), (
+            f"T0 did not halt cleanly: halted={res['halted']}, T_CTRL=0x{tctrl:04X}"
+        )
+        return res["transitions"], res["rises"]
+
+    # -------------------------------------------------------------------------
+    # Part A: 8-pass FLOW_RPT ending with FLOW_WAIT (EDGE_RISE) on all 4 wheels
+    # -------------------------------------------------------------------------
+    prog_wait = V02Asm()
+    prog_wait.insn(tx="C0", oe="L0_DRV")         # PC=0: drive uio[0]=0
+    prog_wait.rpt(body_len=2, count=8)           # PC=1: 8 passes of PC=2..3
+    prog_wait.insn(tx="TOG")                     # PC=2: toggle uio[0]
+    prog_wait.wait("EDGE_RISE", 1)               # PC=3: stall until rising edge on lane 1 (uio[2])
+    prog_wait.halt()                             # PC=4: halt
+    await host.load_program(0, prog_wait)
+
+    for wheel in ([0, 1, 2, 3], [0, 1, 2], [0, 1, 0, 2], [0, 0, 0, 0]):
+        await host.set_wheel(wheel)
+        dut.uio_ext_oe.value = 1 << 2
+        dut.uio_ext_val.value = 0
+        await ClockCycles(dut.clk, 6)
+
+        async def drive_8_edges():
+            while (int(dut.user_project.t_running.value) & 1) == 0:
+                await RisingEdge(dut.clk)
+            for _ in range(8):
+                await ClockCycles(dut.clk, 14)
+                dut.uio_ext_val.value = 1 << 2
+                await ClockCycles(dut.clk, 4)
+                dut.uio_ext_val.value = 0
+
+        trans, _ = await count_uio0_transitions(400, drive_8_edges())
+        assert trans == 8, f"Part A wheel={wheel}: expected 8 toggles, got {trans}"
+
+    # -------------------------------------------------------------------------
+    # Part B: 3-pass 1-instruction FLOW_RPT body on [0,0,0,0] (plain + stalling)
+    # -------------------------------------------------------------------------
+    await host.set_wheel([0, 0, 0, 0])
+    prog_1inst = V02Asm()
+    prog_1inst.insn(tx="C0", oe="L0_DRV")        # PC=0
+    prog_1inst.rpt(body_len=1, count=3)          # PC=1: 3 passes of PC=2
+    prog_1inst.insn(tx="TOG")                    # PC=2: 1-instruction body
+    prog_1inst.halt()                            # PC=3
+    await host.load_program(0, prog_1inst)
+    trans_1inst, _ = await count_uio0_transitions(100)
+    assert trans_1inst == 3, f"Part B plain 1-inst [0,0,0,0]: expected 3 toggles, got {trans_1inst}"
+
+    prog_1inst_wait = V02Asm()
+    prog_1inst_wait.insn(tx="C0", oe="L0_DRV")
+    prog_1inst_wait.rpt(body_len=1, count=3)
+    prog_1inst_wait.wait("EDGE_RISE", 1, tx="TOG")
+    prog_1inst_wait.halt()
+    await host.load_program(0, prog_1inst_wait)
+    dut.uio_ext_oe.value = 1 << 2
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 4)
+
+    async def drive_3_edges():
+        while (int(dut.user_project.t_running.value) & 1) == 0:
+            await RisingEdge(dut.clk)
+        for _ in range(3):
+            await ClockCycles(dut.clk, 10)
+            dut.uio_ext_val.value = 1 << 2
+            await ClockCycles(dut.clk, 4)
+            dut.uio_ext_val.value = 0
+
+    trans_1w, _ = await count_uio0_transitions(200, drive_3_edges())
+    assert trans_1w == 3, f"Part B stalling 1-inst [0,0,0,0]: expected 3 toggles, got {trans_1w}"
+
+    # -------------------------------------------------------------------------
+    # Part C: 3-pass FLOW_RPT with dly > 0 on rpt_end on [0,1,0,2] and [0,0,0,0]
+    # -------------------------------------------------------------------------
+    prog_dly = V02Asm()
+    prog_dly.insn(tx="C0", oe="L0_DRV")          # PC=0
+    prog_dly.rpt(body_len=2, count=3)            # PC=1: 3 passes of PC=2..3
+    prog_dly.insn(tx="C1")                       # PC=2: pulse high
+    prog_dly.insn(tx="C0", dly=2)                # PC=3: pulse low + 2 delay slots on rpt_end
+    prog_dly.halt()                              # PC=4
+    await host.load_program(0, prog_dly)
+
+    for wheel in ([0, 1, 0, 2], [0, 0, 0, 0]):
+        await host.set_wheel(wheel)
+        _, rises = await count_uio0_transitions(150)
+        assert rises == 3, f"Part C dly>0 wheel={wheel}: expected 3 pulses, got {rises}"
+
+    # -------------------------------------------------------------------------
+    # Part D1: 4-pass FLOW_RPT ending with FLOW_EVT (wait_evt)
+    # -------------------------------------------------------------------------
+    await host.set_wheel([0, 1, 0, 2])
+    # Route T1 event -> T0 wake (bit 1 in T0's nibble of EXT2_XBAR_ROUTE = 0x0002, action=WAKE=0)
+    await host.write(D.csr_addr(D.EXT2_XBAR_ROUTE), 0x0002)
+    await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), 0x0000)
+
+    prog_evt_rx = V02Asm()
+    prog_evt_rx.insn(tx="C0", oe="L0_DRV")
+    prog_evt_rx.rpt(body_len=2, count=4)
+    prog_evt_rx.insn(tx="TOG")
+    prog_evt_rx.wait_evt()
+    prog_evt_rx.halt()
+    await host.load_program(0, prog_evt_rx)
+
+    prog_evt_tx = V02Asm()
+    prog_evt_tx.rpt(body_len=2, count=4)
+    prog_evt_tx.wait60(12)
+    prog_evt_tx.evt()
+    prog_evt_tx.halt()
+    await host.load_program(1, prog_evt_tx)
+    await host.write(D.thr_csr(1, D.T_PC_CFG), 0)
+    await host.write(D.thr_csr(1, D.T_DIV), 0)
+
+    evt_res = {"trans": 0}
+
+    async def rec_evt():
+        while (int(dut.user_project.t_running.value) & 0x3) == 0:
+            await RisingEdge(dut.clk)
+        prev = None
+        for _ in range(300):
+            await RisingEdge(dut.clk)
+            oe0 = int(dut.uio_oe.value) & 1
+            out0 = int(dut.uio_out.value) & 1
+            if oe0:
+                if prev is not None and out0 != prev:
+                    evt_res["trans"] += 1
+                prev = out0
+            if (int(dut.user_project.t_running.value) & 0x3) == 0 and prev is not None:
+                break
+
+    evt_task = cocotb.start_soon(rec_evt())
+    await host.write(D.csr_addr(D.G_CTRL), 0x0003)  # start T0 and T1 together
+    await evt_task
+    assert evt_res["trans"] == 4, f"Part D1 FLOW_EVT 4-pass RPT: expected 4 toggles, got {evt_res['trans']}"
+
+    # -------------------------------------------------------------------------
+    # Part D2: 4-pass FLOW_RPT ending with FLOW_WAIT_DPLL
+    # -------------------------------------------------------------------------
+    await host.set_wheel([0, 1, 2, 3])
+    # Configure DPLL0 in free-running NRZ mode (step=4096 -> 16 clocks per bit)
+    await host.write(D.dpll_csr(0, 0), 0x0000)  # disable/reset DPLL0
+    await host.write(D.dpll_csr(0, 1), 4096)    # step = 4096 (16 clks/bit)
+    await host.write(D.dpll_csr(0, 2), (2 << 0) | (3 << 4) | (2 << 8))
+    await host.write(D.dpll_csr(0, 3), 0x0000)
+    dpll_ctrl = (1 << 0) | (D.DPLL_START_FREE << 3)  # en=1, NRZ, FREE
+    await host.write(D.dpll_csr(0, 0), dpll_ctrl)
+    await host.write(D.thr_csr(0, D.T_LANEIN0), D.LANE_DPLL0_BIT)
+
+    prog_dpll = V02Asm()
+    prog_dpll.insn(tx="C0", oe="L0_DRV")
+    prog_dpll.rpt(body_len=2, count=4)
+    prog_dpll.insn(tx="TOG")
+    prog_dpll.wait_dpll(unit=0, eof=0, rx="SAMP_L0")
+    prog_dpll.halt()
+    await host.load_program(0, prog_dpll)
+
+    dpll_trans, _ = await count_uio0_transitions(300)
+    await host.write(D.dpll_csr(0, 0), 0x0000)
+    assert dpll_trans == 4, f"Part D2 FLOW_WAIT_DPLL 4-pass RPT: expected 4 toggles, got {dpll_trans}"
+
+    dut._log.info(
+        "TEST 8 PASS: FLOW_RPT rollback verified on WAIT (8x4 wheels), 1-inst [0,0,0,0] (3x), "
+        "dly>0 [0,1,0,2]&[0,0,0,0] (3x), FLOW_EVT (4x), and FLOW_WAIT_DPLL (4x)."
+    )
+
+
+

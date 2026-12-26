@@ -140,6 +140,7 @@ class V02BarrelPinFeGoldenModel:
         self.t_flag_eof = [0] * 4
         self.t_flag_arb = [0] * 4
         self.t_rpt_en = [0] * 4
+        self.t_rpt_en_arch = [0] * 4
         self.t_wait60_armed = [0] * 4
         self.t_wake_pend = [0] * 4
 
@@ -165,6 +166,7 @@ class V02BarrelPinFeGoldenModel:
         self.t_rpt_start = [0] * 4
         self.t_rpt_end = [0] * 4
         self.t_rpt_cnt = [0] * 4
+        self.t_rpt_cnt_arch = [0] * 4
         self.t_prev_in = [0] * 4
         self.t_edge_rise = [0] * 4
         self.t_edge_fall = [0] * 4
@@ -645,8 +647,6 @@ class V02BarrelPinFeGoldenModel:
             elif ex_flow == D.FLOW_JFLAG:
                 if jflag_hit:
                     ex_branch_taken = 1
-            elif ex_flow == D.FLOW_RPT:
-                ex_set_rpt = 1
             elif ex_flow == D.FLOW_SET_X:
                 next_x = ex_imm & 0x3FF
             elif ex_flow == D.FLOW_SET_Y:
@@ -654,8 +654,10 @@ class V02BarrelPinFeGoldenModel:
             elif ex_flow == D.FLOW_IRQ:
                 ex_set_irq = 1
                 ex_set_host_irq = ex_imm & 1
-            elif ex_flow == D.FLOW_HALT:
-                ex_halt_now = 1
+
+        if ex_active:
+            ex_set_rpt = 1 if ex_flow == D.FLOW_RPT else 0
+            ex_halt_now = 1 if ex_flow == D.FLOW_HALT else 0
 
         dpll_pop = 0
         t_evt_pulse_o = 0
@@ -665,10 +667,49 @@ class V02BarrelPinFeGoldenModel:
             if ex_flow == D.FLOW_EVT and not ((ex_imm >> 9) & 1):
                 t_evt_pulse_o |= 1 << ex_tid
 
+        # Architectural FLOW_RPT parameters and rollback controls
+        rpt_cnt_src = (ex_imm & 0x7F) if (ex_imm & 0x7F) != 0 else (ex_x_cur & 0x7F)
+        ex_rpt_start_w = (self.ex_pc + 1) & 0x7F
+        ex_rpt_end_w = (self.ex_pc + 1 + ((ex_imm >> 7) & 7)) & 0x7F
+        ex_rpt_cnt_init = (rpt_cnt_src - 1) if rpt_cnt_src > 1 else 0
+        ex_rpt_en_init = 1 if rpt_cnt_src > 1 else 0
+
+        arch_rpt_en_cur = self.t_rpt_en_arch[ex_tid]
+        arch_rpt_cnt_cur = self.t_rpt_cnt_arch[ex_tid]
+        ex_rpt_start_cur = self.t_rpt_start[ex_tid]
+        ex_rpt_end_hit = 1 if (arch_rpt_en_cur and (self.ex_pc == self.t_rpt_end[ex_tid])) else 0
+        arch_rpt_dec_en = 1 if (arch_rpt_cnt_cur > 1) else 0
+        arch_rpt_dec_cnt = ((arch_rpt_cnt_cur - 1) & 0x7F) if arch_rpt_dec_en else 0
+
+        if ex_halt_now or ex_branch_taken:
+            commit_arch_rpt_en = 0
+        elif ex_set_rpt:
+            commit_arch_rpt_en = ex_rpt_en_init
+        elif ex_rpt_end_hit:
+            commit_arch_rpt_en = arch_rpt_dec_en
+        else:
+            commit_arch_rpt_en = arch_rpt_en_cur
+
+        if ex_set_rpt:
+            commit_arch_rpt_cnt = ex_rpt_cnt_init
+        elif ex_rpt_end_hit:
+            commit_arch_rpt_cnt = arch_rpt_dec_cnt
+        else:
+            commit_arch_rpt_cnt = arch_rpt_cnt_cur
+
+        next_arch_rpt_en = arch_rpt_en_cur if ex_stall else commit_arch_rpt_en
+        next_arch_rpt_cnt = arch_rpt_cnt_cur if ex_stall else commit_arch_rpt_cnt
+
         # Redirect / flush
         slot_enc = self._cur_slot_enc()
         if_slot_valid = (slot_enc >> 2) & 1
         if_tid = slot_enc & 3
+
+        ex_dly_flush = 1 if (ex_dly != 0 and ((self.id_valid and self.id_tid == ex_tid) or (if_tid == ex_tid))) else 0
+        ex_rpt_1inst_flush = 1 if (
+            ex_set_rpt and ex_rpt_en_init and (((ex_imm >> 7) & 7) == 0)
+            and self.id_valid and (self.id_tid == ex_tid) and (self.id_pc == ex_rpt_start_w)
+        ) else 0
 
         ex_redirect = 0
         ex_redirect_pc = self.ex_pc
@@ -684,9 +725,13 @@ class V02BarrelPinFeGoldenModel:
                 ex_flush_same = 1
             elif ex_halt_now:
                 ex_flush_same = 1
-            elif ex_dly != 0 and ((self.id_valid and self.id_tid == ex_tid) or (if_tid == ex_tid)):
+            elif ex_dly_flush:
                 ex_redirect = 1
-                ex_redirect_pc = (self.ex_pc + 1) & 0x7F
+                ex_redirect_pc = ex_rpt_start_cur if ((not ex_set_rpt) and ex_rpt_end_hit) else ((self.ex_pc + 1) & 0x7F)
+                ex_flush_same = 1
+            elif ex_rpt_1inst_flush:
+                ex_redirect = 1
+                ex_redirect_pc = ex_rpt_start_w
                 ex_flush_same = 1
 
         if_killed_by_ex = 1 if (ex_flush_same and (ex_tid == if_tid)) else 0
@@ -747,6 +792,10 @@ class V02BarrelPinFeGoldenModel:
             "_ex_redirect": ex_redirect,
             "_ex_redirect_pc": ex_redirect_pc,
             "_ex_flush_same": ex_flush_same,
+            "_ex_dly_flush": ex_dly_flush,
+            "_ex_rpt_1inst_flush": ex_rpt_1inst_flush,
+            "_next_arch_rpt_en": next_arch_rpt_en,
+            "_next_arch_rpt_cnt": next_arch_rpt_cnt,
             "_ex_branch_taken": ex_branch_taken,
             "_ex_set_rpt": ex_set_rpt,
             "_ex_set_irq": ex_set_irq,
@@ -1027,10 +1076,16 @@ class V02BarrelPinFeGoldenModel:
             elif c["_ex_clr_wait60"]:
                 self.t_wait60_armed[old_ex_tid] = 0
 
+            self.t_rpt_en_arch[old_ex_tid] = c["_next_arch_rpt_en"]
+            self.t_rpt_cnt_arch[old_ex_tid] = c["_next_arch_rpt_cnt"]
+
             if c["_ex_redirect"]:
                 self.t_pc[old_ex_tid] = c["_ex_redirect_pc"]
-                if c["_ex_branch_taken"]:
-                    self.t_rpt_en[old_ex_tid] = 0
+
+            if c["_ex_flush_same"]:
+                self.t_rpt_en[old_ex_tid] = c["_next_arch_rpt_en"]
+            if c["_ex_stall"] or c["_ex_dly_flush"] or c["_ex_rpt_1inst_flush"]:
+                self.t_rpt_cnt[old_ex_tid] = c["_next_arch_rpt_cnt"]
 
             if c["_ex_commit"]:
                 self.t_out[old_ex_tid] = c["_next_out"]
@@ -1057,15 +1112,16 @@ class V02BarrelPinFeGoldenModel:
                 if c["_ex_set_rpt"]:
                     self.t_rpt_start[old_ex_tid] = ex_rpt_start_w
                     self.t_rpt_end[old_ex_tid] = ex_rpt_end_w
-                    if if_used_fwd_rpt:
-                        self.t_rpt_en[old_ex_tid] = 1 if ex_rpt_cnt_init > 1 else 0
-                        self.t_rpt_cnt[old_ex_tid] = (ex_rpt_cnt_init - 1) if ex_rpt_cnt_init > 1 else 0
-                    elif ex_rpt_en_init:
-                        self.t_rpt_en[old_ex_tid] = 1
-                        self.t_rpt_cnt[old_ex_tid] = ex_rpt_cnt_init
-                    else:
-                        self.t_rpt_en[old_ex_tid] = 0
-                        self.t_rpt_cnt[old_ex_tid] = 0
+                    if not c["_ex_flush_same"]:
+                        if if_used_fwd_rpt:
+                            self.t_rpt_en[old_ex_tid] = 1 if ex_rpt_cnt_init > 1 else 0
+                            self.t_rpt_cnt[old_ex_tid] = (ex_rpt_cnt_init - 1) if ex_rpt_cnt_init > 1 else 0
+                        elif ex_rpt_en_init:
+                            self.t_rpt_en[old_ex_tid] = 1
+                            self.t_rpt_cnt[old_ex_tid] = ex_rpt_cnt_init
+                        else:
+                            self.t_rpt_en[old_ex_tid] = 0
+                            self.t_rpt_cnt[old_ex_tid] = 0
 
                 if c["_ex_set_irq"]:
                     self.t_irq[old_ex_tid] = 1
@@ -1100,6 +1156,9 @@ class V02BarrelPinFeGoldenModel:
                 self.t_trap[i] = 1
                 self.t_pc[i] = old_t_trap_pc[i]
                 self.t_rpt_en[i] = 0
+                self.t_rpt_cnt[i] = 0
+                self.t_rpt_en_arch[i] = 0
+                self.t_rpt_cnt_arch[i] = 0
                 self.t_dly_slots[i] = 0
                 self.t_wait60[i] = 0
                 self.t_wait60_armed[i] = 0
@@ -1122,6 +1181,9 @@ class V02BarrelPinFeGoldenModel:
                 self.t_wait60_armed[i] = 0
                 self.t_wake_pend[i] = 0
                 self.t_rpt_en[i] = 0
+                self.t_rpt_cnt[i] = 0
+                self.t_rpt_en_arch[i] = 0
+                self.t_rpt_cnt_arch[i] = 0
                 self.t_tsr[i] = 0
                 self.t_rsr[i] = 0
                 self.t_tx_cnt[i] = 0
@@ -1348,14 +1410,11 @@ def gen_random_thread_prog(rng: random.Random, prog_len: int, turbo: bool) -> Li
             cond = rng.randint(0, 7)
             imm = (cond << 7) | tgt
         elif flow == D.FLOW_RPT:
-            # Keep body safely inside body_len
+            # Keep body safely inside body_len (1-inst Turbo and dly>0 are both valid)
             max_bl = min(4, max(1, body_len - pc - 1))
             bl = rng.randint(1, max_bl)
-            if turbo and bl == 1:
-                bl = min(2, max_bl)
             cnt = rng.choice([0, 1, 2, 3, 4, 5])
             imm = (((bl - 1) & 7) << 7) | (cnt & 0x7F)
-            dly = 0
         elif flow == D.FLOW_WAIT:
             wm = rng.randint(0, 7)
             arg = rng.randint(0, 3) if wm != D.WM_CLC else rng.randint(1, 0xF)
@@ -1386,9 +1445,59 @@ def gen_random_thread_prog(rng: random.Random, prog_len: int, turbo: bool) -> Li
     return words
 
 
+def gen_rpt_rollback_stress_prog(rng: random.Random, prog_len: int, mode: int) -> List[int]:
+    """Generate targeted FLOW_RPT + wait/delay/1-inst rollback stress programs."""
+    words: List[int] = [
+        S.encode_vliw(tx=D.TX_C0, oe=D.OE_L0_DRV),
+    ]
+    kind = mode % 6
+    if kind == 0:
+        # 8-pass RPT ending in FLOW_WAIT (edge wait)
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((2 - 1) << 7) | 8))
+        words.append(S.encode_vliw(tx=D.TX_TOG))
+        words.append(S.encode_vliw(flow=D.FLOW_WAIT, imm=(D.WM_EDGE_RISE << 7) | 1))
+    elif kind == 1:
+        # 3-pass 1-instruction RPT body (plain + stalling variant)
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((1 - 1) << 7) | 3))
+        words.append(S.encode_vliw(tx=D.TX_TOG))
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((1 - 1) << 7) | 3))
+        words.append(S.encode_vliw(tx=D.TX_TOG, flow=D.FLOW_WAIT, imm=(D.WM_EDGE_RISE << 7) | 0))
+    elif kind == 2:
+        # 3-pass RPT with dly > 0 on rpt_end AND on FLOW_RPT itself
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, dly=1, imm=((2 - 1) << 7) | 3))
+        words.append(S.encode_vliw(tx=D.TX_C1))
+        words.append(S.encode_vliw(tx=D.TX_C0, dly=2))
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((1 - 1) << 7) | 3))
+        words.append(S.encode_vliw(tx=D.TX_TOG, dly=2))
+    elif kind == 3:
+        # 4-pass RPT ending in FLOW_WAIT_60
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((2 - 1) << 7) | 4))
+        words.append(S.encode_vliw(tx=D.TX_TOG))
+        words.append(S.encode_vliw(flow=D.FLOW_WAIT_60, imm=3))
+    elif kind == 4:
+        # 4-pass RPT ending in FLOW_WAIT_DPLL
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((2 - 1) << 7) | 4))
+        words.append(S.encode_vliw(tx=D.TX_TOG))
+        words.append(S.encode_vliw(rx=D.RX_SAMP_L0, flow=D.FLOW_WAIT_DPLL, imm=(1 << 1) | 0))
+    else:
+        # 4-pass RPT ending in FLOW_EVT wait_evt
+        words.append(S.encode_vliw(flow=D.FLOW_RPT, imm=((2 - 1) << 7) | 4))
+        words.append(S.encode_vliw(tx=D.TX_TOG))
+        words.append(S.encode_vliw(flow=D.FLOW_EVT, imm=(1 << 9)))
+
+    # Pad remainder with random body instructions + trap handler
+    tail_len = max(4, prog_len - len(words))
+    words.extend(gen_random_thread_prog(rng, tail_len, turbo=False))
+    return words[:prog_len]
+
+
 def gen_random_scenario(rng: random.Random, idx: int) -> Dict[str, object]:
     # Cycle through all wheel presets deterministically + random mix
-    wheel = WHEEL_PRESETS[idx % len(WHEEL_PRESETS)]
+    rpt_stress_wheels = [[0, 1, 2, 3], [0, 1, 2], [0, 1, 0, 2], [0, 0, 0, 0]]
+    if idx < 12:
+        wheel = rpt_stress_wheels[idx % 4]
+    else:
+        wheel = WHEEL_PRESETS[idx % len(WHEEL_PRESETS)]
     turbo = (wheel == [0, 0, 0, 0])
     active_tids = sorted({s for s in wheel if s is not None})
     prog_len = rng.randint(14, 24)
@@ -1400,7 +1509,10 @@ def gen_random_scenario(rng: random.Random, idx: int) -> Dict[str, object]:
 
     threads = {}
     for tid in range(4):
-        prog = gen_random_thread_prog(rng, prog_len, turbo=turbo)
+        if idx < 12:
+            prog = gen_rpt_rollback_stress_prog(rng, prog_len, mode=(idx + tid))
+        else:
+            prog = gen_random_thread_prog(rng, prog_len, turbo=turbo)
         tx_bm1 = rng.choice([3, 7, 15])
         rx_bm1 = rng.choice([3, 7, 15])
         lsb = rng.randint(0, 1)
@@ -1986,7 +2098,7 @@ def run_fuzzer(
     v02_rtl: Path,
     v01_src: Path,
     sram_dir: Path,
-    programs: int = 140,
+    programs: int = 152,
     cycles: int = 120,
     seed: int = 202602,
     json_out: Optional[Path] = None,
@@ -2061,7 +2173,7 @@ def main() -> int:
     ap.add_argument("--v02-rtl", type=Path, default=_V02_DIR / "rtl")
     ap.add_argument("--v01-src", type=Path, default=repo_root / "src")
     ap.add_argument("--sram-dir", type=Path, default=repo_root / "test" / "sram_model")
-    ap.add_argument("--programs", type=int, default=140)
+    ap.add_argument("--programs", type=int, default=152)
     ap.add_argument("--cycles", type=int, default=120)
     ap.add_argument("--seed", type=int, default=202602)
     ap.add_argument("--json-out", type=Path, default=_THIS_DIR / "fuzz_v02_results.json")
