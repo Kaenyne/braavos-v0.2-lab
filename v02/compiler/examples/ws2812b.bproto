@@ -1,0 +1,23 @@
+protocol WS2812B {
+    clock 60 MHz;
+    bit_time 1250 ns;
+
+    pins {
+        din: uio[0] push_pull init=0;
+    }
+
+    thread led_tx [mode=tx, bits=16, order=msb, autopull] {
+        drive din=0;
+        wait_tx;
+        pull;
+        do {
+            at_rate 1250 ns {
+                pulse din=1 for 400 ns;
+                shift_out din for 400 ns;
+                pulse din=0 for 450 ns;
+            }
+        } while tsr_has;
+        pulse din=0 for 55200 ns;
+        halt;
+    }
+}

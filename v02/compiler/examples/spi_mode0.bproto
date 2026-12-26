@@ -1,0 +1,30 @@
+protocol SPI_MODE0 {
+    clock 60 MHz;
+    bitrate 3.75 Mbps;
+
+    pins {
+        mosi: uio[0] push_pull init=0;
+        sclk: uio[1] push_pull init=0;
+        miso: uio[2] input;
+        cs:   uio[3] push_pull init=1;
+    }
+
+    thread spi_master [mode=txrx, bits=8, order=msb] {
+        drive cs=0;
+        do {
+            pull;
+            repeat 8 {
+                at_rate 3.75 Mbps {
+                    drive sclk=0;
+                    shift_out mosi;
+                    drive sclk=1;
+                    shift_in miso;
+                }
+            }
+            drive sclk=0;
+            push;
+        } while tx_not_empty;
+        drive cs=1;
+        halt;
+    }
+}

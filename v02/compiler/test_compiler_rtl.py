@@ -1,0 +1,635 @@
+"""
+BRAAVOS v0.2 VLIW Protocol Compiler — Live RTL Closed-Loop Verification Suite.
+
+Compiles all 6 declarative `.bproto` protocol specifications through the 5-pass
+compiler and executes EVERY compiled binary live on `tt_um_lucasew0_braavos_v02`
++ real IHP behavioral SRAM macros (`RM_IHPSG13_1P_512x16_c2_bm_bist`) in
+`iverilog` + `cocotb`:
+
+  1. uart_fd.bproto         — Full-duplex UART TX+RX @ 115200 baud AND 1.500 Mbps
+  2. spi_mode0.bproto       — Full-duplex SPI Mode 0 (strictly 0 power-on CS/SCLK glitches)
+  3. eth_10baset_fd.bproto  — Simultaneous full-duplex 10.000 Mbps 10BASE-T Ethernet +
+                              auto [0,1,2] wheel + dual live IEEE 802.3 CRC-32
+  4. ws2812b.bproto         — 800.000 kHz WS2812B NeoPixel RGB LEDs (0.00 ns timing error
+                              on T0H/T0L/T1H/T1L + >50 us reset latch)
+  5. arm_swd.bproto         — Half-duplex ARM SWD DPIDR read (0 bus contention cycles,
+                              3b ACK, 32b IDCODE, parity, dynamic OE turnaround)
+  6. i2c_tcam_clc.bproto    — I2C Controller + Target with compiler-synthesized Pin-CLC
+                              STOP/START LUT4s, compiler-synthesized 1-cycle TCAM ACK rules,
+                              and strictly 0 open-drain `!(oe & out)` violations
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import zlib
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import ClockCycles, RisingEdge
+
+_COMP_DIR = os.path.dirname(os.path.abspath(__file__))
+_V02_DIR = os.path.dirname(_COMP_DIR)
+_REPO_ROOT = os.path.dirname(_V02_DIR)
+_SW_DIR = os.path.join(_V02_DIR, "sw")
+_EX_DIR = os.path.join(_COMP_DIR, "examples")
+for _p in (_REPO_ROOT, _SW_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import rp2350_loader as L  # noqa: E402
+import v02_defs as D  # noqa: E402
+from v02.compiler import CompiledProtocol, compile_file  # noqa: E402
+
+SCK, CSN, MOSI = 7, 6, 5
+MISO = 7
+
+
+class V02Host:
+    """Bit-banged Host SPI Master matching `src/braavos_host_spi.v`."""
+
+    def __init__(self, dut, half: int = 4):
+        self.dut = dut
+        self.half = half
+        self.ui = 1 << CSN
+        dut.ui_in.value = self.ui
+
+    def _set(self, bit: int, val: int):
+        if val:
+            self.ui |= 1 << bit
+        else:
+            self.ui &= ~(1 << bit)
+        self.dut.ui_in.value = self.ui
+
+    async def xfer(self, data):
+        clk = self.dut.clk
+        out = []
+        self._set(CSN, 0)
+        await ClockCycles(clk, self.half)
+        for byte in data:
+            rx = 0
+            for i in range(7, -1, -1):
+                self._set(MOSI, (byte >> i) & 1)
+                await ClockCycles(clk, self.half)
+                rx = (rx << 1) | ((int(self.dut.uo_out.value) >> MISO) & 1)
+                self._set(SCK, 1)
+                await ClockCycles(clk, self.half)
+                self._set(SCK, 0)
+            out.append(rx)
+        await ClockCycles(clk, self.half)
+        self._set(CSN, 1)
+        await ClockCycles(clk, self.half)
+        return out
+
+    async def write(self, addr: int, words):
+        await self.xfer(L.encode_write_frame(addr, words))
+
+    async def read(self, addr: int, n: int = 1):
+        rx = await self.xfer(L.encode_read_frame(addr, n))
+        words = L.decode_read_frame(rx, n)
+        return words[0] if n == 1 else words
+
+    async def load_compiled(self, proto: CompiledProtocol, start: bool = False):
+        """Load a `CompiledProtocol` in glitch-free order (T_LANECFG before PINSEL)."""
+        await self.write(D.csr_addr(D.G_CTRL), (0xF << 4) | (1 << 9))
+        await self.write(D.csr_addr(D.TCAM_CTRL), (1 << 4) | (1 << 5))
+
+        tdm_cfg, w0, w1 = D.pack_wheel(proto.wheel)
+        await self.write(D.csr_addr(D.TDM_WHEEL0), [w0, w1])
+        await self.write(D.csr_addr(D.TDM_CFG), tdm_cfg)
+
+        for tid, tb in sorted(proto.threads.items()):
+            await self.write(D.code_addr_lo(tid, 0), tb.words_u16)
+            pc_cfg = ((tb.trap_pc & 0x7F) << 8) | (tb.start_pc & 0x7F)
+            await self.write(
+                D.thr_csr(tid, D.T_PC_CFG),
+                [pc_cfg, tb.div, tb.shift, tb.lanecfg, tb.lanein0, tb.lanein1],
+            )
+
+        for pin_idx, en, tid, lane in proto.pinsel:
+            await self.write(D.csr_addr(D.PINSEL_BASE + pin_idx), D.pinsel_val(en, tid, lane))
+
+        for crc_idx, cfg, poly, init in proto.crcs:
+            base = D.CRC0_BASE if crc_idx == 0 else D.CRC1_BASE
+            await self.write(
+                D.csr_addr(base),
+                [
+                    cfg & 0xFFFF,
+                    poly & 0xFFFF,
+                    (poly >> 16) & 0xFFFF,
+                    init & 0xFFFF,
+                    (init >> 16) & 0xFFFF,
+                    init & 0xFFFF,
+                    (init >> 16) & 0xFFFF,
+                ],
+            )
+
+        for idx, lut, in_cfg, cfg in proto.clcs:
+            await self.write(D.clc_csr(idx, 0), [lut, in_cfg, cfg])
+
+        for rule, val, mask, act in proto.tcam_rules:
+            await self.write(D.tcam_csr(rule, 0), [val, mask, act])
+
+        if proto.tcam_ctrl is not None:
+            await self.write(D.csr_addr(D.TCAM_CTRL), proto.tcam_ctrl)
+
+        if start:
+            await self.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+
+
+async def reset_dut(dut, period_ns: float = 16.668) -> V02Host:
+    cocotb.start_soon(Clock(dut.clk, period_ns, unit="ns").start())
+    dut.ena.value = 1
+    dut.ui_in.value = 1 << CSN
+    dut.uio_ext_low.value = 0
+    dut.uio_ext_oe.value = 0
+    dut.uio_ext_val.value = 0
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, 10)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 5)
+    return V02Host(dut)
+
+
+def decode_uart_waveform(samples, clocks_per_bit: int, n_bytes: int):
+    decoded = []
+    idx = 0
+    n = len(samples)
+    while idx < n and len(decoded) < n_bytes:
+        if samples[idx] == 0:
+            start_mid = idx + clocks_per_bit // 2
+            assert start_mid < n and samples[start_mid] == 0, f"UART start glitch at {idx}"
+            byte = 0
+            for b in range(8):
+                mid = idx + int((1.5 + b) * clocks_per_bit)
+                assert mid < n, f"UART trace truncated at byte {len(decoded)} bit {b}"
+                byte |= (samples[mid] & 1) << b
+            stop_mid = idx + int(9.5 * clocks_per_bit)
+            assert stop_mid < n and samples[stop_mid] == 1, f"UART stop framing error at {idx}"
+            decoded.append(byte)
+            idx += 10 * clocks_per_bit - clocks_per_bit // 4
+        else:
+            idx += 1
+    return decoded
+
+
+async def _run_uart_check(dut, baud: int, tx_bytes, rx_bytes):
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "uart_fd.bproto"), bitrate_override=baud)
+    assert proto.wheel == [0, 1, 2, 3]
+    clks_per_bit = proto.metadata["clocks_per_bit"]
+
+    await host.load_compiled(proto, start=False)
+    # Verify idle TX HIGH before starting (0 power-on glitch)
+    assert (int(dut.uio_oe.value) & 1) == 1 and (int(dut.uio_out.value) & 1) == 1
+
+    # Queue TX bytes and start both threads simultaneously
+    for b in tx_bytes:
+        await host.write(D.thr_csr(0, D.T_TXDATA), b)
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+
+    # Drive external RX bytes on uio[1] simultaneously while capturing TX on uio[0]!
+    tx_trace = []
+    done_flag = [False]
+
+    async def drive_rx_peer():
+        await ClockCycles(dut.clk, clks_per_bit)
+        for byte in rx_bytes:
+            bits = [0] + [(byte >> i) & 1 for i in range(8)] + [1]
+            for bit in bits:
+                dut.uio_ext_low.value = 0 if bit else (1 << 1)
+                await ClockCycles(dut.clk, clks_per_bit)
+        dut.uio_ext_low.value = 0
+        await ClockCycles(dut.clk, clks_per_bit * 2)
+        done_flag[0] = True
+
+    cocotb.start_soon(drive_rx_peer())
+    max_clks = clks_per_bit * (10 * max(len(tx_bytes), len(rx_bytes)) + 6)
+    for _ in range(max_clks):
+        await RisingEdge(dut.clk)
+        tx_trace.append(int(dut.uio_out.value) & 1)
+        if done_flag[0] and len(tx_trace) > clks_per_bit * (10 * len(tx_bytes) + 2):
+            break
+
+    decoded_tx = decode_uart_waveform(tx_trace, clks_per_bit, len(tx_bytes))
+    assert decoded_tx == list(tx_bytes), f"UART@{baud} TX mismatch: {decoded_tx} != {tx_bytes}"
+
+    rx_got = []
+    for _ in rx_bytes:
+        w = await host.read(D.thr_csr(1, D.T_RXDATA))
+        rx_got.append(w & 0xFF)
+    assert rx_got == list(rx_bytes), f"UART@{baud} RX mismatch: {rx_got} != {rx_bytes}"
+
+
+# =============================================================================
+# 1. UART Full-Duplex (115200 baud AND 1.500 Mbps)
+# =============================================================================
+@cocotb.test()
+async def test_01_compiled_uart_115200(dut):
+    """Compiled `uart_fd.bproto` full-duplex 115200 baud TX + RX live on RTL."""
+    await _run_uart_check(dut, baud=115200, tx_bytes=[0x55, 0xA3], rx_bytes=[0xC7, 0x39])
+
+
+@cocotb.test()
+async def test_02_compiled_uart_1500k(dut):
+    """Compiled `uart_fd.bproto` (bitrate=1.5 Mbps) full-duplex TX + RX live on RTL."""
+    await _run_uart_check(dut, baud=1_500_000, tx_bytes=[0x5A, 0x0F, 0xE1], rx_bytes=[0x96, 0x3C, 0x42])
+
+
+# =============================================================================
+# 2. SPI Mode 0 (Full-Duplex, Strictly Zero Power-On Glitch)
+# =============================================================================
+@cocotb.test()
+async def test_03_compiled_spi_mode0(dut):
+    """Compiled `spi_mode0.bproto` full-duplex SPI Mode 0 with zero power-on glitch."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "spi_mode0.bproto"))
+    assert proto.wheel == [0, 1, 2, 3]
+    assert proto.threads[0].insn_count == 6
+
+    # Monitor CS (uio[3]) and SCLK (uio[1]) across loading for zero power-on glitches
+    glitches = []
+    loading = [True]
+
+    async def monitor_poweron():
+        while loading[0]:
+            await RisingEdge(dut.clk)
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            if (oe >> 3) & 1:
+                if ((out >> 3) & 1) == 0:
+                    glitches.append("CS_N glitched low during config")
+            if (oe >> 1) & 1:
+                if ((out >> 1) & 1) == 1:
+                    glitches.append("SCLK glitched high during config")
+
+    cocotb.start_soon(monitor_poweron())
+    await host.load_compiled(proto, start=False)
+    await ClockCycles(dut.clk, 10)
+    loading[0] = False
+    assert not glitches, f"SPI power-on glitches detected: {glitches}"
+
+    # Verify idle state before start: CS=1, SCLK=0
+    assert ((int(dut.uio_out.value) >> 3) & 1) == 1
+    assert ((int(dut.uio_out.value) >> 1) & 1) == 0
+
+    tx_data = [0x9F, 0xA5, 0x3C]
+    miso_data = [0xEF, 0x40, 0x18]
+    for b in tx_data:
+        await host.write(D.thr_csr(0, D.T_TXDATA), b)
+
+    # Full-duplex SPI Mode 0 slave peer on uio[0]=MOSI, uio[1]=SCLK, uio[2]=MISO, uio[3]=CS
+    captured_mosi = []
+    active = [True]
+
+    async def spi_slave():
+        byte_idx = 0
+        bit_idx = 7
+        cur_mosi = 0
+        prev_sclk = 0
+        # Pre-load first MISO MSB (CPHA=0)
+        cur_miso_bit = (miso_data[0] >> 7) & 1
+        dut.uio_ext_low.value = 0 if cur_miso_bit else (1 << 2)
+        while active[0]:
+            await RisingEdge(dut.clk)
+            out = int(dut.uio_out.value)
+            cs = (out >> 3) & 1
+            sclk = (out >> 1) & 1
+            mosi = out & 1
+            if cs == 0:
+                if prev_sclk == 0 and sclk == 1:
+                    cur_mosi = (cur_mosi << 1) | mosi
+                elif prev_sclk == 1 and sclk == 0:
+                    bit_idx -= 1
+                    if bit_idx < 0:
+                        captured_mosi.append(cur_mosi)
+                        cur_mosi = 0
+                        byte_idx += 1
+                        bit_idx = 7
+                    if byte_idx < len(miso_data):
+                        b = (miso_data[byte_idx] >> bit_idx) & 1
+                        dut.uio_ext_low.value = 0 if b else (1 << 2)
+            prev_sclk = sclk
+        dut.uio_ext_low.value = 0
+
+    cocotb.start_soon(spi_slave())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+
+    for _ in range(400):
+        await ClockCycles(dut.clk, 10)
+        ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+        if (ctrl & 0x2) != 0:  # halted
+            break
+    active[0] = False
+
+    assert captured_mosi == tx_data, f"SPI MOSI mismatch: {captured_mosi} != {tx_data}"
+    rx_got = [(await host.read(D.thr_csr(0, D.T_RXDATA))) & 0xFF for _ in miso_data]
+    assert rx_got == miso_data, f"SPI MISO mismatch: {rx_got} != {miso_data}"
+
+
+# =============================================================================
+# 3. 10BASE-T Ethernet Full-Duplex (10.000 Mbps + Auto [0,1,2] Wheel + Dual CRC-32)
+# =============================================================================
+@cocotb.test()
+async def test_04_compiled_10baset_fd(dut):
+    """Compiled `eth_10baset_fd.bproto` simultaneous 10.000 Mbps TX+RX + dual live CRC-32."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "eth_10baset_fd.bproto"))
+    assert proto.wheel == [0, 1, 2], f"Expected auto [0,1,2] wheel, got {proto.wheel}"
+    assert proto.threads[0].insn_count == 4
+    assert proto.threads[1].insn_count == 4
+
+    await host.load_compiled(proto, start=False)
+
+    tx_words = [0xD555, 0x1234, 0xBEEF]
+    rx_words = [0xAA55, 0xCAFE, 0x0123]
+    for w in tx_words:
+        await host.write(D.thr_csr(0, D.T_TXDATA), w)
+
+    # Build reference IEEE 802.3 CRC-32 (LSB-first bytes -> raw internal CRC register = ~zlib.crc32)
+    tx_bytes = b"".join(w.to_bytes(2, "little") for w in tx_words)
+    rx_bytes = b"".join(w.to_bytes(2, "little") for w in rx_words)
+    exp_tx_crc = (~zlib.crc32(tx_bytes)) & 0xFFFFFFFF
+    exp_rx_crc = (~zlib.crc32(rx_bytes)) & 0xFFFFFFFF
+
+    # Drive 10.000 Mbps differential Manchester on RD+(uio[4])/RD-(uio[5]) while sampling TD+/TD-!
+    td_trace = []
+    rx_done = [False]
+
+    async def drive_eth_rx():
+        await ClockCycles(dut.clk, 12)
+        for w in rx_words:
+            for bit_i in range(16):
+                b = (w >> bit_i) & 1
+                # Phase 1 (3 clks = 50 ns): (~b, b)
+                p1_rdp, p1_rdn = 1 ^ b, b
+                dut.uio_ext_low.value = ((0 if p1_rdp else 1) << 4) | ((0 if p1_rdn else 1) << 5)
+                await ClockCycles(dut.clk, 3)
+                # Phase 2 (3 clks = 50 ns): (b, ~b)
+                p2_rdp, p2_rdn = b, 1 ^ b
+                dut.uio_ext_low.value = ((0 if p2_rdp else 1) << 4) | ((0 if p2_rdn else 1) << 5)
+                await ClockCycles(dut.clk, 3)
+        # Clean EOF: RD+ == RD- == 0 (pull both low)
+        dut.uio_ext_low.value = (1 << 4) | (1 << 5)
+        await ClockCycles(dut.clk, 18)
+        dut.uio_ext_low.value = 0
+        rx_done[0] = True
+
+    # Start both threads simultaneously (true full-duplex!), then drive RX frame!
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+    cocotb.start_soon(drive_eth_rx())
+
+    for _ in range(450):
+        await RisingEdge(dut.clk)
+        oe = int(dut.uio_oe.value)
+        out = int(dut.uio_out.value)
+        td_trace.append(((oe & 0x3), (out & 1), ((out >> 1) & 1)))
+        if rx_done[0] and len(td_trace) > 360:
+            break
+
+    # Verify TX differential Manchester waveform: every active cycle has TD- == ~TD+, exact 6 clks/bit!
+    active_tx = [(p, n) for (oe, p, n) in td_trace if oe == 0x3]
+    assert len(active_tx) == 48 * 6, f"Expected 288 active TX clks (48b @ 6 clks/b), got {len(active_tx)}"
+    for k, (p, n) in enumerate(active_tx):
+        assert p == (1 ^ n), f"Invalid diff-Manchester state ({p},{n}) at active clk {k}"
+
+    decoded_tx_bits = []
+    for bit_k in range(48):
+        p1 = active_tx[bit_k * 6 + 1]
+        p2 = active_tx[bit_k * 6 + 4]
+        assert p1[0] == (1 ^ p2[0]), f"Missing mid-bit Manchester transition at bit {bit_k}"
+        decoded_tx_bits.append(p2[0])
+
+    decoded_tx_words = []
+    for wi in range(3):
+        val = 0
+        for bi in range(16):
+            val |= decoded_tx_bits[wi * 16 + bi] << bi
+        decoded_tx_words.append(val)
+    assert decoded_tx_words == tx_words, f"10BASE-T TX mismatch: {decoded_tx_words} != {tx_words}"
+
+    # Verify RX FIFO words + BOTH hardware CRC-32 registers!
+    got_rx = [await host.read(D.thr_csr(1, D.T_RXDATA)) for _ in rx_words]
+    assert got_rx == rx_words, f"10BASE-T RX mismatch: {got_rx} != {rx_words}"
+
+    crc0_lo, crc0_hi = await host.read(D.csr_addr(D.CRC0_BASE + 5), 2)
+    crc1_lo, crc1_hi = await host.read(D.csr_addr(D.CRC1_BASE + 5), 2)
+    got_crc0 = (crc0_hi << 16) | crc0_lo
+    got_crc1 = (crc1_hi << 16) | crc1_lo
+    assert got_crc0 == exp_tx_crc, f"CRC0 TX mismatch: 0x{got_crc0:08X} != 0x{exp_tx_crc:08X}"
+    assert got_crc1 == exp_rx_crc, f"CRC1 RX mismatch: 0x{got_crc1:08X} != 0x{exp_rx_crc:08X}"
+
+
+# =============================================================================
+# 4. WS2812B 800 kHz NeoPixel RGB LEDs (0.00 ns Pulse-Width Error!)
+# =============================================================================
+@cocotb.test()
+async def test_05_compiled_ws2812b(dut):
+    """Compiled `ws2812b.bproto` 800.000 kHz PWM with 0.00 ns timing error on RTL."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "ws2812b.bproto"))
+    assert proto.wheel == [0, 1, 2], f"Expected auto [0,1,2] wheel, got {proto.wheel}"
+    assert proto.timing_reports[0].error_ns == 0.0
+
+    await host.load_compiled(proto, start=False)
+
+    # 2 LEDs = 48 bits = 3x 16-bit MSB-first GRB words
+    leds_words = [0xAA55, 0x0FF0, 0x81C3]
+    for w in leds_words:
+        await host.write(D.thr_csr(0, D.T_TXDATA), w)
+
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+
+    # Capture DIN (uio[0]) at 60 MHz until thread halts after >50 us reset latch
+    trace = []
+    # 48 bits * 75 clks = 3600 clks + 3312 reset clks = ~6912 clks (+ margin)
+    for _ in range(7400):
+        await RisingEdge(dut.clk)
+        trace.append(int(dut.uio_out.value) & 1)
+
+    ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl & 0x2) != 0, "WS2812B thread did not halt cleanly after reset latch"
+
+    # Parse every HIGH pulse + following LOW gap at exact 60 MHz clock resolution
+    runs = []
+    i = 0
+    n = len(trace)
+    while i < n and trace[i] == 0:
+        i += 1
+    while i < n:
+        hi = 0
+        while i < n and trace[i] == 1:
+            hi += 1
+            i += 1
+        lo = 0
+        while i < n and trace[i] == 0:
+            lo += 1
+            i += 1
+        if hi > 0:
+            runs.append((hi, lo))
+
+    assert len(runs) == 48, f"Expected 48 WS2812B bit pulses, got {len(runs)}"
+    exp_bits = []
+    for w in leds_words:
+        for bi in range(15, -1, -1):
+            exp_bits.append((w >> bi) & 1)
+
+    for k, ((hi, lo), bit) in enumerate(zip(runs, exp_bits)):
+        if bit == 0:
+            assert hi == 24, f"Bit {k} ('0') T0H={hi} clks != 24 (0.400 us)"
+            if k < 47:
+                assert lo == 51, f"Bit {k} ('0') T0L={lo} clks != 51 (0.850 us)"
+        else:
+            assert hi == 48, f"Bit {k} ('1') T1H={hi} clks != 48 (0.800 us)"
+            if k < 47:
+                assert lo == 27, f"Bit {k} ('1') T1L={lo} clks != 27 (0.450 us)"
+    # Final trailing LOW must be > 50 us (3000 clks @ 60 MHz)
+    assert runs[-1][1] >= 3000, f"Reset latch LOW={runs[-1][1]} clks < 3000 (50 us)"
+
+
+# =============================================================================
+# 5. ARM SWD Half-Duplex Turnaround (0 Bus Contention Cycles!)
+# =============================================================================
+@cocotb.test()
+async def test_06_compiled_arm_swd(dut):
+    """Compiled `arm_swd.bproto` DPIDR read with strictly 0 bus contention cycles."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "arm_swd.bproto"))
+    await host.load_compiled(proto, start=False)
+
+    req_byte = 0xA5  # Read DPIDR
+    ack_bits = [1, 0, 0]  # 0b001 LSB-first = OK
+    idcode = 0x2BA01477
+    parity = bin(idcode).count("1") & 1
+    target_bits = ack_bits + [(idcode >> i) & 1 for i in range(32)] + [parity]
+
+    await host.write(D.thr_csr(0, D.T_TXDATA), req_byte)
+
+    contention_cycles = []
+    rx_req_bits = []
+    done = [False]
+
+    async def swd_target():
+        prev_clk = 0
+        clk_cnt = 0
+        while not done[0]:
+            await RisingEdge(dut.clk)
+            if int(dut.uio_contention.value) != 0:
+                contention_cycles.append(clk_cnt)
+            out = int(dut.uio_out.value)
+            swclk = (out >> 1) & 1
+            swdio = out & 1
+
+            # Rising edge: sample Host request bits 0..7
+            if prev_clk == 0 and swclk == 1:
+                if clk_cnt < 8:
+                    rx_req_bits.append(swdio)
+                clk_cnt += 1
+            # Falling edge: drive Target bits during clocks 9..44 (after 1-clock Host->Target turnaround at clk 8!)
+            elif prev_clk == 1 and swclk == 0:
+                if 9 <= clk_cnt < 9 + len(target_bits):
+                    b = target_bits[clk_cnt - 9]
+                    dut.uio_ext_oe.value = 1 << 0
+                    dut.uio_ext_val.value = b << 0
+                else:
+                    dut.uio_ext_oe.value = 0
+                    dut.uio_ext_val.value = 0
+            prev_clk = swclk
+        dut.uio_ext_oe.value = 0
+        dut.uio_ext_val.value = 0
+
+    cocotb.start_soon(swd_target())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+
+    for _ in range(300):
+        await ClockCycles(dut.clk, 10)
+        ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+        if (ctrl & 0x2) != 0:
+            break
+    done[0] = True
+
+    assert not contention_cycles, f"ARM SWD bus contention on clocks: {contention_cycles}"
+    got_req = sum((b << i) for i, b in enumerate(rx_req_bits))
+    assert got_req == req_byte, f"SWD request mismatch: 0x{got_req:02X} != 0x{req_byte:02X}"
+
+    w_ack = await host.read(D.thr_csr(0, D.T_RXDATA))
+    w_lo = await host.read(D.thr_csr(0, D.T_RXDATA))
+    w_hi = await host.read(D.thr_csr(0, D.T_RXDATA))
+    w_par = await host.read(D.thr_csr(0, D.T_RXDATA))
+
+    got_ack = (w_ack >> 13) & 0x7
+    got_id = ((w_hi & 0xFFFF) << 16) | (w_lo & 0xFFFF)
+    got_par = (w_par >> 15) & 1
+    assert got_ack == 0b001, f"SWD ACK mismatch: 0b{got_ack:03b}"
+    assert got_id == idcode, f"SWD IDCODE mismatch: 0x{got_id:08X} != 0x{idcode:08X}"
+    assert got_par == parity, f"SWD parity mismatch: {got_par} != {parity}"
+
+
+# =============================================================================
+# 6. I2C Controller + Target with Synthesized Pin-CLC STOP LUT4 & 1-Cycle TCAM ACK
+# =============================================================================
+@cocotb.test()
+async def test_07_compiled_i2c_tcam_clc(dut):
+    """Compiled `i2c_tcam_clc.bproto`: Pin-CLC STOP trap + 1-cyc TCAM ACK + 0 OD violations."""
+    host = await reset_dut(dut)
+    proto = compile_file(os.path.join(_EX_DIR, "i2c_tcam_clc.bproto"))
+    assert len(proto.clcs) == 2
+    assert len(proto.tcam_rules) == 3
+
+    await host.load_compiled(proto, start=False)
+
+    # Queue 3 I2C bytes on Controller (T0): address 0xA0 (0x50 write) + data 0x5A, 0xC3
+    tx_bytes = [0xA0, 0x5A, 0xC3]
+    for b in tx_bytes:
+        await host.write(D.thr_csr(0, D.T_TXDATA), b)
+
+    # Monitor EVERY 60 MHz clock for strict open-drain safety on SDA(0) & SCL(1): !(oe & out)
+    od_violations = []
+    monitoring = [True]
+
+    async def monitor_od():
+        cyc = 0
+        while monitoring[0]:
+            await RisingEdge(dut.clk)
+            oe = int(dut.uio_oe.value) & 0x3
+            out = int(dut.uio_out.value) & 0x3
+            if (oe & out) != 0:
+                od_violations.append((cyc, oe, out))
+            cyc += 1
+
+    cocotb.start_soon(monitor_od())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+
+    for _ in range(300):
+        await ClockCycles(dut.clk, 30)
+        ctrl0 = await host.read(D.thr_csr(0, D.T_CTRL))
+        if (ctrl0 & 0x2) != 0:  # Controller halted after STOP
+            break
+    await ClockCycles(dut.clk, 40)
+    monitoring[0] = False
+
+    assert not od_violations, f"Open-drain push-pull-high violations: {od_violations[:5]}"
+
+    # 1. Verify Controller received hardware 1-cycle TCAM ACK (0) on ALL 3 bytes!
+    acks = [(await host.read(D.thr_csr(0, D.T_RXDATA))) & 1 for _ in tx_bytes]
+    assert acks == [0, 0, 0], f"Expected [0, 0, 0] TCAM ACKs, got {acks}"
+
+    # 2. Verify Target (T1) received all 3 bytes via autopush!
+    tgt_rx = [(await host.read(D.thr_csr(1, D.T_RXDATA))) & 0xFF for _ in tx_bytes]
+    assert tgt_rx == tx_bytes, f"I2C Target RX mismatch: {tgt_rx} != {tx_bytes}"
+
+    # 3. Verify synthesized Pin-CLC0 (STOP) & Pin-CLC1 (START) both latched, AND T1 trap IRQ fired!
+    clc_stat = await host.read(D.csr_addr(D.CLC_STAT))
+    clc_latched = (clc_stat >> 4) & 0xF
+    assert (clc_latched & 0x1) != 0, f"Pin-CLC0 (I2C STOP) did not fire (clc_stat=0x{clc_stat:04X})"
+    assert (clc_latched & 0x2) != 0, f"Pin-CLC1 (I2C START) did not fire (clc_stat=0x{clc_stat:04X})"
+
+    t1_ctrl = await host.read(D.thr_csr(1, D.T_CTRL))
+    assert (t1_ctrl & (1 << 7)) != 0, f"Target STOP trap bit not set (T1_CTRL=0x{t1_ctrl:04X})"
+    assert (t1_ctrl & (1 << 6)) != 0, f"Target STOP handler IRQ not set (T1_CTRL=0x{t1_ctrl:04X})"
+
+    # 4. Verify Wildcard TCAM fired Rules 0, 1, and 2 (ACK pull, ACK release, STOP auto-clear)!
+    tcam_stat = await host.read(D.csr_addr(D.TCAM_STAT))
+    hit_mask = tcam_stat & 0x3F
+    assert (hit_mask & 0x7) == 0x7, f"Expected TCAM rules 0,1,2 hit (0x7), got hit_mask=0x{hit_mask:02X}"

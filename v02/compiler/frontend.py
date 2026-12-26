@@ -1,0 +1,1429 @@
+"""
+BRAAVOS v0.2 VLIW Protocol Compiler — `.bproto` Language Frontend (Lexer, Parser, AST).
+
+Zero external dependencies (Python stdlib only). Produces a typed AST with
+1-indexed line/column `SourceLoc` annotations on every declaration and statement.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple, Union
+
+from .errors import ParseError, SourceLoc
+
+
+# =============================================================================
+# Units & Physical Quantities
+# =============================================================================
+RATE_UNITS: Dict[str, float] = {
+    "hz": 1.0,
+    "khz": 1e3,
+    "mhz": 1e6,
+    "bps": 1.0,
+    "kbps": 1e3,
+    "mbps": 1e6,
+}
+
+TIME_UNITS_NS: Dict[str, float] = {
+    "ns": 1.0,
+    "us": 1e3,
+    "ms": 1e6,
+    "s": 1e9,
+}
+
+DISCRETE_UNITS: Dict[str, str] = {
+    "cycle": "cycles",
+    "cycles": "cycles",
+    "clk": "cycles",
+    "clks": "cycles",
+    "slot": "slots",
+    "slots": "slots",
+    "tick": "ticks",
+    "ticks": "ticks",
+    "bit": "bits",
+    "bits": "bits",
+}
+
+
+@dataclass(frozen=True)
+class Quantity:
+    """Typed frequency, duration, or discrete cycle/slot/tick/bit quantity."""
+
+    value: float
+    unit: str
+    loc: Optional[SourceLoc] = None
+
+    @property
+    def kind(self) -> str:
+        u = self.unit.lower()
+        if u in RATE_UNITS:
+            return "rate"
+        if u in TIME_UNITS_NS:
+            return "time"
+        if u in DISCRETE_UNITS:
+            return DISCRETE_UNITS[u]
+        if u in ("protocol_bitrate", "protocol_bit_time"):
+            return u
+        return "unknown"
+
+    def to_hz(self) -> float:
+        u = self.unit.lower()
+        if u in RATE_UNITS:
+            return self.value * RATE_UNITS[u]
+        if u in TIME_UNITS_NS:
+            ns = self.value * TIME_UNITS_NS[u]
+            if ns <= 0:
+                raise ParseError("period must be > 0", self.loc)
+            return 1e9 / ns
+        raise ParseError(f"cannot convert unit {self.unit!r} to frequency", self.loc)
+
+    def to_ns(self) -> float:
+        u = self.unit.lower()
+        if u in TIME_UNITS_NS:
+            return self.value * TIME_UNITS_NS[u]
+        if u in RATE_UNITS:
+            hz = self.value * RATE_UNITS[u]
+            if hz <= 0:
+                raise ParseError("rate must be > 0", self.loc)
+            return 1e9 / hz
+        raise ParseError(f"cannot convert unit {self.unit!r} to time", self.loc)
+
+    def __str__(self) -> str:
+        if self.unit in ("protocol_bitrate", "protocol_bit_time"):
+            return self.unit.replace("protocol_", "")
+        if self.value == int(self.value):
+            return f"{int(self.value)} {self.unit}"
+        return f"{self.value:g} {self.unit}"
+
+
+# =============================================================================
+# Boolean Expression AST (for `trigger` Pin-CLC LUT4 synthesis)
+# =============================================================================
+class BoolExpr:
+    loc: Optional[SourceLoc]
+
+
+@dataclass(frozen=True)
+class BoolLit(BoolExpr):
+    value: int
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass(frozen=True)
+class PinRef(BoolExpr):
+    name: str
+    prev: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass(frozen=True)
+class UnaryNot(BoolExpr):
+    operand: BoolExpr
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass(frozen=True)
+class BinaryBool(BoolExpr):
+    op: str  # "&", "|", "^"
+    left: BoolExpr
+    right: BoolExpr
+    loc: Optional[SourceLoc] = None
+
+
+# =============================================================================
+# Declarations & Statements AST
+# =============================================================================
+@dataclass
+class PinDecl:
+    name: str
+    bank: str           # "uio", "uo", "ui"
+    index: int          # 0..7 for uio, 0..5 for uo, 0..4 for ui
+    mode: str           # "push_pull", "open_drain", "input", "bidir"
+    init: Optional[Union[int, str]] = None  # 0, 1, "hiz", or None
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class CrcDecl:
+    name: str
+    width: int
+    poly: int
+    init: int
+    reflect: bool
+    tap_dir: str        # "tx" or "rx"
+    tap_thread: str
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class TriggerDecl:
+    name: str
+    expr: BoolExpr
+    sustain: int = 1
+    edge_only: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ReflexCond:
+    kind: str           # "pin", "prev_pin", "trigger"
+    name: str
+    value: int          # 0 or 1
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ReflexAction:
+    drive_pin: Optional[str] = None
+    drive_val: Optional[int] = None
+    drive_oe: Optional[int] = None
+    hold: bool = False
+    release_pin: Optional[str] = None
+    next_state: Optional[int] = None
+    trap_thread: Optional[str] = None
+    capture_ts: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ReflexDecl:
+    name: str
+    conditions: List[ReflexCond]
+    state: Optional[int]
+    action: ReflexAction
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class CondExpr:
+    kind: str           # "eof", "not_eof", "arb_lost", "tx_empty", "tx_not_empty",
+                        # "tsr_has", "diff_idle", "clc_hit", "pin_high", "pin_low"
+    arg: Optional[str] = None
+    negated: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+class Stmt:
+    loc: Optional[SourceLoc]
+
+
+@dataclass
+class DriveStmt(Stmt):
+    pin: str
+    value: int
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ToggleStmt(Stmt):
+    pin: str
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ReleaseStmt(Stmt):
+    pin: str
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class DriveDiffStmt(Stmt):
+    val: str            # "0", "1", "j", "k"
+    pins: List[str] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class DriveSe0Stmt(Stmt):
+    pins: List[str] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class IdleDiffStmt(Stmt):
+    pins: List[str] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class TristateStmt(Stmt):
+    pins: List[str]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class EnableOeStmt(Stmt):
+    pins: List[str]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ShiftOutStmt(Stmt):
+    pin: str
+    inv: bool = False
+    peek: bool = False
+    crc: bool = False
+    duration: Optional[Quantity] = None
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ShiftOutManchesterStmt(Stmt):
+    pins: List[str]
+    crc: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ShiftInStmt(Stmt):
+    pin: str
+    inv: bool = False
+    crc: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ShiftInDiffStmt(Stmt):
+    pins: List[str] = field(default_factory=list)
+    crc: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class RxClearStmt(Stmt):
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ArbCheckStmt(Stmt):
+    pin: Optional[str] = None
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class PullStmt(Stmt):
+    blocking: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class PushStmt(Stmt):
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class CrcInitStmt(Stmt):
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class IrqStmt(Stmt):
+    host: bool = False
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class HaltStmt(Stmt):
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class RestartStmt(Stmt):
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class BreakStmt(Stmt):
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class WaitStmt(Stmt):
+    kind: str           # "high", "low", "rise", "fall", "diff_active", "diff_idle", "tx", "trigger"
+    target: Optional[str] = None
+    pins: List[str] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class PulseStmt(Stmt):
+    pin: str
+    value: int
+    duration: Quantity
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class DelayStmt(Stmt):
+    duration: Quantity
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class RepeatStmt(Stmt):
+    count: int
+    body: List[Stmt]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class LoopStmt(Stmt):
+    body: List[Stmt]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class DoWhileStmt(Stmt):
+    body: List[Stmt]
+    cond: CondExpr
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class WhileStmt(Stmt):
+    cond: CondExpr
+    body: List[Stmt]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class IfStmt(Stmt):
+    cond: CondExpr
+    then_body: List[Stmt]
+    else_body: List[Stmt] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class AtRateStmt(Stmt):
+    rate: Quantity
+    body: List[Stmt]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class TrapBlock:
+    label: str
+    body: List[Stmt]
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ThreadDecl:
+    name: str
+    mode: str = "txrx"
+    tx_bits: int = 8
+    rx_bits: int = 8
+    order: str = "msb"
+    autopull: bool = False
+    autopush: bool = False
+    oversample: Optional[int] = None
+    step_rate: Optional[Quantity] = None
+    div: Optional[int] = None
+    on_trap_label: Optional[str] = None
+    on_trap_triggers: List[str] = field(default_factory=list)
+    body: List[Stmt] = field(default_factory=list)
+    traps: List[TrapBlock] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+@dataclass
+class ProtocolAST:
+    name: str
+    clock_hz: float = 60_000_000.0
+    bitrate_hz: Optional[float] = None
+    bit_time_ns: Optional[float] = None
+    pins: List[PinDecl] = field(default_factory=list)
+    crcs: List[CrcDecl] = field(default_factory=list)
+    triggers: List[TriggerDecl] = field(default_factory=list)
+    reflexes: List[ReflexDecl] = field(default_factory=list)
+    threads: List[ThreadDecl] = field(default_factory=list)
+    loc: Optional[SourceLoc] = None
+
+
+# =============================================================================
+# Lexer
+# =============================================================================
+@dataclass(frozen=True)
+class Token:
+    kind: str
+    value: str
+    loc: SourceLoc
+
+
+_SINGLE_CHAR_TOKENS = {
+    "{": "LBRACE",
+    "}": "RBRACE",
+    "(": "LPAREN",
+    ")": "RPAREN",
+    "[": "LBRACK",
+    "]": "RBRACK",
+    ";": "SEMI",
+    ":": "COLON",
+    ",": "COMMA",
+    "=": "EQ",
+    "!": "BANG",
+    "~": "TILDE",
+    "&": "AMP",
+    "|": "PIPE",
+    "^": "CARET",
+}
+
+
+def tokenize(source: str, filename: str = "<input>") -> List[Token]:
+    tokens: List[Token] = []
+    i = 0
+    n = len(source)
+    line = 1
+    col = 1
+
+    while i < n:
+        ch = source[i]
+        if ch in " \t\r":
+            i += 1
+            col += 1
+            continue
+        if ch == "\n":
+            i += 1
+            line += 1
+            col = 1
+            continue
+        # Line comments: // or #
+        if ch == "#" or (ch == "/" and i + 1 < n and source[i + 1] == "/"):
+            while i < n and source[i] != "\n":
+                i += 1
+                col += 1
+            continue
+        # Block comments: /* ... */
+        if ch == "/" and i + 1 < n and source[i + 1] == "*":
+            start_loc = SourceLoc(line, col, filename)
+            i += 2
+            col += 2
+            closed = False
+            while i + 1 < n:
+                if source[i] == "*" and source[i + 1] == "/":
+                    i += 2
+                    col += 2
+                    closed = True
+                    break
+                if source[i] == "\n":
+                    line += 1
+                    col = 1
+                else:
+                    col += 1
+                i += 1
+            if not closed:
+                raise ParseError("unterminated block comment", start_loc, source)
+            continue
+
+        loc = SourceLoc(line, col, filename)
+
+        # Two-character operators
+        if ch == "-" and i + 1 < n and source[i + 1] == ">":
+            tokens.append(Token("ARROW", "->", loc))
+            i += 2
+            col += 2
+            continue
+        if ch == "=" and i + 1 < n and source[i + 1] == "=":
+            tokens.append(Token("EQEQ", "==", loc))
+            i += 2
+            col += 2
+            continue
+        if ch == "!" and i + 1 < n and source[i + 1] == "=":
+            tokens.append(Token("NEQ", "!=", loc))
+            i += 2
+            col += 2
+            continue
+        if ch == "&" and i + 1 < n and source[i + 1] == "&":
+            tokens.append(Token("AMP", "&&", loc))
+            i += 2
+            col += 2
+            continue
+        if ch == "|" and i + 1 < n and source[i + 1] == "|":
+            tokens.append(Token("PIPE", "||", loc))
+            i += 2
+            col += 2
+            continue
+
+        if ch in _SINGLE_CHAR_TOKENS:
+            tokens.append(Token(_SINGLE_CHAR_TOKENS[ch], ch, loc))
+            i += 1
+            col += 1
+            continue
+
+        # Number literal (hex, bin, int, float)
+        if ch.isdigit():
+            start = i
+            if ch == "0" and i + 1 < n and source[i + 1] in "xXbBoO":
+                i += 2
+                col += 2
+                while i < n and (source[i].isalnum() or source[i] == "_"):
+                    i += 1
+                    col += 1
+                tokens.append(Token("INT", source[start:i], loc))
+            else:
+                is_float = False
+                while i < n and (source[i].isdigit() or source[i] == "_"):
+                    i += 1
+                    col += 1
+                if i < n and source[i] == "." and i + 1 < n and source[i + 1].isdigit():
+                    is_float = True
+                    i += 1
+                    col += 1
+                    while i < n and (source[i].isdigit() or source[i] == "_"):
+                        i += 1
+                        col += 1
+                tokens.append(Token("FLOAT" if is_float else "INT", source[start:i], loc))
+            continue
+
+        # Identifier / keyword
+        if ch.isalpha() or ch == "_":
+            start = i
+            while i < n and (source[i].isalnum() or source[i] == "_"):
+                i += 1
+                col += 1
+            tokens.append(Token("IDENT", source[start:i], loc))
+            continue
+
+        raise ParseError(f"unexpected character {ch!r}", loc, source)
+
+    tokens.append(Token("EOF", "", SourceLoc(line, col, filename)))
+    return tokens
+
+
+# =============================================================================
+# Recursive-Descent Parser
+# =============================================================================
+_CRC_PRESETS: Dict[str, Tuple[int, int, int, bool]] = {
+    "ieee802_3": (32, 0xEDB88320, 0xFFFFFFFF, True),
+    "crc32": (32, 0xEDB88320, 0xFFFFFFFF, True),
+    "crc16_usb": (16, 0xA001, 0xFFFF, True),
+    "crc15_can": (15, 0x4599, 0x0000, False),
+}
+
+
+class Parser:
+    def __init__(self, source: str, filename: str = "<input>"):
+        self.source = source
+        self.filename = filename
+        self.tokens = tokenize(source, filename)
+        self.pos = 0
+
+    def _cur(self) -> Token:
+        return self.tokens[self.pos]
+
+    def _peek(self, offset: int = 1) -> Token:
+        idx = min(self.pos + offset, len(self.tokens) - 1)
+        return self.tokens[idx]
+
+    def _advance(self) -> Token:
+        tok = self.tokens[self.pos]
+        if tok.kind != "EOF":
+            self.pos += 1
+        return tok
+
+    def _error(self, msg: str, loc: Optional[SourceLoc] = None) -> ParseError:
+        return ParseError(msg, loc or self._cur().loc, self.source)
+
+    def _expect(self, kind: str, value: Optional[str] = None) -> Token:
+        tok = self._cur()
+        if tok.kind != kind or (value is not None and tok.value != value):
+            exp = f"{value!r}" if value is not None else kind
+            raise self._error(f"expected {exp}, got {tok.value or tok.kind!r}", tok.loc)
+        return self._advance()
+
+    def _match(self, kind: str, value: Optional[str] = None) -> Optional[Token]:
+        tok = self._cur()
+        if tok.kind == kind and (value is None or tok.value == value):
+            return self._advance()
+        return None
+
+    def _parse_int(self) -> int:
+        tok = self._expect("INT")
+        try:
+            return int(tok.value.replace("_", ""), 0)
+        except ValueError as exc:
+            raise self._error(f"invalid integer literal {tok.value!r}", tok.loc) from exc
+
+    def _parse_number(self) -> Tuple[float, SourceLoc]:
+        tok = self._cur()
+        if tok.kind == "INT":
+            self._advance()
+            return float(int(tok.value.replace("_", ""), 0)), tok.loc
+        if tok.kind == "FLOAT":
+            self._advance()
+            return float(tok.value.replace("_", "")), tok.loc
+        raise self._error(f"expected number, got {tok.value or tok.kind!r}", tok.loc)
+
+    def _parse_quantity(self, allow_symbolic: bool = True) -> Quantity:
+        tok = self._cur()
+        if allow_symbolic and tok.kind == "IDENT" and tok.value in ("bitrate", "bit_time"):
+            self._advance()
+            return Quantity(0.0, f"protocol_{tok.value}", tok.loc)
+        val, loc = self._parse_number()
+        unit_tok = self._expect("IDENT")
+        u_low = unit_tok.value.lower()
+        if u_low not in RATE_UNITS and u_low not in TIME_UNITS_NS and u_low not in DISCRETE_UNITS:
+            raise self._error(f"unknown unit {unit_tok.value!r}", unit_tok.loc)
+        return Quantity(val, unit_tok.value, loc)
+
+    # -------------------------------------------------------------------------
+    # Top-level Protocol
+    # -------------------------------------------------------------------------
+    def parse_protocol(self) -> ProtocolAST:
+        loc = self._expect("IDENT", "protocol").loc
+        name = self._expect("IDENT").value
+        self._expect("LBRACE")
+
+        proto = ProtocolAST(name=name, loc=loc)
+        while self._cur().kind != "RBRACE":
+            if self._cur().kind == "EOF":
+                raise self._error("unexpected end of file inside protocol block")
+            kw = self._cur()
+            if kw.kind != "IDENT":
+                raise self._error(f"unexpected token {kw.value!r} at protocol level", kw.loc)
+            if kw.value == "clock":
+                self._advance()
+                q = self._parse_quantity(allow_symbolic=False)
+                self._expect("SEMI")
+                proto.clock_hz = q.to_hz()
+            elif kw.value == "bitrate":
+                self._advance()
+                q = self._parse_quantity(allow_symbolic=False)
+                self._expect("SEMI")
+                proto.bitrate_hz = q.to_hz()
+                proto.bit_time_ns = 1e9 / proto.bitrate_hz
+            elif kw.value == "bit_time":
+                self._advance()
+                q = self._parse_quantity(allow_symbolic=False)
+                self._expect("SEMI")
+                proto.bit_time_ns = q.to_ns()
+                proto.bitrate_hz = 1e9 / proto.bit_time_ns
+            elif kw.value == "pins":
+                proto.pins.extend(self._parse_pins_block())
+            elif kw.value == "crc":
+                proto.crcs.append(self._parse_crc_decl())
+            elif kw.value == "trigger":
+                proto.triggers.append(self._parse_trigger_decl())
+            elif kw.value == "reflex":
+                proto.reflexes.append(self._parse_reflex_decl())
+            elif kw.value == "thread":
+                proto.threads.append(self._parse_thread_decl())
+            else:
+                raise self._error(f"unknown top-level declaration {kw.value!r}", kw.loc)
+
+        self._expect("RBRACE")
+        if self._cur().kind != "EOF":
+            raise self._error(f"unexpected trailing token {self._cur().value!r}")
+        return proto
+
+    # -------------------------------------------------------------------------
+    # Pins Block
+    # -------------------------------------------------------------------------
+    def _parse_pins_block(self) -> List[PinDecl]:
+        self._expect("IDENT", "pins")
+        self._expect("LBRACE")
+        pins: List[PinDecl] = []
+        while self._cur().kind != "RBRACE":
+            tok = self._expect("IDENT")
+            pin_name = tok.value
+            self._expect("COLON")
+            bank_tok = self._expect("IDENT")
+            bank = bank_tok.value
+            if bank not in ("uio", "uo", "ui"):
+                raise self._error(f"invalid pin bank {bank!r} (expected uio, uo, or ui)", bank_tok.loc)
+            self._expect("LBRACK")
+            idx = self._parse_int()
+            self._expect("RBRACK")
+            mode_tok = self._expect("IDENT")
+            mode = mode_tok.value
+            if mode not in ("push_pull", "open_drain", "input", "bidir"):
+                raise self._error(
+                    f"invalid pin mode {mode!r} (expected push_pull, open_drain, input, or bidir)",
+                    mode_tok.loc,
+                )
+            init_val: Optional[Union[int, str]] = None
+            while self._cur().kind != "SEMI":
+                opt = self._expect("IDENT")
+                if opt.value == "init":
+                    self._expect("EQ")
+                    if self._cur().kind == "INT":
+                        v = self._parse_int()
+                        if v not in (0, 1):
+                            raise self._error(f"init value must be 0, 1, or hiz (got {v})", opt.loc)
+                        init_val = v
+                    else:
+                        vtok = self._expect("IDENT")
+                        if vtok.value.lower() not in ("hiz", "z", "high", "low"):
+                            raise self._error(f"invalid init value {vtok.value!r}", vtok.loc)
+                        if vtok.value.lower() in ("hiz", "z"):
+                            init_val = "hiz"
+                        elif vtok.value.lower() == "high":
+                            init_val = 1
+                        else:
+                            init_val = 0
+                else:
+                    raise self._error(f"unknown pin attribute {opt.value!r}", opt.loc)
+            self._expect("SEMI")
+            pins.append(PinDecl(name=pin_name, bank=bank, index=idx, mode=mode, init=init_val, loc=tok.loc))
+        self._expect("RBRACE")
+        return pins
+
+    # -------------------------------------------------------------------------
+    # CRC Declaration
+    # -------------------------------------------------------------------------
+    def _parse_crc_decl(self) -> CrcDecl:
+        loc = self._expect("IDENT", "crc").loc
+        name = self._expect("IDENT").value
+        if self._match("EQ"):
+            preset_tok = self._expect("IDENT")
+            key = preset_tok.value.lower()
+            if key not in _CRC_PRESETS:
+                raise self._error(f"unknown CRC preset {preset_tok.value!r}", preset_tok.loc)
+            width, poly, init, reflect = _CRC_PRESETS[key]
+            self._expect("IDENT", "on")
+            tap_dir_tok = self._expect("IDENT")
+            if tap_dir_tok.value not in ("tx", "rx"):
+                raise self._error(f"CRC tap direction must be tx or rx, got {tap_dir_tok.value!r}", tap_dir_tok.loc)
+            self._expect("LPAREN")
+            tap_thread = self._expect("IDENT").value
+            self._expect("RPAREN")
+            self._expect("SEMI")
+            return CrcDecl(name, width, poly, init, reflect, tap_dir_tok.value, tap_thread, loc)
+
+        self._expect("LBRACE")
+        width: Optional[int] = None
+        poly: Optional[int] = None
+        init: int = 0
+        reflect: bool = False
+        tap_dir: Optional[str] = None
+        tap_thread: Optional[str] = None
+        while self._cur().kind != "RBRACE":
+            k = self._expect("IDENT")
+            if k.value == "width":
+                self._expect("EQ")
+                width = self._parse_int()
+            elif k.value == "poly":
+                self._expect("EQ")
+                poly = self._parse_int()
+            elif k.value == "init":
+                self._expect("EQ")
+                init = self._parse_int()
+            elif k.value == "reflect":
+                if self._match("EQ"):
+                    if self._cur().kind == "INT":
+                        reflect = bool(self._parse_int())
+                    else:
+                        reflect = self._expect("IDENT").value.lower() == "true"
+                else:
+                    reflect = True
+            elif k.value == "tap":
+                self._expect("EQ")
+                d_tok = self._expect("IDENT")
+                if d_tok.value not in ("tx", "rx"):
+                    raise self._error(f"CRC tap must be tx(...) or rx(...), got {d_tok.value!r}", d_tok.loc)
+                tap_dir = d_tok.value
+                self._expect("LPAREN")
+                tap_thread = self._expect("IDENT").value
+                self._expect("RPAREN")
+            else:
+                raise self._error(f"unknown CRC field {k.value!r}", k.loc)
+            self._expect("SEMI")
+        self._expect("RBRACE")
+        if width is None or poly is None or tap_dir is None or tap_thread is None:
+            raise self._error(f"crc '{name}' requires width, poly, and tap", loc)
+        return CrcDecl(name, width, poly, init, reflect, tap_dir, tap_thread, loc)
+
+    # -------------------------------------------------------------------------
+    # Trigger Declaration (Pin-CLC LUT4 Boolean Expr)
+    # -------------------------------------------------------------------------
+    def _parse_trigger_decl(self) -> TriggerDecl:
+        loc = self._expect("IDENT", "trigger").loc
+        name = self._expect("IDENT").value
+        self._expect("EQ")
+        expr = self._parse_bool_or()
+        sustain = 1
+        edge_only = False
+        while self._cur().kind != "SEMI":
+            kw = self._expect("IDENT")
+            if kw.value == "sustain":
+                sustain = self._parse_int()
+            elif kw.value == "edge":
+                edge_only = True
+            else:
+                raise self._error(f"unexpected trigger modifier {kw.value!r}", kw.loc)
+        self._expect("SEMI")
+        return TriggerDecl(name=name, expr=expr, sustain=sustain, edge_only=edge_only, loc=loc)
+
+    def _parse_bool_or(self) -> BoolExpr:
+        left = self._parse_bool_xor()
+        while self._cur().kind == "PIPE" or (self._cur().kind == "IDENT" and self._cur().value == "or"):
+            op_tok = self._advance()
+            right = self._parse_bool_xor()
+            left = BinaryBool("|", left, right, op_tok.loc)
+        return left
+
+    def _parse_bool_xor(self) -> BoolExpr:
+        left = self._parse_bool_and()
+        while self._cur().kind == "CARET" or (self._cur().kind == "IDENT" and self._cur().value == "xor"):
+            op_tok = self._advance()
+            right = self._parse_bool_and()
+            left = BinaryBool("^", left, right, op_tok.loc)
+        return left
+
+    def _parse_bool_and(self) -> BoolExpr:
+        left = self._parse_bool_unary()
+        while self._cur().kind == "AMP" or (self._cur().kind == "IDENT" and self._cur().value == "and"):
+            op_tok = self._advance()
+            right = self._parse_bool_unary()
+            left = BinaryBool("&", left, right, op_tok.loc)
+        return left
+
+    def _parse_bool_unary(self) -> BoolExpr:
+        if self._cur().kind in ("BANG", "TILDE") or (self._cur().kind == "IDENT" and self._cur().value == "not"):
+            tok = self._advance()
+            return UnaryNot(self._parse_bool_unary(), tok.loc)
+        return self._parse_bool_atom()
+
+    def _parse_bool_atom(self) -> BoolExpr:
+        tok = self._cur()
+        if tok.kind == "LPAREN":
+            self._advance()
+            e = self._parse_bool_or()
+            self._expect("RPAREN")
+            return e
+        if tok.kind == "INT":
+            v = self._parse_int()
+            if v not in (0, 1):
+                raise self._error(f"boolean literal must be 0 or 1, got {v}", tok.loc)
+            return BoolLit(v, tok.loc)
+        if tok.kind == "IDENT":
+            self._advance()
+            if tok.value == "true":
+                return BoolLit(1, tok.loc)
+            if tok.value == "false":
+                return BoolLit(0, tok.loc)
+            if tok.value == "prev":
+                self._expect("LPAREN")
+                p = self._expect("IDENT")
+                self._expect("RPAREN")
+                return PinRef(p.value, prev=True, loc=tok.loc)
+            return PinRef(tok.value, prev=False, loc=tok.loc)
+        raise self._error(f"expected boolean expression atom, got {tok.value or tok.kind!r}", tok.loc)
+
+    # -------------------------------------------------------------------------
+    # Reflex Declaration (Wildcard TCAM)
+    # -------------------------------------------------------------------------
+    def _parse_reflex_decl(self) -> ReflexDecl:
+        loc = self._expect("IDENT", "reflex").loc
+        name = self._expect("IDENT").value
+        self._expect("IDENT", "on")
+
+        conditions: List[ReflexCond] = []
+        state: Optional[int] = None
+
+        if self._match("LPAREN"):
+            while self._cur().kind != "RPAREN":
+                if self._cur().kind == "IDENT" and self._cur().value == "state":
+                    self._advance()
+                    self._match("EQ")
+                    state = self._parse_int()
+                else:
+                    conditions.append(self._parse_reflex_cond())
+                if not self._match("COMMA"):
+                    self._match("AMP")
+            self._expect("RPAREN")
+        else:
+            conditions.append(self._parse_reflex_cond())
+            while self._match("COMMA") or self._match("AMP"):
+                if self._cur().kind == "IDENT" and self._cur().value == "state":
+                    self._advance()
+                    self._match("EQ")
+                    state = self._parse_int()
+                else:
+                    conditions.append(self._parse_reflex_cond())
+
+        if self._cur().kind == "IDENT" and self._cur().value == "state":
+            self._advance()
+            self._match("EQ")
+            state = self._parse_int()
+
+        self._expect("ARROW")
+        act = ReflexAction(loc=self._cur().loc)
+
+        while self._cur().kind != "SEMI":
+            kw = self._expect("IDENT")
+            if kw.value == "drive":
+                pin = self._expect("IDENT").value
+                self._expect("EQ")
+                val = self._parse_int()
+                if val not in (0, 1):
+                    raise self._error(f"reflex drive value must be 0 or 1, got {val}", kw.loc)
+                act.drive_pin = pin
+                act.drive_val = val
+                act.drive_oe = 1
+                if self._cur().kind == "IDENT" and self._cur().value == "hold":
+                    self._advance()
+                    act.hold = True
+            elif kw.value == "tristate":
+                pin = self._expect("IDENT").value
+                act.drive_pin = pin
+                act.drive_val = 0
+                act.drive_oe = 0
+                if self._cur().kind == "IDENT" and self._cur().value == "hold":
+                    self._advance()
+                    act.hold = True
+            elif kw.value == "release":
+                if self._cur().kind == "IDENT" and self._cur().value not in ("next_state", "trap", "capture_ts", "hold"):
+                    act.release_pin = self._expect("IDENT").value
+                else:
+                    # `drive pin=0 release` style: clear hold on drive_pin
+                    act.release_pin = act.drive_pin
+            elif kw.value == "hold":
+                act.hold = True
+            elif kw.value == "next_state":
+                self._match("EQ")
+                act.next_state = self._parse_int()
+            elif kw.value == "trap":
+                act.trap_thread = self._expect("IDENT").value
+            elif kw.value == "capture_ts":
+                act.capture_ts = True
+            else:
+                raise self._error(f"unknown reflex action {kw.value!r}", kw.loc)
+            self._match("COMMA")
+
+        self._expect("SEMI")
+        return ReflexDecl(name=name, conditions=conditions, state=state, action=act, loc=loc)
+
+    def _parse_reflex_cond(self) -> ReflexCond:
+        tok = self._expect("IDENT")
+        if tok.value == "prev":
+            self._expect("LPAREN")
+            pin = self._expect("IDENT").value
+            self._expect("RPAREN")
+            self._expect("EQ")
+            val = self._parse_int()
+            if val not in (0, 1):
+                raise self._error(f"expected 0 or 1, got {val}", tok.loc)
+            return ReflexCond("prev_pin", pin, val, tok.loc)
+        if tok.value == "trigger":
+            self._expect("EQ")
+            trig = self._expect("IDENT").value
+            val = 1
+            if self._match("EQ"):
+                val = self._parse_int()
+            return ReflexCond("trigger", trig, val, tok.loc)
+        self._expect("EQ")
+        val = self._parse_int()
+        if val not in (0, 1):
+            raise self._error(f"expected 0 or 1, got {val}", tok.loc)
+        return ReflexCond("pin", tok.value, val, tok.loc)
+
+    # -------------------------------------------------------------------------
+    # Thread Declaration
+    # -------------------------------------------------------------------------
+    def _parse_thread_decl(self) -> ThreadDecl:
+        loc = self._expect("IDENT", "thread").loc
+        name = self._expect("IDENT").value
+        td = ThreadDecl(name=name, loc=loc)
+
+        # Parse zero or more [...] attribute groups
+        while self._match("LBRACK"):
+            while self._cur().kind != "RBRACK":
+                attr = self._expect("IDENT")
+                k = attr.value
+                if k == "mode":
+                    self._expect("EQ")
+                    v = self._expect("IDENT").value
+                    if v not in ("tx", "rx", "txrx"):
+                        raise self._error(f"invalid thread mode {v!r}", attr.loc)
+                    td.mode = v
+                elif k == "bits":
+                    self._expect("EQ")
+                    b = self._parse_int()
+                    td.tx_bits = b
+                    td.rx_bits = b
+                elif k == "tx_bits":
+                    self._expect("EQ")
+                    td.tx_bits = self._parse_int()
+                elif k == "rx_bits":
+                    self._expect("EQ")
+                    td.rx_bits = self._parse_int()
+                elif k == "order":
+                    self._expect("EQ")
+                    v = self._expect("IDENT").value
+                    if v not in ("lsb", "msb"):
+                        raise self._error(f"invalid bit order {v!r}", attr.loc)
+                    td.order = v
+                elif k == "autopull":
+                    if self._match("EQ"):
+                        td.autopull = self._expect("IDENT").value.lower() == "true"
+                    else:
+                        td.autopull = True
+                elif k == "autopush":
+                    if self._match("EQ"):
+                        td.autopush = self._expect("IDENT").value.lower() == "true"
+                    else:
+                        td.autopush = True
+                elif k == "oversample":
+                    self._expect("EQ")
+                    td.oversample = self._parse_int()
+                elif k == "step_rate":
+                    self._expect("EQ")
+                    td.step_rate = self._parse_quantity(allow_symbolic=False)
+                elif k == "div":
+                    self._expect("EQ")
+                    td.div = self._parse_int()
+                elif k == "on_trap":
+                    if self._match("EQ"):
+                        first = self._expect("IDENT").value
+                        if self._match("ARROW"):
+                            td.on_trap_triggers.append(first)
+                            td.on_trap_label = self._expect("IDENT").value
+                        else:
+                            td.on_trap_label = first
+                    else:
+                        first = self._expect("IDENT").value
+                        if self._match("ARROW"):
+                            td.on_trap_triggers.append(first)
+                            td.on_trap_label = self._expect("IDENT").value
+                        else:
+                            td.on_trap_label = first
+                else:
+                    raise self._error(f"unknown thread attribute {k!r}", attr.loc)
+                self._match("COMMA")
+            self._expect("RBRACK")
+
+        self._expect("LBRACE")
+        while self._cur().kind != "RBRACE":
+            if self._cur().kind == "IDENT" and self._cur().value == "trap":
+                td.traps.append(self._parse_trap_block())
+            else:
+                td.body.append(self._parse_stmt())
+        self._expect("RBRACE")
+        return td
+
+    def _parse_trap_block(self) -> TrapBlock:
+        loc = self._expect("IDENT", "trap").loc
+        label = self._expect("IDENT").value
+        body = self._parse_block()
+        return TrapBlock(label=label, body=body, loc=loc)
+
+    def _parse_block(self) -> List[Stmt]:
+        self._expect("LBRACE")
+        stmts: List[Stmt] = []
+        while self._cur().kind != "RBRACE":
+            if self._cur().kind == "EOF":
+                raise self._error("unexpected end of file inside block")
+            stmts.append(self._parse_stmt())
+        self._expect("RBRACE")
+        return stmts
+
+    # -------------------------------------------------------------------------
+    # Statements
+    # -------------------------------------------------------------------------
+    def _parse_pin_list(self) -> List[str]:
+        pins = [self._expect("IDENT").value]
+        while self._match("COMMA"):
+            pins.append(self._expect("IDENT").value)
+        return pins
+
+    def _parse_cond(self) -> CondExpr:
+        loc = self._cur().loc
+        neg = False
+        if self._match("BANG") or self._match("TILDE"):
+            neg = True
+        tok = self._expect("IDENT")
+        k = tok.value
+        if k in ("eof", "not_eof", "arb_lost", "arb", "tx_empty", "tx_not_empty", "tsr_has", "diff_idle", "clc_hit", "trigger_hit"):
+            norm = {"arb": "arb_lost", "trigger_hit": "clc_hit"}.get(k, k)
+            return CondExpr(kind=norm, negated=neg, loc=loc)
+        if k in ("pin_high", "pin_low"):
+            pin = self._expect("IDENT").value
+            return CondExpr(kind=k, arg=pin, negated=neg, loc=loc)
+        # Allow `<pin> == 1` or `<pin> == 0`
+        if self._match("EQEQ") or self._match("EQ"):
+            v = self._parse_int()
+            if v not in (0, 1):
+                raise self._error(f"pin comparison must be 0 or 1, got {v}", tok.loc)
+            return CondExpr(kind="pin_high" if v == 1 else "pin_low", arg=k, negated=neg, loc=loc)
+        raise self._error(f"unknown condition {k!r}", tok.loc)
+
+    def _parse_stmt(self) -> Stmt:
+        tok = self._cur()
+        if tok.kind != "IDENT":
+            raise self._error(f"expected statement, got {tok.value or tok.kind!r}", tok.loc)
+        kw = tok.value
+
+        if kw == "drive":
+            self._advance()
+            pin = self._expect("IDENT").value
+            self._expect("EQ")
+            val = self._parse_int()
+            if val not in (0, 1):
+                raise self._error(f"drive value must be 0 or 1, got {val}", tok.loc)
+            self._expect("SEMI")
+            return DriveStmt(pin, val, tok.loc)
+
+        if kw == "toggle":
+            self._advance()
+            pin = self._expect("IDENT").value
+            self._expect("SEMI")
+            return ToggleStmt(pin, tok.loc)
+
+        if kw == "release":
+            self._advance()
+            pin = self._expect("IDENT").value
+            self._expect("SEMI")
+            return ReleaseStmt(pin, tok.loc)
+
+        if kw == "drive_diff":
+            self._advance()
+            vtok = self._cur()
+            if vtok.kind == "INT":
+                val = str(self._parse_int())
+            else:
+                val = self._expect("IDENT").value.lower()
+            if val not in ("0", "1", "j", "k"):
+                raise self._error(f"drive_diff expects 0, 1, j, or k; got {val!r}", vtok.loc)
+            pins: List[str] = []
+            if self._cur().kind == "IDENT":
+                pins = self._parse_pin_list()
+            self._expect("SEMI")
+            return DriveDiffStmt(val, pins, tok.loc)
+
+        if kw == "drive_se0":
+            self._advance()
+            pins = self._parse_pin_list() if self._cur().kind == "IDENT" else []
+            self._expect("SEMI")
+            return DriveSe0Stmt(pins, tok.loc)
+
+        if kw == "idle_diff":
+            self._advance()
+            pins = self._parse_pin_list() if self._cur().kind == "IDENT" else []
+            self._expect("SEMI")
+            return IdleDiffStmt(pins, tok.loc)
+
+        if kw == "tristate":
+            self._advance()
+            pins = self._parse_pin_list()
+            self._expect("SEMI")
+            return TristateStmt(pins, tok.loc)
+
+        if kw == "enable_oe":
+            self._advance()
+            pins = self._parse_pin_list()
+            self._expect("SEMI")
+            return EnableOeStmt(pins, tok.loc)
+
+        if kw == "shift_out":
+            self._advance()
+            pin = self._expect("IDENT").value
+            inv = False
+            peek = False
+            crc = False
+            dur: Optional[Quantity] = None
+            while self._cur().kind != "SEMI":
+                m = self._expect("IDENT")
+                if m.value == "inv":
+                    inv = True
+                elif m.value == "peek":
+                    peek = True
+                elif m.value == "crc":
+                    crc = True
+                elif m.value == "for":
+                    dur = self._parse_quantity(allow_symbolic=False)
+                else:
+                    raise self._error(f"unexpected shift_out modifier {m.value!r}", m.loc)
+            self._expect("SEMI")
+            return ShiftOutStmt(pin, inv=inv, peek=peek, crc=crc, duration=dur, loc=tok.loc)
+
+        if kw == "shift_out_manchester":
+            self._advance()
+            pins: List[str] = [self._expect("IDENT").value]
+            if self._match("COMMA"):
+                pins.append(self._expect("IDENT").value)
+            crc = False
+            while self._cur().kind != "SEMI":
+                m = self._expect("IDENT")
+                if m.value == "crc":
+                    crc = True
+                else:
+                    raise self._error(f"unexpected shift_out_manchester modifier {m.value!r}", m.loc)
+            self._expect("SEMI")
+            return ShiftOutManchesterStmt(pins=pins, crc=crc, loc=tok.loc)
+
+        if kw == "shift_in":
+            self._advance()
+            pin = self._expect("IDENT").value
+            inv = False
+            crc = False
+            while self._cur().kind != "SEMI":
+                m = self._expect("IDENT")
+                if m.value == "inv":
+                    inv = True
+                elif m.value == "crc":
+                    crc = True
+                else:
+                    raise self._error(f"unexpected shift_in modifier {m.value!r}", m.loc)
+            self._expect("SEMI")
+            return ShiftInStmt(pin, inv=inv, crc=crc, loc=tok.loc)
+
+        if kw == "shift_in_diff":
+            self._advance()
+            pins = []
+            crc = False
+            while self._cur().kind != "SEMI":
+                if self._cur().kind == "IDENT" and self._cur().value == "crc":
+                    self._advance()
+                    crc = True
+                else:
+                    pins.append(self._expect("IDENT").value)
+                    self._match("COMMA")
+            self._expect("SEMI")
+            return ShiftInDiffStmt(pins=pins, crc=crc, loc=tok.loc)
+
+        if kw == "rx_clear":
+            self._advance()
+            self._expect("SEMI")
+            return RxClearStmt(tok.loc)
+
+        if kw == "arb_check":
+            self._advance()
+            pin = self._expect("IDENT").value if self._cur().kind == "IDENT" else None
+            self._expect("SEMI")
+            return ArbCheckStmt(pin, tok.loc)
+
+        if kw in ("pull", "pull_wait"):
+            self._advance()
+            self._expect("SEMI")
+            return PullStmt(blocking=(kw == "pull_wait"), loc=tok.loc)
+
+        if kw == "push":
+            self._advance()
+            self._expect("SEMI")
+            return PushStmt(tok.loc)
+
+        if kw == "crc_init":
+            self._advance()
+            self._expect("SEMI")
+            return CrcInitStmt(tok.loc)
+
+        if kw == "irq":
+            self._advance()
+            host = False
+            if self._cur().kind == "IDENT" and self._cur().value == "host":
+                self._advance()
+                host = True
+            self._expect("SEMI")
+            return IrqStmt(host=host, loc=tok.loc)
+
+        if kw == "halt":
+            self._advance()
+            self._expect("SEMI")
+            return HaltStmt(tok.loc)
+
+        if kw == "restart":
+            self._advance()
+            self._expect("SEMI")
+            return RestartStmt(tok.loc)
+
+        if kw == "break":
+            self._advance()
+            self._expect("SEMI")
+            return BreakStmt(tok.loc)
+
+        if kw in ("wait_high", "wait_low", "wait_rise", "wait_fall"):
+            self._advance()
+            pin = self._expect("IDENT").value
+            self._expect("SEMI")
+            return WaitStmt(kind=kw[len("wait_"):], target=pin, loc=tok.loc)
+
+        if kw in ("wait_diff_active", "wait_diff_idle"):
+            self._advance()
+            pins = self._parse_pin_list() if self._cur().kind == "IDENT" else []
+            self._expect("SEMI")
+            return WaitStmt(kind=kw[len("wait_"):], pins=pins, loc=tok.loc)
+
+        if kw == "wait_tx":
+            self._advance()
+            self._expect("SEMI")
+            return WaitStmt(kind="tx", loc=tok.loc)
+
+        if kw == "wait_trigger":
+            self._advance()
+            trig = self._expect("IDENT").value
+            self._expect("SEMI")
+            return WaitStmt(kind="trigger", target=trig, loc=tok.loc)
+
+        if kw == "pulse":
+            self._advance()
+            pin = self._expect("IDENT").value
+            self._expect("EQ")
+            val = self._parse_int()
+            if val not in (0, 1):
+                raise self._error(f"pulse value must be 0 or 1, got {val}", tok.loc)
+            self._expect("IDENT", "for")
+            dur = self._parse_quantity(allow_symbolic=False)
+            self._expect("SEMI")
+            return PulseStmt(pin, val, dur, tok.loc)
+
+        if kw == "delay":
+            self._advance()
+            dur = self._parse_quantity(allow_symbolic=False)
+            self._expect("SEMI")
+            return DelayStmt(dur, tok.loc)
+
+        if kw == "repeat":
+            self._advance()
+            count = self._parse_int()
+            if count < 1:
+                raise self._error(f"repeat count must be >= 1, got {count}", tok.loc)
+            body = self._parse_block()
+            return RepeatStmt(count, body, tok.loc)
+
+        if kw == "loop":
+            self._advance()
+            body = self._parse_block()
+            return LoopStmt(body, tok.loc)
+
+        if kw == "do":
+            self._advance()
+            body = self._parse_block()
+            self._expect("IDENT", "while")
+            cond = self._parse_cond()
+            self._expect("SEMI")
+            return DoWhileStmt(body, cond, tok.loc)
+
+        if kw == "while":
+            self._advance()
+            cond = self._parse_cond()
+            body = self._parse_block()
+            return WhileStmt(cond, body, tok.loc)
+
+        if kw == "if":
+            self._advance()
+            cond = self._parse_cond()
+            then_body = self._parse_block()
+            else_body: List[Stmt] = []
+            if self._cur().kind == "IDENT" and self._cur().value == "else":
+                self._advance()
+                if self._cur().kind == "IDENT" and self._cur().value == "if":
+                    else_body = [self._parse_stmt()]
+                else:
+                    else_body = self._parse_block()
+            return IfStmt(cond, then_body, else_body, tok.loc)
+
+        if kw == "at_rate":
+            self._advance()
+            rate = self._parse_quantity(allow_symbolic=True)
+            body = self._parse_block()
+            return AtRateStmt(rate, body, tok.loc)
+
+        raise self._error(f"unknown statement {kw!r}", tok.loc)
+
+
+def parse_bproto(source: str, filename: str = "<input>") -> ProtocolAST:
+    """Parse `.bproto` source text into a `ProtocolAST`."""
+    return Parser(source, filename=filename).parse_protocol()

@@ -1,0 +1,38 @@
+protocol ETH_10BASET_FD {
+    clock 60 MHz;
+    bitrate 10 Mbps;
+
+    pins {
+        tdp: uio[0] push_pull init=hiz;
+        tdn: uio[1] push_pull init=hiz;
+        rdp: uio[4] input;
+        rdn: uio[5] input;
+    }
+
+    crc crc0 = ieee802_3 on tx(eth_tx);
+    crc crc1 = ieee802_3 on rx(eth_rx);
+
+    thread eth_tx [mode=tx, bits=16, order=lsb, autopull] {
+        pull;
+        crc_init;
+        do {
+            at_rate 10 Mbps {
+                enable_oe tdp, tdn;
+                shift_out_manchester tdp, tdn crc;
+            }
+        } while tsr_has;
+        idle_diff tdp, tdn;
+        halt;
+    }
+
+    thread eth_rx [mode=rx, bits=16, order=lsb, autopush] {
+        crc_init;
+        wait_diff_active rdp, rdn;
+        loop {
+            at_rate 10 Mbps {
+                shift_in_diff rdp, rdn crc;
+                if eof { halt; }
+            }
+        }
+    }
+}
