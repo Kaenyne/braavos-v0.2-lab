@@ -505,3 +505,473 @@ async def test_mk03_la_and_glitch_fuzzer_corners(dut):
     assert hiz_cycles == 3, f"Timer-match FUZZ_FORCE_Z failed: expected 3 Hi-Z cycles, got {hiz_cycles}"
     fuzz_hi = await host.read(D.csr_addr(D.FUZZ_DLY_HI))
     assert (fuzz_hi & (1 << 10)) != 0, "Timer-match FUZZ_FIRED flag not set!"
+
+
+# =============================================================================
+# MK4: DPLL Corners (Prop Nudge Gain/Sign, Ki Trim Feed & +/- Sat Clamps,
+#      Manchester Lock Window & Sample Phase, Edge-Fall Polarity, EOF, Queue Ptr)
+# =============================================================================
+@cocotb.test()
+async def test_mk04_dpll_corners(dut):
+    host = await reset_dut(dut)
+
+    def _s16(v: int) -> int:
+        return v - 0x10000 if (v & 0x8000) else v
+
+    # 1. Verify DPLL_START_FALL starts ONLY on falling edge 1->0, not rising edge 0->1
+    dut.uio_ext_oe.value = 0x03
+    dut.uio_ext_val.value = 0x02  # pin_p(0)=0, pin_n(1)=1
+    await ClockCycles(dut.clk, 6)
+    await host.write(D.dpll_csr(0, 1), 1638)
+    await host.write(D.dpll_csr(0, 2), (0 << 0) | (1 << 4) | (3 << 8) | (1 << 12))
+    # en=1, diff_en=1, start_mode=FALL(2), kp_shift=0, ki_en=0
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 2) | (D.DPLL_START_FALL << 3))
+    await ClockCycles(dut.clk, 4)
+    # Rising edge 0->1 must NOT start DPLL0
+    dut.uio_ext_val.value = 0x01
+    await ClockCycles(dut.clk, 6)
+    st_rise = await host.read(D.dpll_csr(0, 4))
+    assert (st_rise & 1) == 0, f"DPLL_START_FALL started on rising edge! STAT=0x{st_rise:04X}"
+    # Falling edge 1->0 MUST start DPLL0
+    dut.uio_ext_val.value = 0x02
+    await ClockCycles(dut.clk, 6)
+    st_fall = await host.read(D.dpll_csr(0, 4))
+    assert (st_fall & 1) == 1, f"DPLL_START_FALL failed to start on falling edge! STAT=0x{st_fall:04X}"
+
+    # 2. Proportional nudge gain & sign check (kills DPLL_PROP_NUDGE_OFF & DPLL_PROP_NUDGE_INV)
+    #    Freeze cfg_step=0, preload phase=0x2000 (early -> prop_nudge = +0x1000), trigger 1 edge ->
+    #    phase MUST drop from 0x2000 to 0x1000! (OFF keeps 0x2000; INV jumps to 0x3000!)
+    await host.write(D.dpll_csr(0, 1), 0)  # cfg_step=0 so only prop_nudge moves phase
+    await host.write(D.dpll_csr(0, 3), 0x2000)
+    await ClockCycles(dut.clk, 2)
+    dut.uio_ext_val.value = 0x01  # trigger 1 edge
+    await ClockCycles(dut.clk, 6)
+    ph_after = await host.read(D.dpll_csr(0, 3))
+    assert ph_after == 0x1000, f"Proportional nudge failed: expected 0x1000, got 0x{ph_after:04X}"
+
+    # 3. Integral frequency trim feed into eff_step_r + positive & negative 10-bit saturation clamps
+    #    Use ki_en=1, ki_shift=3 (+/-8 per edge), cfg_step=0x0400 (1024).
+    #    Drive 70 edges with phase forced to 0xF000 (late) -> trim saturates at +511 (0x01FF).
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 11) | (1 << 2) | (D.DPLL_START_FREE << 3) | (1 << 7) | (3 << 8))
+    await host.write(D.dpll_csr(0, 1), 0x0400)
+    await ClockCycles(dut.clk, 6)
+    # Rapidly force phase=0xF000 (late) via direct edges at 60 MHz? Use FREE mode with step=0 so phase stays at 0xF000!
+    await host.write(D.dpll_csr(0, 1), 0)
+    await host.write(D.dpll_csr(0, 3), 0xF000)
+    # Wait: eff_step_r = cfg_step + trim_sext moves phase when trim != 0; toggle every 2 cycles while keeping phase in late half [0xC000..0xFFFF]
+    # Even cleaner: set cfg_step=0, kp_shift=3 (nudge=1/16) and toggle every 2 clks -> phase starts 0xE000, stays late for 65 edges until trim saturates!
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 11) | (1 << 2) | (D.DPLL_START_FREE << 3) | (3 << 5) | (1 << 7) | (3 << 8))
+    await host.write(D.dpll_csr(0, 1), 0x0000)
+    await ClockCycles(dut.clk, 4)
+    # Push trim to +511 by setting phase=0xB800 (inside +/-0x6000 window) and toggling 10x across 8 blocks (80*8=640 > 511)
+    cur_v = 0x01
+    for _ in range(8):
+        await host.write(D.dpll_csr(0, 3), 0xB800)
+        for _ in range(10):
+            cur_v ^= 0x03
+            dut.uio_ext_val.value = cur_v
+            await RisingEdge(dut.clk)
+    trim_pos = _s16(await host.read(D.dpll_csr(0, 5)))
+    assert trim_pos == 511, f"DPLL positive trim saturation failed: got {trim_pos} (expected +511)"
+
+    # Verify eff_step_r actually adds trim_sext (kills DPLL_KI_TRIM_FREEZE):
+    # cfg_step=0, trim=+511 -> with no edges, phase MUST advance by +511 per cycle!
+    ph_t0 = await host.read(D.dpll_csr(0, 3))
+    await ClockCycles(dut.clk, 10)
+    ph_t1 = await host.read(D.dpll_csr(0, 3))
+    assert ph_t1 != ph_t0, f"DPLL freq_trim did not feed eff_step_r! phase stuck at 0x{ph_t0:04X}"
+
+    # Push trim to -512 (early: phase=0x4800 inside +/-0x6000 window)
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 11) | (1 << 2) | (D.DPLL_START_FREE << 3) | (3 << 5) | (1 << 7) | (3 << 8))
+    await host.write(D.dpll_csr(0, 1), 0x0000)
+    await ClockCycles(dut.clk, 4)
+    for _ in range(8):
+        await host.write(D.dpll_csr(0, 3), 0x4800)
+        for _ in range(10):
+            cur_v ^= 0x03
+            dut.uio_ext_val.value = cur_v
+            await RisingEdge(dut.clk)
+    trim_neg = _s16(await host.read(D.dpll_csr(0, 5)))
+    assert trim_neg == -512, f"DPLL negative trim saturation failed: got {trim_neg} (expected -512)"
+
+    # 4. Differential EOF detection (kills DPLL_EOF_THRESH_OFF)
+    dut.uio_ext_val.value = 0x00  # SE0 (pin_p == pin_n)
+    await ClockCycles(dut.clk, 10)
+    st_eof = await host.read(D.dpll_csr(0, 4))
+    assert (st_eof & (1 << 2)) != 0, f"DPLL differential EOF failed to assert: STAT=0x{st_eof:04X}"
+
+    # 5. Manchester lock window +/-0x4000 (kills DPLL_MANCH_WIN_OFF) + sample phase 0x4000 (kills DPLL_MANCH_SAMP_PHASE)
+    #    + Sample queue read pointer q_rp increment (kills DPLL_Q_POP_PTR_FREEZE)
+    dut.uio_ext_val.value = 0x01
+    await ClockCycles(dut.clk, 6)
+    await host.write(D.dpll_csr(0, 1), 0)
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 11) | (1 << 1) | (1 << 2) | (D.DPLL_START_FREE << 3))
+    await ClockCycles(dut.clk, 4)
+    # Place phase at 0x8000 (bit boundary, outside Manchester +/-0x4000 window) and toggle pin -> edge_cnt MUST stay 0!
+    await host.write(D.dpll_csr(0, 3), 0x8000)
+    dut.uio_ext_val.value = 0x02
+    await ClockCycles(dut.clk, 6)
+    st_mw = await host.read(D.dpll_csr(0, 4))
+    assert ((st_mw >> 8) & 0xFF) == 0, f"Manchester ignored +/-0x4000 lock window! edge_cnt={(st_mw >> 8) & 0xFF}"
+
+    # Verify Manchester samples specifically at phase 0x4000 crossing (not 0x8000!):
+    # Preload phase=0x3800 with cfg_step=0x0010 -> during next SPI write (~420 clks) phase advances
+    # by ~0x1A00 to ~0x5200 (crosses 0x4000 ONCE -> q_cnt==1; stays well below 0x8000 -> mutant gets q_cnt==0!)
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 11) | (1 << 1) | (1 << 2) | (D.DPLL_START_FREE << 3))
+    await host.write(D.dpll_csr(0, 3), 0x3800)
+    await host.write(D.dpll_csr(0, 1), 0x0010)
+    await host.write(D.dpll_csr(0, 1), 0x0000)
+    st_ms = await host.read(D.dpll_csr(0, 4))
+    assert ((st_ms >> 4) & 0x7) == 1, f"Manchester did not sample on 0x4000 crossing! STAT=0x{st_ms:04X}"
+
+    # Stream 8 Manchester bits (0xA5 = 10100101 LSB-first) into DPLL0 -> Thread 0 pops via wait_dpll
+    dut.uio_ext_val.value = 0x00
+    await ClockCycles(dut.clk, 8)
+    p_m = V02Asm()
+    p_m.set_x(7)
+    p_m.label("mloop")
+    p_m.insn(flow="WAIT_DPLL", imm=0, rx="SAMP_L0")
+    p_m.jnz_x("mloop")
+    p_m.halt()
+    await host.set_wheel([0, 0, 0, 0])
+    await host.load_program(0, p_m)
+    await host.write(D.thr_csr(0, D.T_SHIFT), (7 << 0) | (7 << 4) | (1 << 8) | (1 << 10))
+    await host.write(D.thr_csr(0, D.T_LANEIN0), D.LANE_DPLL0_BIT)
+    await host.write(D.thr_csr(0, D.T_PC_CFG), 0)
+    await host.write(D.dpll_csr(0, 1), 10923)
+    await host.write(D.dpll_csr(0, 0), (1 << 0) | (1 << 11) | (1 << 1) | (1 << 2) | (D.DPLL_START_CARRIER << 3))
+    await host.write(D.csr_addr(D.G_CTRL), 0x0001)
+    await ClockCycles(dut.clk, 6)
+    exp_byte = 0xA5
+    for bi in range(8):
+        b = (exp_byte >> bi) & 1
+        # Half 0: 1-b; Half 1: b (3 clks each)
+        p0, n0 = 1 - b, b
+        dut.uio_ext_val.value = (p0 << 0) | (n0 << 1)
+        await ClockCycles(dut.clk, 3)
+        p1, n1 = b, 1 - b
+        dut.uio_ext_val.value = (p1 << 0) | (n1 << 1)
+        await ClockCycles(dut.clk, 3)
+    # Allow final bit to clear 2-FF pin synchronizer before dropping carrier to SE0
+    await ClockCycles(dut.clk, 4)
+    dut.uio_ext_val.value = 0x00
+    await ClockCycles(dut.clk, 40)
+    lv_m = await host.read(D.thr_csr(0, D.T_TXDATA))
+    assert (lv_m & 0x7) >= 1, f"Manchester DPLL did not push recovered byte! lvls=0x{lv_m:04X}"
+    got_byte = await host.read(D.thr_csr(0, D.T_RXDATA)) & 0xFF
+    assert got_byte == exp_byte, f"Manchester decode / queue pop mismatch: got 0x{got_byte:02X} != 0x{exp_byte:02X}"
+
+
+# =============================================================================
+# MK5: Ext 1 Pin Glitch Filter Corners (Reset Bypass, Bypass Mux, Maj3 Voter
+#      & Term Drop, Deglitch Threshold & <2 Clamp, Glitch Counter & W1C Flags)
+# =============================================================================
+@cocotb.test()
+async def test_mk05_ext1_corners(dut):
+    host = await reset_dut(dut)
+
+    # 1. Reset default of EXT1_BYPASS MUST be 0x1FFF (kills EXT1_RST_BYPASS_ZERO)
+    byp_rst = await host.read(D.csr_addr(D.EXT1_BYPASS))
+    assert byp_rst == 0x1FFF, f"EXT1_BYPASS reset default expected 0x1FFF, got 0x{byp_rst:04X}"
+
+    dut.uio_ext_oe.value = 0x01
+    dut.uio_ext_val.value = 0x01  # idle HIGH on uio[0]
+    await ClockCycles(dut.clk, 8)
+
+    # 2. Majority-3 ONLY (degl_en=0, maj3_en=1, bypass=0) on uio[0]:
+    #    1-cycle LOW spike on HIGH line hits (pin_in=1, sr1=0, sr2=1) -> ONLY (pin_in & sr2) keeps output HIGH!
+    await host.write(D.csr_addr(D.EXT1_MAJ3_EN), 0x0001)
+    await host.write(D.csr_addr(D.EXT1_DEGL_EN), 0x0000)
+    await host.write(D.csr_addr(D.EXT1_BYPASS), 0x1FFE)
+    await host.write(D.csr_addr(D.EXT1_GLITCH_CNT), 0)
+    await host.write(D.csr_addr(D.EXT1_GLITCH_FLG), 0x1FFF)
+    await ClockCycles(dut.clk, 4)
+
+    # Watch filtered uio_filt[0] during a 1-cycle LOW spike
+    saw_low = False
+    dut.uio_ext_val.value = 0x00
+    await RisingEdge(dut.clk)
+    dut.uio_ext_val.value = 0x01
+    for _ in range(8):
+        await RisingEdge(dut.clk)
+        if (int(dut.user_project.uio_filt.value) & 1) == 0:
+            saw_low = True
+    assert not saw_low, "Ext 1 Maj3 failed to reject 1-cycle LOW spike on uio[0]!"
+
+    # Verify diagnostic glitch counter incremented & sticky flag set + W1C works
+    gcnt = await host.read(D.csr_addr(D.EXT1_GLITCH_CNT))
+    gflg = await host.read(D.csr_addr(D.EXT1_GLITCH_FLG))
+    assert gcnt >= 1, f"Ext 1 glitch_cnt did not increment: {gcnt}"
+    assert (gflg & 1) == 1, f"Ext 1 sticky glitch flag not set: 0x{gflg:04X}"
+    await host.write(D.csr_addr(D.EXT1_GLITCH_FLG), 0x0001)
+    gflg_clr = await host.read(D.csr_addr(D.EXT1_GLITCH_FLG))
+    assert (gflg_clr & 1) == 0, f"Ext 1 sticky glitch W1C failed: 0x{gflg_clr:04X}"
+
+    # 3. Deglitcher ONLY (maj3_en=0, degl_en=1, thresh[0]=4): 2-cycle LOW spike MUST be rejected!
+    await host.write(D.csr_addr(D.EXT1_MAJ3_EN), 0x0000)
+    await host.write(D.csr_addr(D.EXT1_DEGL_EN), 0x0001)
+    await host.write(D.csr_addr(D.EXT1_THRESH0), 4)
+    await ClockCycles(dut.clk, 4)
+    saw_low2 = False
+    dut.uio_ext_val.value = 0x00
+    await ClockCycles(dut.clk, 2)
+    dut.uio_ext_val.value = 0x01
+    for _ in range(8):
+        await RisingEdge(dut.clk)
+        if (int(dut.user_project.uio_filt.value) & 1) == 0:
+            saw_low2 = True
+    assert not saw_low2, "Ext 1 deglitcher (thresh=4) failed to reject 2-cycle LOW spike!"
+
+    # 4. Deglitcher <2 clamp: set thresh[0]=0 -> clamps to 2 (2-cycle pulse MUST pass; without clamp eff_th_m1=7 blocks it!)
+    await host.write(D.csr_addr(D.EXT1_THRESH0), 0)
+    await ClockCycles(dut.clk, 4)
+    dut.uio_ext_val.value = 0x00
+    await ClockCycles(dut.clk, 3)  # 3 cycles LOW -> must propagate through clamped thresh=2!
+    saw_pass = False
+    for _ in range(4):
+        await RisingEdge(dut.clk)
+        if (int(dut.user_project.uio_filt.value) & 1) == 0:
+            saw_pass = True
+    dut.uio_ext_val.value = 0x01
+    assert saw_pass, "Ext 1 deglitcher thresh=0 (<2 clamp to 2) failed to pass 3-cycle pulse!"
+
+
+# =============================================================================
+# MK6: Ext 2 Crossbar & Dual-Channel DMA Corners (Routing Mask, W1C, START,
+#      TRAP, WAKE_DMA Kick, RR Arb, TX/RX Addr Inc, Rem Dec, Done Flag)
+# =============================================================================
+@cocotb.test()
+async def test_mk06_ext2_corners(dut):
+    host = await reset_dut(dut)
+    await host.set_wheel([0, 1, 2, 3])
+
+    # 1. Crossbar actions: SW evt bit 0 -> T1 (WAKE_DMA), T2 (START), T3 (TRAP) + armed DMA CH0 kick
+    p1 = V02Asm()
+    p1.insn(flow="EVT", imm=(1 << 9))  # wait_evt
+    p1.set_x(0x11)
+    p1.halt()
+
+    p2 = V02Asm()
+    p2.set_x(0x22)
+    p2.halt()
+
+    p3 = V02Asm()
+    p3.label("spin")
+    p3.jmp("spin")
+    p3.label("trapped")
+    p3.set_x(0x33)
+    p3.halt()
+
+    await host.load_program(1, p1)
+    await host.load_program(2, p2)
+    await host.load_program(3, p3)
+    await host.write(D.thr_csr(1, D.T_PC_CFG), 0)
+    await host.write(D.thr_csr(2, D.T_PC_CFG), 0)
+    await host.write(D.thr_csr(3, D.T_PC_CFG), (p3.labels["trapped"] << 8) | 0)
+
+    # Load 2 distinct words in SRAM #3 [0x000..0x001] and arm DMA CH0 on xbar kick -> T0 TX FIFO
+    await host.write(D.BE_SRAM_BASE + 0x000, [0xCAFE, 0xBABE])
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), 0x000)
+    await host.write(D.csr_addr(D.EXT2_DMA_LEN), 2)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), (1 << 0) | (1 << 7))  # start=1, xbar_trig_en=1, DIR=0, tid=0
+
+    # Route src0 -> T1(nib1), T2(nib2), T3(nib3)
+    route = (0x1 << 4) | (0x1 << 8) | (0x1 << 12)
+    act = (D.EXT2_ACT_WAKE_DMA << 6) | (D.EXT2_ACT_START << 8) | (D.EXT2_ACT_TRAP << 10)
+    await host.write(D.csr_addr(D.EXT2_XBAR_ROUTE), route)
+    await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), act)
+
+    # Start T1 & T3 (leave T2 stopped)
+    await host.write(D.csr_addr(D.G_CTRL), (1 << 1) | (1 << 3))
+    await ClockCycles(dut.clk, 16)
+    # Trigger SW event bit 0!
+    await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), act | 0x0001)
+    await ClockCycles(dut.clk, 40)
+
+    assert await host.read(D.thr_csr(1, D.T_XREG)) == 0x11, "Ext 2 XBAR WAKE failed for T1"
+    assert await host.read(D.thr_csr(2, D.T_XREG)) == 0x22, "Ext 2 XBAR START failed for T2"
+    assert await host.read(D.thr_csr(3, D.T_XREG)) == 0x33, "Ext 2 XBAR TRAP failed for T3"
+
+    d0_st = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
+    assert (d0_st & (1 << 14)) != 0 and (d0_st & 0x3FF) == 2, f"Ext 2 XBAR WAKE_DMA kick/done failed: 0x{d0_st:04X}"
+    assert await host.read(D.csr_addr(D.EXT2_DMA_CUR_ADDR)) == 2, "DMA CH0 TX cur_addr did not increment"
+
+    # Verify XBAR_STAT doorbells set & W1C clear
+    xst = await host.read(D.csr_addr(D.EXT2_XBAR_STAT))
+    assert (xst & 0x000E) == 0x000E, f"Expected doorbells 1,2,3 set: 0x{xst:04X}"
+    await host.write(D.csr_addr(D.EXT2_XBAR_STAT), 0x000E)
+    assert (await host.read(D.csr_addr(D.EXT2_XBAR_STAT)) & 0x000E) == 0, "XBAR_STAT W1C clear failed"
+
+    # 2. Simultaneous Dual-Channel DMA (CH0 SRAM->T0 TX, CH1 T1 RX->SRAM) with 4 distinct words
+    #    Drain T0 TX FIFO first via reset
+    host = await reset_dut(dut)
+    await host.set_wheel([0, 1, 2, 3])
+    words4 = [0x1234, 0x5678, 0x9ABC, 0xDEF0]
+    await host.write(D.BE_SRAM_BASE + 0x010, words4)
+    await host.write(D.BE_SRAM_BASE + 0x020, [0] * 4)
+
+    tx4 = V02Asm()
+    tx4.label("tx_pull")
+    tx4.insn(flow="PULL_WAIT", oe="L0_DRV", ss="L1_0")
+    tx4.label("tx_word")
+    tx4.rpt(body_len=2, count=16)
+    tx4.insn(tx="TSR", ss="L1_0")
+    tx4.insn(ss="L1_1")
+    tx4.jflag("TSR_HAS", "tx_word")
+    tx4.jmp("tx_pull", ss="L1_0")
+
+    rx4 = V02Asm()
+    rx4.label("rx_loop")
+    rx4.wait("EDGE_RISE", 1, rx="SAMP_L0")
+    rx4.jmp("rx_loop")
+
+    await host.load_program(0, tx4)
+    await host.load_program(1, rx4)
+    await host.write(D.thr_csr(0, D.T_SHIFT), (15 << 0) | (15 << 4) | (1 << 9))
+    await host.write(D.thr_csr(0, D.T_DIV), 1)
+    await host.write(D.thr_csr(1, D.T_SHIFT), (15 << 0) | (15 << 4) | (1 << 10))
+    await host.write(D.thr_csr(1, D.T_LANEIN0), (1 << 8) | 0)
+    await host.write(D.csr_addr(D.PINSEL_BASE + 0), D.pinsel_val(1, 0, 0))
+    await host.write(D.csr_addr(D.PINSEL_BASE + 1), D.pinsel_val(1, 0, 1))
+
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), 0x010)
+    await host.write(D.csr_addr(D.EXT2_DMA_LEN), 4)
+    await host.write(D.csr_addr(D.EXT2_DMA1_BASE), 0x020)
+    await host.write(D.csr_addr(D.EXT2_DMA1_LEN), 4)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL),  (1 << 0) | (0 << 2) | (0 << 3))
+    await host.write(D.csr_addr(D.EXT2_DMA1_CTRL), (1 << 0) | (1 << 2) | (1 << 3))
+    await host.write(D.csr_addr(D.G_CTRL), 0x0003)
+    await ClockCycles(dut.clk, 1400)
+
+    s0 = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
+    s1 = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
+    assert (s0 & (1 << 14)) != 0 and (s0 & 0x3FF) == 4, f"DMA CH0 dual-ch failed: 0x{s0:04X}"
+    assert (s1 & (1 << 14)) != 0 and (s1 & 0x3FF) == 4, f"DMA CH1 dual-ch failed: 0x{s1:04X}"
+    assert await host.read(D.csr_addr(D.EXT2_DMA1_CUR_ADDR)) == 0x024, "DMA CH1 RX cur_addr did not increment"
+    got4 = await host.read(D.BE_SRAM_BASE + 0x020, 4)
+    assert got4 == words4, f"Dual-channel DMA payload mismatch: {[hex(x) for x in got4]}"
+
+
+# =============================================================================
+# MK7: Ext 3 Auto-Fuzzer Corners (Trig Mask, AND Trig-All, Exact Delay,
+#      BITFLIP Polarity, FORCE_Z OE, Stretch-Sync, LA Fault Trigger, Auto-Rearm)
+# =============================================================================
+@cocotb.test()
+async def test_mk07_ext3_corners(dut):
+    host = await reset_dut(dut)
+
+    # Route T0 lane 0 -> uio[0] driving out=1, oe=1
+    await host.write(D.thr_csr(0, D.T_LANECFG), (1 << 8) | (1 << 4))
+    await host.write(D.csr_addr(D.PINSEL_BASE + 0), D.pinsel_val(1, 0, 0))
+    dut.uio_ext_oe.value = (1 << 4) | (1 << 5)
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 6)
+
+    # CLC0 fires when uio[4]==1; CLC1 fires when uio[5]==1
+    lut_hi = D.make_lut4(lambda i0, _1, _2, _3: i0 == 1)
+    await host.write(D.clc_csr(0, 0), [lut_hi, D.CLC_UIO4, 1 | (1 << 1)])
+    await host.write(D.clc_csr(1, 0), [lut_hi, D.CLC_UIO5, 1 | (1 << 1)])
+
+    # Arm RLE LA triggered by CLC/TCAM/Ext3 fault event; disable CLC0/1 firing LA directly?
+    # Note: u_la_fuzz sees `(|clc_fire) | tcam_trap_en | ext3_la_trig`. To isolate `ext3_la_trig`
+    # cleanly without clc_fire triggering LA early, use TCAM Rule 0 (no trap!) as Ext3 trigger for LA check!
+    # First test trig_all=1 (AND mode on CLC0 & CLC1) + auto_rearm (max_shots=2) + BITFLIP + exact delay=6!
+    await host.write(D.csr_addr(D.EXT3_TRIG_MASK), (1 << 6) | (1 << 7))  # CLC0 & CLC1
+    await host.write(D.csr_addr(D.EXT3_PIN_MASK), (2 << 8) | (1 << 0))   # max_shots=2, uio[0]
+    await host.write(D.csr_addr(D.EXT3_DELAY), 6)
+    await host.write(D.csr_addr(D.EXT3_WIDTH), (2 << 8) | 4)             # holdoff=2, width=4
+    ctrl_a = (
+        (1 << 0)                           # arm
+        | (1 << 2)                         # auto_rearm=1
+        | (D.EXT3_FMODE_BITFLIP << 4)
+        | (1 << 10)                        # trig_all=1 (AND mode!)
+    )
+    await host.write(D.csr_addr(D.EXT3_CTRL), ctrl_a)
+
+    # Drive ONLY uio[4]=1 (CLC0 only) -> MUST NOT fire in trig_all=1 mode!
+    dut.uio_ext_val.value = 1 << 4
+    await ClockCycles(dut.clk, 10)
+    st_only1 = await host.read(D.csr_addr(D.EXT3_STAT))
+    assert (st_only1 & (1 << 15)) != 0 and (st_only1 & 0xFF) == 0, (
+        f"Ext 3 fired on partial trigger in trig_all=1 mode! STAT=0x{st_only1:04X}"
+    )
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 6)
+
+    # Drive BOTH uio[4]=1 & uio[5]=1 -> measure exact delay=6 and verify BITFLIP inverts 1->0!
+    fire_cyc = None
+    low_cycs = []
+
+    async def obs_a():
+        nonlocal fire_cyc
+        for cyc in range(40):
+            await RisingEdge(dut.clk)
+            if fire_cyc is None and (int(dut.user_project.clc_fire.value) & 0x3) == 0x3:
+                fire_cyc = cyc
+            if (int(dut.uio_out.value) & 1) == 0:
+                low_cycs.append(cyc)
+
+    ot = cocotb.start_soon(obs_a())
+    dut.uio_ext_val.value = (1 << 4) | (1 << 5)
+    await ot
+    dut.uio_ext_val.value = 0
+    await ClockCycles(dut.clk, 8)
+    assert fire_cyc is not None and len(low_cycs) == 4, f"Ext 3 BITFLIP failed: fire={fire_cyc}, low={low_cycs}"
+    assert (low_cycs[0] - fire_cyc) == 7, f"Ext 3 exact delay mismatch: {low_cycs[0] - fire_cyc} != 7 (delay=6)"
+
+    # Trigger 2nd shot to verify auto_rearm -> shots_fired == 2!
+    dut.uio_ext_val.value = (1 << 4) | (1 << 5)
+    await ClockCycles(dut.clk, 20)
+    dut.uio_ext_val.value = 0
+    st_r2 = await host.read(D.csr_addr(D.EXT3_STAT))
+    assert (st_r2 & 0xFF) == 2, f"Ext 3 auto_rearm failed to reach 2 shots: STAT=0x{st_r2:04X}"
+
+    # 2. Verify Ext 3 LA_TRIG_ON_FAULT isolated (using TCAM Rule 0 with NO trap & CLCs disabled!)
+    await host.write(D.clc_csr(0, 2), 0)
+    await host.write(D.clc_csr(1, 2), 0)
+    await host.write(D.tcam_csr(0, 0), [(1 << 4), (1 << 4), D.pack_tcam_act(en=1)])
+    await host.write(D.csr_addr(D.TCAM_CTRL), 0x0039)
+    await host.write(D.csr_addr(D.LA_CTRL), (1 << 0) | (1 << 3) | (1 << 4))  # arm, trig_en, trig_clc
+    await host.write(D.csr_addr(D.EXT3_TRIG_MASK), 1 << 0)  # TCAM Rule 0
+    await host.write(D.csr_addr(D.EXT3_PIN_MASK), (1 << 8) | (1 << 0))
+    await host.write(D.csr_addr(D.EXT3_DELAY), 4)
+    await host.write(D.csr_addr(D.EXT3_WIDTH), 4)
+    await host.write(
+        D.csr_addr(D.EXT3_CTRL),
+        (1 << 0) | (D.EXT3_FMODE_FORCE_Z << 4) | (D.EXT3_LATRIG_ON_FAULT << 7),
+    )
+
+    # Fire TCAM Rule 0 -> check BOTH FORCE_Z (uio_oe[0]==0 for 4 clks) AND LA triggered!
+    hiz_cnt = 0
+    dut.uio_ext_val.value = 1 << 4
+    for _ in range(25):
+        await RisingEdge(dut.clk)
+        if (int(dut.uio_oe.value) & 1) == 0:
+            hiz_cnt += 1
+    dut.uio_ext_val.value = 0
+    assert hiz_cnt == 4, f"Ext 3 FORCE_Z failed: expected 4 Hi-Z cycles, got {hiz_cnt}"
+    la_st = await host.read(D.csr_addr(D.LA_STAT))
+    assert (la_st & (1 << 11)) != 0, f"Ext 3 LA_TRIG_ON_FAULT did not trigger LA! LA_STAT=0x{la_st:04X}"
+    await host.write(D.csr_addr(D.LA_CTRL), 1 << 1)
+
+    # 3. Verify stretch_sync=1 holds in ST_WAIT_SYNC while uio[1]==1 (kills EXT3_STRETCH_SYNC_OFF)
+    dut.uio_ext_oe.value = 0
+    dut.uio_ext_low.value = 0  # uio[1] pulled HIGH
+    await ClockCycles(dut.clk, 6)
+    await host.write(D.csr_addr(D.EXT3_TRIG_MASK), 0)
+    await host.write(D.csr_addr(D.EXT3_PIN_MASK), (1 << 8) | (1 << 1))
+    await host.write(D.csr_addr(D.EXT3_DELAY), 0)
+    await host.write(D.csr_addr(D.EXT3_WIDTH), 4)
+    ctrl_s = (1 << 0) | (D.EXT3_FMODE_CLK_STRETCH << 4) | (1 << 11)
+    await host.write(D.csr_addr(D.EXT3_CTRL), ctrl_s)
+    await host.write(D.csr_addr(D.EXT3_CTRL), (ctrl_s & ~1) | (1 << 9))  # sw_trig without re-arming!
+    await ClockCycles(dut.clk, 6)
+    st_sync = await host.read(D.csr_addr(D.EXT3_STAT))
+    assert (st_sync & (1 << 11)) != 0 and (int(dut.uio_oe.value) & 2) == 0, (
+        f"Ext 3 stretch_sync failed to wait for SCL low! STAT=0x{st_sync:04X}"
+    )
+    dut.uio_ext_low.value = 1 << 1
+    await ClockCycles(dut.clk, 12)
+    st_sdone = await host.read(D.csr_addr(D.EXT3_STAT))
+    assert (st_sdone & (1 << 12)) != 0, f"Ext 3 stretch_sync did not finish after SCL low: STAT=0x{st_sdone:04X}"
+
