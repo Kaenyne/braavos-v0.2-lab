@@ -2,6 +2,29 @@
 
 Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles, 60 MHz).
 
+## v0.3.0-alpha.1 (2026-12-26)
+
+- **Continuous hardware clock recovery (2x fractional phase-nudge DPLLs):** Added
+  `v02/rtl/braavos_v02_dpll.v` (CSRs `0x140..0x14F`, `FLOW_WAIT_DPLL = 0xE`) with 16-bit
+  fractional phase accumulator, signed 10-bit integral frequency trim, proportional phase nudge,
+  NRZ/NRZI and Manchester windowing, and 4-bit sample queues mapped into `src_vec[31:24]`.
+  Verified live on 64-byte (512-bit) drifting 10BASE-T Ethernet (+/-1.5% and +500 ppm w/ non-zero
+  initial phase, HW CRC-32 `0x68E54A06`, 0 bit slips) and 32-byte stuffed USB 1.1 LS NRZI
+  (+/-1.5% drift = 4.58 bit periods accumulated, 17 stuff bits stripped, HW CRC-16 `0xB001`).
+- **Integrated silicon extensions in `braavos_v02_top.v`:** Wired `ext1_pin_glitch_filter.v`
+  (13-pin Majority-3 voter + deglitcher, 0-cycle default bypass), `ext2_thread_xbar_dma.v`
+  (1-cycle 4x4 thread event crossbar + dual-channel autonomous FIFO/SRAM burst DMA), and
+  `ext3_tcam_auto_fuzzer.v` (TCAM/CLC-triggered delayed compliance fuzzer + simultaneous RLE LA
+  trigger). Full-chip Yosys synthesis: `46,040` cells (0 latches, ~`66.9%` calibrated 8x4 die
+  incl. 4x SRAMs), `34` CMOS / `72` NAND max depth (`-4` CMOS vs. v0.1), `4` CMOS code-SRAM
+  `A_MEN`, 0 Verilator `-Wall` and 0 Icarus `-g2005 -Wall` warnings.
+- **5-pass VLIW Protocol Compiler (`v02/compiler/`):** Built zero-dependency `.bproto` frontend,
+  automatic TDM wheel/divider solver, dependence-DAG VLIW bundle packer, compile-time static
+  timing and open-drain safety verifier, boolean Pin-CLC LUT4 + TCAM synthesizer, and unified
+  `rp2350_loader.py` image backend. Cuts source size by 2.41x and packs 8.4% fewer VLIW words
+  than hand-written assembly across 6 protocols (`31/31` unit & negative-check tests + `7/7`
+  live closed-loop RTL simulations passing).
+
 ## v0.2.0-rc.2 (2026-12-25)
 
 - **RTL lint and CI alignment:** Resolved all Verilator (`-Wall -Wno-DECLFILENAME`) and Icarus

@@ -39,6 +39,10 @@ jobs:
             v02/rtl/braavos_v02_barrel_core.v \
             v02/rtl/braavos_v02_pin_fe.v \
             v02/rtl/braavos_v02_la_fuzzer.v \
+            v02/rtl/braavos_v02_dpll.v \
+            v02/rtl/ext1_pin_glitch_filter.v \
+            v02/rtl/ext2_thread_xbar_dma.v \
+            v02/rtl/ext3_tcam_auto_fuzzer.v \
             src/braavos_host_spi.v \
             src/braavos_fifo.v \
             src/braavos_crc.v \
@@ -50,6 +54,10 @@ jobs:
             v02/rtl/braavos_v02_barrel_core.v \
             v02/rtl/braavos_v02_pin_fe.v \
             v02/rtl/braavos_v02_la_fuzzer.v \
+            v02/rtl/braavos_v02_dpll.v \
+            v02/rtl/ext1_pin_glitch_filter.v \
+            v02/rtl/ext2_thread_xbar_dma.v \
+            v02/rtl/ext3_tcam_auto_fuzzer.v \
             src/braavos_host_spi.v \
             src/braavos_fifo.v \
             src/braavos_crc.v \
@@ -61,24 +69,31 @@ jobs:
             exit 1
           fi
 
-      - name: Run v0.2 cocotb RTL suites (core, protocols, novel)
+      - name: Run v0.2 cocotb RTL suites (core, protocols, novel, dpll_ext, compiler)
         shell: bash
         run: |
           cd v02/test
           make clean
-          make
+          make WAVES=0
           python -m cocotb_tools.check_results results.xml
-          make protocols
+          make protocols WAVES=0
           python -m cocotb_tools.check_results results.xml
-          make novel
+          make novel WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          make dpll_ext WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          cd ../compiler
+          make clean
+          make WAVES=0
           python -m cocotb_tools.check_results results.xml
 
-      - name: Run Python unit & physical floorplan/PDN tests
+      - name: Run Python unit, compiler & physical floorplan/PDN tests
         shell: bash
         run: |
           pytest -v \
             v02/sw/test_v02_asm.py \
             v02/sw/test_rp2350_loader.py \
+            v02/compiler/test_compiler_unit.py \
             v02/physical/test_pdn_v02.py \
             v02/physical/test_parse_librelane_summary.py
           python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
