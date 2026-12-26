@@ -1,0 +1,50 @@
+[06:49:21] WARNING  [OpenROAD.GeneratePDN] [PSM-0039] Unconnected    flow.py:694
+                    instance u_core.u_code_sram_lo/VDD! at location             
+                    (121.760um, 160.456um). (and 9 similar warnings)            
+[06:49:21] WARNING  [OpenROAD.GeneratePDN] Grid check for VPWR       flow.py:694
+                    failed: PSM-0069 (and 4 similar warnings)                   
+[06:49:21] WARNING  [OpenROAD.GlobalPlacement] [GRT-0281] Net clk    flow.py:694
+                    has a large fanout of 4216 terminals.                       
+[06:49:21] WARNING  [Checker.PowerGridViolations] 12351 power grid   flow.py:694
+                    violations (as reported by OpenROAD PSM- you may            
+                    ignore these if LVS passes) found.                          
+[06:49:21] WARNING  [OpenROAD.DetailedRouting] [DRT-0349]            flow.py:694
+                    LEF58_ENCLOSURE with no CUTCLASS is not                     
+                    supported. Skipping for layer Cont (and 13                  
+                    similar warnings)                                           
+[06:49:21] WARNING  [Checker.WireLength] Threshold for               flow.py:694
+                    Threshold-surpassing long wires is not set. The             
+                    checker will be skipped.                                    
+[06:49:21] WARNING  [Project.IRDropReport] 'VSRC_LOC_FILES' was not  flow.py:694
+                    given a value, which may make the results of IR             
+                    drop analysis inaccurate. If you are not                    
+                    integrating a top-level chip for manufacture,               
+                    you may ignore this warning, otherwise, see the             
+                    documentation for 'VSRC_LOC_FILES'.                         
+[06:49:21] WARNING  [Project.IRDropReport] [ORD-2056] The following  flow.py:694
+                    22 liberty cell(s) do not have LEF masters and              
+                    will be marked as dont-use:                                 
+[06:49:21] WARNING  [Checker.IllegalOverlap] 78 Magic Illegal        flow.py:694
+                    Overlap errors found.                                       
+[06:49:21] WARNING  [Checker.MaxSlewViolations] Max Slew violations  flow.py:694
+                    found in the following corners:                             
+                    * nom_fast_1p32V_m40C                                       
+                    * nom_slow_1p08V_125C                                       
+                    * nom_typ_1p20V_25C                                         
+[06:49:21] WARNING  [Misc.ReportManufacturability]                   flow.py:694
+                    klayout__drc_error__count not reported.                     
+                    KLayout.DRC may have been skipped.                          
+[06:49:21] WARNING  [Misc.ReportManufacturability]                   flow.py:694
+                    magic__drc_error__count not reported. Magic.DRC             
+                    may have been skipped.                                      
+[06:49:21] ERROR    The following error was encountered while    __main__.py:189
+                    running the flow:                                           
+                    One or more deferred errors were                            
+                    encountered:                                                
+                    Setup violations found in the following                     
+                    corners:                                                    
+                    * nom_slow_1p08V_125C                                       
+[06:49:21] ERROR    LibreLane will now quit.                     __main__.py:190
+2026-12-26 01:49:22,125 - project    - ERROR    - harden failed
+Sat Dec 26 01:49:22 EST 2026
+harden exit 1

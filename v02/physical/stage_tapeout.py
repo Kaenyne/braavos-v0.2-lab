@@ -100,8 +100,13 @@ STAGED_TEST_MAKEFILE = """# Tiny Tapeout ttihp27a Makefile for BRAAVOS v0.2 Hybr
 SIM ?= icarus
 FST ?= -fst
 WAVES ?= 1
+GATES ?= no
+POWERUP_SEED ?= 1
+export GATES
+export POWERUP_SEED
 TOPLEVEL_LANG ?= verilog
-SRC_DIR = $(PWD)/../src
+TEST_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+SRC_DIR  := $(abspath $(TEST_DIR)/../src)
 
 PROJECT_SOURCES = \\
 \tbraavos_v02_top.v \\
@@ -122,8 +127,8 @@ PROJECT_SOURCES = \\
 # Behavioral model of the IHP SRAM macro (used for both RTL and gate-level simulation).
 # -DSIM skips the blackbox stub in src/sram_bb.v.
 SRAM_MODEL = \\
-\t$(PWD)/sram_model/RM_IHPSG13_1P_512x16_c2_bm_bist.v \\
-\t$(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
+\t$(TEST_DIR)/sram_model/RM_IHPSG13_1P_512x16_c2_bm_bist.v \\
+\t$(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 VERILOG_SOURCES += $(SRAM_MODEL)
 COMPILE_ARGS += -g2005 -DFUNCTIONAL -DSIM
 
@@ -134,26 +139,28 @@ endif
 ifneq ($(GATES),yes)
 
 # RTL simulation:
-SIM_BUILD = sim_build/rtl
+SIM_BUILD = $(TEST_DIR)/sim_build/rtl
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
-# Gate-level simulation:
-SIM_BUILD = sim_build/gl
-COMPILE_ARGS += -DGL_TEST
+# Gate-level simulation (requires iverilog 13 with IHP sg13cmos5l_stdcell):
+SIM_BUILD = $(TEST_DIR)/sim_build/gl
+COMPILE_ARGS += -DGL_TEST -DUSE_POWER_PINS
+PLUSARGS += +POWERUP_SEED=$(POWERUP_SEED)
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
 PDK_LIBS_REF = $(PDK_ROOT)/$(PDK)/libs.ref
+GL_NETLIST ?= $(TEST_DIR)/gate_level_netlist.v
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREFIX)_io.v
 VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_udp.v)
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_stdcell.v
-VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
+VERILOG_SOURCES += $(GL_NETLIST)
 
 endif
 
 COMPILE_ARGS += -I$(SRC_DIR)
-VERILOG_SOURCES += $(PWD)/tb.v
+VERILOG_SOURCES += $(TEST_DIR)/tb.v
 TOPLEVEL = tb
 COCOTB_TEST_MODULES ?= test
 
@@ -321,6 +328,7 @@ def stage_submission(repo_root: Path, mode: str, out_dir: Path, validate_compile
 
     for helper in ("v02_defs.py", "v02_asm.py"):
         copy_file(sw_dir / helper, test_out / helper)
+    copy_file(repo_root / "v02" / "spec" / "isa_spec.py", test_out / "isa_spec.py")
 
     for sm in SRAM_MODEL_FILES:
         copy_file(sram_model_src / sm, sram_out / sm)

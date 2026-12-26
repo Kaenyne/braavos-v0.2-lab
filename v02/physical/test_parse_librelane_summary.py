@@ -203,6 +203,21 @@ Path Type: max
         self.assertIn("nom_slow_1p08V_125C/max", r2)
         self.assertIn("nom_fast_1p32V_m40C/min", r2)
 
+    def test_real_archived_run3_dedup_endpoints(self):
+        run3 = Path(__file__).resolve().parent / "results" / "2026-12-26_4sram_v03_run3"
+        if not run3.exists():
+            self.skipTest("archived Run 3 directory not present")
+        s = parser.parse_run_dir(run3)
+        out = parser.format_compact_report(s)
+        self.assertLessEqual(len(out.splitlines()), 25)
+        self.assertIn("[FAIL]", out)
+        self.assertIn("SynthChk=0", out)
+        self.assertIn("-0.125 ns", out)
+        # Top-3 setup endpoints must be deduplicated (not repeating _49876_ -> _49094_ three times)
+        setup_sigs = [(p["start"], p["end"]) for p in s["top_setup_paths"]]
+        self.assertEqual(len(setup_sigs), len(set(setup_sigs)))
+        self.assertEqual(len(setup_sigs), 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

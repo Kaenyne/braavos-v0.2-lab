@@ -93,12 +93,23 @@ def parse_irdrop_text(text: str):
 
 
 def _split_top_paths(all_paths):
-    """Return (top_setup_paths[:3], top_hold_paths[:2], combined[:5])."""
-    setup = [p for p in all_paths if p["type"] == "max"]
-    hold = [p for p in all_paths if p["type"] == "min"]
+    """Return (top_setup_paths[:3], top_hold_paths[:2], combined[:5]) deduplicated by endpoint."""
     key_fn = lambda p: (0 if p["status"] == "VIOLATED" else 1, p["slack_ns"])
-    setup.sort(key=key_fn)
-    hold.sort(key=key_fn)
+
+    def _dedup(paths):
+        ordered = sorted(paths, key=key_fn)
+        seen = set()
+        unique = []
+        for p in ordered:
+            sig = (p.get("corner"), p.get("type"), p.get("start"), p.get("end"))
+            if sig in seen:
+                continue
+            seen.add(sig)
+            unique.append(p)
+        return unique
+
+    setup = _dedup([p for p in all_paths if p["type"] == "max"])
+    hold = _dedup([p for p in all_paths if p["type"] == "min"])
     top_setup = setup[:3]
     top_hold = hold[:2]
     # Fill remaining slots up to 5 if one bucket is empty

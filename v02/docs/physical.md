@@ -74,52 +74,79 @@ Measured with Yosys 0.33 (`v02/physical/audit_timing_depth.ys` and
 | Worst SRAM-input overall | 1 / — | 16 / 24 (`u_la_fuzz.u_la_sram.A_WEN[0]`) |
 | Worst SRAM-output (`A_DOUT -> FF`) | 6 / — | 9 / — (`A_DOUT -> ex_ir` is 0 gates) |
 
-## 4. First LibreLane 3.1.0 diagnostic run (`2026-12-25`) and Run 3 sign-off workflow
+## 4. LibreLane 3.1.0 hardening runs (`2026-12-25` to `2026-12-26`) and Run 4 sign-off workflow
 
-Archived reports live under `v02/physical/results/2026-12-25_4sram_librelane-3.1.0/` (from
-commit `8048af1`, LibreLane 3.1.0 Docker, `ihp-sg13cmos5l`, 8x4 tiles, 16.667 ns clock):
+Archived reports live under `v02/physical/results/2026-12-25_4sram_librelane-3.1.0/` and
+`v02/physical/results/2026-12-26_4sram_v03_run3/` (LibreLane 3.1.0 Docker, `ihp-sg13cmos5l`,
+8x4 tiles, 16.667 ns clock):
 
-- **Run 1 (`run1_stock_failed/`):** Failed at step 8 (`YosysSynthChecks`) due to shared
-  `integer j` across combinational and clocked blocks in `ext2_thread_xbar_dma.v` (now fixed
-  via `j_comb`/`j_seq` in `v0.3.0-beta.1`).
-- **Run 2 (`run2_diagnostic/`, `ERROR_ON_SYNTH_CHECKS=false`):** Completed all 72 steps at
-  `67.5%` core utilization (`61.8%` stdcells), 3-corner 60 MHz closure (`+0.639 ns` slow setup,
-  `+6.616 ns` typ setup, `+0.158 ns` fast hold, `0 ns` TNS), `0` router DRC / antenna / LVS,
-  `0.35 mV` VPWR / `0.29 mV` VGND IR drop (`21.3 mW`), and `1,114` slow-corner max-slew
-  violations caused by the legacy `PL_RESIZER_SETUP_SLACK_MARGIN: 7.0` setting.
-- **Config tuning for Run 3 (`config_4sram.json` & `config_3sram.json`):** Lowered
-  `PL_RESIZER_SETUP_SLACK_MARGIN` to `1.5` (`GRT_RESIZER_SETUP_SLACK_MARGIN: 0.5`), tightened
-  `MAX_TRANSITION_CONSTRAINT` to `0.55` (below the `0.595 ns` IHP SRAM `A_DIN` slow-corner
-  limit), and set `MAX_FANOUT_CONSTRAINT: 10` with 20% slew/cap resizer margins.
+- **Run 1 (`run1_stock_failed/`, commit `8048af1`):** Failed at step 8 (`YosysSynthChecks`) due
+  to shared `integer j` across combinational and clocked blocks in `ext2_thread_xbar_dma.v`
+  (fixed via `j_comb`/`j_seq` in `v0.3.0-beta.1`).
+- **Run 2 (`run2_diagnostic/`, commit `8048af1`, `ERROR_ON_SYNTH_CHECKS=false`):** Completed all
+  72 steps at `67.5%` core utilization (`61.8%` stdcells), 3-corner 60 MHz closure (`+0.639 ns`
+  slow setup, `+6.616 ns` typ setup, `+0.158 ns` fast hold, `0 ns` TNS), `0` router DRC /
+  antenna / LVS, `0.35 mV` VPWR / `0.29 mV` VGND IR drop (`21.3 mW`), and `1,114` slow-corner
+  max-slew violations (`1,105` above `1.0 ns`; `19` SRAM pins above `0.595 ns`).
+- **Run 3 (`2026-12-26_4sram_v03_run3/`, commit `364b473`, stock 4-SRAM):**
+  - Stock `YosysSynthChecks` passed with **0 problems**; full Tiny Tapeout precheck passed
+    **10/10 checks** with **0 KLayout SG13CMOS5L DRC**, **0 pin-label**, **0 zero-area**,
+    **0 router DRC**, **0 antenna**, **0 LVS**, and **0 PDN connectivity errors**
+    (`VPWR 0.30 mV`, `VGND 0.34 mV`, `22.4 mW` typ).
+  - Slow-corner nets over `1.0 ns` fell from `1,105 -> 122`, and SRAM pins over `0.595 ns` fell
+    from `19 -> 2` (`u_be_sram/A_ADDR[1]` at `0.846 ns`, `u_be_sram/A_DIN[0]` at `0.825 ns`).
+  - Exited `1` due to a single slow-corner setup violation of **`-0.125 ns`** on
+    `h_req -> rd_q1[3]` (typ `+6.081 ns`, fast `+9.606 ns`, hold `+0.157 ns`) because
+    `PL_RESIZER_SETUP_SLACK_MARGIN: 1.5` added `0` setup buffers pre-route and LibreLane 3.1.0
+    defaults `RUN_POST_GRT_RESIZER_TIMING` and `RUN_POST_GRT_DESIGN_REPAIR` to `false`.
+  - Post-layout `GATES=yes` (with iverilog 13) passed `test_01`; tests 2-8 errored on internal
+    RTL signal probes (`t_running`, `uio_s2`, `u_la_fuzz`, `u_pin_fe`).
+- **Run 4 prep (zero RTL changes):**
+  1. Enabled `RUN_POST_GRT_RESIZER_TIMING: true` and `RUN_POST_GRT_DESIGN_REPAIR: true` with
+     exact LibreLane 3.1.0 keys (`DESIGN_REPAIR_MAX_SLEW/CAP_PCT: 20`,
+     `GRT_DESIGN_REPAIR_MAX_SLEW/CAP_PCT: 20`), raised `PL_RESIZER_SETUP_SLACK_MARGIN` to `3.0`,
+     and set `MAX_TRANSITION_CONSTRAINT: 0.75` (SRAM pins still enforce their `0.595 ns` `.lib`
+     limit without over-buffering standard cells).
+  2. Converted `v02/test/test_v02.py` tests 2-8 to 100% external pin and Host SPI CSR checks
+     (0 internal probes) and verified `8/8` pass on a flattened 35,379-cell gate-level netlist.
+  3. Updated `v02/physical/stage_tapeout.py` to stage `isa_spec.py` into `test/` and replace
+     `$(PWD)` with `$(TEST_DIR)` so `make -C test GATES=yes WAVES=0` runs from any directory.
 
-Reproducing Run 3 on a Docker host with `tt-support-tools`:
+Reproducing Run 4 on a Docker host with `tt-support-tools`:
 
 ```bash
 # 1. Stage primary 4-SRAM submission (or --mode 3sram for fallback)
-python3 v02/physical/stage_tapeout.py --mode 4sram --out ~/tt_braavos_v03
+python3 v02/physical/stage_tapeout.py --mode 4sram --out ~/tt_braavos_v03_run4
 
 # 2. Initialize staged folder as a git repo and clone tt-support-tools (`main` branch) into tt/
-cd ~/tt_braavos_v03
-git init && git add . && git commit -m "stage v0.3.0-beta.1"
+cd ~/tt_braavos_v03_run4
+git init && git add . && git commit -m "stage v0.3.0-rc.1 run4"
 git clone https://github.com/TinyTapeout/tt-support-tools.git tt
 
-# 3. Run local LibreLane hardening + Tiny Tapeout precheck (runs KLayout DRC)
+# 3. Run local LibreLane hardening + Tiny Tapeout submission + official precheck (KLayout DRC)
 export PDK=ihp-sg13cmos5l
 export PDK_ROOT="${PDK_ROOT:-$HOME/ttsetup/pdk}"
 python3 tt/tt_tool.py --create-user-config --pdk "$PDK"
 python3 tt/tt_tool.py --harden --pdk "$PDK"
-python3 tt/tt_tool.py --run-precheck --pdk "$PDK"
+python3 tt/tt_tool.py --create-tt-submission --pdk "$PDK"
+python3 tt/precheck/precheck.py --gds runs/wokwi/final/gds/tt_um_lucasew0_braavos_v02.gds --pdk-root "$PDK_ROOT"
 
-# 4. Summarize the run (<= 25 lines: status, area, 3-corner WNS/TNS, DRV slews, top setup+hold, DRC/LVS/IR)
+# 4. Run post-layout gate-level simulation (requires Tiny Tapeout's iverilog 13 build)
+cp runs/wokwi/final/pnl/tt_um_lucasew0_braavos_v02.pnl.v test/gate_level_netlist.v
+make -C test GATES=yes WAVES=0
+
+# 5. Summarize the run (<= 25 lines: status, area, 3-corner WNS/TNS, DRV slews, top setup+hold, DRC/LVS/IR)
 python3 /path/to/repo/v02/physical/parse_librelane_summary.py runs/wokwi
 ```
 
 Post-hardening sign-off checklist:
 
-1. Stock `YosysSynthChecks` passes with 0 errors (no `ERROR_ON_SYNTH_CHECKS` override).
+1. Stock `YosysSynthChecks` passes with 0 errors (verified in Run 3).
 2. `ExtendPowerStripes` groups all 4 SRAMs into 2 X-corridors with 0 alignment warnings and
-   `irdrop.rpt` confirms 0 `PSM-0043`/`PSM-0069` errors (verified in Run 2).
-3. 3-corner 60 MHz OpenSTA closes (`setup/hold WNS >= 0.0 ns`) with 0 (or bounded) max-slew
-   violations on all SRAM pins (`u_be_sram/A_DIN[*] < 0.595 ns`).
-4. KLayout DRC (via `--run-precheck`), LVS, antenna, and Tiny Tapeout precheck pass cleanly.
-5. Gate-level simulation (`make -C test GATES=yes`) passes against the final post-P&R netlist.
+   `irdrop.rpt` confirms 0 `PSM-0043`/`PSM-0069` errors (verified in Runs 2 and 3).
+3. 3-corner 60 MHz OpenSTA closes (`setup/hold WNS >= 0.0 ns`) with 0 SRAM pin max-slew
+   violations (`< 0.595 ns`).
+4. Official Tiny Tapeout precheck (KLayout SG13CMOS5L DRC, pin label, zero area, Verilog syntax),
+   LVS, and antenna checks pass cleanly (10/10 verified in Run 3).
+5. Post-layout gate-level simulation (`make -C test GATES=yes WAVES=0` with iverilog 13) passes
+   8/8 against the final routed netlist.

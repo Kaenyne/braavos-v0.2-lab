@@ -1,0 +1,259 @@
+KLayout 0.30.8
+8.3.568
+INFO: PDK_ROOT: /home/builder/ttsetup/pdk
+INFO: Tech: ihp-sg13cmos5l
+INFO: using def template ../tech/ihp-sg13cmos5l/def/tt_block_8x4_pgvdd.def
+INFO: Running klayout pin_label on /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.gds
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 1696911 (flat)  1375 (hierarchical)
+    Elapsed: 0.060s  Memory: 447.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 347390 (flat)  461 (hierarchical)
+    Elapsed: 0.040s  Memory: 447.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 4.970s  Memory: 520.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.090s  Memory: 520.00M
+"labels" in: pin_label.drc:61
+    Texts: 24072 (flat)  150 (hierarchical)
+    Elapsed: 0.030s  Memory: 520.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.060s  Memory: 528.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 528.00M
+"labels" in: pin_label.drc:61
+    Texts: 319616 (flat)  310 (hierarchical)
+    Elapsed: 0.040s  Memory: 528.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 3.790s  Memory: 594.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.090s  Memory: 594.00M
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 927252 (flat)  239842 (hierarchical)
+    Elapsed: 0.110s  Memory: 594.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 371280 (flat)  222 (hierarchical)
+    Elapsed: 0.050s  Memory: 601.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.130s  Memory: 605.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.090s  Memory: 605.00M
+"labels" in: pin_label.drc:61
+    Texts: 512 (flat)  2 (hierarchical)
+    Elapsed: 0.030s  Memory: 605.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.060s  Memory: 618.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 618.00M
+"labels" in: pin_label.drc:61
+    Texts: 239568 (flat)  216 (hierarchical)
+    Elapsed: 0.040s  Memory: 618.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.060s  Memory: 618.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 618.00M
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 450224 (flat)  118044 (hierarchical)
+    Elapsed: 0.070s  Memory: 618.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 180056 (flat)  293 (hierarchical)
+    Elapsed: 0.050s  Memory: 618.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.110s  Memory: 624.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 624.00M
+"labels" in: pin_label.drc:61
+    Texts: 8704 (flat)  21 (hierarchical)
+    Elapsed: 0.040s  Memory: 624.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.040s  Memory: 624.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 624.00M
+"labels" in: pin_label.drc:61
+    Texts: 104792 (flat)  266 (hierarchical)
+    Elapsed: 0.050s  Memory: 624.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.050s  Memory: 624.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 624.00M
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 58762 (flat)  14356 (hierarchical)
+    Elapsed: 0.040s  Memory: 624.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 364 (flat)  196 (hierarchical)
+    Elapsed: 0.040s  Memory: 624.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.120s  Memory: 627.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.080s  Memory: 627.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.040s  Memory: 627.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.030s  Memory: 627.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"labels" in: pin_label.drc:61
+    Texts: 269 (flat)  101 (hierarchical)
+    Elapsed: 0.040s  Memory: 627.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.040s  Memory: 627.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 627.00M
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 627.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 627.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.030s  Memory: 627.00M
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 627.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 627.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 627.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 627.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 628.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.010s  Memory: 628.00M
+"polygons" in: pin_label.drc:51
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 628.00M
+"polygons" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 628.00M
+"-" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.030s  Memory: 628.00M
+"output" in: pin_label.drc:54
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 628.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 628.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 628.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 628.00M
+"labels" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 628.00M
+"not_interacting" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 628.00M
+"output" in: pin_label.drc:61
+    Texts: 0 (flat)  0 (hierarchical)
+    Elapsed: 0.020s  Memory: 628.00M
+Writing report database: /home/builder/tt_braavos_v03_run3/tt/precheck/reports/drc_pin_label.xml ..
+Total elapsed: 13.390s  Memory: 604.00M
+INFO: Running klayout sg13cmos5l on /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.gds
+INFO: Running klayout zero_area on /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.gds
+0 zero-area shapes
+0 zero-length paths,  0 zero-length paths deleted.
+0 total zero-area objects,  0 total objects deleted.
+VmPeak:	 1186684 kB
+VmHWM:	  585976 kB
+INFO: Running top macro name check...
+INFO: Running forbidden layer check...
+INFO: * Checking TopMetal1.drawing
+INFO: * Checking TopMetal1.pin
+INFO: * Checking TopMetal1.label
+INFO: Running prBoundary check...
+INFO: Running pin check...
+INFO: * gds: /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.gds
+INFO: * lef: /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.lef
+INFO: * template_def: ../tech/ihp-sg13cmos5l/def/tt_block_8x4_pgvdd.def
+INFO: * toplevel: tt_um_lucasew0_braavos_v02
+INFO: * uses_vapwr: False
+INFO: Running Verilog syntax check on /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.v
+Preparing to run yowasp-yosys. This might take a while...
+
+ /----------------------------------------------------------------------------\
+ |  yosys -- Yosys Open SYnthesis Suite                                       |
+ |  Copyright (C) 2012 - 2026  Claire Xenia Wolf <claire@yosyshq.com>         |
+ |  Distributed under an ISC-like license, type "license" to see terms        |
+ \----------------------------------------------------------------------------/
+ Yosys 0.63 (git sha1 70a11c6bf, ccache clang++ 18.1.3 -O3 -flto -flto) [yowasp/yosys at release-0.63]
+
+-- Running command `read_verilog -sv "/home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.v"' --
+
+1. Executing Verilog-2005 frontend: /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.v
+Parsing SystemVerilog input from `/home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.v' to AST representation.
+Generating RTLIL representation for module `\tt_um_lucasew0_braavos_v02'.
+Successfully finished Verilog frontend.
+
+End of script. Logfile hash: 332b8b3c8a, CPU: user 2.70s system 0.00s
+Yosys 0.63 (git sha1 70a11c6bf, ccache clang++ 18.1.3 -O3 -flto -flto) [yowasp/yosys at release-0.63]
+Time spent: 99% 2x read_verilog (2 sec), 0% 0x id_gc (0 sec)
+INFO: Precheck passed for /home/builder/tt_braavos_v03_run3/tt_submission/tt_um_lucasew0_braavos_v02.gds! 🎉
+precheck exit 0
