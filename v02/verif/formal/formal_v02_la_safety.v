@@ -57,7 +57,10 @@ module formal_v02_la_safety (
       .csr_rdata(csr_rdata), .csr_hit(csr_hit),
       .host_la_en(1'b0), .host_la_we(1'b0),
       .host_la_addr(9'd0), .host_la_din(16'd0),
-      .la_sram_dout(la_sram_dout)
+      .la_sram_dout(la_sram_dout),
+      .dma_la_en(1'b0), .dma_la_we(1'b0),
+      .dma_la_addr(9'd0), .dma_la_din(16'd0),
+      .dma_la_gnt()
   );
 
   assign la_stat_obs = csr_rdata;

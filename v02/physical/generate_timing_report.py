@@ -216,12 +216,18 @@ def analyze_netlist_dag(json_path: Path):
                 break
         return out
 
+    code_sram_amen_depth = max(
+        (p["depth"] for p in sram_in_paths if "u_code_sram" in p["end"] and "A_MEN" in p["end"]),
+        default=0,
+    )
+
     return {
         "module": mod_name,
         "comb_cell_count": len(comb_cells),
         "top_paths": dedup_top(all_paths, 10),
         "sram_input_paths": dedup_top(sram_in_paths, 8),
         "sram_output_paths": dedup_top(sram_out_paths, 8),
+        "code_sram_amen_depth": code_sram_amen_depth,
     }
 
 
@@ -249,14 +255,8 @@ def main():
     sram_in_cmos = v02_cmos["sram_input_paths"][0]["depth"] if v02_cmos["sram_input_paths"] else 0
     sram_in_nand = v02_nand["sram_input_paths"][0]["depth"] if v02_nand["sram_input_paths"] else 0
     sram_in_end = v02_cmos["sram_input_paths"][0]["end"] if v02_cmos["sram_input_paths"] else "none"
-    amen_cmos = max(
-        (p["depth"] for p in v02_cmos["sram_input_paths"] if "A_MEN" in p["end"]),
-        default=0,
-    )
-    amen_nand = max(
-        (p["depth"] for p in v02_nand["sram_input_paths"] if "A_MEN" in p["end"]),
-        default=0,
-    )
+    amen_cmos = v02_cmos.get("code_sram_amen_depth", 0)
+    amen_nand = v02_nand.get("code_sram_amen_depth", 0)
 
     verdict = (
         f"PASS_60MHZ_SIGNOFF_READY: v0.2-rc1 full-chip max FF-to-FF depth "

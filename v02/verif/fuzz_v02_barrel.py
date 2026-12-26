@@ -1487,6 +1487,10 @@ module tb_fuzz_v02_barrel (
   wire [79:0] lane_in_sel_flat;
   wire [15:0] code_lo_dout, code_hi_dout;
   wire        fe_csr_hit;
+  wire [1:0]  dpll_pop_nc;
+  wire [3:0]  t_evt_pulse_nc, dma_tx_full_nc, dma_rx_empty_nc;
+  wire [63:0] dma_rx_rdata_nc;
+  wire [5:0]  tcam_hit_pulse_nc;
 
   braavos_v02_barrel_core u_core (
       .clk(clk), .rst(rst),
@@ -1508,18 +1512,24 @@ module tb_fuzz_v02_barrel (
       .rx_crc_v(rx_crc_v), .rx_crc_bit(rx_crc_bit),
       .crc_init_tx(crc_init_tx), .crc_init_rx(crc_init_rx),
       .t_irq_o(t_irq_o), .t_rx_avail_o(t_rx_avail_o),
-      .t_tx_space_o(t_tx_space_o), .core_host_irq_pulse(core_host_irq_pulse)
+      .t_tx_space_o(t_tx_space_o), .core_host_irq_pulse(core_host_irq_pulse),
+      .dpll_avail(2'd0), .dpll_eof(2'd0), .dpll_pop(dpll_pop_nc),
+      .t_evt_pulse_o(t_evt_pulse_nc),
+      .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
+      .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(dma_tx_full_nc),
+      .dma_rx_pop(4'd0), .dma_rx_empty(dma_rx_empty_nc), .dma_rx_rdata_flat(dma_rx_rdata_nc)
   );
 
   braavos_v02_pin_fe u_pin_fe (
       .clk(clk), .rst(rst), .tmr_rst(tmr_rst),
-      .ui_s2(ui_s2), .uio_s2(uio_s2),
+      .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(8'd0),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
       .csr_we(fe_csr_we), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
       .csr_rdata(fe_csr_rdata), .csr_hit(fe_csr_hit),
       .clc_out_o(clc_out_o), .clc_fire_o(clc_fire_o),
       .tcam_trap_en_o(tcam_trap_en_o), .tcam_trap_tid_o(tcam_trap_tid_o),
+      .tcam_hit_pulse_o(tcam_hit_pulse_nc),
       .timer_o(timer_o),
       .fe_uio_out(fe_uio_out), .fe_uio_oe(fe_uio_oe), .fe_uo_proto(fe_uo_proto)
   );

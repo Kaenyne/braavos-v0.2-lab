@@ -4,27 +4,27 @@
   "syntax_checks": {
     "formal_v02_od_safety": {
       "ok": true,
-      "elapsed_s": 3.14,
+      "elapsed_s": 3.64,
       "error": ""
     },
     "formal_v02_diff_manchester": {
       "ok": true,
-      "elapsed_s": 1.88,
+      "elapsed_s": 2.45,
       "error": ""
     },
     "formal_v02_reflex_latency": {
       "ok": true,
-      "elapsed_s": 3.24,
+      "elapsed_s": 3.4,
       "error": ""
     },
     "formal_v02_la_safety": {
       "ok": true,
-      "elapsed_s": 0.19,
+      "elapsed_s": 0.18,
       "error": ""
     },
     "formal_v02_tdm_3slot": {
       "ok": true,
-      "elapsed_s": 1.88,
+      "elapsed_s": 1.8,
       "error": ""
     }
   },
@@ -34,13 +34,13 @@
       "property": "UNBOUNDED (all 2^N reachable & unreachable states): od_mask==4'hF on all 4 threads ==> lane_out_flat==16'h0000 ==> !(lane_oe_flat & lane_out_flat)",
       "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1, no init constraint) directly on braavos_v02_barrel_core",
       "rc": 0,
-      "elapsed_s": 5.79,
+      "elapsed_s": 5.98,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 74802,
-      "sat_clauses": 195468,
+      "sat_vars": 76097,
+      "sat_clauses": 198855,
       "sat_summary": [
-        "Solving problem with 74802 variables and 195468 clauses..",
+        "Solving problem with 76097 variables and 198855 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -52,10 +52,10 @@
       "elapsed_s": 2.3,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 64218,
-      "sat_clauses": 173199,
+      "sat_vars": 66120,
+      "sat_clauses": 178863,
       "sat_summary": [
-        "Solving problem with 64218 variables and 173199 clauses..",
+        "Solving problem with 66120 variables and 178863 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -64,13 +64,13 @@
       "property": "Combined braavos_v02_barrel_core + braavos_v02_pin_fe + TCAM override: !(fe_uio_oe[i] & fe_uio_out[i]) across arbitrary symbolic instructions, CSR writes, & TCAM firings",
       "method": "Yosys MiniSAT sequential BMC depth=8 on formal_v02_od_safety",
       "rc": 0,
-      "elapsed_s": 20.54,
+      "elapsed_s": 22.24,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 996370,
-      "sat_clauses": 2688161,
+      "sat_vars": 1001330,
+      "sat_clauses": 2701417,
       "sat_summary": [
-        "Solving problem with 996370 variables and 2688161 clauses..",
+        "Solving problem with 1001330 variables and 2701417 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -79,13 +79,13 @@
       "property": "v0.2 10BASE-T TX program on 3-slot wheel [0,1,2] over ALL 65,536 symbolic 16-bit payloads: lane_oe[1:0]==2'b11 & lane_out[1]==~lane_out[0] on BOTH Phase 1 (TX_DIFF_PEEK) and Phase 2 (TX_DIFF_SHIFT) \u2014 directly fixes v0.1's 0x52 SAT counterexample!",
       "method": "Yosys MiniSAT sequential BMC depth=36 on formal_v02_diff_manchester",
       "rc": 0,
-      "elapsed_s": 15.53,
+      "elapsed_s": 15.97,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 1854329,
-      "sat_clauses": 4977262,
+      "sat_vars": 1865573,
+      "sat_clauses": 5007430,
       "sat_summary": [
-        "Solving problem with 1854329 variables and 4977262 clauses..",
+        "Solving problem with 1865573 variables and 5007430 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -94,13 +94,13 @@
       "property": "For ALL symbolic TDM wheels, TCAM wildcard rules, Pin-CLC LUT4s, and uio_s2 inputs: TCAM pin override, TCAM trap, Pin-CLC fire, and Barrel Core trap redirect (t_pc<=trap_pc, t_trap<=1) assert in EXACTLY 1 clock cycle (16.7 ns) regardless of active TDM slot!",
       "method": "Yosys MiniSAT sequential BMC depth=18 on formal_v02_reflex_latency",
       "rc": 0,
-      "elapsed_s": 25.33,
+      "elapsed_s": 21.06,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 1991212,
-      "sat_clauses": 5379145,
+      "sat_vars": 1997542,
+      "sat_clauses": 5396101,
       "sat_summary": [
-        "Solving problem with 1991212 variables and 5379145 clauses..",
+        "Solving problem with 1997542 variables and 5396101 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -109,7 +109,7 @@
       "property": "Black-box sequential safety over arbitrary symbolic CSR writes & pin streams: la_wptr <= 512 always, clean halt on stop_cmd or la_full",
       "method": "Yosys MiniSAT sequential BMC depth=14 on formal_v02_la_safety",
       "rc": 0,
-      "elapsed_s": 1.22,
+      "elapsed_s": 0.78,
       "proven": true,
       "counterexample_found": false,
       "sat_vars": 126114,
@@ -124,13 +124,13 @@
       "property": "UNBOUNDED (all 2^N states): 8-ch mode at cur_cnt==255 (0x0FF) ALWAYS flushes (la_wr_en==1) instead of overflowing RLE counter!",
       "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_la_fuzzer",
       "rc": 0,
-      "elapsed_s": 0.26,
+      "elapsed_s": 0.2,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 19723,
-      "sat_clauses": 53031,
+      "sat_vars": 20159,
+      "sat_clauses": 54065,
       "sat_summary": [
-        "Solving problem with 19723 variables and 53031 clauses..",
+        "Solving problem with 20159 variables and 54065 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -139,13 +139,13 @@
       "property": "UNBOUNDED (all 2^N states): 4-ch mode at cur_cnt==4095 (0xFFF) ALWAYS flushes (la_wr_en==1) instead of overflowing RLE counter!",
       "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_la_fuzzer",
       "rc": 0,
-      "elapsed_s": 0.25,
+      "elapsed_s": 0.2,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 19725,
-      "sat_clauses": 53037,
+      "sat_vars": 20161,
+      "sat_clauses": 54071,
       "sat_summary": [
-        "Solving problem with 19725 variables and 53037 clauses..",
+        "Solving problem with 20161 variables and 54071 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -154,13 +154,13 @@
       "property": "UNBOUNDED (all 2^N states): Writing address 511 in non-wrap mode cleanly asserts la_full=1, la_done=1, la_running=0, has_cur=0, la_wptr=512 (never exceeds 512!)",
       "method": "Yosys MiniSAT unbounded boundary transition proof directly on braavos_v02_la_fuzzer",
       "rc": 0,
-      "elapsed_s": 0.25,
+      "elapsed_s": 0.21,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 19763,
-      "sat_clauses": 53184,
+      "sat_vars": 20199,
+      "sat_clauses": 54218,
       "sat_summary": [
-        "Solving problem with 19763 variables and 53184 clauses..",
+        "Solving problem with 20199 variables and 54218 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -169,13 +169,13 @@
       "property": "UNBOUNDED (all 2^N states): Once la_full=1 (la_wptr=512) in non-wrap mode, la_wr_en==0 ALWAYS (even under arbitrary pins & stop_cmd \u2014 NEVER writes past address 511!)",
       "method": "Yosys MiniSAT unbounded post-full safety proof directly on braavos_v02_la_fuzzer",
       "rc": 0,
-      "elapsed_s": 0.31,
+      "elapsed_s": 0.21,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 19735,
-      "sat_clauses": 53073,
+      "sat_vars": 20171,
+      "sat_clauses": 54107,
       "sat_summary": [
-        "Solving problem with 19735 variables and 53073 clauses..",
+        "Solving problem with 20171 variables and 54107 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -184,13 +184,13 @@
       "property": "On 3-slot wheel [0,1,2] across ALL unconstrained 2^32 symbolic VLIW instructions (including arbitrary branches, loops, waits, halts): u_core.if_killed_by_ex==0 ALWAYS (zero EX->IF stalls/bubbles; pairwise distinct pipeline TIDs!)",
       "method": "Yosys MiniSAT sequential BMC depth=14 with symbolic code SRAM on formal_v02_tdm_3slot",
       "rc": 0,
-      "elapsed_s": 10.19,
+      "elapsed_s": 7.42,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 613369,
-      "sat_clauses": 1637396,
+      "sat_vars": 616369,
+      "sat_clauses": 1645458,
       "sat_summary": [
-        "Solving problem with 613369 variables and 1637396 clauses..",
+        "Solving problem with 616369 variables and 1645458 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -199,13 +199,13 @@
       "property": "UNBOUNDED (all 2^N states & all 128 sustain settings 0..127): once clc_scnt[0] saturates at 7'h7F on steady-high clc_raw[0]==1, clc_scnt[0] remains 7'h7F (never wraps!), clc_out_r[0] stays 1, and clc_fire_r[0]==0 (never spuriously re-fires!)",
       "method": "Yosys MiniSAT unbounded 1-step saturation proof directly on braavos_v02_pin_fe",
       "rc": 0,
-      "elapsed_s": 3.0,
+      "elapsed_s": 2.41,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 133155,
-      "sat_clauses": 361307,
+      "sat_vars": 136989,
+      "sat_clauses": 372731,
       "sat_summary": [
-        "Solving problem with 133155 variables and 361307 clauses..",
+        "Solving problem with 136989 variables and 372731 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     }

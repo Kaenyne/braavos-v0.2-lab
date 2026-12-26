@@ -77,7 +77,26 @@ module braavos_v02_barrel_core (
     output wire [3:0]  t_irq_o,
     output wire [3:0]  t_rx_avail_o,
     output wire [3:0]  t_tx_space_o,
-    output reg         core_host_irq_pulse
+    output reg         core_host_irq_pulse,
+
+    // Hardware Clock Recovery DPLL interface (2 units)
+    input  wire [1:0]  dpll_avail,
+    input  wire [1:0]  dpll_eof,
+    output reg  [1:0]  dpll_pop,
+
+    // Ext 2: 1-Cycle Thread Crossbar interface
+    output reg  [3:0]  t_evt_pulse_o,
+    input  wire [3:0]  xbar_wake,
+    input  wire [3:0]  xbar_start,
+    input  wire [3:0]  xbar_trap,
+
+    // Ext 2: Autonomous Burst DMA <-> Thread TX/RX FIFO interface
+    input  wire [3:0]  dma_tx_push,
+    input  wire [15:0] dma_tx_wdata,
+    output wire [3:0]  dma_tx_full,
+    input  wire [3:0]  dma_rx_pop,
+    output wire [3:0]  dma_rx_empty,
+    output wire [63:0] dma_rx_rdata_flat
 );
 
 `define V02_DEFS_SCOPED
@@ -132,6 +151,9 @@ module braavos_v02_barrel_core (
   reg [3:0]  t_flag_arb;
   reg [3:0]  t_rpt_en;
   reg [3:0]  t_wait60_armed;
+  reg [3:0]  t_wake_pend;
+
+  wire [3:0] eff_start = g_start | xbar_start;
 
   reg [6:0]  t_pc       [0:3];
   reg [6:0]  t_start_pc [0:3];
@@ -179,25 +201,31 @@ module braavos_v02_barrel_core (
   genvar gf;
   generate
     for (gf = 0; gf < 4; gf = gf + 1) begin : g_fifo
-      wire csr_tx_push = tcsr_we & (tcsr_tid == gf) & (tcsr_addr == CSR_T_TXDATA);
-      wire csr_rx_pop  = tcsr_re & (tcsr_tid == gf) & (tcsr_addr == CSR_T_RXDATA);
+      wire        csr_tx_push  = tcsr_we & (tcsr_tid == gf) & (tcsr_addr == CSR_T_TXDATA);
+      wire        csr_rx_pop   = tcsr_re & (tcsr_tid == gf) & (tcsr_addr == CSR_T_RXDATA);
+      wire        eff_tx_push  = csr_tx_push | dma_tx_push[gf];
+      wire [15:0] eff_tx_wdata = csr_tx_push ? tcsr_wdata : dma_tx_wdata;
+      wire        eff_rx_pop   = csr_rx_pop  | dma_rx_pop[gf];
 
       braavos_fifo u_txf (
           .clk(clk), .rst(rst),
-          .push(csr_tx_push), .wdata(tcsr_wdata),
+          .push(eff_tx_push), .wdata(eff_tx_wdata),
           .pop(txf_pop[gf]),  .rdata(txf_rdata[gf]),
           .empty(txf_empty[gf]), .full(txf_full[gf]), .level(txf_lvl[gf])
       );
 
       braavos_fifo u_rxf (
-          .clk(clk), .rst(rst | g_start[gf]),
+          .clk(clk), .rst(rst | eff_start[gf]),
           .push(rxf_push[gf]), .wdata(rxf_wdata),
-          .pop(csr_rx_pop),    .rdata(rxf_rdata[gf]),
+          .pop(eff_rx_pop),    .rdata(rxf_rdata[gf]),
           .empty(rxf_empty[gf]), .full(rxf_full[gf]), .level(rxf_lvl[gf])
       );
 
-      assign t_rx_avail_o[gf] = ~rxf_empty[gf];
-      assign t_tx_space_o[gf] = ~txf_full[gf];
+      assign t_rx_avail_o[gf]             = ~rxf_empty[gf];
+      assign t_tx_space_o[gf]             = ~txf_full[gf];
+      assign dma_tx_full[gf]              = txf_full[gf];
+      assign dma_rx_empty[gf]             = rxf_empty[gf];
+      assign dma_rx_rdata_flat[gf*16 +: 16] = rxf_rdata[gf];
 
       // Hardware open-drain enforcement per lane: ~(oe & out) when od_mask[k]==1
       wire [3:0] od_m = t_lanecfg[gf][3:0];
@@ -208,7 +236,7 @@ module braavos_v02_barrel_core (
   endgenerate
 
   // =========================================================================
-  // 1-Cycle Hardware Traps (from 60 MHz Pin-CLC & Wildcard TCAM Reflex)
+  // 1-Cycle Hardware Traps (from 60 MHz Pin-CLC, Wildcard TCAM, & Ext2 Crossbar)
   // =========================================================================
   wire [3:0] trap_req;
   genvar gt;
@@ -216,7 +244,8 @@ module braavos_v02_barrel_core (
     for (gt = 0; gt < 4; gt = gt + 1) begin : g_trap
       assign trap_req[gt] = t_running[gt] & (
           ((clc_fire & t_lanecfg[gt][15:12]) != 4'd0) |
-          (tcam_trap_en & (tcam_trap_tid == gt))
+          (tcam_trap_en & (tcam_trap_tid == gt)) |
+          xbar_trap[gt]
       );
     end
   endgenerate
@@ -345,6 +374,11 @@ module braavos_v02_barrel_core (
     endcase
   end
 
+  wire ex_dpll_u        = ex_imm[0];
+  wire ex_dpll_have_bit = dpll_avail[ex_dpll_u];
+  wire ex_dpll_is_eof   = ex_imm[1] && !ex_dpll_have_bit && dpll_eof[ex_dpll_u];
+  wire ex_wake_ready    = t_wake_pend[ex_tid] | xbar_wake[ex_tid];
+
   reg ex_stall;
   reg ex_start_wait60;
   reg ex_clr_wait60;
@@ -368,6 +402,10 @@ module braavos_v02_barrel_core (
         end else begin
           ex_clr_wait60 = 1'b1;
         end
+      end else if (ex_flow == FLOW_WAIT_DPLL && !(ex_dpll_have_bit || ex_dpll_is_eof)) begin
+        ex_stall = 1'b1;
+      end else if (ex_flow == FLOW_EVT && ex_imm[9] && !ex_wake_ready) begin
+        ex_stall = 1'b1;
       end
     end
   end
@@ -549,6 +587,15 @@ module braavos_v02_barrel_core (
       end
     endcase
 
+    if (ex_flow == FLOW_WAIT_DPLL) begin
+      if (ex_dpll_have_bit) begin
+        next_eof = 1'b0;
+      end else if (ex_dpll_is_eof) begin
+        next_eof    = 1'b1;
+        rx_did_samp = 1'b0;
+      end
+    end
+
     if (rx_did_samp) begin
       if (ex_lsb) begin
         next_rsr = ({1'b0, ex_rsr_cur[15:1]} & ~rsr_lsb_mask) | (rx_samp_bit ? rsr_lsb_mask : 16'd0);
@@ -672,14 +719,20 @@ module braavos_v02_barrel_core (
     end
   end
 
-  // Drive FIFO pop/push combinationally from EX commit
+  // Drive FIFO pop/push, DPLL pop, and Crossbar event pulses combinationally from EX commit
   always @* begin
-    txf_pop   = 4'b0000;
-    rxf_push  = 4'b0000;
-    rxf_wdata = rx_push_val;
+    txf_pop       = 4'b0000;
+    rxf_push      = 4'b0000;
+    rxf_wdata     = rx_push_val;
+    dpll_pop      = 2'b00;
+    t_evt_pulse_o = 4'b0000;
     if (ex_commit) begin
       txf_pop[ex_tid]  = do_tx_pop;
       rxf_push[ex_tid] = do_rx_push;
+      if (ex_flow == FLOW_WAIT_DPLL && ex_dpll_have_bit)
+        dpll_pop[ex_dpll_u] = 1'b1;
+      if (ex_flow == FLOW_EVT && !ex_imm[9])
+        t_evt_pulse_o[ex_tid] = 1'b1;
     end
   end
 
@@ -770,6 +823,7 @@ module braavos_v02_barrel_core (
       t_flag_arb     <= 4'd0;
       t_rpt_en       <= 4'd0;
       t_wait60_armed <= 4'd0;
+      t_wake_pend    <= 4'd0;
 
       for (i = 0; i < 4; i = i + 1) begin
         t_pc[i]        <= 7'd0;
@@ -819,8 +873,9 @@ module braavos_v02_barrel_core (
       end
 
       // ---------------------------------------------------------------------
-      // 60 MHz per-thread background services (edges + wait60 timers)
+      // 60 MHz per-thread background services (edges + wait60 timers + wake)
       // ---------------------------------------------------------------------
+      t_wake_pend <= t_wake_pend | xbar_wake;
       for (i = 0; i < 4; i = i + 1) begin
         t_prev_in[i]   <= lane_in_flat[i*4 +: 4];
         t_edge_rise[i] <= t_edge_rise[i] | ( lane_in_flat[i*4 +: 4] & ~t_prev_in[i]);
@@ -905,11 +960,13 @@ module braavos_v02_barrel_core (
           t_x[ex_tid]        <= next_x;
           t_y[ex_tid]        <= next_y;
 
-          // Clear latched edge consumed by FLOW_WAIT
+          // Clear latched edge consumed by FLOW_WAIT / wake consumed by FLOW_EVT
           if (ex_flow == FLOW_WAIT && ex_imm[9:7] == WM_EDGE_RISE)
             t_edge_rise[ex_tid][ex_imm[1:0]] <= 1'b0;
           if (ex_flow == FLOW_WAIT && ex_imm[9:7] == WM_EDGE_FALL)
             t_edge_fall[ex_tid][ex_imm[1:0]] <= 1'b0;
+          if (ex_flow == FLOW_EVT && ex_imm[9])
+            t_wake_pend[ex_tid] <= 1'b0;
 
           if (ex_dly != 3'd0)
             t_dly_slots[ex_tid] <= ex_dly;
@@ -983,7 +1040,7 @@ module braavos_v02_barrel_core (
         if (g_stop[i]) begin
           t_running[i] <= 1'b0;
         end
-        if (g_start[i]) begin
+        if (eff_start[i]) begin
           t_running[i]      <= 1'b1;
           t_halted[i]       <= 1'b0;
           t_irq[i]          <= 1'b0;
@@ -995,6 +1052,7 @@ module braavos_v02_barrel_core (
           t_dly_slots[i]    <= 3'd0;
           t_wait60[i]       <= 10'd0;
           t_wait60_armed[i] <= 1'b0;
+          t_wake_pend[i]    <= 1'b0;
           t_rpt_en[i]       <= 1'b0;
           t_tsr[i]          <= 16'd0;
           t_rsr[i]          <= 16'd0;

@@ -117,7 +117,12 @@ module formal_v02_diff_manchester (
       .tx_crc_v(tx_v), .tx_crc_bit(tx_b), .rx_crc_v(rx_v), .rx_crc_bit(rx_b),
       .crc_init_tx(ini_tx), .crc_init_rx(ini_rx),
       .t_irq_o(t_irq), .t_rx_avail_o(t_rxa), .t_tx_space_o(t_txs),
-      .core_host_irq_pulse(core_host_irq_pulse)
+      .core_host_irq_pulse(core_host_irq_pulse),
+      .dpll_avail(2'd0), .dpll_eof(2'd0), .dpll_pop(),
+      .t_evt_pulse_o(),
+      .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
+      .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(),
+      .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat()
   );
 
   assign t0_lane_out = lane_out_flat[3:0];

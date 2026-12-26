@@ -15,9 +15,10 @@ module braavos_v02_pin_fe (
     input  wire        rst,
     input  wire        tmr_rst,
 
-    // Synchronised pin inputs
+    // Synchronised / filtered pin inputs & DPLL recovered input vector
     input  wire [7:0]  ui_s2,
     input  wire [7:0]  uio_s2,
+    input  wire [7:0]  dpll_in,
 
     // Barrel Core lane interface (4 threads x 4 lanes)
     input  wire [15:0] lane_out_flat,
@@ -32,11 +33,12 @@ module braavos_v02_pin_fe (
     output reg  [15:0] csr_rdata,
     output reg         csr_hit,
 
-    // Trap & status outputs to Barrel Core / Top
+    // Trap & status outputs to Barrel Core / Top / Ext 3
     output wire [3:0]  clc_out_o,
     output wire [3:0]  clc_fire_o,
     output reg         tcam_trap_en_o,
     output reg  [1:0]  tcam_trap_tid_o,
+    output reg  [5:0]  tcam_hit_pulse_o,
     output wire [23:0] timer_o,
 
     // Final pin outputs (before Glitch Fuzzer layer)
@@ -75,8 +77,8 @@ module braavos_v02_pin_fe (
   // Registered observation of fe_uo_proto (matching uio_s2) to break combinational loopback
   reg [5:0] uo_obs_r;
 
-  // Input source vector (exact v0.1 bit indices)
-  wire [31:0] src_vec = {11'd0, ui_s2[4:0], 2'd0, uo_obs_r, uio_s2};
+  // Input source vector (bits 0..20 exact v0.1 indices; bits 24..31 DPLL0/1 outputs)
+  wire [31:0] src_vec = {dpll_in, 3'd0, ui_s2[4:0], 2'd0, uo_obs_r, uio_s2};
 
   genvar gl;
   generate
@@ -298,18 +300,20 @@ module braavos_v02_pin_fe (
       end
       ovr_hold_en   <= 8'd0; ovr_hold_out  <= 8'd0; ovr_hold_oe  <= 8'd0;
       ovr_pulse_en  <= 8'd0; ovr_pulse_out <= 8'd0; ovr_pulse_oe <= 8'd0;
-      tcam_trap_en_o  <= 1'b0;
-      tcam_trap_tid_o <= 2'd0;
+      tcam_trap_en_o   <= 1'b0;
+      tcam_trap_tid_o  <= 2'd0;
+      tcam_hit_pulse_o <= 6'd0;
 
       timer    <= 24'd0;
       tcap     <= 24'd0;
       tcap_src <= 8'd0;
     end else begin
-      prev_uio        <= uio_s2[5:0];
-      uo_obs_r        <= fe_uo_proto;
-      ovr_pulse_en    <= 8'd0;
-      tcam_trap_en_o  <= 1'b0;
-      clc_fire_r      <= 4'd0;
+      prev_uio         <= uio_s2[5:0];
+      uo_obs_r         <= fe_uo_proto;
+      ovr_pulse_en     <= 8'd0;
+      tcam_trap_en_o   <= 1'b0;
+      tcam_hit_pulse_o <= 6'd0;
+      clc_fire_r       <= 4'd0;
 
       // 24-bit 60 MHz timestamp counter
       if (tmr_rst)
@@ -349,7 +353,8 @@ module braavos_v02_pin_fe (
       // 6-Rule Wildcard TCAM Reflex Execution (1 clock cycle = 16.7 ns!)
       // ---------------------------------------------------------------------
       if (tcam_win) begin
-        tcam_hit_mask[tcam_win_idx] <= 1'b1;
+        tcam_hit_pulse_o[tcam_win_idx] <= 1'b1;
+        tcam_hit_mask[tcam_win_idx]    <= 1'b1;
         if (tcam_fire_cnt != 8'hFF)
           tcam_fire_cnt <= tcam_fire_cnt + 8'd1;
 

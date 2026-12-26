@@ -96,18 +96,24 @@ module formal_v02_od_safety (
       .tx_crc_v(tx_v), .tx_crc_bit(tx_b), .rx_crc_v(rx_v), .rx_crc_bit(rx_b),
       .crc_init_tx(ini_tx), .crc_init_rx(ini_rx),
       .t_irq_o(t_irq), .t_rx_avail_o(t_rxa), .t_tx_space_o(t_txs),
-      .core_host_irq_pulse(core_host_irq_pulse)
+      .core_host_irq_pulse(core_host_irq_pulse),
+      .dpll_avail(2'd0), .dpll_eof(2'd0), .dpll_pop(),
+      .t_evt_pulse_o(),
+      .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
+      .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(),
+      .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat()
   );
 
   braavos_v02_pin_fe u_pin_fe (
       .clk(clk), .rst(rst), .tmr_rst(1'b0),
-      .ui_s2(ui_s2), .uio_s2(uio_s2),
+      .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(8'd0),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
       .csr_we(fe_csr_we), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
       .csr_rdata(fe_csr_rdata), .csr_hit(fe_csr_hit),
       .clc_out_o(clc_out), .clc_fire_o(clc_fire),
       .tcam_trap_en_o(tcam_trap_en), .tcam_trap_tid_o(tcam_trap_tid),
+      .tcam_hit_pulse_o(),
       .timer_o(timer24),
       .fe_uio_out(fe_uio_out), .fe_uio_oe(fe_uio_oe), .fe_uo_proto(fe_uo_proto)
   );

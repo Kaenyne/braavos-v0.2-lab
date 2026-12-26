@@ -7,6 +7,10 @@
 //   V02_DEFS_CORE (per-thread CSRs & VLIW instruction enums)
 //   V02_DEFS_FE   (Pin Front-End, Pin-CLC, TCAM & Timer CSRs)
 //   V02_DEFS_LA   (Logic Analyzer & Glitch Fuzzer CSRs & ops)
+//   V02_DEFS_EXT1 (Ext 1 Pin Glitch Filter CSRs)
+//   V02_DEFS_EXT2 (Ext 2 Thread Crossbar & Dual-Channel DMA CSRs)
+//   V02_DEFS_EXT3 (Ext 3 Autonomous TCAM/CLC Fuzzer CSRs)
+//   V02_DEFS_DPLL (2x Hardware Clock Recovery DPLL CSRs & modes)
 //   V02_DEFS_ALL  (architectural metadata & remaining constants)
 // Including this header without V02_DEFS_SCOPED emits every localparam.
 // =============================================================================
@@ -16,6 +20,11 @@
   `define V02_DEFS_CORE
   `define V02_DEFS_FE
   `define V02_DEFS_LA
+  `define V02_DEFS_EXT1
+  `define V02_DEFS_EXT2
+  `define V02_DEFS_EXT3
+  `define V02_DEFS_DPLL
+  `define V02_DEFS_DPLL_CH
   `define V02_DEFS_ALL
 `endif
 
@@ -116,6 +125,8 @@ localparam [3:0] FLOW_IRQ = 4'd10;
 localparam [3:0] FLOW_PULL_WAIT = 4'd11;
 localparam [3:0] FLOW_HALT = 4'd12;
 localparam [3:0] FLOW_WAIT_60 = 4'd13;
+localparam [3:0] FLOW_WAIT_DPLL = 4'd14;
+localparam [3:0] FLOW_EVT = 4'd15;
 
 // FLOW_JFLAG conditions (3-bit)
 localparam [2:0] JF_EOF = 3'd0;
@@ -171,6 +182,80 @@ localparam [1:0] FUZZ_INVERT = 2'd2;
 localparam [1:0] FUZZ_FORCE_Z = 2'd3;
 `endif
 
+`ifdef V02_DEFS_EXT1
+// Ext 1 Pin Glitch Filter CSR offsets (9-bit, from CSR_BASE 0x8000)
+localparam [8:0] CSR_EXT1_BYPASS = 9'h110;
+localparam [8:0] CSR_EXT1_MAJ3_EN = 9'h111;
+localparam [8:0] CSR_EXT1_DEGL_EN = 9'h112;
+localparam [8:0] CSR_EXT1_THRESH0 = 9'h113;
+localparam [8:0] CSR_EXT1_THRESH1 = 9'h114;
+localparam [8:0] CSR_EXT1_THRESH2 = 9'h115;
+localparam [8:0] CSR_EXT1_GLITCH_CNT = 9'h116;
+localparam [8:0] CSR_EXT1_GLITCH_FLG = 9'h117;
+`endif
+
+`ifdef V02_DEFS_EXT2
+// Ext 2 Thread Crossbar & Dual-Channel DMA CSR offsets (9-bit, from CSR_BASE 0x8000)
+localparam [8:0] CSR_EXT2_XBAR_ROUTE = 9'h120;
+localparam [8:0] CSR_EXT2_XBAR_CTRL = 9'h121;
+localparam [8:0] CSR_EXT2_XBAR_STAT = 9'h122;
+localparam [8:0] CSR_EXT2_DMA_CTRL = 9'h123;
+localparam [8:0] CSR_EXT2_DMA_BASE = 9'h124;
+localparam [8:0] CSR_EXT2_DMA_LEN = 9'h125;
+localparam [8:0] CSR_EXT2_DMA_STAT = 9'h126;
+localparam [8:0] CSR_EXT2_DMA_CUR_ADDR = 9'h127;
+localparam [8:0] CSR_EXT2_DMA1_CTRL = 9'h128;
+localparam [8:0] CSR_EXT2_DMA1_BASE = 9'h129;
+localparam [8:0] CSR_EXT2_DMA1_LEN = 9'h12A;
+localparam [8:0] CSR_EXT2_DMA1_STAT = 9'h12B;
+localparam [8:0] CSR_EXT2_DMA1_CUR_ADDR = 9'h12C;
+
+// Ext 2 Crossbar actions (2-bit)
+localparam [1:0] EXT2_ACT_WAKE = 2'd0;
+localparam [1:0] EXT2_ACT_START = 2'd1;
+localparam [1:0] EXT2_ACT_TRAP = 2'd2;
+localparam [1:0] EXT2_ACT_WAKE_DMA = 2'd3;
+`endif
+
+`ifdef V02_DEFS_EXT3
+// Ext 3 Autonomous TCAM/CLC Fuzzer CSR offsets (9-bit, from CSR_BASE 0x8000)
+localparam [8:0] CSR_EXT3_CTRL = 9'h130;
+localparam [8:0] CSR_EXT3_TRIG_MASK = 9'h131;
+localparam [8:0] CSR_EXT3_PIN_MASK = 9'h132;
+localparam [8:0] CSR_EXT3_DELAY = 9'h133;
+localparam [8:0] CSR_EXT3_WIDTH = 9'h134;
+localparam [8:0] CSR_EXT3_STAT = 9'h135;
+localparam [8:0] CSR_EXT3_TRIG_LOG = 9'h136;
+
+// Ext 3 Fault modes (3-bit)
+localparam [2:0] EXT3_FMODE_BITFLIP = 3'd0;
+localparam [2:0] EXT3_FMODE_STUCK0 = 3'd1;
+localparam [2:0] EXT3_FMODE_STUCK1 = 3'd2;
+localparam [2:0] EXT3_FMODE_CLK_STRETCH = 3'd3;
+localparam [2:0] EXT3_FMODE_PULSE_SHORTEN = 3'd4;
+localparam [2:0] EXT3_FMODE_FORCE_Z = 3'd5;
+
+// Ext 3 LA trigger modes (2-bit)
+localparam [1:0] EXT3_LATRIG_OFF = 2'd0;
+localparam [1:0] EXT3_LATRIG_ON_COND = 2'd1;
+localparam [1:0] EXT3_LATRIG_ON_FAULT = 2'd2;
+localparam [1:0] EXT3_LATRIG_BOTH = 2'd3;
+`endif
+
+`ifdef V02_DEFS_DPLL
+// 2x Hardware Clock Recovery DPLL CSR base (9-bit, from CSR_BASE 0x8000)
+localparam [8:0] CSR_DPLL_BASE = 9'h140;
+`endif
+
+`ifdef V02_DEFS_DPLL_CH
+
+// DPLL start modes (2-bit)
+localparam [1:0] DPLL_START_FREE = 2'd0;
+localparam [1:0] DPLL_START_ANY = 2'd1;
+localparam [1:0] DPLL_START_FALL = 2'd2;
+localparam [1:0] DPLL_START_CARRIER = 2'd3;
+`endif
+
 `ifdef V02_DEFS_ALL
 // Architectural sizing parameters
 localparam integer V02_NUM_THREADS = 4;
@@ -189,6 +274,21 @@ localparam [8:0] CSR_CRC1_BASE = 9'h0A0;
 localparam [8:0] CSR_TDM_WHEEL0 = 9'h0B5;
 localparam [8:0] CSR_CLC_STRIDE = 9'h004;
 localparam [8:0] CSR_TCAM_STRIDE = 9'h004;
+localparam [8:0] CSR_DPLL_STRIDE = 9'h008;
+localparam [8:0] CSR_DPLL0_CTRL = 9'h140;
+localparam [8:0] CSR_DPLL0_STEP = 9'h141;
+localparam [8:0] CSR_DPLL0_PINS = 9'h142;
+localparam [8:0] CSR_DPLL0_PHASE = 9'h143;
+localparam [8:0] CSR_DPLL0_STAT = 9'h144;
+localparam [8:0] CSR_DPLL0_TRIM = 9'h145;
+localparam [8:0] CSR_DPLL0_NUDGE = 9'h146;
+localparam [8:0] CSR_DPLL1_CTRL = 9'h148;
+localparam [8:0] CSR_DPLL1_STEP = 9'h149;
+localparam [8:0] CSR_DPLL1_PINS = 9'h14A;
+localparam [8:0] CSR_DPLL1_PHASE = 9'h14B;
+localparam [8:0] CSR_DPLL1_STAT = 9'h14C;
+localparam [8:0] CSR_DPLL1_TRIM = 9'h14D;
+localparam [8:0] CSR_DPLL1_NUDGE = 9'h14E;
 
 // Pin-CLC input sources (4-bit)
 localparam [3:0] CLC_UIO0 = 4'd0;
@@ -207,6 +307,16 @@ localparam [3:0] CLC_UIO6 = 4'd12;
 localparam [3:0] CLC_UIO7 = 4'd13;
 localparam [3:0] CLC_CHAIN0 = 4'd14;
 localparam [3:0] CLC_CONST1 = 4'd15;
+
+// DPLL lane input sources (5-bit)
+localparam [4:0] LANE_DPLL0_BIT = 5'd24;
+localparam [4:0] LANE_DPLL0_LAST = 5'd25;
+localparam [4:0] LANE_DPLL0_EOF = 5'd26;
+localparam [4:0] LANE_DPLL0_LOCKED = 5'd27;
+localparam [4:0] LANE_DPLL1_BIT = 5'd28;
+localparam [4:0] LANE_DPLL1_LAST = 5'd29;
+localparam [4:0] LANE_DPLL1_EOF = 5'd30;
+localparam [4:0] LANE_DPLL1_LOCKED = 5'd31;
 `endif
 
 `ifndef V02_DEFS_SCOPED
@@ -214,5 +324,10 @@ localparam [3:0] CLC_CONST1 = 4'd15;
   `undef V02_DEFS_CORE
   `undef V02_DEFS_FE
   `undef V02_DEFS_LA
+  `undef V02_DEFS_EXT1
+  `undef V02_DEFS_EXT2
+  `undef V02_DEFS_EXT3
+  `undef V02_DEFS_DPLL
+  `undef V02_DEFS_DPLL_CH
   `undef V02_DEFS_ALL
 `endif

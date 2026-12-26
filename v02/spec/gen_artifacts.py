@@ -32,6 +32,21 @@ def gen_verilog_header() -> str:
         "LA_CTRL", "LA_STAT", "LA_TRIG", "LA_CYC_LO", "LA_CYC_HI",
         "FUZZ_CTRL", "FUZZ_DLY_LO", "FUZZ_DLY_HI",
     }
+    ext1_csrs = {
+        "EXT1_BYPASS", "EXT1_MAJ3_EN", "EXT1_DEGL_EN",
+        "EXT1_THRESH0", "EXT1_THRESH1", "EXT1_THRESH2",
+        "EXT1_GLITCH_CNT", "EXT1_GLITCH_FLG",
+    }
+    ext2_csrs = {
+        "EXT2_XBAR_ROUTE", "EXT2_XBAR_CTRL", "EXT2_XBAR_STAT",
+        "EXT2_DMA_CTRL", "EXT2_DMA_BASE", "EXT2_DMA_LEN", "EXT2_DMA_STAT", "EXT2_DMA_CUR_ADDR",
+        "EXT2_DMA1_CTRL", "EXT2_DMA1_BASE", "EXT2_DMA1_LEN", "EXT2_DMA1_STAT", "EXT2_DMA1_CUR_ADDR",
+    }
+    ext3_csrs = {
+        "EXT3_CTRL", "EXT3_TRIG_MASK", "EXT3_PIN_MASK",
+        "EXT3_DELAY", "EXT3_WIDTH", "EXT3_STAT", "EXT3_TRIG_LOG",
+    }
+    dpll_csrs = {"DPLL_BASE"}
 
     lines = [
         "// =============================================================================",
@@ -43,6 +58,10 @@ def gen_verilog_header() -> str:
         "//   V02_DEFS_CORE (per-thread CSRs & VLIW instruction enums)",
         "//   V02_DEFS_FE   (Pin Front-End, Pin-CLC, TCAM & Timer CSRs)",
         "//   V02_DEFS_LA   (Logic Analyzer & Glitch Fuzzer CSRs & ops)",
+        "//   V02_DEFS_EXT1 (Ext 1 Pin Glitch Filter CSRs)",
+        "//   V02_DEFS_EXT2 (Ext 2 Thread Crossbar & Dual-Channel DMA CSRs)",
+        "//   V02_DEFS_EXT3 (Ext 3 Autonomous TCAM/CLC Fuzzer CSRs)",
+        "//   V02_DEFS_DPLL (2x Hardware Clock Recovery DPLL CSRs & modes)",
         "//   V02_DEFS_ALL  (architectural metadata & remaining constants)",
         "// Including this header without V02_DEFS_SCOPED emits every localparam.",
         "// =============================================================================",
@@ -52,6 +71,11 @@ def gen_verilog_header() -> str:
         "  `define V02_DEFS_CORE",
         "  `define V02_DEFS_FE",
         "  `define V02_DEFS_LA",
+        "  `define V02_DEFS_EXT1",
+        "  `define V02_DEFS_EXT2",
+        "  `define V02_DEFS_EXT3",
+        "  `define V02_DEFS_DPLL",
+        "  `define V02_DEFS_DPLL_CH",
         "  `define V02_DEFS_ALL",
         "`endif",
     ]
@@ -110,8 +134,52 @@ def gen_verilog_header() -> str:
     emit_enum("Glitch Fuzzer operations", 2, S.FUZZ_OP)
     lines.append("`endif")
 
+    # --- Ext 1 definitions ---
+    lines.append("")
+    lines.append("`ifdef V02_DEFS_EXT1")
+    lines.append("// Ext 1 Pin Glitch Filter CSR offsets (9-bit, from CSR_BASE 0x8000)")
+    for k, v in S.GLOBAL_CSRS.items():
+        if k in ext1_csrs:
+            lines.append(f"localparam [8:0] CSR_{k} = 9'h{v:03X};")
+    lines.append("`endif")
+
+    # --- Ext 2 definitions ---
+    lines.append("")
+    lines.append("`ifdef V02_DEFS_EXT2")
+    lines.append("// Ext 2 Thread Crossbar & Dual-Channel DMA CSR offsets (9-bit, from CSR_BASE 0x8000)")
+    for k, v in S.GLOBAL_CSRS.items():
+        if k in ext2_csrs:
+            lines.append(f"localparam [8:0] CSR_{k} = 9'h{v:03X};")
+    emit_enum("Ext 2 Crossbar actions", 2, S.EXT2_XBAR_ACT)
+    lines.append("`endif")
+
+    # --- Ext 3 definitions ---
+    lines.append("")
+    lines.append("`ifdef V02_DEFS_EXT3")
+    lines.append("// Ext 3 Autonomous TCAM/CLC Fuzzer CSR offsets (9-bit, from CSR_BASE 0x8000)")
+    for k, v in S.GLOBAL_CSRS.items():
+        if k in ext3_csrs:
+            lines.append(f"localparam [8:0] CSR_{k} = 9'h{v:03X};")
+    emit_enum("Ext 3 Fault modes", 3, S.EXT3_FMODE)
+    emit_enum("Ext 3 LA trigger modes", 2, S.EXT3_LATRIG)
+    lines.append("`endif")
+
+    # --- DPLL definitions ---
+    lines.append("")
+    lines.append("`ifdef V02_DEFS_DPLL")
+    lines.append("// 2x Hardware Clock Recovery DPLL CSR base (9-bit, from CSR_BASE 0x8000)")
+    for k, v in S.GLOBAL_CSRS.items():
+        if k in dpll_csrs:
+            lines.append(f"localparam [8:0] CSR_{k} = 9'h{v:03X};")
+    lines.append("`endif")
+
+    lines.append("")
+    lines.append("`ifdef V02_DEFS_DPLL_CH")
+    emit_enum("DPLL start modes", 2, S.DPLL_START_MODE)
+    lines.append("`endif")
+
     # --- Architectural metadata & remaining unscoped constants ---
-    scoped_csrs = top_csrs | fe_csrs | la_csrs
+    scoped_csrs = top_csrs | fe_csrs | la_csrs | ext1_csrs | ext2_csrs | ext3_csrs | dpll_csrs
     lines.append("")
     lines.append("`ifdef V02_DEFS_ALL")
     lines.append("// Architectural sizing parameters")
@@ -124,6 +192,7 @@ def gen_verilog_header() -> str:
         if k not in scoped_csrs:
             lines.append(f"localparam [8:0] CSR_{k} = 9'h{v:03X};")
     emit_enum("Pin-CLC input sources", 4, S.CLC_IN_SRC)
+    emit_enum("DPLL lane input sources", 5, S.DPLL_IN_SRC)
     lines.append("`endif")
 
     lines.extend([
@@ -133,6 +202,11 @@ def gen_verilog_header() -> str:
         "  `undef V02_DEFS_CORE",
         "  `undef V02_DEFS_FE",
         "  `undef V02_DEFS_LA",
+        "  `undef V02_DEFS_EXT1",
+        "  `undef V02_DEFS_EXT2",
+        "  `undef V02_DEFS_EXT3",
+        "  `undef V02_DEFS_DPLL",
+        "  `undef V02_DEFS_DPLL_CH",
         "  `undef V02_DEFS_ALL",
         "`endif",
         "",
@@ -172,6 +246,11 @@ def gen_python_defs() -> str:
     emit_dict("FLOW_WAIT modes", S.WAIT_MODE)
     emit_dict("Pin-CLC input sources", S.CLC_IN_SRC)
     emit_dict("Glitch Fuzzer ops", S.FUZZ_OP)
+    emit_dict("DPLL lane input sources", S.DPLL_IN_SRC)
+    emit_dict("DPLL start modes", S.DPLL_START_MODE)
+    emit_dict("Ext 2 Crossbar actions", S.EXT2_XBAR_ACT)
+    emit_dict("Ext 3 Fault modes", S.EXT3_FMODE)
+    emit_dict("Ext 3 LA trigger modes", S.EXT3_LATRIG)
 
     lines.extend([
         "# Helper address builders",
@@ -196,6 +275,10 @@ def gen_python_defs() -> str:
         "def tcam_csr(rule: int, reg_off: int) -> int:",
         "    assert 0 <= rule < NUM_TCAM_RULES",
         "    return CSR_BASE + TCAM_BASE + rule * TCAM_STRIDE + reg_off",
+        "",
+        "def dpll_csr(unit: int, reg_off: int) -> int:",
+        "    assert 0 <= unit < 2",
+        "    return CSR_BASE + DPLL_BASE + unit * DPLL_STRIDE + reg_off",
         "",
         "def pinsel_val(en: int, tid: int, lane: int) -> int:",
         "    return ((en & 1) << 4) | ((tid & 3) << 2) | (lane & 3)",

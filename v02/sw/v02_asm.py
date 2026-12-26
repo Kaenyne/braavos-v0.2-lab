@@ -168,6 +168,16 @@ class V02Asm:
     def wait60(self, cycles: int, **kw) -> "V02Asm":
         return self.insn(flow="FLOW_WAIT_60", imm=cycles & 0x3FF, **kw)
 
+    def wait_dpll(self, unit: int = 0, eof: int = 0, **kw) -> "V02Asm":
+        imm = ((eof & 1) << 1) | (unit & 1)
+        return self.insn(flow="FLOW_WAIT_DPLL", imm=imm, **kw)
+
+    def evt(self, **kw) -> "V02Asm":
+        return self.insn(flow="FLOW_EVT", imm=0, **kw)
+
+    def wait_evt(self, **kw) -> "V02Asm":
+        return self.insn(flow="FLOW_EVT", imm=(1 << 9), **kw)
+
     def assemble(self) -> List[int]:
         """Resolve labels and return list of 32-bit VLIW instruction words."""
         words: List[int] = []
@@ -565,6 +575,23 @@ def assemble(
                 raise AsmError(f"line {lineno}: '{op}' expects 1 argument (cycles)")
             cyc = _parse_int(pos_args[0], sym_consts, lineno, 0, 0x3FF, "wait60 cycles")
             asm.wait60(cyc, **kw)
+
+        elif op == "wait_dpll":
+            if len(pos_args) not in (1, 2):
+                raise AsmError(f"line {lineno}: 'wait_dpll' expects 1 or 2 arguments (unit [, eof])")
+            unit = _parse_int(pos_args[0], sym_consts, lineno, 0, 1, "wait_dpll unit")
+            eof = _parse_int(pos_args[1], sym_consts, lineno, 0, 1, "wait_dpll eof") if len(pos_args) == 2 else 0
+            asm.wait_dpll(unit, eof, **kw)
+
+        elif op == "evt":
+            if pos_args:
+                raise AsmError(f"line {lineno}: 'evt' takes no positional arguments")
+            asm.evt(**kw)
+
+        elif op == "wait_evt":
+            if pos_args:
+                raise AsmError(f"line {lineno}: 'wait_evt' takes no positional arguments")
+            asm.wait_evt(**kw)
 
         else:
             raise AsmError(f"line {lineno}: unknown opcode {op!r}")

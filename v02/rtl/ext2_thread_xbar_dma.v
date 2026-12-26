@@ -1,0 +1,542 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * BRAAVOS v0.2 Extension 2 — 1-Cycle Thread-to-Thread Event/Doorbell Crossbar
+ *                           + Dual-Channel Autonomous FIFO <-> SRAM Burst DMA
+ *
+ * Architecture:
+ *   Part A — Direct 4x4 1-Cycle Hardware Event/Doorbell Crossbar:
+ *     - Thread i asserts t_evt_pulse[i] -> triggers any subset of target threads j
+ *       in 1 clock cycle (16.7 ns at 60 MHz) without Byte-Engine polling.
+ *     - Per-destination 2-bit action mode:
+ *         2'd0: Wake / Doorbell pulse (t_wake_o[j])
+ *         2'd1: Direct Thread Start   (t_start_o[j])
+ *         2'd2: Direct Thread Trap    (t_trap_o[j])
+ *         2'd3: Wake + Autonomous DMA Kick
+ *
+ *   Part B — Dual-Channel Autonomous Burst DMA (CH0 @ 0x123..0x127, CH1 @ 0x128..0x12C):
+ *     - Two independent burst DMA channels stream 1..512 16-bit words simultaneously
+ *       between any thread's TX/RX FIFO (tid 0..3) and SRAM #3 (BE) or SRAM #4 (LA),
+ *       enabling autonomous full-duplex SRAM -> TX FIFO -> wire -> RX FIFO -> SRAM
+ *       transfers without Byte-Engine or Host polling.
+ *     - Round-robin arbitration between CH0 and CH1 on the shared SRAM port;
+ *       1-word skid buffer per channel absorbs 1-cycle SRAM read latency and
+ *       arbitrary FIFO/bus backpressure losslessly.
+ */
+`default_nettype none
+
+module ext2_dma_ch (
+    input  wire        clk,
+    input  wire        rst,
+
+    input  wire        xbar_dma_kick_i,
+
+    input  wire [3:0]  tx_fifo_full,
+    output reg  [3:0]  tx_fifo_push,
+    output reg  [15:0] tx_fifo_wdata,
+
+    input  wire [3:0]  rx_fifo_empty,
+    input  wire [63:0] rx_fifo_rdata_flat,
+    output reg  [3:0]  rx_fifo_pop,
+
+    output reg         sram_req,
+    output reg         sram_we,
+    output reg         sram_sel,
+    output reg  [8:0]  sram_addr,
+    output reg  [15:0] sram_wdata,
+    input  wire        sram_gnt,
+    input  wire [15:0] sram_rdata,
+
+    output reg         dma_done_irq_o,
+    output wire        tx_want_o,
+
+    input  wire        reg_we,
+    input  wire [2:0]  reg_off,       // 0=CTRL, 1=BASE, 2=LEN, 3=STAT, 4=CUR_ADDR
+    input  wire [15:0] csr_wdata,
+    output reg  [15:0] csr_rdata
+);
+
+  reg        dma_dir;          // 0 = SRAM -> TX FIFO, 1 = RX FIFO -> SRAM
+  reg [1:0]  dma_tid;
+  reg        dma_sram_sel;
+  reg        dma_wrap;
+  reg        dma_xbar_trig_en;
+  reg [8:0]  dma_base;
+  reg [9:0]  dma_len;          // 1..512 (0 encoded as 512)
+
+  reg        dma_busy;
+  reg        dma_done;
+  reg        dma_armed_xbar;
+  reg [8:0]  dma_cur_addr;
+  reg [9:0]  dma_issue_rem;
+  reg [9:0]  dma_words_done;
+
+  reg        rd_in_flight;
+  reg        skid_valid;
+  reg [15:0] skid_data;
+
+  assign tx_want_o = dma_busy && !dma_dir && (skid_valid || rd_in_flight);
+
+  wire sel_tx_full  = tx_fifo_full[dma_tid];
+  wire sel_rx_empty = rx_fifo_empty[dma_tid];
+  reg [15:0] sel_rx_data;
+  always @* begin
+    case (dma_tid)
+      2'd0: sel_rx_data = rx_fifo_rdata_flat[15:0];
+      2'd1: sel_rx_data = rx_fifo_rdata_flat[31:16];
+      2'd2: sel_rx_data = rx_fifo_rdata_flat[47:32];
+      2'd3: sel_rx_data = rx_fifo_rdata_flat[63:48];
+    endcase
+  end
+
+  reg        can_push_tx;
+  reg        do_push_tx;
+  reg        push_from_skid;
+  reg        capture_to_skid;
+  reg        can_issue_rd;
+  reg        can_issue_wr;
+
+  // Request & TX-push logic (strictly independent of sram_gnt)
+  always @* begin
+    tx_fifo_push    = 4'd0;
+    tx_fifo_wdata   = 16'd0;
+    sram_req        = 1'b0;
+    sram_we         = 1'b0;
+    sram_sel        = dma_sram_sel;
+    sram_addr       = dma_cur_addr;
+    sram_wdata      = sel_rx_data;
+
+    can_push_tx     = 1'b0;
+    do_push_tx      = 1'b0;
+    push_from_skid  = 1'b0;
+    capture_to_skid = 1'b0;
+    can_issue_rd    = 1'b0;
+    can_issue_wr    = 1'b0;
+
+    if (dma_busy) begin
+      if (!dma_dir) begin
+        can_push_tx = !sel_tx_full;
+        if (skid_valid) begin
+          if (can_push_tx) begin
+            do_push_tx            = 1'b1;
+            push_from_skid        = 1'b1;
+            tx_fifo_push[dma_tid] = 1'b1;
+            tx_fifo_wdata         = skid_data;
+          end
+          if (rd_in_flight) begin
+            capture_to_skid = 1'b1;
+          end
+        end else if (rd_in_flight) begin
+          if (can_push_tx) begin
+            do_push_tx            = 1'b1;
+            tx_fifo_push[dma_tid] = 1'b1;
+            tx_fifo_wdata         = sram_rdata;
+          end else begin
+            capture_to_skid       = 1'b1;
+          end
+        end
+
+        can_issue_rd = (dma_issue_rem != 10'd0) &&
+                       (!skid_valid) &&
+                       (!(rd_in_flight && !can_push_tx));
+        if (can_issue_rd) begin
+          sram_req  = 1'b1;
+          sram_we   = 1'b0;
+          sram_addr = dma_cur_addr;
+        end
+      end else begin
+        if ((dma_issue_rem != 10'd0) && !sel_rx_empty) begin
+          can_issue_wr = 1'b1;
+          sram_req     = 1'b1;
+          sram_we      = 1'b1;
+          sram_addr    = dma_cur_addr;
+          sram_wdata   = sel_rx_data;
+        end
+      end
+    end
+  end
+
+  // Grant-dependent handshake signals
+  wire do_issue_rd   = can_issue_rd & sram_gnt;
+  wire do_rx_to_sram = can_issue_wr & sram_gnt;
+  always @* begin
+    rx_fifo_pop = 4'd0;
+    if (do_rx_to_sram)
+      rx_fifo_pop[dma_tid] = 1'b1;
+  end
+
+  always @* begin
+    case (reg_off)
+      3'd0: csr_rdata = {8'd0, dma_xbar_trig_en, dma_wrap, dma_sram_sel, dma_tid, dma_dir, 1'b0, dma_busy};
+      3'd1: csr_rdata = {7'd0, dma_base};
+      3'd2: csr_rdata = {6'd0, dma_len};
+      3'd3: csr_rdata = {dma_busy, dma_done, dma_armed_xbar, 3'd0, dma_words_done};
+      3'd4: csr_rdata = {7'd0, dma_cur_addr};
+      default: csr_rdata = 16'd0;
+    endcase
+  end
+
+  wire [9:0] eff_len           = (dma_len == 10'd0) ? 10'd512 : dma_len;
+  wire       csr_dma_start     = reg_we && (reg_off == 3'd0) && csr_wdata[0];
+  wire       csr_dma_abort     = reg_we && (reg_off == 3'd0) && csr_wdata[1];
+  wire       next_rd_in_flight = do_issue_rd;
+  wire [9:0] next_issue_rem    = do_issue_rd ? (dma_issue_rem - 10'd1) : dma_issue_rem;
+  wire       next_skid_valid   = capture_to_skid ? 1'b1 :
+                                 push_from_skid  ? 1'b0 : skid_valid;
+
+  always @(posedge clk) begin
+    if (rst) begin
+      dma_dir          <= 1'b0;
+      dma_tid          <= 2'd0;
+      dma_sram_sel     <= 1'b0;
+      dma_wrap         <= 1'b0;
+      dma_xbar_trig_en <= 1'b0;
+      dma_base         <= 9'd0;
+      dma_len          <= 10'd64;
+
+      dma_busy         <= 1'b0;
+      dma_done         <= 1'b0;
+      dma_armed_xbar   <= 1'b0;
+      dma_cur_addr     <= 9'd0;
+      dma_issue_rem    <= 10'd0;
+      dma_words_done   <= 10'd0;
+      rd_in_flight     <= 1'b0;
+      skid_valid       <= 1'b0;
+      skid_data        <= 16'd0;
+      dma_done_irq_o   <= 1'b0;
+    end else begin
+      dma_done_irq_o <= 1'b0;
+
+      if (dma_busy) begin
+        if (!dma_dir) begin
+          if (capture_to_skid)
+            skid_data <= sram_rdata;
+
+          rd_in_flight  <= next_rd_in_flight;
+          skid_valid    <= next_skid_valid;
+          dma_issue_rem <= next_issue_rem;
+
+          if (do_issue_rd) begin
+            dma_cur_addr <= dma_wrap ? (dma_cur_addr + 9'd1)
+                                     : ((dma_cur_addr == 9'h1FF) ? 9'h1FF : (dma_cur_addr + 9'd1));
+          end
+          if (do_push_tx) begin
+            dma_words_done <= dma_words_done + 10'd1;
+          end
+
+          if ((next_issue_rem == 10'd0) && !next_rd_in_flight && !next_skid_valid) begin
+            dma_busy       <= 1'b0;
+            dma_done       <= 1'b1;
+            dma_done_irq_o <= 1'b1;
+          end
+        end else begin
+          if (do_rx_to_sram) begin
+            dma_cur_addr   <= dma_wrap ? (dma_cur_addr + 9'd1)
+                                       : ((dma_cur_addr == 9'h1FF) ? 9'h1FF : (dma_cur_addr + 9'd1));
+            dma_words_done <= dma_words_done + 10'd1;
+            if (dma_issue_rem == 10'd1) begin
+              dma_issue_rem  <= 10'd0;
+              dma_busy       <= 1'b0;
+              dma_done       <= 1'b1;
+              dma_done_irq_o <= 1'b1;
+            end else begin
+              dma_issue_rem  <= dma_issue_rem - 10'd1;
+            end
+          end
+        end
+      end else if (dma_armed_xbar && xbar_dma_kick_i) begin
+        dma_armed_xbar <= 1'b0;
+        dma_busy       <= 1'b1;
+        dma_done       <= 1'b0;
+        dma_cur_addr   <= dma_base;
+        dma_issue_rem  <= eff_len;
+        dma_words_done <= 10'd0;
+        rd_in_flight   <= 1'b0;
+        skid_valid     <= 1'b0;
+      end
+
+      if (reg_we) begin
+        case (reg_off)
+          3'd1: dma_base <= csr_wdata[8:0];
+          3'd2: dma_len  <= csr_wdata[9:0];
+          3'd0: begin
+            dma_dir          <= csr_wdata[2];
+            dma_tid          <= csr_wdata[4:3];
+            dma_sram_sel     <= csr_wdata[5];
+            dma_wrap         <= csr_wdata[6];
+            dma_xbar_trig_en <= csr_wdata[7];
+            if (csr_dma_abort) begin
+              dma_busy       <= 1'b0;
+              dma_done       <= 1'b0;
+              dma_armed_xbar <= 1'b0;
+              rd_in_flight   <= 1'b0;
+              skid_valid     <= 1'b0;
+            end else if (csr_dma_start) begin
+              if (csr_wdata[7]) begin
+                dma_armed_xbar <= 1'b1;
+                dma_done       <= 1'b0;
+              end else begin
+                dma_busy       <= 1'b1;
+                dma_done       <= 1'b0;
+                dma_armed_xbar <= 1'b0;
+                dma_cur_addr   <= dma_base;
+                dma_issue_rem  <= eff_len;
+                dma_words_done <= 10'd0;
+                rd_in_flight   <= 1'b0;
+                skid_valid     <= 1'b0;
+              end
+            end
+          end
+          default: ;
+        endcase
+      end
+    end
+  end
+
+  wire _unused_dma_ch = &{csr_wdata[15:10], 1'b0};
+
+endmodule
+
+
+module ext2_thread_xbar_dma (
+    input  wire        clk,
+    input  wire        rst,
+
+    // Part A: 4x4 Thread-to-Thread Event/Doorbell Crossbar
+    input  wire [3:0]  t_evt_pulse,
+    output reg  [3:0]  t_wake_o,
+    output reg  [3:0]  t_start_o,
+    output reg  [3:0]  t_trap_o,
+    output wire [3:0]  doorbell_pend_o,
+
+    // Part B: Autonomous Dual-Channel Burst DMA <-> Thread TX/RX FIFOs
+    input  wire [3:0]  tx_fifo_full,
+    output wire [3:0]  tx_fifo_push,
+    output wire [15:0] tx_fifo_wdata,
+
+    input  wire [3:0]  rx_fifo_empty,
+    input  wire [63:0] rx_fifo_rdata_flat,
+    output wire [3:0]  rx_fifo_pop,
+
+    // Part B: Autonomous Dual-Channel Burst DMA <-> SRAM #3 / #4 Port (1-cycle read latency)
+    output wire        sram_req,
+    output wire        sram_we,
+    output wire        sram_sel,        // 0 = SRAM #3 (BE), 1 = SRAM #4 (LA)
+    output wire [8:0]  sram_addr,
+    output wire [15:0] sram_wdata,
+    input  wire        sram_gnt,
+    input  wire [15:0] sram_rdata,
+
+    output wire        dma_done_irq_o,
+
+    // Shared 16-bit CSR bus (9-bit offset from 0x8000, range 0x120..0x12C)
+    input  wire        csr_we,
+    input  wire [8:0]  ca,
+    input  wire [15:0] csr_wdata,
+    output reg  [15:0] csr_rdata,
+    output reg         csr_hit
+);
+
+`define V02_DEFS_SCOPED
+`define V02_DEFS_EXT2
+`include "braavos_v02_defs.vh"
+`undef V02_DEFS_EXT2
+`undef V02_DEFS_SCOPED
+
+  // =========================================================================
+  // Part A: 4x4 Event/Doorbell Crossbar State & Combinational Routing
+  // =========================================================================
+  reg [15:0] xbar_route;
+  reg [7:0]  xbar_action;
+  reg [3:0]  doorbell_pend;
+  reg [7:0]  doorbell_src;
+
+  assign doorbell_pend_o = doorbell_pend;
+
+  wire [3:0] sw_evt_pulse = (csr_we && (ca == CSR_EXT2_XBAR_CTRL)) ? csr_wdata[3:0] : 4'd0;
+  wire [3:0] eff_evt      = t_evt_pulse | sw_evt_pulse;
+
+  reg [3:0]  xbar_hit;
+  reg [7:0]  xbar_hit_src;
+  reg        xbar_dma_kick_c;
+  integer    j;
+  reg [3:0]  masked_src;
+
+  always @* begin
+    xbar_hit        = 4'd0;
+    xbar_hit_src    = 8'd0;
+    xbar_dma_kick_c = 1'b0;
+    for (j = 0; j < 4; j = j + 1) begin
+      masked_src = eff_evt & xbar_route[j*4 +: 4];
+      if (|masked_src) begin
+        xbar_hit[j] = 1'b1;
+        if      (masked_src[0]) xbar_hit_src[j*2 +: 2] = 2'd0;
+        else if (masked_src[1]) xbar_hit_src[j*2 +: 2] = 2'd1;
+        else if (masked_src[2]) xbar_hit_src[j*2 +: 2] = 2'd2;
+        else                    xbar_hit_src[j*2 +: 2] = 2'd3;
+
+        if (xbar_action[j*2 +: 2] == EXT2_ACT_WAKE_DMA)
+          xbar_dma_kick_c = 1'b1;
+      end
+    end
+  end
+
+  // =========================================================================
+  // Part B: Dual-Channel Autonomous Burst DMA (CH0 + CH1) with RR Arbitration
+  // =========================================================================
+  wire [3:0]  ch0_tx_push, ch1_tx_push;
+  wire [15:0] ch0_tx_wdata, ch1_tx_wdata;
+  wire [3:0]  ch0_rx_pop, ch1_rx_pop;
+  wire        ch0_sram_req, ch0_sram_we, ch0_sram_sel;
+  wire [8:0]  ch0_sram_addr;
+  wire [15:0] ch0_sram_wdata;
+  wire        ch1_sram_req, ch1_sram_we, ch1_sram_sel;
+  wire [8:0]  ch1_sram_addr;
+  wire [15:0] ch1_sram_wdata;
+  wire        ch0_done_irq, ch1_done_irq;
+  wire        ch0_tx_want, ch1_tx_want_nc;
+  wire [15:0] ch0_rdata, ch1_rdata;
+
+  reg rr_prio;
+
+  wire grant_ch1 = ch1_sram_req && (!ch0_sram_req || rr_prio);
+  wire grant_ch0 = ch0_sram_req && !grant_ch1;
+
+  assign sram_req   = ch0_sram_req | ch1_sram_req;
+  assign sram_we    = grant_ch1 ? ch1_sram_we    : ch0_sram_we;
+  assign sram_sel   = grant_ch1 ? ch1_sram_sel   : ch0_sram_sel;
+  assign sram_addr  = grant_ch1 ? ch1_sram_addr  : ch0_sram_addr;
+  assign sram_wdata = grant_ch1 ? ch1_sram_wdata : ch0_sram_wdata;
+
+  // CH0 has priority on the shared 16-bit tx_fifo_wdata bus (FF-only gate breaks cross-ch path)
+  wire [3:0] ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}};
+
+  assign tx_fifo_push   = ch0_tx_push | ch1_tx_push;
+  assign tx_fifo_wdata  = (|ch0_tx_push) ? ch0_tx_wdata : ch1_tx_wdata;
+  assign rx_fifo_pop    = ch0_rx_pop | ch1_rx_pop;
+  assign dma_done_irq_o = ch0_done_irq | ch1_done_irq;
+
+  wire ch0_sel = (ca >= CSR_EXT2_DMA_CTRL)  && (ca <= CSR_EXT2_DMA_CUR_ADDR);
+  wire ch1_sel = (ca >= CSR_EXT2_DMA1_CTRL) && (ca <= CSR_EXT2_DMA1_CUR_ADDR);
+  wire [2:0] ch0_off = ch0_sel ? (ca[2:0] - CSR_EXT2_DMA_CTRL[2:0]) : 3'd0;
+  wire [2:0] ch1_off = ch1_sel ? (ca[2:0] - CSR_EXT2_DMA1_CTRL[2:0]) : 3'd0;
+
+  ext2_dma_ch u_dma0 (
+      .clk                (clk),
+      .rst                (rst),
+      .xbar_dma_kick_i    (xbar_dma_kick_c),
+      .tx_fifo_full       (tx_fifo_full),
+      .tx_fifo_push       (ch0_tx_push),
+      .tx_fifo_wdata      (ch0_tx_wdata),
+      .rx_fifo_empty      (rx_fifo_empty),
+      .rx_fifo_rdata_flat (rx_fifo_rdata_flat),
+      .rx_fifo_pop        (ch0_rx_pop),
+      .sram_req           (ch0_sram_req),
+      .sram_we            (ch0_sram_we),
+      .sram_sel           (ch0_sram_sel),
+      .sram_addr          (ch0_sram_addr),
+      .sram_wdata         (ch0_sram_wdata),
+      .sram_gnt           (grant_ch0 & sram_gnt),
+      .sram_rdata         (sram_rdata),
+      .dma_done_irq_o     (ch0_done_irq),
+      .tx_want_o          (ch0_tx_want),
+      .reg_we             (csr_we & ch0_sel),
+      .reg_off            (ch0_off),
+      .csr_wdata          (csr_wdata),
+      .csr_rdata          (ch0_rdata)
+  );
+
+  ext2_dma_ch u_dma1 (
+      .clk                (clk),
+      .rst                (rst),
+      .xbar_dma_kick_i    (xbar_dma_kick_c),
+      .tx_fifo_full       (ch1_tx_full_eff),
+      .tx_fifo_push       (ch1_tx_push),
+      .tx_fifo_wdata      (ch1_tx_wdata),
+      .rx_fifo_empty      (rx_fifo_empty),
+      .rx_fifo_rdata_flat (rx_fifo_rdata_flat),
+      .rx_fifo_pop        (ch1_rx_pop),
+      .sram_req           (ch1_sram_req),
+      .sram_we            (ch1_sram_we),
+      .sram_sel           (ch1_sram_sel),
+      .sram_addr          (ch1_sram_addr),
+      .sram_wdata         (ch1_sram_wdata),
+      .sram_gnt           (grant_ch1 & sram_gnt),
+      .sram_rdata         (sram_rdata),
+      .dma_done_irq_o     (ch1_done_irq),
+      .tx_want_o          (ch1_tx_want_nc),
+      .reg_we             (csr_we & ch1_sel),
+      .reg_off            (ch1_off),
+      .csr_wdata          (csr_wdata),
+      .csr_rdata          (ch1_rdata)
+  );
+
+  // CSR Read Mux
+  always @* begin
+    csr_hit   = 1'b0;
+    csr_rdata = 16'd0;
+    if (ca == CSR_EXT2_XBAR_ROUTE) begin
+      csr_hit   = 1'b1;
+      csr_rdata = xbar_route;
+    end else if (ca == CSR_EXT2_XBAR_CTRL) begin
+      csr_hit   = 1'b1;
+      csr_rdata = {4'd0, xbar_action, 4'd0};
+    end else if (ca == CSR_EXT2_XBAR_STAT) begin
+      csr_hit   = 1'b1;
+      csr_rdata = {4'd0, doorbell_src, doorbell_pend};
+    end else if (ch0_sel) begin
+      csr_hit   = 1'b1;
+      csr_rdata = ch0_rdata;
+    end else if (ch1_sel) begin
+      csr_hit   = 1'b1;
+      csr_rdata = ch1_rdata;
+    end
+  end
+
+  always @(posedge clk) begin
+    if (rst) begin
+      xbar_route    <= 16'd0;
+      xbar_action   <= 8'd0;
+      doorbell_pend <= 4'd0;
+      doorbell_src  <= 8'd0;
+      t_wake_o      <= 4'd0;
+      t_start_o     <= 4'd0;
+      t_trap_o      <= 4'd0;
+      rr_prio       <= 1'b0;
+    end else begin
+      t_wake_o  <= 4'd0;
+      t_start_o <= 4'd0;
+      t_trap_o  <= 4'd0;
+
+      if (ch0_sram_req && ch1_sram_req && sram_gnt)
+        rr_prio <= ~rr_prio;
+
+      for (j = 0; j < 4; j = j + 1) begin
+        if (xbar_hit[j]) begin
+          doorbell_pend[j]       <= 1'b1;
+          doorbell_src[j*2 +: 2] <= xbar_hit_src[j*2 +: 2];
+          case (xbar_action[j*2 +: 2])
+            EXT2_ACT_WAKE:     t_wake_o[j]  <= 1'b1;
+            EXT2_ACT_START:    t_start_o[j] <= 1'b1;
+            EXT2_ACT_TRAP:     t_trap_o[j]  <= 1'b1;
+            EXT2_ACT_WAKE_DMA: t_wake_o[j]  <= 1'b1;
+          endcase
+        end
+      end
+
+      if (csr_we) begin
+        case (ca)
+          CSR_EXT2_XBAR_ROUTE: xbar_route    <= csr_wdata;
+          CSR_EXT2_XBAR_CTRL:  xbar_action   <= csr_wdata[11:4];
+          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend & ~csr_wdata[3:0];
+          default: ;
+        endcase
+      end
+    end
+  end
+
+  wire _unused_ext2 = &{CSR_EXT2_DMA_BASE, CSR_EXT2_DMA_LEN, CSR_EXT2_DMA_STAT,
+                        CSR_EXT2_DMA1_BASE, CSR_EXT2_DMA1_LEN, CSR_EXT2_DMA1_STAT,
+                        ch1_tx_want_nc, 1'b0};
+
+endmodule

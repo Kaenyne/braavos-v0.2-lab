@@ -38,6 +38,10 @@ V02_SOURCES = \
 	$(V02_RTL)/braavos_v02_barrel_core.v \
 	$(V02_RTL)/braavos_v02_pin_fe.v \
 	$(V02_RTL)/braavos_v02_la_fuzzer.v \
+	$(V02_RTL)/braavos_v02_dpll.v \
+	$(V02_RTL)/ext1_pin_glitch_filter.v \
+	$(V02_RTL)/ext2_thread_xbar_dma.v \
+	$(V02_RTL)/ext3_tcam_auto_fuzzer.v \
 	$(V02_RTL)/braavos_v02_top.v
 
 ifneq ($(GATES),yes)
@@ -69,9 +73,12 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols novel
+.PHONY: protocols novel dpll_ext
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
 novel:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_novel
+
+dpll_ext:
+	$(MAKE) COCOTB_TEST_MODULES=test_v02_dpll_ext

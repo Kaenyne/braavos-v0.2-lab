@@ -44,7 +44,14 @@ module braavos_v02_la_fuzzer (
     input  wire        host_la_we,
     input  wire [8:0]  host_la_addr,
     input  wire [15:0] host_la_din,
-    output wire [15:0] la_sram_dout
+    output wire [15:0] la_sram_dout,
+
+    // Ext 2 Autonomous DMA SRAM #4 port (1-cycle synchronous read latency)
+    input  wire        dma_la_en,
+    input  wire        dma_la_we,
+    input  wire [8:0]  dma_la_addr,
+    input  wire [15:0] dma_la_din,
+    output wire        dma_la_gnt
 );
 
 `define V02_DEFS_SCOPED
@@ -96,12 +103,14 @@ module braavos_v02_la_fuzzer (
                     );
 
   // =========================================================================
-  // Dedicated 512 x 16 IHP SRAM Macro (#4)
+  // Dedicated 512 x 16 IHP SRAM Macro (#4) — Priority: LA > Host/BE > DMA
   // =========================================================================
-  wire        sram_men  = la_wr_en | host_la_en;
-  wire        sram_wen  = la_wr_en ? 1'b1 : host_la_we;
-  wire [8:0]  sram_addr = la_wr_en ? la_wr_addr : host_la_addr;
-  wire [15:0] sram_din  = la_wr_en ? la_wr_din  : host_la_din;
+  assign dma_la_gnt = ~(la_wr_en | host_la_en);
+
+  wire        sram_men  = la_wr_en | host_la_en | dma_la_en;
+  wire        sram_wen  = la_wr_en ? 1'b1 : (host_la_en ? host_la_we : dma_la_we);
+  wire [8:0]  sram_addr = la_wr_en ? la_wr_addr : (host_la_en ? host_la_addr : dma_la_addr);
+  wire [15:0] sram_din  = la_wr_en ? la_wr_din  : (host_la_en ? host_la_din  : dma_la_din);
 
   RM_IHPSG13_1P_512x16_c2_bm_bist u_la_sram (
       .A_CLK      (clk),

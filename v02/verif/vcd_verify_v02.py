@@ -606,6 +606,10 @@ def main() -> int:
             args.v02_rtl / "braavos_v02_barrel_core.v",
             args.v02_rtl / "braavos_v02_pin_fe.v",
             args.v02_rtl / "braavos_v02_la_fuzzer.v",
+            args.v02_rtl / "braavos_v02_dpll.v",
+            args.v02_rtl / "ext1_pin_glitch_filter.v",
+            args.v02_rtl / "ext2_thread_xbar_dma.v",
+            args.v02_rtl / "ext3_tcam_auto_fuzzer.v",
             args.v02_rtl / "braavos_v02_top.v",
             tb_v,
         ]
