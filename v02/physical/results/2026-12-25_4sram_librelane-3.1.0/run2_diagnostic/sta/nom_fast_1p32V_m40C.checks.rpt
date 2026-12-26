@@ -1,0 +1,77 @@
+max slew
+
+Pin                                        Limit        Slew       Slack
+------------------------------------------------------------------------
+u_be_sram/A_DIN[12]                     0.380000    0.760415   -0.380415 (VIOLATED)
+u_be_sram/A_DIN[11]                     0.380000    0.676968   -0.296968 (VIOLATED)
+u_be_sram/A_DIN[8]                      0.380000    0.665907   -0.285907 (VIOLATED)
+u_be_sram/A_DIN[9]                      0.380000    0.641079   -0.261079 (VIOLATED)
+u_be_sram/A_DIN[6]                      0.380000    0.584007   -0.204007 (VIOLATED)
+wire891/A                               1.000000    1.159232   -0.159232 (VIOLATED)
+_29210_/Y                               1.000000    1.157654   -0.157654 (VIOLATED)
+u_be_sram/A_DIN[3]                      0.380000    0.513673   -0.133673 (VIOLATED)
+u_be_sram/A_DIN[5]                      0.380000    0.510440   -0.130440 (VIOLATED)
+u_be_sram/A_DIN[4]                      0.380000    0.498371   -0.118371 (VIOLATED)
+u_be_sram/A_DIN[7]                      0.380000    0.492776   -0.112776 (VIOLATED)
+_30610_/A2                              1.000000    1.101613   -0.101613 (VIOLATED)
+_30603_/Y                               1.000000    1.083669   -0.083669 (VIOLATED)
+u_be_sram/A_MEN                         0.380000    0.455007   -0.075007 (VIOLATED)
+
+max fanout
+
+Pin                                   Limit Fanout  Slack
+---------------------------------------------------------
+fanout354/X                               8     15     -7 (VIOLATED)
+fanout2228/X                              8     10     -2 (VIOLATED)
+fanout1457/X                              8      9        (VIOLATED)
+fanout1539/X                              8      9        (VIOLATED)
+fanout2144/X                              8      9        (VIOLATED)
+fanout2295/X                              8      9        (VIOLATED)
+fanout2402/X                              8      9        (VIOLATED)
+fanout3391/X                              8      9        (VIOLATED)
+wire2292/X                                8      9        (VIOLATED)
+
+
+
+===========================================================================
+report_parasitic_annotation -report_unannotated
+============================================================================
+Found 27 unannotated drivers.
+ ena
+ clkload0/X
+ clkload1/X
+ clkload10/X
+ clkload11/X
+ clkload12/X
+ clkload13/X
+ clkload14/X
+ clkload15/X
+ clkload16/X
+ clkload17/X
+ clkload18/X
+ clkload19/X
+ clkload2/X
+ clkload20/X
+ clkload21/Y
+ clkload22/X
+ clkload23/Y
+ clkload24/Y
+ clkload25/X
+ clkload3/X
+ clkload4/X
+ clkload5/X
+ clkload6/X
+ clkload7/X
+ clkload8/X
+ clkload9/X
+Found 0 partially unannotated drivers.
+
+===========================================================================
+max slew violation count 14
+max fanout violation count 9
+max cap violation count 0
+============================================================================
+
+===========================================================================
+check_setup -verbose -unconstrained_endpoints -multiple_clock -no_clock -no_input_delay -loops -generated_clocks
+===========================================================================

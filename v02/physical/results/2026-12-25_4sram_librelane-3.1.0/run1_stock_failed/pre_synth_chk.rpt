@@ -1,0 +1,51 @@
+
+33. Executing CHECK pass (checking for obvious problems).
+Checking module tt_um_lucasew0_braavos_v02...
+Checking module ext2_dma_ch...
+Checking module braavos_v02_dpll_ch...
+Checking module braavos_host_spi...
+Checking module braavos_byte_engine...
+Checking module ext1_pin_glitch_filter...
+Checking module braavos_v02_dpll...
+Checking module braavos_v02_barrel_core...
+Checking module braavos_v02_pin_fe...
+Checking module braavos_v02_la_fuzzer...
+Checking module ext3_tcam_auto_fuzzer...
+Checking module ext2_thread_xbar_dma...
+Warning: Drivers conflicting with a constant 1'0 driver:
+    port Q[0] of cell $procdff$23855 ($dff)
+    port Q[1] of cell $procdff$23855 ($dff)
+    port Q[3] of cell $procdff$23855 ($dff)
+    port Q[4] of cell $procdff$23855 ($dff)
+    port Q[5] of cell $procdff$23855 ($dff)
+    port Q[6] of cell $procdff$23855 ($dff)
+    port Q[7] of cell $procdff$23855 ($dff)
+    port Q[8] of cell $procdff$23855 ($dff)
+    port Q[9] of cell $procdff$23855 ($dff)
+    port Q[10] of cell $procdff$23855 ($dff)
+    port Q[11] of cell $procdff$23855 ($dff)
+    port Q[12] of cell $procdff$23855 ($dff)
+    port Q[13] of cell $procdff$23855 ($dff)
+    port Q[14] of cell $procdff$23855 ($dff)
+    port Q[15] of cell $procdff$23855 ($dff)
+    port Q[16] of cell $procdff$23855 ($dff)
+    port Q[17] of cell $procdff$23855 ($dff)
+    port Q[18] of cell $procdff$23855 ($dff)
+    port Q[19] of cell $procdff$23855 ($dff)
+    port Q[20] of cell $procdff$23855 ($dff)
+    port Q[21] of cell $procdff$23855 ($dff)
+    port Q[22] of cell $procdff$23855 ($dff)
+    port Q[23] of cell $procdff$23855 ($dff)
+    port Q[24] of cell $procdff$23855 ($dff)
+    port Q[25] of cell $procdff$23855 ($dff)
+    port Q[26] of cell $procdff$23855 ($dff)
+    port Q[27] of cell $procdff$23855 ($dff)
+    port Q[28] of cell $procdff$23855 ($dff)
+    port Q[29] of cell $procdff$23855 ($dff)
+    port Q[30] of cell $procdff$23855 ($dff)
+    port Q[31] of cell $procdff$23855 ($dff)
+Warning: Drivers conflicting with a constant 1'1 driver:
+    port Q[2] of cell $procdff$23855 ($dff)
+Checking module braavos_crc...
+Checking module braavos_fifo...
+Found and reported 2 problems.

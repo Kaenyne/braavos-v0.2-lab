@@ -1,0 +1,8 @@
+=== LIBRELANE PHYSICAL SUMMARY [PASS] :: wokwi ===
+Area/Route : util=n/a (stdcell=n/a) | insts=n/a | WL=n/a
+Timing (STA):
+  (no STA corner metrics found)
+Top-5 Timing Paths:
+  (no detailed path reports found)
+Sign-Off   : RouteDRC=n/a | KLayoutDRC=n/a | Antenna=n/a | LVS=n/a
+PDN/IR-Drop: Stripes=n/a | VDD=n/a GND=n/a | Conn=n/a (errs=0)

@@ -1,0 +1,126 @@
+{
+  "//": "PDN vertical Metal4 stripes matched to IHP SRAM 11.24 um column-pair pitch (4 x 11.24 = 44.96 um)",
+  "PL_TARGET_DENSITY_PCT": 60,
+  "CLOCK_PERIOD": 16.667,
+  "LAYERS_RC": {
+    "*": {
+      "Metal1": {
+        "res": 0.00084375,
+        "cap": 0.00014
+      },
+      "Metal2": {
+        "res": 0.000515,
+        "cap": 0.000182
+      },
+      "Metal3": {
+        "res": 0.000515,
+        "cap": 0.000182
+      },
+      "Metal4": {
+        "res": 0.000515,
+        "cap": 0.000182
+      }
+    }
+  },
+  "MAX_TRANSITION_CONSTRAINT": 1.0,
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 7.0,
+  "PL_RESIZER_ALLOW_SETUP_VIOS": true,
+  "SYNTH_STRATEGY": "AREA 0",
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.2,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+  "RUN_LINTER": 1,
+  "LINTER_INCLUDE_PDK_MODELS": 1,
+  "CLOCK_PORT": "clk",
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": "Project.IRDropReport"
+    }
+  },
+  "MACROS": {
+    "RM_IHPSG13_1P_512x16_c2_bm_bist": {
+      "instances": {
+        "u_core.u_code_sram_lo": {
+          "location": [
+            3.36,
+            3.78
+          ],
+          "orientation": "FS"
+        },
+        "u_core.u_code_sram_hi": {
+          "location": [
+            3.36,
+            396.9
+          ],
+          "orientation": "N"
+        },
+        "u_be_sram": {
+          "location": [
+            1352.16,
+            3.78
+          ],
+          "orientation": "FS"
+        },
+        "u_la_fuzz.u_la_sram": {
+          "location": [
+            1352.16,
+            396.9
+          ],
+          "orientation": "N"
+        }
+      },
+      "gds": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_512x16_c2_bm_bist.gds"
+      ],
+      "lef": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_512x16_c2_bm_bist.lef"
+      ],
+      "lib": {
+        "*_typ_*": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_typ_1p20V_25C.lib"
+        ],
+        "*_fast_*": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_fast_1p32V_m55C.lib"
+        ],
+        "*_slow_*": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_512x16_c2_bm_bist_slow_1p08V_125C.lib"
+        ]
+      }
+    }
+  },
+  "PDN_MACRO_CONNECTIONS": [
+    "u_core\\.u_code_sram_lo VPWR VGND VDD! VSS!",
+    "u_core\\.u_code_sram_lo VPWR VGND VDDARRAY! VSS!",
+    "u_core\\.u_code_sram_hi VPWR VGND VDD! VSS!",
+    "u_core\\.u_code_sram_hi VPWR VGND VDDARRAY! VSS!",
+    "u_be_sram VPWR VGND VDD! VSS!",
+    "u_be_sram VPWR VGND VDDARRAY! VSS!",
+    "u_la_fuzz\\.u_la_sram VPWR VGND VDD! VSS!",
+    "u_la_fuzz\\.u_la_sram VPWR VGND VDDARRAY! VSS!"
+  ],
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+  "RUN_MAGIC_DRC": 0,
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+  "RUN_KLAYOUT_XOR": 0,
+  "RUN_KLAYOUT_DRC": 0,
+  "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": 0,
+  "TOP_MARGIN_MULT": 1,
+  "BOTTOM_MARGIN_MULT": 1,
+  "LEFT_MARGIN_MULT": 6,
+  "RIGHT_MARGIN_MULT": 6,
+  "FP_SIZING": "absolute",
+  "GRT_ALLOW_CONGESTION": 1,
+  "IO_PIN_H_LENGTH": 2,
+  "IO_PIN_V_LENGTH": 2,
+  "PDN_VPITCH": 44.96,
+  "PDN_VWIDTH": 2.1,
+  "PDN_VSPACING": 3.52,
+  "PDN_VOFFSET": 6.15,
+  "RUN_CTS": 1,
+  "PDN_MULTILAYER": 0,
+  "MAGIC_DEF_LABELS": 0,
+  "MAGIC_WRITE_LEF_PINONLY": 1
+}

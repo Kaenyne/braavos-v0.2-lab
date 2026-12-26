@@ -1,0 +1,50 @@
+       29  420.941   sg13cmos5l_and4_1                                          
+       28  203.213   sg13cmos5l_buf_1                                           
+     4110 2.01E+05   sg13cmos5l_dfrbpq_1                                        
+     1428  7772.89   sg13cmos5l_inv_1                                           
+      603 1.09E+04   sg13cmos5l_mux2_1                                          
+      369 1.41E+04   sg13cmos5l_mux4_1                                          
+     2760    2E+04   sg13cmos5l_nand2_1                                         
+      446 4.05E+03   sg13cmos5l_nand2b_1                                        
+      718 6.51E+03   sg13cmos5l_nand3_1                                         
+       65  825.552   sg13cmos5l_nand3b_1                                        
+      243 2.65E+03   sg13cmos5l_nand4_1                                         
+     2335 1.69E+04   sg13cmos5l_nor2_1                                          
+      445  4037.04   sg13cmos5l_nor2b_1                                         
+      623 5.65E+03   sg13cmos5l_nor3_1                                          
+      196 2.13E+03   sg13cmos5l_nor4_1                                          
+     3825  34700.4   sg13cmos5l_o21ai_1                                         
+      169 1.53E+03   sg13cmos5l_or2_1                                           
+       87  1104.97   sg13cmos5l_or3_1                                           
+       35  508.032   sg13cmos5l_or4_1                                           
+     4178 3.03E+04   sg13cmos5l_tiehi                                           
+      184 1.34E+03   sg13cmos5l_tielo                                           
+      413 5.99E+03   sg13cmos5l_xnor2_1                                         
+      238 3.45E+03   sg13cmos5l_xor2_1                                          
+                                                                                
+   Area for cell type \RM_IHPSG13_1P_512x16_c2_bm_bist is unknown!              
+                                                                                
+   Chip area for module '\tt_um_lucasew0_braavos_v02': 447539.450400            
+     of which used for sequential elements: 201343.968000 (44.99%)              
+                                                                                
+187. Executing Verilog backend.                                                 
+Dumping module `\tt_um_lucasew0_braavos_v02'.                                   
+                                                                                
+188. Executing JSON backend.                                                    
+[04:10:16] VERBOSE  Parsing synthesis checks…                       pyosys.py:61
+[04:10:16] VERBOSE  Parsing synthesis checks…                       pyosys.py:61
+──────────────────────────── Unmapped Cells Checker ────────────────────────────
+[04:10:16] VERBOSE  Running 'Checker.YosysUnmappedCells' at         step.py:1128
+                    'runs/wokwi/07-checker-yosysunmappedcells'…                 
+[04:10:16] INFO     Check for Unmapped Yosys instances clear.     checker.py:130
+────────────────────────────── Yosys Synth Checks ──────────────────────────────
+[04:10:16] VERBOSE  Running 'Checker.YosysSynthChecks' at           step.py:1128
+                    'runs/wokwi/08-checker-yosyssynthchecks'…                   
+[04:10:16] ERROR    2 Yosys check errors found.                   checker.py:126
+[04:10:16] ERROR    The following error was encountered while    __main__.py:189
+                    running the flow:                                           
+                    2 Yosys check errors found.                                 
+[04:10:16] ERROR    LibreLane will now quit.                     __main__.py:190
+2026-12-25 23:10:16,605 - project    - ERROR    - harden failed
+Fri Dec 25 23:10:16 EST 2026
+harden exit 1
