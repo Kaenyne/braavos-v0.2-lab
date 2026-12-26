@@ -1,0 +1,3 @@
+drc_pin_label.xml violations: 0
+drc_sg13cmos5l.xml violations: 0
+drc_zero_area.xml violations: 0

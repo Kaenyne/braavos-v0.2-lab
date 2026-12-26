@@ -1,0 +1,103 @@
+rm -f results.xml
+COCOTB_TEST_MODULES=test COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog       \
+	 /usr/bin/vvp -m /home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/libs/libcocotbvpi_icarus.so   sim_build/gl/sim.vvp -none  
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/simulator.cpython-312-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.12.12 interpreter at /home/builder/ttsetup/sim/bin/python3
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1798268065
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from /home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test.test_01_host_spi_sram_and_csrs (1/8)
+Verify CHIP_ID 0xC402, all 4 IHP SRAM macros, TDM wheel, CLC, TCAM, and 24-bit timer.
+    25.00ns INFO     cocotb.tb                          power-up (POWERUP_SEED=1): 4211 flops and 0 latches started at random values
+  8517.35ns INFO     cocotb.tb                          CHIP_ID = 0xC402 (BRAAVOS v0.2 Hybrid)
+269621.57ns INFO     cocotb.tb                          TEST 1 PASS: All 4 SRAM macros + CSRs verified, timer delta=695 cycles
+269621.57ns INFO     cocotb.regression                  test.test_01_host_spi_sram_and_csrs passed
+269621.57ns INFO     cocotb.regression                  running test.test_02_10baset_full_duplex_3slot (2/8)
+Run 10 Mbps 10BASE-T TX (Thread 0) and RX (Thread 1) SIMULTANEOUSLY on the
+450386.03ns WARNING  cocotb.regression                  test.test_02_10baset_full_duplex_3slot failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 305, in drive_rx_and_record_tx
+while int(dut.user_project.t_running.value) != 0x3:
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named t_running
+450386.03ns INFO     cocotb.regression                  running test.test_03_half_duplex_turnaround_and_pin_clc_trap (3/8)
+Phase A: ARM SWD-style half-duplex push-pull TX (8b 0xA5) -> 1-slot Hi-Z
+615232.55ns WARNING  cocotb.regression                  test.test_03_half_duplex_turnaround_and_pin_clc_trap failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 477, in swd_peer
+while (int(dut.user_project.t_running.value) & 1) == 0:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named t_running
+615232.55ns INFO     cocotb.regression                  running test.test_04_tcam_wildcard_1cycle_reflex (4/8)
+Prove 6-rule Wildcard TCAM Reflex fires BOTH:
+711606.93ns WARNING  cocotb.regression                  test.test_04_tcam_wildcard_1cycle_reflex failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 617, in test_04_tcam_wildcard_1cycle_reflex
+s2_scl = (int(dut.user_project.uio_s2.value) >> 1) & 1
+              ^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named uio_s2
+711606.93ns INFO     cocotb.regression                  running test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer (5/8)
+Part A: Capture a live protocol burst into dedicated SRAM #4 via 60 MHz RLE
+807714.62ns WARNING  cocotb.regression                  test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 703, in monitor_la_gt
+u_la = dut.user_project.u_la_fuzz
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named u_la_fuzz
+807714.62ns INFO     cocotb.regression                  running test.test_06_turbo_60mhz_rpt_and_4thread_concurrency (6/8)
+Part A: Program TDM wheel to Turbo [0,0,0,0] (d=1, 60 MHz single-thread) and
+909139.40ns WARNING  cocotb.regression                  test.test_06_turbo_60mhz_rpt_and_4thread_concurrency failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 851, in rec_turbo
+while (int(dut.user_project.t_running.value) & 1) == 0:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named t_running
+909139.40ns INFO     cocotb.regression                  running test.test_07_pin_clc_steady_high_no_wrap (7/8)
+Regression for ERRATA_V02_PIN_FE_CLC_SCNT_WRAP: steady-high >200 cycles fires ONCE, never wraps!
+940891.94ns WARNING  cocotb.regression                  test.test_07_pin_clc_steady_high_no_wrap failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 957, in test_07_pin_clc_steady_high_no_wrap
+out_r = int(dut.user_project.u_pin_fe.clc_out_r.value)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named u_pin_fe
+940891.94ns INFO     cocotb.regression                  running test.test_08_rpt_wait_delay_single_inst_all_wheels (8/8)
+Verify architectural FLOW_RPT rollback across all TDM wheels:
+1023248.53ns WARNING  cocotb.regression                  test.test_08_rpt_wait_delay_single_inst_all_wheels failed
+Traceback (most recent call last):
+File "/home/builder/tt_braavos_v03_run3/test/test.py", line 1017, in recorder
+while (int(dut.user_project.t_running.value) & 1) == 0:
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+File "/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/handle.py", line 461, in __getattr__
+raise AttributeError(f"{self._path} contains no child object named {name}")
+AttributeError: tb.user_project contains no child object named t_running
+1023248.53ns INFO     cocotb.regression                  *********************************************************************************************************************
+** TEST                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+*********************************************************************************************************************
+** test.test_01_host_spi_sram_and_csrs                           PASS      269621.57          36.26       7434.80  **
+** test.test_02_10baset_full_duplex_3slot                        FAIL      180764.46           8.89      20327.52  **
+** test.test_03_half_duplex_turnaround_and_pin_clc_trap          FAIL      164846.52           9.41      17522.64  **
+** test.test_04_tcam_wildcard_1cycle_reflex                      FAIL       96374.38           5.53      17427.37  **
+** test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer   FAIL       96107.69           6.72      14304.14  **
+** test.test_06_turbo_60mhz_rpt_and_4thread_concurrency          FAIL      101424.78           6.02      16834.21  **
+** test.test_07_pin_clc_steady_high_no_wrap                      FAIL       31752.54           1.62      19604.77  **
+** test.test_08_rpt_wait_delay_single_inst_all_wheels            FAIL       82356.59           4.15      19841.38  **
+*********************************************************************************************************************
+** TESTS=8 PASS=1 FAIL=7 SKIP=0                                           1023248.53          79.57      12859.59  **
+*********************************************************************************************************************
+make: *** [/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb_tools/makefiles/simulators/Makefile.icarus:69: results.xml] Error 7
+make exit 2

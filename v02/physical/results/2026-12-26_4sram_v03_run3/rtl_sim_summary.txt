@@ -1,0 +1,9 @@
+** test.test_01_host_spi_sram_and_csrs                           PASS      269588.23           0.76     355237.04  **
+** test.test_02_10baset_full_duplex_3slot                        PASS      227601.54           0.63     361895.64  **
+** test.test_03_half_duplex_turnaround_and_pin_clc_trap          PASS      228768.30           0.66     349124.55  **
+** test.test_04_tcam_wildcard_1cycle_reflex                      PASS      113392.40           0.31     369003.58  **
+** test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer   PASS      327292.85           0.93     352313.60  **
+** test.test_06_turbo_60mhz_rpt_and_4thread_concurrency          PASS      401815.48           1.09     367637.12  **
+** test.test_07_pin_clc_steady_high_no_wrap                      PASS       53737.63           0.15     348812.50  **
+** test.test_08_rpt_wait_delay_single_inst_all_wheels            PASS      616599.32           1.72     358987.92  **
+** TESTS=8 PASS=8 FAIL=0 SKIP=0                                           2238795.76           6.25     358438.13  **
