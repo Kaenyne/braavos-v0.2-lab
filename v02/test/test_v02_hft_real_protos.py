@@ -20,20 +20,23 @@ Part 1 — Weird Real-World Protocols (Outside Jane Street's list):
                              HW DPLL0 +1.69% baud-drift lock + P0/P1 PID + Enhanced Checksum)
 
 Part 2 — HFT-Specific Adversarial Protocols (60 MHz Digital I/O):
-  6. IEEE 1588v2 PTP        (Wire-speed 4-bit MII ingress; TCAM intercepts SFD 0xD -> Sync
-                             msgType 0x0 on-the-fly, latches 24-bit 60 MHz timer [16.67 ns
-                             res, 0.00 ns jitter], ignores Follow_Up decoy)
-  7. NASDAQ ITCH/OUCH Risk  (Wire-speed big-endian binary order filter; normal orders pass
-                             with 0 drops even with adversarial MSB=1 tokens/prices; fat-finger
-                             Shares >= 0x8000 fires deterministic 50.0 ns [<100 ns] hardware
-                             Kill-Switch pin reflex + Thread trap + timestamp capture)
+  6. IEEE 1588v2 L2 PTP     (Full 14-byte Layer-2 Ethernet header + all 16 bits of EtherType
+                             0x88F7 validated on-chip via Pin-CLC0..2 + Thread 0 + 6-rule TCAM;
+                             rejects IPv4 0x0800, 1-bit-off 0x88E7, & PTP Follow_Up decoys;
+                             timestamps Sync msgType 0x0 at 16.67 ns res with 0.00 ns jitter)
+  7. NASDAQ ITCH/OUCH Risk  (Two-tier hybrid risk engine: Tier-1 deterministic 50.0 ns [3-cyc]
+                             TCAM hardware Kill-Switch on Shares >= 0x8000 + Tier-2 on-chip
+                             16-bit Byte-Engine exact numeric risk limit Shares > 25,000 across
+                             all 4 data bits [passes 1,000 & 24,576; rejects 25,088 on-chip])
   8. IEEE 802.3 MDIO Cl.22  (2.500 MHz MDC; 32b 1s preamble + ST + OP + PHYAD + REGAD +
                              bidirectional Hi-Z turnaround TA + 16b data; Write + Readback +
                              BMSR Read with 0 bus contention cycles on every clock)
-  9. IRIG-B Time-Sync PWM   (Ternary 2:5:8 duty PWM: 0=20%, 1=50%, P=80%; TX waveform check +
-                             RX 30-symbol decode extracting Pr/P1/P2/P3 markers & BCD 14:37:52)
- 10. 8b/10b + K28.5 Comma   (5.00 Mbps IBM/IEEE 802.3z 8b/10b RD-/RD+ TX & unaligned RX with
-                             Pin-CLC K28.5 comma lock tested at 3-bit & 7-bit misalignments)
+  9. IRIG-B Time-Sync PWM   (Ternary 2:5:8 duty PWM [600x time-scaled for sim]: 0=20%, 1=50%,
+                             P=80%; unaligned mid-frame stream w/ isolated decoy 'P' hunting
+                             real double-marker P0->Pr frame sync before decoding BCD 14:37:52)
+ 10. 8b/10b + Dual K28.5    (5.00 Mbps 10-bit framing; Pin-CLC0/1 lock on BOTH K28.5 RD- [3b
+                             misaligned] AND K28.5 RD+ [7b misaligned]; on-chip Byte-Engine
+                             5b/6b+3b/4b SRAM #3 LUT decodes bytes & catches injected RD error)
 
 Part 3 — True 4-Thread Simultaneous Concurrency:
  11. 4-Thread Live Overlap  (T0 UART 1.50 Mbps DMA TX + T1 Full-Duplex SPI 1.875 MHz +
@@ -55,10 +58,14 @@ from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 _V02_DIR = os.path.dirname(_TEST_DIR)
+_REPO_ROOT = os.path.dirname(_V02_DIR)
 _SW_DIR = os.path.join(_V02_DIR, "sw")
-if _SW_DIR not in sys.path:
-    sys.path.insert(0, _SW_DIR)
+_V01_BRAAVOS_SW = os.path.join(_REPO_ROOT, "sw", "braavos")
+for _p in (_SW_DIR, _V01_BRAAVOS_SW):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
+import byteasm  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
 
@@ -1402,192 +1409,200 @@ async def test_05_lin_bus_break_sync_dpll_pid_checksum(dut):
 @cocotb.test()
 async def test_06_ieee1588_ptp_hardware_timestamping(dut):
     """
-    IEEE 1588v2 PTP Wire-Speed Hardware Timestamping Engine (4-bit MII ingress @ 12 Mbps / 20 Mbps):
+    IEEE 1588v2 Layer-2 Ethernet PTP Hardware Timestamping Engine (Full 14-Byte MAC Header):
       - Ingress pins: uio[3:0]=RXD[3:0], uio[4]=RX_DV, uio[5]=RX_CLK.
-      - 6-Rule TCAM Mini-FSM intercepts Ethernet SFD high nibble (0xD) on RX_CLK rising edge,
-        then checks the very next nibble (PTPv2 messageType):
-          * messageType == 0x0 (PTP Sync): latches 24-bit 60 MHz `timer` -> `TCAP`
-            (16.67 ns resolution, src=0xA1) AND pulses hardware strobe uio[6]=1!
-          * messageType != 0x0 (e.g., 0x8 Follow_Up decoy): ignored (TCAP untouched!).
-      - Simultaneously, Thread 0 captures incoming PTP data-plane nibbles from the wire.
-      - Streams multiple PTP Sync frames + Follow_Up decoy at non-uniform wire offsets and
-        asserts EXACT 0-cycle (0.000 ns) timestamp delta jitter!
+      - Full IEEE 802.3 L2 frame: 8B Preamble+SFD (0x55..55, 0xD5) + 6B DstMAC
+        (01:1B:19:00:00:00 PTP multicast) + 6B SrcMAC + 2B EtherType (0x88F7) + PTPv2 header.
+      - Thread 0 locks onto SFD (via Pin-CLC2 `RXD==0xD`), counts all 24 MAC address nibbles
+        (12 bytes), raises `ET_WINDOW` (uio[7] -> CLC0) across the 4 EtherType nibbles
+        (#24..#27), raises `PTP_WINDOW` (uio[6] -> CLC1) across nibble #28 (PTPv2 messageType),
+        and pulses `ET_WINDOW` on nibble #29 to guarantee clean state reset after non-Sync frames.
+      - 6-Rule TCAM hardware FSM validates ALL 16 BITS of EtherType == 0x88F7 (MII nibbles
+        [0x8, 0x8, 0x7, 0xF]) and timestamps ONLY messageType == 0x0 (PTP Sync) into the 24-bit
+        60 MHz hardware timer (`TCAP`, 16.67 ns resolution, 0.00 ns jitter, src=0xA5).
+      - Adversarial rejection matrix verified live:
+          * L2 IPv4 decoy (EtherType 0x0800, payload byte 0 == 0x00) -> REJECTED!
+          * L2 1-bit-off EtherType decoy (0x88E7, payload == 0x00)   -> REJECTED!
+          * L2 PTP Follow_Up decoy (EtherType 0x88F7, msgType == 0x8)-> REJECTED!
+          * 4 real L2 PTP Sync frames at prime-cycle wire offsets    -> 0.000 ns (0-cyc) jitter!
     """
     host = await reset_dut(dut)
     await host.set_wheel([0, 1, 2, 3])
-    # Reset 24-bit hardware timer to 0 cleanly
-    await host.write(D.csr_addr(D.G_CTRL), 1 << 11)
+    await host.write(D.csr_addr(D.G_CTRL), 1 << 11)  # reset 24-bit hardware timer
+
+    # Pin-CLC0: mirror uio[7] (ET_WINDOW, sustain=1)
+    # Pin-CLC1: mirror uio[6] (PTP_WINDOW, sustain=1)
+    # Pin-CLC2: detect Ethernet SFD high nibble RXD[3:0] == 0xD (uio[3:0] == 4'b1101, sustain=1)
+    lut_id = D.make_lut4(lambda a, b, c, d: a)
+    lut_sfd_d = D.make_lut4(lambda a, b, c, d: a and (not b) and c and d)  # a=uio0=1, b=uio1=0, c=uio2=1, d=uio3=1 -> 0xD
+    clc_rxd_in = (D.CLC_UIO3 << 12) | (D.CLC_UIO2 << 8) | (D.CLC_UIO1 << 4) | D.CLC_UIO0
+    await host.write(D.clc_csr(0, 0), [lut_id, D.CLC_UIO7, 1 | (1 << 1)])
+    await host.write(D.clc_csr(1, 0), [lut_id, D.CLC_UIO6, 1 | (1 << 1)])
+    await host.write(D.clc_csr(2, 0), [lut_sfd_d, clc_rxd_in, 1 | (1 << 1)])
 
     # TCAM key = {clc_out[1:0], tcam_state[1:0], prev_uio[5:0], uio_s2[5:0]}
-    #   uio_s2[3:0] = RXD[3:0], uio_s2[4] = RX_DV, uio_s2[5] = RX_CLK
-    #   prev_uio[5] = prev RX_CLK (bit 11 of tcam_key)
-    #   tcam_state  = bits [13:12]
-    clk_rise_val = (0 << 11) | (1 << 5) | (1 << 4)           # prev_clk=0, clk=1, RX_DV=1
+    #   bit 14 = CLC0 (ET_ACTIVE: held HIGH across nibbles #24..#28 so it NEVER rises after #28!)
+    #   bit 15 = CLC1 (PTP_WINDOW: raised ONLY during nibble #28 alongside CLC0 -> {CLC1,CLC0}=2'b11!)
+    #   bits 13:12 = tcam_state[1:0]
+    #   bit 11 = prev RX_CLK, bit 5 = cur RX_CLK, bit 4 = RX_DV, bits 3:0 = RXD[3:0]
+    clk_rise_val = (0 << 11) | (1 << 5) | (1 << 4)
     clk_rise_msk = (1 << 11) | (1 << 5) | (1 << 4)
-    state_msk = 0x3000
+    et_win_val, et_win_msk = (1 << 14), (3 << 14)   # CLC1=0, CLC0=1 (EtherType nibbles #24..#27)
+    ptp_win_val, ptp_win_msk = (3 << 14), (3 << 14) # CLC1=1, CLC0=1 (PTP msgType nibble #28)
+    any_win_val, any_win_msk = (1 << 14), (1 << 14) # CLC0=1, CLC1=don't care (catch-all reset!)
+    st_msk = 0x3000
 
-    # Rule 0: state=0, RX_CLK rise, RX_DV=1, RXD==0xD (SFD high nibble) -> state=1
+    # Rule 0: ET_WINDOW, state=0, RXD==0x8 -> state=1 (EtherType 0x88F7 nib 0)
     await host.write(
         D.tcam_csr(0, 0),
-        [
-            (0 << 12) | clk_rise_val | 0xD,
-            state_msk | clk_rise_msk | 0xF,
-            D.pack_tcam_act(next_state=1, upd_state=1),
-        ],
+        [et_win_val | (0 << 12) | clk_rise_val | 0x8, et_win_msk | st_msk | clk_rise_msk | 0xF,
+         D.pack_tcam_act(next_state=1, upd_state=1)],
     )
-    # Rule 1 (HIGHEST priority in state=1): state=1, RX_CLK rise, RX_DV=1, RXD==0x0 (PTP Sync!)
-    # -> cap_ts=1 (24b 60 MHz timer!), pulse uio[6]=1, state=2 (IN_SYNC_FRAME)
+    # Rule 1: ET_WINDOW, state=1, RXD==0x8 -> state=2 (EtherType 0x88F7 nib 1)
     await host.write(
         D.tcam_csr(1, 0),
-        [
-            (1 << 12) | clk_rise_val | 0x0,
-            state_msk | clk_rise_msk | 0xF,
-            D.pack_tcam_act(
-                pin=6, drv_en=1, out_val=1, oe_val=1, hold=0,
-                next_state=2, upd_state=1, cap_ts=1,
-            ),
-        ],
+        [et_win_val | (1 << 12) | clk_rise_val | 0x8, et_win_msk | st_msk | clk_rise_msk | 0xF,
+         D.pack_tcam_act(next_state=2, upd_state=1)],
     )
-    # Rule 2 (lower priority than Rule 1): state=1, RX_CLK rise, RX_DV=1, RXD!=0x0 (non-Sync!)
-    # -> state=0, NO timestamp capture!
+    # Rule 2: ET_WINDOW, state=2, RXD==0x7 -> state=3 (EtherType 0x88F7 nib 2 = low nib of 0xF7)
     await host.write(
         D.tcam_csr(2, 0),
-        [
-            (1 << 12) | clk_rise_val,
-            state_msk | clk_rise_msk,
-            D.pack_tcam_act(next_state=0, upd_state=1),
-        ],
+        [et_win_val | (2 << 12) | clk_rise_val | 0x7, et_win_msk | st_msk | clk_rise_msk | 0xF,
+         D.pack_tcam_act(next_state=3, upd_state=1)],
     )
-    # Rule 3: state=2, RX_DV==0 (end of Sync frame) -> state=0 (re-arm for next Sync!)
+    # Rule 3: ET_WINDOW, state=3, RXD==0xF -> keep state=3 (EtherType 0x88F7 nib 3 = high nib of 0xF7!)
     await host.write(
         D.tcam_csr(3, 0),
-        [
-            (2 << 12) | (0 << 4),
-            state_msk | (1 << 4),
-            D.pack_tcam_act(next_state=0, upd_state=1),
-        ],
+        [et_win_val | (3 << 12) | clk_rise_val | 0xF, et_win_msk | st_msk | clk_rise_msk | 0xF,
+         D.pack_tcam_act(next_state=3, upd_state=1)],
     )
-    await host.write(D.csr_addr(D.TCAM_CTRL), 0x0039)        # en=1, state=0, clear holds & stats
+    # Rule 4: PTP_WINDOW ({CLC1,CLC0}=11), state=3 (exact 0x88F7!), RXD==0x0 (PTP Sync!) -> cap_ts=1 (src=0xA4), state=0!
+    await host.write(
+        D.tcam_csr(4, 0),
+        [ptp_win_val | (3 << 12) | clk_rise_val | 0x0, ptp_win_msk | st_msk | clk_rise_msk | 0xF,
+         D.pack_tcam_act(next_state=0, upd_state=1, cap_ts=1)],
+    )
+    # Rule 5 (lowest-priority catch-all): CLC0==1, any non-matching EtherType or Follow_Up -> reset state=0!
+    await host.write(
+        D.tcam_csr(5, 0),
+        [any_win_val | clk_rise_val, any_win_msk | clk_rise_msk,
+         D.pack_tcam_act(next_state=0, upd_state=1)],
+    )
+    await host.write(D.csr_addr(D.TCAM_CTRL), 0x0039)  # en=1, state=0, clear stats
 
-    # Thread 0: captures RXD[0] bit-stream concurrently while TCAM timestamps every Sync frame!
+    # Thread 0: Full 14-byte L2 Ethernet header offset sequencer!
+    #   lane0 out -> uio[7] (ET_ACTIVE -> CLC0), lane1 out -> uio[6] (PTP_WINDOW -> CLC1)
+    #   lane0 in  <- uio[0] (RXD[0]), lane1 in <- uio[5] (RX_CLK), lane2 in <- uio[4] (RX_DV)
     t0_asm = V02Asm()
-    t0_asm.wait("PIN_1", 2)                                  # RX_DV == 1
-    t0_asm.set_x(7)
-    t0_asm.label("cap_n")
+    t0_asm.label("wait_frame")
+    t0_asm.wait("PIN_1", 2, tx="C0", oe="DIFF_DRV", ss="L1_0")  # wait RX_DV==1, windows=0
+    t0_asm.wait("CLC", 0x4)                                     # wait SFD high nibble 0xD (CLC2 fires while RX_CLK=0!)
+    t0_asm.wait("PIN_1", 1)                                     # wait SFD RX_CLK rising edge
+    t0_asm.wait("PIN_0", 1)                                     # wait SFD RX_CLK falling edge
+    # Skip 12 bytes = 24 nibbles of DstMAC (6B) + SrcMAC (6B)
+    t0_asm.set_x(23)
+    t0_asm.label("mac_nibs")
     t0_asm.wait("PIN_1", 1)
-    t0_asm.insn(rx="SAMP_L0")
     t0_asm.wait("PIN_0", 1)
-    t0_asm.jnz_x("cap_n")
-    t0_asm.halt()
+    t0_asm.jnz_x("mac_nibs")
+    # Nibbles #24..#27 (2-byte EtherType): assert ET_ACTIVE (uio[7]=1 -> CLC0=1, CLC1=0)!
+    t0_asm.set_x(3, tx="C1")
+    t0_asm.label("et_nibs")
+    t0_asm.wait("PIN_1", 1)
+    t0_asm.wait("PIN_0", 1)
+    t0_asm.jnz_x("et_nibs")
+    # Nibble #28 (PTPv2 messageType low nibble): keep CLC0=1, assert PTP_WINDOW (uio[6]=1 -> CLC1=1)!
+    t0_asm.insn(ss="L1_1")
+    t0_asm.wait("PIN_1", 1)                                     # TCAM Rule 4 timestamps Sync (0xA4); Rule 5 resets Follow_Up!
+    t0_asm.wait("PIN_0", 1)
+    # Drop BOTH windows cleanly (falling edges never touch TCAP!) and wait end-of-frame!
+    t0_asm.insn(tx="C0", ss="L1_0")
+    t0_asm.wait("PIN_0", 2)                                     # wait end-of-frame (RX_DV==0)
+    t0_asm.jmp("wait_frame")
 
     await host.cfg_thread(
         0, t0_asm, div=0, shift=(7 << 0) | (7 << 4) | (1 << 10),
-        lanecfg=0x0000, lanein0=(5 << 8) | 0, lanein1=4,     # l0=uio[0], l1=uio[5] CLK, l2=uio[4] DV
+        lanecfg=0x0300, lanein0=(5 << 8) | 0, lanein1=4,
     )
-    # Hold MII ingress idle LOW (RX_DV=0, RX_CLK=0) before launching T0 so pull-up never pre-triggers!
+    await host.write(D.csr_addr(D.PINSEL_BASE + 7), D.pinsel_val(1, 0, 0))  # uio[7] = ET_ACTIVE
+    await host.write(D.csr_addr(D.PINSEL_BASE + 6), D.pinsel_val(1, 0, 1))  # uio[6] = PTP_WINDOW
     set_ext_pins(dut, oe_mask=0x3F, val_mask=0x00)
-    await ClockCycles(dut.clk, 5)
+    await ClockCycles(dut.clk, 6)
     await host.write(D.csr_addr(D.G_CTRL), 0x01)
 
-    # Helper to stream one 4-bit MII Ethernet+PTP frame and return exact cycle of messageType RX_CLK rise!
-    sim_cyc = 0
+    from cocotb.utils import get_sim_time
 
-    async def step_clks(n_clks: int):
-        nonlocal sim_cyc
-        await ClockCycles(dut.clk, n_clks)
-        sim_cyc += n_clks
+    def build_l2_mii_nibbles(ethertype: int, payload_bytes: List[int]) -> List[int]:
+        """Build full IEEE 802.3 L2 MII nibble stream (8B Pre+SFD + 14B MAC hdr + payload)."""
+        frame_bytes = (
+            [0x55] * 7 + [0xD5]
+            + [0x01, 0x1B, 0x19, 0x00, 0x00, 0x00]
+            + [0x02, 0x4A, 0x53, 0x26, 0x00, 0x01]
+            + [(ethertype >> 8) & 0xFF, ethertype & 0xFF]
+            + payload_bytes
+        )
+        nibs: List[int] = []
+        for b in frame_bytes:
+            nibs.append(b & 0xF)         # MII sends low nibble first!
+            nibs.append((b >> 4) & 0xF)  # then high nibble
+        return nibs
 
-    async def send_ptp_mii_frame(msg_type: int, seq_id: int) -> Tuple[int, bool]:
-        """Send Preamble(4 nibs 0x5) + SFD(0x5, 0xD) + PTPv2 header (msgType, ver=2, seqId)."""
-        nibbles = [
-            0x5, 0x5, 0x5, 0x5, 0x5, 0xD,                    # Preamble + SFD (0xD5)
-            msg_type & 0xF, 0x0,                             # Byte 0: messageType | transportSpecific
-            0x2, 0x0,                                        # Byte 1: versionPTP = 2
-            (seq_id >> 0) & 0xF, (seq_id >> 4) & 0xF,        # SequenceId
-            (seq_id >> 8) & 0xF, (seq_id >> 12) & 0xF,
-        ]
-        msgtype_rise_cyc = -1
-        saw_strobe = False
-        half = 10  # 20 clks/nibble = 3.0 MHz MII nibble clock (12 Mbps wire rate; fits T0 16-clk loop)
+    async def send_l2_frame(ethertype: int, msg_type: int, seq_id: int) -> float:
+        """Stream full L2 Ethernet frame on MII; return exact sim_time (ns) of msgType RX_CLK rise."""
+        payload = [msg_type & 0x0F, 0x02, (seq_id >> 8) & 0xFF, seq_id & 0xFF]
+        nibbles = build_l2_mii_nibbles(ethertype, payload)
+        msgtype_idx = 16 + 28  # 16 (Pre+SFD) + 28 (14B MAC hdr) = nibble #44!
+        msgtype_t_ns = -1.0
+        half = 16  # 32 clks/nibble -> fits T0 4-slot wheel loops with generous margin
         for ni, nib in enumerate(nibbles):
             set_ext_pins(dut, oe_mask=0x3F, val_mask=(0 << 5) | (1 << 4) | nib)
-            await step_clks(half)
+            await ClockCycles(dut.clk, half)
             set_ext_pins(dut, oe_mask=0x3F, val_mask=(1 << 5) | (1 << 4) | nib)
-            if ni == 6:  # exact RX_CLK rising edge carrying PTP messageType!
-                msgtype_rise_cyc = sim_cyc
-            for _ in range(half):
-                await step_clks(1)
-                if (int(dut.uio_out.value) >> 6) & 1:
-                    saw_strobe = True
-        # Deassert RX_DV
+            if ni == msgtype_idx:
+                msgtype_t_ns = get_sim_time("ns")
+            await ClockCycles(dut.clk, half)
         set_ext_pins(dut, oe_mask=0x3F, val_mask=0x00)
-        for _ in range(12):
-            await step_clks(1)
-            if (int(dut.uio_out.value) >> 6) & 1:
-                saw_strobe = True
-        return msgtype_rise_cyc, saw_strobe
+        await ClockCycles(dut.clk, 24)
+        return msgtype_t_ns
 
     async def read_tcap() -> Tuple[int, int]:
         lo, hi = await host.read(D.csr_addr(D.TCAP_LO), n=2)
         return ((hi & 0xFF) << 16) | lo, (hi >> 8) & 0xFF
 
-    # Stream Sync #1, then Follow_Up decoy (msgType=0x8), then Sync #2, #3, #4 at known varied offsets!
-    sync_wire_cycs: List[int] = []
-    sync_tcaps: List[int] = []
+    # 1. Real L2 PTPv2 Sync #1 (EtherType 0x88F7, msgType=0x0) -> MUST timestamp via TCAM Rule 4 (src=0xA4)!
+    await ClockCycles(dut.clk, 40)
+    wire_t0 = await send_l2_frame(ethertype=0x88F7, msg_type=0x0, seq_id=0x0001)
+    tcap0, src0 = await read_tcap()
+    st0 = await host.read(D.csr_addr(D.TCAM_STAT))
+    assert src0 == 0xA4 and (st0 & (1 << 4)), f"L2 PTP Sync #1 failed: src=0x{src0:02X}, stat=0x{st0:04X}"
 
-    await step_clks(40)
-    c1, st1 = await send_ptp_mii_frame(msg_type=0x0, seq_id=0x0001)
-    assert st1, "PTP Sync #1 failed to fire hardware timestamp strobe on uio[6]!"
-    t1, src1 = await read_tcap()
-    assert src1 == 0xA1, f"PTP Sync #1 TCAP src=0x{src1:02X} != 0xA1 (TCAM Rule 1)"
-    sync_wire_cycs.append(c1)
-    sync_tcaps.append(t1)
-
-    # Decoy Follow_Up frame (msgType = 0x8) MUST NOT overwrite TCAP or pulse uio[6]!
-    await step_clks(137)
-    _, st_decoy = await send_ptp_mii_frame(msg_type=0x8, seq_id=0x0001)
-    assert not st_decoy, "PTP Follow_Up decoy falsely pulsed hardware strobe uio[6]!"
-    t_decoy, _ = await read_tcap()
-    assert t_decoy == t1, f"Follow_Up decoy corrupted TCAP! {t_decoy} != {t1}"
-
-    # Sync #2, #3, #4 with distinct non-multiple-of-4 wire arrival gaps!
-    for idx_s, (gap, seq) in enumerate([(317, 0x0002), (1029, 0x0003), (511, 0x0004)], start=2):
-        await step_clks(gap)
-        ci, sti = await send_ptp_mii_frame(msg_type=0x0, seq_id=seq)
-        assert sti, f"PTP Sync #{idx_s} missed hardware strobe!"
-        ti, srci = await read_tcap()
-        assert srci == 0xA1, f"PTP Sync #{idx_s} src=0x{srci:02X} != 0xA1"
-        sync_wire_cycs.append(ci)
-        sync_tcaps.append(ti)
-
-    set_ext_pins(dut, oe_mask=0x00, val_mask=0x00)
-
-    # Verify EXACT 0-cycle (0.000 ns) jitter across all Sync timestamp deltas!
-    # Note: host.read() advances dut.clk too! Measure wire_delta directly from timer counter?
-    # Wait: step_clks didn't count host.read() clocks! Let's read exact sim time via cocotb!
-    # Even better: track exact wire arrival time in ns using cocotb.utils.get_sim_time('ns')!
-    # Re-run a clean back-to-back 3-Sync-frame burst with ZERO host SPI calls in between? No,
-    # if we read TCAP after each frame, get_sim_time('ns') gives the EXACT cycle count including SPI!
-    # Let's do a direct cycle-accurate check using get_sim_time right now by recording exact sim_time!
-    from cocotb.utils import get_sim_time
-
-    exact_wire_t_ns: List[float] = []
-    exact_tcap_vals: List[int] = []
-    for gap, seq in [(173, 0x0010), (419, 0x0011), (887, 0x0012)]:
+    # 2..4. Three Adversarial Decoys -> Rule 4 MUST NEVER fire, and TCAM state MUST cleanly reset to 0!
+    decoys = [
+        ("IPv4_0x0800", 97,  0x0800, 0x0, 0xBEEF),  # Wrong EtherType, payload byte 0 == 0x00
+        ("Near_0x88E7", 113, 0x88E7, 0x0, 0xDEAD),  # 1-bit-off EtherType, payload == 0x00
+        ("FollowUp_x8", 137, 0x88F7, 0x8, 0x0001),  # Exact EtherType 0x88F7, wrong msgType 0x8
+    ]
+    for dname, gap, et, mtype, seq in decoys:
+        await host.write(D.csr_addr(D.TCAM_CTRL), 0x0021)  # clear hit_mask & fire_cnt (preserve state!)
         await ClockCycles(dut.clk, gap)
-        # Send frame and record exact sim_time on messageType RX_CLK rising edge
-        nibbles = [0x5, 0x5, 0x5, 0x5, 0x5, 0xD, 0x0, 0x0, 0x2, 0x0, seq & 0xF, (seq >> 4) & 0xF]
-        for ni, nib in enumerate(nibbles):
-            set_ext_pins(dut, oe_mask=0x3F, val_mask=(0 << 5) | (1 << 4) | nib)
-            await ClockCycles(dut.clk, 6)
-            set_ext_pins(dut, oe_mask=0x3F, val_mask=(1 << 5) | (1 << 4) | nib)
-            if ni == 6:
-                exact_wire_t_ns.append(get_sim_time("ns"))
-            await ClockCycles(dut.clk, 6)
-        set_ext_pins(dut, oe_mask=0x3F, val_mask=0x00)
-        await ClockCycles(dut.clk, 10)
+        await send_l2_frame(ethertype=et, msg_type=mtype, seq_id=seq)
+        _, dsrc = await read_tcap()
+        dstat = await host.read(D.csr_addr(D.TCAM_STAT))
+        assert dsrc != 0xA4, f"Decoy {dname} triggered Rule 4 timestamp (src=0x{dsrc:02X})!"
+        assert (dstat & (1 << 4)) == 0, f"Decoy {dname} matched TCAM Rule 4 (hit_mask=0x{dstat & 0x3F:02X})!"
+        assert ((dstat >> 14) & 3) == 0, f"Decoy {dname} left TCAM state={(dstat >> 14) & 3} != 0!"
+
+    # 5. Real L2 PTPv2 Sync #2, #3, #4 at prime-cycle arrival offsets -> assert EXACT 0-cycle jitter!
+    exact_wire_t_ns = [wire_t0]
+    exact_tcap_vals = [tcap0]
+    for gap, seq in [(173, 0x0002), (419, 0x0003), (887, 0x0004)]:
+        await host.write(D.csr_addr(D.TCAM_CTRL), 0x0021)
+        await ClockCycles(dut.clk, gap)
+        wt = await send_l2_frame(ethertype=0x88F7, msg_type=0x0, seq_id=seq)
         tv, srcv = await read_tcap()
-        assert srcv == 0xA1
+        stv = await host.read(D.csr_addr(D.TCAM_STAT))
+        assert srcv == 0xA4 and (stv & (1 << 4)), f"L2 PTP Sync seq={seq} failed: src=0x{srcv:02X}, stat=0x{stv:04X}"
+        exact_wire_t_ns.append(wt)
         exact_tcap_vals.append(tv)
 
     set_ext_pins(dut, oe_mask=0x00, val_mask=0x00)
@@ -1598,19 +1613,14 @@ async def test_06_ieee1588_ptp_hardware_timestamping(dut):
         tcap_delta_clks = (exact_tcap_vals[i] - exact_tcap_vals[i - 1]) & 0xFFFFFF
         jitter_clks = abs(tcap_delta_clks - wire_delta_clks)
         assert jitter_clks == 0, (
-            f"PTP timestamp jitter != 0! wire_delta={wire_delta_clks}, tcap_delta={tcap_delta_clks}"
+            f"L2 PTP timestamp jitter != 0! wire_delta={wire_delta_clks}, tcap_delta={tcap_delta_clks}"
         )
         deltas_report.append(f"{tcap_delta_clks} clks ({tcap_delta_clks * CLK_NS:.2f} ns, err=0)")
 
-    # Verify T0 also captured data-plane bits cleanly
-    t0_rx_byte = await host.read(D.thr_csr(0, D.T_RXDATA))
-    # First 8 nibbles of Sync #1: [5,5,5,5,5,D,0,0] -> LSBs = [1,1,1,1,1,1,0,0] = 0xFC (MSB-first)
-    assert (t0_rx_byte & 0xFF) == 0xFC, f"T0 data-plane capture mismatch: 0x{t0_rx_byte:02X}"
-
     dut._log.info(
-        f"TEST 6 PASS [IEEE 1588v2 PTP HW Timestamping @ 60 MHz = 16.67 ns res, 0.00 ns jitter]: "
-        f"Decoy Follow_Up (0x8) ignored; Sync deltas = {', '.join(deltas_report)}; "
-        f"T0 concurrent RX=0x{t0_rx_byte & 0xFF:02X}!"
+        f"TEST 6 PASS [IEEE 1588v2 Full L2 Ethernet+PTP (14B MAC + 0x88F7) @ 16.67 ns res, 0.00 ns jitter]: "
+        f"IPv4(0x0800), Near-ET(0x88E7), & Follow_Up(0x8) decoys ALL rejected; "
+        f"Sync deltas = {', '.join(deltas_report)}!"
     )
 
 
@@ -1620,23 +1630,27 @@ async def test_06_ieee1588_ptp_hardware_timestamping(dut):
 @cocotb.test()
 async def test_07_nasdaq_itch_ouch_wire_speed_kill_switch(dut):
     """
-    NASDAQ OUCH/ITCH Fixed-Offset Big-Endian Binary Risk-Filter + <100 ns Hardware Kill-Switch:
-      - 8-byte (16-nibble) fixed-offset big-endian binary order frame streamed at wire speed on
+    NASDAQ OUCH/ITCH Two-Tier Hybrid Wire-Speed Risk Engine (Zero-RTL-Change):
+      - 8-byte (16-nibble) fixed-offset big-endian binary order frame streamed at 7.5 Mbps on
         uio[3:0]=DATA[3:0], uio[4]=VALID, uio[5]=CLK:
           Byte 0: MsgType ('O'=0x4F) | Bytes 1..2: OrderToken (16b BE) | Byte 3: Side ('B'/'S')
           Bytes 4..5: Shares (16b BE) | Bytes 6..7: Price (16b BE)
-      - Thread 0 tracks exact fixed byte/nibble offset, captures orders, and drives uio[6]
-        (`RISK_WINDOW` -> CLC0) HIGH ONLY during nibble #8 (Shares MSB nibble!).
-      - TCAM Rule 0 matches `clc_out[0]==1 & CLK_RISE & DATA[3]==1` (Shares >= 0x8000 = 32,768
-        fat-finger limit!) -> immediately asserts latched KILL_SWITCH on uio[7]=1, traps T0 to
-        `kill_trap` PC (halting egress), and latches 24-bit kill timestamp!
-      - Adversarial orders:
-          * Order 1 (Normal): Token=0xF9E8 (MSB=1!), Shares=0x03E8 (1,000), Price=0xABCD (MSB=1!)
-            -> passes cleanly, 0 drops, KILL_SWITCH=0!
-          * Order 2 (Normal): Token=0x88FF (MSB=1!), Shares=0x07D0 (2,000), Price=0xFFFF (MSB=1!)
-            -> passes cleanly, 0 drops, KILL_SWITCH=0!
-          * Order 3 (Fat-Finger): Token=0x1234, Shares=0x9000 (36,864 >= 32,768!) ->
-            KILL_SWITCH uio[7] fires in exact 3 cycles = 50.0 ns (< 100 ns!) + T0 trapped!
+      - TIER 1 (Deterministic 50.0 ns / 3-Cycle Hardware TCAM Kill-Switch):
+          Thread 0 raises uio[6] (`RISK_WINDOW` -> CLC0) ONLY on nibble #8 (Shares MSB nibble).
+          TCAM Rule 0 matches `clc_out[0]==1 & CLK_RISE & VALID==1 & DATA[3]==1` (`Shares >= 0x8000`
+          = 32,768 catastrophic fat-finger limit) -> latches `KILL_SWITCH` on uio[7]=1 in exact
+          3 cycles (50.00 ns), traps T0 to `kill_trap` (halting egress), & timestamps `TCAP`!
+      - TIER 2 (On-Chip 16-bit Byte-Engine Exact Numeric Risk Limit `Shares > 25,000`):
+          All 4 threads T0..T3 capture ALL 4 data bit-planes `DATA[0..3]` across the 4 `Shares`
+          nibbles (#8..#11, 4-bit autopush each). The on-chip Byte-Engine (assembled via `byteasm`
+          in SRAM #3) wakes on `T0..T3_RXDATA`, reconstructs the exact 16-bit `Shares` integer on
+          silicon, evaluates `Shares > 25,000`, pushes `(status, shares)` to the Host Mailbox
+          (`0x0000` pass / `0xDEAD` reject), and raises `HOST_IRQ` (`uo_out[6]=1`) on breach!
+      - Adversarial 4-order matrix verified live:
+          * Order 1 (NORMAL_1):   Token=0xF9E8 (MSB=1), Shares=1,000  (0x03E8), Price=0xABCD -> PASS T1+T2
+          * Order 2 (BOUNDARY):   Token=0x88FF (MSB=1), Shares=24,576 (0x6000), Price=0xFFFF -> PASS T1+T2
+          * Order 3 (TIER2_REJ):  Token=0x55AA,         Shares=25,088 (0x6200 > 25,000)      -> CAUGHT BY BYTE-ENGINE (`0xDEAD`, `HOST_IRQ=1`)
+          * Order 4 (TIER1_KILL): Token=0x1234,         Shares=36,864 (0x9000 >= 32,768)     -> 50.00 ns TCAM `KILL_SWITCH` + T0 TRAPPED!
     """
     host = await reset_dut(dut)
     await host.set_wheel([0, 1, 2, 3])
@@ -1646,9 +1660,10 @@ async def test_07_nasdaq_itch_ouch_wire_speed_kill_switch(dut):
     lut_id = D.make_lut4(lambda a, b, c, d: a)
     await host.write(D.clc_csr(0, 0), [lut_id, D.CLC_UIO6, 1 | (1 << 1)])
 
-    # TCAM Rule 0: clc_out[0]==1 (bit 14), prev_clk==0 (bit 11), clk==1 (bit 5),
-    # VALID==1 (bit 4), DATA[3]==1 (bit 3, Shares >= 0x8000!) ->
-    # Latch KILL_SWITCH on uio[7] (pin=7, drv_en=1, out=1, oe=1, hold=1), trap T0, cap_ts=1!
+    # TCAM Rule 0 (Tier-1 Fat-Finger Kill-Switch):
+    #   clc_out[0]==1 (bit 14), prev_clk==0 (bit 11), clk==1 (bit 5),
+    #   VALID==1 (bit 4), DATA[3]==1 (bit 3, Shares >= 0x8000!) ->
+    #   Latch KILL_SWITCH on uio[7]=1, trap T0, cap_ts=1!
     tcam_val = (1 << 14) | (0 << 11) | (1 << 5) | (1 << 4) | (1 << 3)
     tcam_msk = (1 << 14) | (1 << 11) | (1 << 5) | (1 << 4) | (1 << 3)
     tcam_act = D.pack_tcam_act(
@@ -1658,7 +1673,7 @@ async def test_07_nasdaq_itch_ouch_wire_speed_kill_switch(dut):
     await host.write(D.tcam_csr(0, 0), [tcam_val, tcam_msk, tcam_act])
     await host.write(D.csr_addr(D.TCAM_CTRL), 0x0039)  # en=1
 
-    # Thread 0: fixed-offset OUCH order receiver & risk-window sequencer!
+    # --- Thread 0: OUCH offset sequencer + RISK_WINDOW + DATA[0] Shares capture (nibbles 8..11) ---
     # lane0 out -> uio[6] (RISK_WINDOW), lane1 out -> uo_out[0] (EGRESS_FWD_PASS pulse)
     # lane0 in  <- uio[0] (DATA[0]), lane1 in <- uio[5] (CLK), lane2 in <- uio[4] (VALID)
     t0_asm = V02Asm()
@@ -1667,39 +1682,153 @@ async def test_07_nasdaq_itch_ouch_wire_speed_kill_switch(dut):
     # Nibbles 0..7 (MsgType 1B + OrderToken 2B + Side 1B = 8 nibbles): RISK_WINDOW = 0!
     t0_asm.set_x(7)
     t0_asm.label("hdr_nibs")
-    t0_asm.wait("PIN_1", 1)                                  # wait CLK HIGH
-    t0_asm.insn(rx="SAMP_L0")                                # capture bit 0 of nibble
-    t0_asm.wait("PIN_0", 1)                                  # wait CLK LOW
+    t0_asm.wait("PIN_1", 1)
+    t0_asm.wait("PIN_0", 1)
     t0_asm.jnz_x("hdr_nibs")
-    # Now between nibble 7 CLK fall and nibble 8 CLK rise -> assert RISK_WINDOW=1 on uio[6]!
-    t0_asm.insn(tx="C1")                                     # RISK_WINDOW = 1 for Shares MSB nibble #8!
-    t0_asm.wait("PIN_1", 1)                                  # Nibble #8 CLK HIGH (TCAM fires if fat-finger!)
-    t0_asm.insn(rx="SAMP_L0")
-    t0_asm.wait("PIN_0", 1)                                  # Nibble #8 CLK LOW
+    # Nibble #8 (Shares MSB nibble): assert RISK_WINDOW=1 on uio[6] & sample DATA[0] bit 12!
+    t0_asm.insn(tx="C1")                                     # RISK_WINDOW = 1 for nibble #8!
+    t0_asm.wait("PIN_1", 1)                                  # Tier-1 TCAM fires here if Shares >= 0x8000!
+    t0_asm.insn(rx="SAMP_L0")                                # Shares bit 12
+    t0_asm.wait("PIN_0", 1)
     t0_asm.insn(tx="C0")                                     # RISK_WINDOW = 0 immediately after nibble #8!
-    # Nibbles 9..15 (remaining Shares + Price = 7 nibbles): RISK_WINDOW = 0!
-    t0_asm.set_x(6)
-    t0_asm.label("tail_nibs")
+    # Nibbles #9..#11 (remaining 3 Shares nibbles): sample DATA[0] bits 8, 4, 0 -> autopush 4b!
+    t0_asm.set_x(2)
+    t0_asm.label("shares_nibs")
     t0_asm.wait("PIN_1", 1)
     t0_asm.insn(rx="SAMP_L0")
     t0_asm.wait("PIN_0", 1)
-    t0_asm.jnz_x("tail_nibs")
-    # Normal order passed risk check -> pulse EGRESS_OK (lane1) & wait VALID==0!
-    t0_asm.insn(ss="L1_1")                                   # Order accepted!
+    t0_asm.jnz_x("shares_nibs")
+    # Nibbles #12..#15 (2-byte Price): skip to end of order
+    t0_asm.set_x(3)
+    t0_asm.label("price_nibs")
+    t0_asm.wait("PIN_1", 1)
+    t0_asm.wait("PIN_0", 1)
+    t0_asm.jnz_x("price_nibs")
+    # Order passed Tier-1 hardware check -> pulse EGRESS_OK & wait VALID==0!
+    t0_asm.insn(ss="L1_1")
     t0_asm.wait("PIN_0", 2, ss="L1_0")
     t0_asm.jmp("next_order")
-    # Hardware trap target when TCAM Kill-Switch fires!
+    # Hardware trap target when Tier-1 TCAM Kill-Switch fires!
     t0_asm.label("kill_trap")
-    t0_asm.halt(tx="C0", ss="L1_0")                          # Immediately halt forwarding!
+    t0_asm.halt(tx="C0", ss="L1_0")
 
-    t0_shift = (15 << 0) | (15 << 4) | (0 << 8) | (1 << 10)  # 16b MSB-first, autopush=1 (1 word/order)
+    # --- Threads 1..3: Parallel capture of DATA[1..3] on Shares nibbles #8..#11 (4-bit autopush) ---
+    def make_shares_plane_rx() -> V02Asm:
+        a = V02Asm()
+        a.label("next_order")
+        a.wait("PIN_1", 2)                                   # wait VALID==1
+        a.set_x(7)
+        a.label("skip_hdr")
+        a.wait("PIN_1", 1)
+        a.wait("PIN_0", 1)
+        a.jnz_x("skip_hdr")
+        a.set_x(3)                                           # nibbles #8..#11 (4 bits -> autopush!)
+        a.label("cap_shares")
+        a.wait("PIN_1", 1)
+        a.insn(rx="SAMP_L0")
+        a.wait("PIN_0", 1)
+        a.jnz_x("cap_shares")
+        a.wait("PIN_0", 2)                                   # wait VALID==0
+        a.jmp("next_order")
+        return a
+
+    shares_shift = (3 << 0) | (3 << 4) | (0 << 8) | (1 << 10)  # 4-bit MSB-first, autopush=1
     await host.cfg_thread(
-        0, t0_asm, div=0, shift=t0_shift, lanecfg=0x0300,    # lane0/1 oe=1, out=0
+        0, t0_asm, div=0, shift=shares_shift, lanecfg=0x0300,
         lanein0=(5 << 8) | 0, lanein1=4, trap_label="kill_trap",
     )
+    for tid in (1, 2, 3):
+        await host.cfg_thread(
+            tid, make_shares_plane_rx(), div=0, shift=shares_shift, lanecfg=0x0000,
+            lanein0=(5 << 8) | tid, lanein1=4,
+        )
     await host.write(D.csr_addr(D.PINSEL_BASE + 6), D.pinsel_val(1, 0, 0))   # uio[6] = RISK_WINDOW
     await host.write(D.csr_addr(D.PINSEL_BASE + 8), D.pinsel_val(1, 0, 1))   # uo_out[0] = EGRESS_OK
-    await host.write(D.csr_addr(D.G_CTRL), 0x01)
+
+    # --- On-Chip Byte-Engine Program (SRAM #3): Interleave T0..T3 4-bit planes -> exact Shares > 25,000 ---
+    RISK_LIMIT = 25000
+    be_src = f"""
+        T0_RX = {(0 << 5) + D.T_RXDATA}
+        T1_RX = {(1 << 5) + D.T_RXDATA}
+        T2_RX = {(2 << 5) + D.T_RXDATA}
+        T3_RX = {(3 << 5) + D.T_RXDATA}
+        MB_DATA = {D.MB_DATA}
+        HOST_IRQ = {D.HOST_IRQ}
+
+    order_loop:
+        waitev 0x01
+        in  r2, T0_RX
+        waitev 0x02
+        in  r3, T1_RX
+        waitev 0x04
+        in  r4, T2_RX
+        waitev 0x08
+        in  r5, T3_RX
+
+        ; Interleave 4x 4-bit bit-planes (r5=DATA3, r4=DATA2, r3=DATA1, r2=DATA0) into 16b Shares in r1
+        ldi r1, 0
+        ldi r6, 4
+    nib_loop:
+        shli r1, 1
+        mov  r7, r5
+        andi r7, 8
+        beq  sk3
+        addi r1, r1, 1
+    sk3:
+        shli r5, 1
+
+        shli r1, 1
+        mov  r7, r4
+        andi r7, 8
+        beq  sk2
+        addi r1, r1, 1
+    sk2:
+        shli r4, 1
+
+        shli r1, 1
+        mov  r7, r3
+        andi r7, 8
+        beq  sk1
+        addi r1, r1, 1
+    sk1:
+        shli r3, 1
+
+        shli r1, 1
+        mov  r7, r2
+        andi r7, 8
+        beq  sk0
+        addi r1, r1, 1
+    sk0:
+        shli r2, 1
+
+        addi r6, r6, -1
+        bne  nib_loop
+
+        ; Exact 16-bit unsigned comparison: borrow (fc=1) iff RISK_LIMIT < Shares (i.e. Shares > 25,000)
+        li  r2, {RISK_LIMIT}
+        sub r2, r1
+        bcs tier2_rej
+
+        ldi r6, 0
+        out r6, MB_DATA
+        out r1, MB_DATA
+        b   order_loop
+
+    tier2_rej:
+        li  r6, 0xDEAD
+        out r6, MB_DATA
+        out r1, MB_DATA
+        ldi r6, 1
+        out r6, HOST_IRQ
+        b   order_loop
+    """
+    be_words, _ = byteasm.assemble(be_src)
+    await host.write(D.BE_SRAM_BASE, be_words)
+    # Drive bus idle LOW (VALID=0, CLK=0) BEFORE launching T0..T3 so pull-ups never pre-trigger wait(PIN_1)!
+    set_ext_pins(dut, oe_mask=0x3F, val_mask=0x00)
+    await ClockCycles(dut.clk, 6)
+    await host.write(D.csr_addr(D.G_CTRL), (1 << 9) | (1 << 10))  # reset Byte-Engine to PC=0
+    await host.write(D.csr_addr(D.G_CTRL), (1 << 8) | 0x0F)       # launch Byte-Engine + all 4 threads T0..T3!
 
     def pack_ouch_order(msg_type: int, token: int, side: int, shares: int, price: int) -> List[int]:
         raw = [
@@ -1716,61 +1845,67 @@ async def test_07_nasdaq_itch_ouch_wire_speed_kill_switch(dut):
         return nibs
 
     orders = [
-        ("NORMAL_1", pack_ouch_order(0x4F, 0xF9E8, 0x42, 0x03E8, 0xABCD)),  # MSB=1 in Token & Price!
-        ("NORMAL_2", pack_ouch_order(0x4F, 0x88FF, 0x53, 0x07D0, 0xFFFF)),  # MSB=1 in Token & Price!
-        ("FATFINGR", pack_ouch_order(0x4F, 0x1234, 0x42, 0x9000, 0x1000)),  # Shares=36,864 >= 32,768!
+        ("NORMAL_1",   0x03E8, pack_ouch_order(0x4F, 0xF9E8, 0x42, 0x03E8, 0xABCD)),  # 1,000 <= 25,000
+        ("BOUNDARY",   0x6000, pack_ouch_order(0x4F, 0x88FF, 0x53, 0x6000, 0xFFFF)),  # 24,576 <= 25,000
+        ("TIER2_REJ",  0x6200, pack_ouch_order(0x4F, 0x55AA, 0x42, 0x6200, 0x1234)),  # 25,088 > 25,000 (< 0x8000!)
+        ("TIER1_KILL", 0x9000, pack_ouch_order(0x4F, 0x1234, 0x42, 0x9000, 0x1000)),  # 36,864 >= 32,768!
     ]
 
     kill_fire_latency_clks = None
-    normal_ok_pulses = 0
+    tier2_reports: List[Tuple[str, int, int, int]] = []
 
-    for name, nibs in orders:
+    for name, exp_shares, nibs in orders:
         half = 16  # 32 clks/nibble = 1.875 MHz nibble clk (7.5 Mbps binary order stream)
-        fat_rise_cyc = None
         saw_ok = False
         for ni, nib in enumerate(nibs):
             set_ext_pins(dut, oe_mask=0x3F, val_mask=(0 << 5) | (1 << 4) | nib)
             for _ in range(half):
                 await RisingEdge(dut.clk)
-                if (int(dut.uo_out.value) & 1):
+                if int(dut.uo_out.value) & 1:
                     saw_ok = True
-                if name != "FATFINGR":
+                if name != "TIER1_KILL":
                     assert ((int(dut.uio_out.value) >> 7) & 1) == 0, f"False Kill-Switch on {name} nib {ni}!"
-            # Assert CLK rising edge carrying nibble `ni`
             set_ext_pins(dut, oe_mask=0x3F, val_mask=(1 << 5) | (1 << 4) | nib)
             for c_in_hi in range(half):
                 await RisingEdge(dut.clk)
-                if name == "FATFINGR" and ni == 8:
-                    # Cycle 0 = edge where uio_in gets latched into uio_s1!
+                if name == "TIER1_KILL" and ni == 8:
                     if ((int(dut.uio_out.value) >> 7) & 1) == 1 and kill_fire_latency_clks is None:
                         kill_fire_latency_clks = c_in_hi
-                elif name != "FATFINGR":
+                elif name != "TIER1_KILL":
                     assert ((int(dut.uio_out.value) >> 7) & 1) == 0, f"False Kill-Switch on {name} nib {ni}!"
-                if (int(dut.uo_out.value) & 1):
+                if int(dut.uo_out.value) & 1:
                     saw_ok = True
         set_ext_pins(dut, oe_mask=0x3F, val_mask=0x00)
-        for _ in range(40):
+        for _ in range(240):  # allow on-chip Byte-Engine interleave + numeric compare (~160 clks)
             await RisingEdge(dut.clk)
-            if (int(dut.uo_out.value) & 1):
+            if int(dut.uo_out.value) & 1:
                 saw_ok = True
-        if name != "FATFINGR":
-            assert saw_ok, f"Normal order {name} did not assert EGRESS_OK!"
-            normal_ok_pulses += 1
+
+        if name != "TIER1_KILL":
+            assert saw_ok, f"Order {name} did not complete Tier-1 pass!"
+            mb_stat = await host.read(D.csr_addr(D.MB_STAT))
+            b2h_lvl = (mb_stat >> 3) & 0x7
+            assert b2h_lvl == 2, f"Order {name}: expected 2 Mailbox words from Byte-Engine, got {b2h_lvl}"
+            status_w = await host.read(D.csr_addr(D.MB_DATA))
+            shares_w = await host.read(D.csr_addr(D.MB_DATA))
+            irq_pin = (int(dut.uo_out.value) >> 6) & 1
+            assert shares_w == exp_shares, (
+                f"Order {name}: Byte-Engine reconstructed Shares=0x{shares_w:04X} != 0x{exp_shares:04X}"
+            )
+            if name == "TIER2_REJ":
+                assert status_w == 0xDEAD, f"TIER2_REJ expected 0xDEAD status, got 0x{status_w:04X}"
+                assert irq_pin == 1, "TIER2_REJ did not assert HOST_IRQ pin uo_out[6]!"
+                await host.write(D.csr_addr(D.HOST_IRQ), 0)  # clear IRQ before Order 4
+            else:
+                assert status_w == 0x0000, f"{name} expected 0x0000 pass status, got 0x{status_w:04X}"
+                assert irq_pin == 0, f"False HOST_IRQ on passing order {name}!"
+            tier2_reports.append((name, status_w, shares_w, irq_pin))
         else:
-            assert not saw_ok, "Fat-finger order was NOT blocked from egress!"
+            assert not saw_ok, "Tier-1 fat-finger order was NOT blocked from egress!"
 
     set_ext_pins(dut, oe_mask=0x00, val_mask=0x00)
 
-    # Verify both normal orders captured cleanly in T0 RX FIFO (0 drops!)
-    assert normal_ok_pulses == 2
-    for idx_o in range(2):
-        exp_bits = 0
-        for nib in orders[idx_o][1]:
-            exp_bits = (exp_bits << 1) | (nib & 1)
-        got_w = await host.read(D.thr_csr(0, D.T_RXDATA))
-        assert got_w == exp_bits, f"Order {idx_o} RX mismatch: 0x{got_w:04X} != 0x{exp_bits:04X}"
-
-    # Verify sub-100 ns deterministic hardware Kill-Switch latency!
+    # Verify sub-100 ns deterministic Tier-1 hardware Kill-Switch latency!
     assert kill_fire_latency_clks is not None, "Hardware Kill-Switch uio[7] NEVER fired!"
     kill_latency_ns = kill_fire_latency_clks * CLK_NS
     assert kill_latency_ns < 100.0, f"Kill-Switch latency {kill_latency_ns:.2f} ns >= 100 ns!"
@@ -1788,9 +1923,9 @@ async def test_07_nasdaq_itch_ouch_wire_speed_kill_switch(dut):
     assert ((tcap_hi >> 8) & 0xFF) == 0xA0, f"Kill timestamp src=0x{(tcap_hi >> 8) & 0xFF:02X} != 0xA0"
 
     dut._log.info(
-        f"TEST 7 PASS [NASDAQ ITCH/OUCH Risk-Filter & HW Kill-Switch]: "
-        f"2 adversarial normal orders passed (0 drops, 0 false triggers); "
-        f"Fat-finger Shares=0x9000 fired latched KILL_SWITCH uio[7] in exact "
+        f"TEST 7 PASS [NASDAQ ITCH/OUCH Two-Tier Hybrid Risk Engine]: "
+        f"Tier-2 on-chip Byte-Engine exact 16b check passed 1,000 & 24,576, REJECTED 25,088 (0xDEAD + HOST_IRQ=1); "
+        f"Tier-1 Fat-Finger 36,864 (0x9000) fired latched KILL_SWITCH uio[7] in exact "
         f"{kill_fire_latency_clks} cycles = {kill_latency_ns:.2f} ns (<100 ns!) + T0 trapped!"
     )
 
@@ -1982,17 +2117,19 @@ async def test_08_ieee8023_mdio_clause22_bidirectional_turnaround(dut):
 @cocotb.test()
 async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
     """
-    IRIG-B Exchange Time-Sync 3-Symbol Ternary PWM (exact 2:5:8 duty ratios):
+    IRIG-B Exchange Time-Sync 3-Symbol Ternary PWM (exact 2:5:8 duty ratios, 600x sim time-scale):
       - Symbol period T_sym = 1,000 clks @ 60 MHz (16.67 us, preserving exact 20%/50%/80%):
           '0' = 200 clks HIGH / 800 clks LOW (20.0% -> 2-bit code 0b00)
           '1' = 500 clks HIGH / 500 clks LOW (50.0% -> 2-bit code 0b10)
           'P' = 800 clks HIGH / 200 clks LOW (80.0% -> 2-bit code 0b11)
       - TX (T0 on uio[0]): generates ['P', '0', '1', 'P', '1', '0'] ternary PWM waveform;
         independent 60 MHz analyzer verifies exact 200 / 500 / 800 clock HIGH pulse widths!
-      - RX (T1 on uio[1], DMA CH1 -> SRAM #4): receives 30-symbol IRIG-B timecode frame
-        encoding NYSE/NASDAQ timestamp 14:37:52 (Pr + Sec BCD 52 + P1 + Min BCD 37 + P2 +
-        Hr BCD 14 + P3), decodes all 3 symbols ('0','1','P') via dual-point 35%/65% wait60
-        sampling, and extracts exact BCD HH:MM:SS == 14:37:52!
+      - RX (T1 on uio[1], DMA CH1 -> SRAM #4): receives an UNALIGNED mid-frame IRIG-B stream
+        containing an 11-symbol garbage prefix with an ISOLATED DECOY 'P' (like mid-frame P9)
+        ending in P0, immediately followed by Pr + 29-symbol timecode frame for 14:37:52!
+        T1 hunts on-silicon for the unique double-marker `P0 -> Pr` frame boundary (rejecting
+        the isolated decoy 'P'!), then decodes all 29 post-Pr symbols ('0','1','P') via
+        dual-point 35%/65% wait60 sampling and extracts exact BCD HH:MM:SS == 14:37:52!
     """
     host = await reset_dut(dut)
     await host.set_wheel([0, 1, 2, 3])  # 4 clks/slot
@@ -2021,11 +2158,6 @@ async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
         return syms
 
     # --- Thread 0: IRIG-B Ternary PWM TX (exact 200 / 500 / 800 clk HIGH on T=1000 clks!) ---
-    # Use T_DIV=24 (25*4 = 100 clks/insn = exact 10% of T_sym!):
-    #   '0': 2 insns HIGH (200 clks) + 8 insns LOW (800 clks)
-    #   '1': 5 insns HIGH (500 clks) + 5 insns LOW (500 clks)
-    #   'P': 8 insns HIGH (800 clks) + 2 insns LOW (200 clks)
-    # Encoded as 10-bit PWM patterns in 10-bit TX TSR (tx_bm1=9, MSB-first, autopull=1)!
     tx_syms = ["P", "0", "1", "P", "1", "0"]
     pwm_map = {"0": 0b1100000000, "1": 0b1111100000, "P": 0b1111111100}
 
@@ -2040,20 +2172,32 @@ async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
     await host.write(D.csr_addr(D.PINSEL_BASE + 0), D.pinsel_val(1, 0, 0))
     await host.write(D.BE_SRAM_BASE, [pwm_map[s] for s in tx_syms])
 
-    # --- Thread 1: IRIG-B 3-Symbol Ternary Decoder (uio[1]) ---
-    # On every rising edge of uio[1]:
-    #   Wait 350 clks (35% -> midpoint between 20% and 50%) -> RX_SAMP_L0 (S1)
-    #   Wait 300 clks (65% -> midpoint between 50% and 80%) -> RX_SAMP_L0 (S2)
-    #   Wait PIN_0 (end of pulse) -> loop!
-    # 2 bits/symbol -> 8 symbols = 16 bits autopushed to RX FIFO (4 words for 32 symbols;
-    # we send 30 real symbols + 2 padding '0' symbols = 32 symbols = 4 clean 16-bit DMA words!).
-    rx_syms = encode_irig_b_hms(14, 37, 52)
-    rx_syms_padded = rx_syms + ["0", "0"]
+    # --- Thread 1: Unaligned IRIG-B `P0 -> Pr` Frame-Sync Hunter + Ternary Decoder (uio[1]) ---
+    # Prepend 11 unaligned mid-frame symbols including an ISOLATED DECOY 'P' at index 3,
+    # ending in P0 at index 10 immediately before rx_syms[0] = Pr -> real `P0 -> Pr` boundary!
+    unaligned_prefix = ["0", "1", "0", "P", "1", "0", "0", "1", "0", "1", "P"]
+    rx_syms = encode_irig_b_hms(14, 37, 52)                  # rx_syms[0]='Pr', rx_syms[1:30]=29 post-Pr syms
+    rx_post_pr = rx_syms[1:]                                 # 29 symbols after Pr
+    rx_post_pr_padded = rx_post_pr + ["0", "0", "0"]         # 32 symbols = 4 exact 16-bit DMA words!
+    wire_stream = unaligned_prefix + rx_syms + ["0", "0", "0"]
 
     t1_asm = V02Asm()
-    t1_asm.set_y(len(rx_syms_padded) - 1)                    # 32 symbols
+    # Phase 1: Hunt on-silicon for TWO consecutive 'P' markers (P0 -> Pr), rejecting isolated decoy 'P'!
+    t1_asm.label("hunt_p0")
+    t1_asm.wait("PIN_1", 0)                                  # rising edge of candidate symbol
+    t1_asm.wait60(640)                                       # 65.0% of 1000-clk symbol (only 'P' is still 1!)
+    t1_asm.jpin(0, 0, "hunt_p0")                             # '0' or '1' (already LOW) -> keep hunting
+    t1_asm.wait("PIN_0", 0)                                  # saw first 'P' -> wait end of pulse
+    # Check immediately following symbol for consecutive 'P' (Pr):
+    t1_asm.wait("PIN_1", 0)
+    t1_asm.wait60(640)                                       # 65.0% sample of second symbol
+    t1_asm.jpin(0, 0, "hunt_p0")                             # isolated decoy 'P' followed by 0/1 -> RESET hunt!
+    t1_asm.wait("PIN_0", 0)                                  # DOUBLE-MARKER P0 -> Pr LOCKED!!
+
+    # Phase 2: Decode the 32 post-Pr symbols (29 real timecode symbols + 3 pad '0's = 4 DMA words)
+    t1_asm.set_y(len(rx_post_pr_padded) - 1)
     t1_asm.label("sym_rx")
-    t1_asm.wait("PIN_1", 0)                                  # rising edge of symbol!
+    t1_asm.wait("PIN_1", 0)                                  # rising edge of symbol
     t1_asm.wait60(340)                                       # ~350 clks (35.0% of 1000-clk symbol)
     t1_asm.insn(rx="SAMP_L0")                                # S1: 0 for '0', 1 for '1'/'P'
     t1_asm.wait60(290)                                       # ~300 clks later -> 65.0% of symbol
@@ -2066,16 +2210,16 @@ async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
     await host.cfg_thread(1, t1_asm, div=0, shift=t1_shift, lanecfg=0x0000, lanein0=1)
 
     await host.start_dma(ch=0, direction=0, tid=0, sram_sel=0, base=0, length=len(tx_syms))
-    await host.start_dma(ch=1, direction=1, tid=1, sram_sel=1, base=0, length=len(rx_syms_padded) // 8)
+    await host.start_dma(ch=1, direction=1, tid=1, sram_sel=1, base=0, length=len(rx_post_pr_padded) // 8)
     await host.write(D.csr_addr(D.G_CTRL), 0x03)
 
-    # External IRIG-B Timecode Generator driving uio[1] (exact 200 / 500 / 800 clks HIGH on T=1000)
+    # External IRIG-B Timecode Generator driving uio[1] (unaligned prefix + decoy 'P' + P0 + Pr + 14:37:52)
     duty_clks = {"0": 200, "1": 500, "P": 800}
 
     async def drive_irig_b():
         set_ext_pins(dut, oe_mask=0x02, val_mask=0x00)
         await ClockCycles(dut.clk, 100)
-        for sym in rx_syms_padded:
+        for sym in wire_stream:
             hi = duty_clks[sym]
             set_ext_pins(dut, oe_mask=0x02, val_mask=0x02)
             await ClockCycles(dut.clk, hi)
@@ -2106,7 +2250,7 @@ async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
     exp_widths = [duty_clks[s] for s in tx_syms]
     assert tx_hi_widths == exp_widths, f"IRIG-B TX pulse widths={tx_hi_widths} != {exp_widths}"
 
-    # Verify RX 30-symbol ternary decode & BCD timecode extraction
+    # Verify RX hunted past 11-symbol unaligned prefix & decoy 'P', locked on P0->Pr, and decoded 29 syms!
     dma1_stat = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
     assert (dma1_stat & 0x3FF) == 4, f"IRIG-B RX DMA words={dma1_stat & 0x3FF} != 4"
     rx_words = await host.read(D.LA_SRAM_BASE, n=4)
@@ -2117,10 +2261,11 @@ async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
             code = (w >> shift_b) & 0x3
             assert code in code_to_sym, f"Illegal IRIG-B ternary code 0b{code:02b}!"
             dec_syms.append(code_to_sym[code])
-    dec_30 = dec_syms[:30]
-    assert dec_30 == rx_syms, f"IRIG-B RX symbol mismatch:\n got={dec_30}\n exp={rx_syms}"
+    dec_29 = dec_syms[:29]
+    assert dec_29 == rx_post_pr, f"IRIG-B RX post-Pr symbol mismatch:\n got={dec_29}\n exp={rx_post_pr}"
 
-    # Extract markers & BCD HH:MM:SS from decoded symbols
+    # Reconstruct full 30-symbol frame (Pr locked by hardware hunter + 29 decoded symbols)
+    dec_30 = ["P"] + dec_29
     assert dec_30[0] == "P" and dec_30[9] == "P" and dec_30[19] == "P" and dec_30[29] == "P"
 
     def parse_bcd(slice8: List[str], tens_bits: int) -> int:
@@ -2136,29 +2281,36 @@ async def test_09_irig_b_ternary_pwm_and_bcd_timecode(dut):
     )
 
     dut._log.info(
-        f"TEST 9 PASS [IRIG-B Ternary 2:5:8 PWM]: "
+        f"TEST 9 PASS [IRIG-B Ternary 2:5:8 PWM w/ Unaligned P0->Pr Frame-Sync]: "
         f"TX exact widths={tx_hi_widths} clks (20%/50%/80%); "
-        f"RX decoded all 30 symbols (Pr/P1/P2/P3 locked) -> BCD timecode {dec_hr:02d}:{dec_min:02d}:{dec_sec:02d}!"
+        f"RX rejected 11-sym unaligned prefix + isolated decoy 'P', locked P0->Pr on-silicon, "
+        f"decoded 29 post-Pr symbols -> BCD timecode {dec_hr:02d}:{dec_min:02d}:{dec_sec:02d}!"
     )
 
 
 # =============================================================================
-# TEST 10: 8b/10b Running-Disparity Line Coding + K28.5 Comma Alignment
+# TEST 10: 8b/10b Dual-Polarity K28.5 Comma Lock + On-Chip Byte-Engine Decoder
 # =============================================================================
 @cocotb.test()
 async def test_10_8b10b_running_disparity_and_k28_5_comma_lock(dut):
     """
-    8b/10b Line Coding + K28.5 Comma Alignment @ 5.000 Mbps (12 clks/bit):
+    8b/10b Line Coding + Dual-Polarity K28.5 Comma Alignment + On-Chip Byte-Engine Decoder @ 5.00 Mbps:
       - TX (T0 on uio[0], 10-bit HW serializer tx_bm1=9, T_DIV=2, DMA CH0 from SRAM #3):
         Streams [K28.5(RD-), K28.5(RD+), 8 data bytes] encoded with strict IEEE 802.3z / IBM
         running disparity (RD-/RD+). Independent 60 MHz verifier checks exact K28.5 commas,
-        valid RD transitions on every symbol, max run length <= 5, and exact byte recovery!
-      - RX (T1 + Pin-CLC0 Comma Detector on uio[1], 10-bit HW deserializer rx_bm1=9):
-        External transmitter injects ARBITRARY BIT MISALIGNMENT (tested at BOTH 3-bit AND
-        7-bit random garbage prefix offsets!) before K28.5(0011111010) + K28.5(1100000101) +
-        8 RD-encoded data bytes. Pin-CLC0 (sustain=55 clks: > 4 bits=48, < 5 bits=60) locks
-        onto the unique 5-ones K28.5 comma, aligns T1 to the exact 10-bit symbol boundary,
-        and recovers every 10-bit symbol & running disparity bit-exact!
+        valid RD transitions on every symbol, max run length == 5, and exact byte recovery!
+      - RX (T1 + Pin-CLC0/CLC1 Dual-Polarity Comma Detector + On-Chip Byte-Engine in SRAM #3):
+        * Pin-CLC0 (`uio[1]==1` sustained 55 clks) locks onto K28.5(RD-) `0011111010` (5 ones).
+        * Pin-CLC1 (`uio[1]==0` sustained 55 clks) locks onto K28.5(RD+) `1100000101` (5 zeros).
+        * On-chip Byte-Engine (assembled via `byteasm`, compact 64w 6b->5b + 16w 4b->3b LUTs in
+          SRAM #3) wakes on `T1_RXDATA`, decodes every 10-bit symbol into 8-bit bytes ON-SILICON,
+          tracks running disparity strictly across every 6b/4b sub-block, writes decoded words into
+          SRAM #3 `0x180..`, and flags `0xEE__` + `HOST_IRQ` on any running-disparity violation!
+        * Three live RX cases verified:
+            (1) 3-bit misaligned K28.5(RD-) stream -> Pin-CLC0 lock + exact on-chip 8-byte decode!
+            (2) 7-bit misaligned K28.5(RD+) stream -> Pin-CLC1 lock + exact on-chip 8-byte decode!
+            (3) 5-bit misaligned stream with injected RD violation at sym #3 (wrong-polarity 0xBE)
+                -> Byte-Engine flags `0xEE03` in SRAM #3, `err_cnt >= 1` in Mailbox, & `HOST_IRQ=1`!
     """
     host = await reset_dut(dut)
     await host.set_wheel([0, 1, 2, 3])  # 4 clks/slot -> T_DIV=2 gives exact 12 clks/bit = 5.000 Mbps!
@@ -2215,92 +2367,262 @@ async def test_10_8b10b_running_disparity_and_k28_5_comma_lock(dut):
 
     assert dec_tx_syms == tx_syms, "8b/10b TX symbol mismatch!"
     assert dec_tx_bytes == tx_payload, f"8b/10b TX bytes mismatch: {dec_tx_bytes} != {tx_payload}"
-    # Verify max run length across entire stream <= 5 (valid 8b/10b!)
     max_run = cur_run = 1
     for i in range(1, len(all_tx_bits)):
         cur_run = cur_run + 1 if all_tx_bits[i] == all_tx_bits[i - 1] else 1
         max_run = max(max_run, cur_run)
     assert max_run == 5, f"Expected max run length == 5 (K28.5 comma), got {max_run}"
 
-    # --- RX Comma Lock & 8b/10b Recovery at TWO arbitrary bit misalignments (3b and 7b!) ---
-    # CLC0: uio[1] == 1 sustained for 55 clks (4.58 bits: > 4 bits=48 clks, < 5 bits=60 clks!)
-    lut_id = D.make_lut4(lambda a, b, c, d: a)
-    await host.write(D.clc_csr(0, 0), [lut_id, D.CLC_UIO1, 1 | (55 << 1)])
+    # --- Sub-test 10B: Dual-Polarity K28.5 Comma Lock + On-Chip Byte-Engine 8b/10b Decoder ---
+    # Pin-CLC0: uio[1]==1 sustained 50 clks (> 4b=48, < 5b=60; leaves 10 clks for wait+jpin before bit 7!)
+    # Pin-CLC1: uio[1]==0 sustained 50 clks -> K28.5(RD+) `1100000101`
+    lut_hi = D.make_lut4(lambda a, b, c, d: a)
+    lut_lo = D.make_lut4(lambda a, b, c, d: not a)
+    await host.write(D.clc_csr(0, 0), [lut_hi, D.CLC_UIO1, 1 | (50 << 1)])
+    await host.write(D.clc_csr(1, 0), [lut_lo, D.CLC_UIO1, 1 | (50 << 1)])
 
-    rx_payload = [0xDE, 0xAD, 0xBE, 0xEF, 0x71, 0x28, 0x9C, 0x03]
-    rx_syms_stream: List[int] = []
-    rd = -1
-    for is_k, b in [(True, 0xBC), (True, 0xBC)] + [(False, x) for x in rx_payload]:
-        sym, rd = encode_8b10b_symbol(b, rd, is_k28_5=is_k)
-        rx_syms_stream.append(sym)
-    # After locking on sym 0 (K28.5 RD- = 0011111010), T1 recovers syms 1..9 (9 x 10-bit symbols)!
-    expected_after_comma = rx_syms_stream[1:]
+    # Build compact wire-speed 64w 6b->5b (0x080..0x0BF) + 16w 4b->3b (0x0C0..0x0CF) LUTs in SRAM #3:
+    #   LUT6[s6] = (x << 3) | (flip6 << 2) | vmask6  (bit 15=1 flags K28.5 RD-/RD+ fast dispatch!)
+    #   LUT4[s4] = (y << 5) | (flip4 << 2) | vmask4
+    lut6 = [0] * 64
+    for x, (s6_neg, s6_pos) in _ENC_5B6B.items():
+        if s6_neg == s6_pos:
+            flip = 1 if _disp_delta(s6_neg, 6) != 0 else 0
+            lut6[s6_neg] = (x << 3) | (flip << 2) | 0b11
+        else:
+            f_neg = 1 if _disp_delta(s6_neg, 6) != 0 else 0
+            f_pos = 1 if _disp_delta(s6_pos, 6) != 0 else 0
+            lut6[s6_neg] = (x << 3) | (f_neg << 2) | 0b01
+            lut6[s6_pos] = (x << 3) | (f_pos << 2) | 0b10
+    lut6[0b001111] = 0x8000  # K28.5(RD-) fast tag (bit 15 -> fn=1 on ld!)
+    lut6[0b110000] = 0x8001  # K28.5(RD+) fast tag (bit 15 -> fn=1 on ld!)
 
-    # T1 RX program: div=0 during K28.5 comma lock, then exact (1+2)*4 = 12.000 clks/bit (5.00 Mbps)!
-    # autopush=1 with rx_bm1=9 automatically pushes one 10-bit symbol every 10 bits with 0 bubbles!
+    lut4 = [0] * 16
+    for y, (s4_neg, s4_pos) in _ENC_3B4B.items():
+        if s4_neg == s4_pos:
+            flip = 1 if _disp_delta(s4_neg, 4) != 0 else 0
+            lut4[s4_neg] = (y << 5) | (flip << 2) | 0b11
+        else:
+            f_neg = 1 if _disp_delta(s4_neg, 4) != 0 else 0
+            f_pos = 1 if _disp_delta(s4_pos, 4) != 0 else 0
+            lut4[s4_neg] = (y << 5) | (f_neg << 2) | 0b01
+            lut4[s4_pos] = (y << 5) | (f_pos << 2) | 0b10
+    lut4[0b0111] = (7 << 5) | (1 << 2) | 0b01  # Alternate D.x.A7 (RD-)
+    lut4[0b1000] = (7 << 5) | (1 << 2) | 0b10  # Alternate D.x.A7 (RD+)
+
+    N_RX_SYMS = 9  # 2nd K28.5 comma + 8 data bytes
+    # Sustained ~106 clks/symbol (< 120 clks/symbol @ 5.00 Mbps -> zero FIFO backlog!)
+    be_8b10b_src = f"""
+        T1_RX = {(1 << 5) + D.T_RXDATA}
+        MB_DATA = {D.MB_DATA}
+        HOST_IRQ = {D.HOST_IRQ}
+
+    start:
+        ldi r2, 0              ; cur_rd: 0=uninit, 1=RD-, 2=RD+
+        li  r3, 0x0100         ; SRAM #3 decoded output buffer (0x100..0x108)
+        ldi r4, {N_RX_SYMS}
+        ldi r5, 0              ; err_cnt = 0
+
+    sym_loop:
+        waitev 0x02            ; wake when T1 RX FIFO has a 10-bit symbol
+        in   r1, T1_RX
+
+        ; Single-lookup 6b -> 5b (+ K28.5 fast tag via bit 15 / fn flag!)
+        mov  r6, r1
+        shri r6, 4
+        ldi  r7, 0x80
+        add  r6, r7
+        ld   r6, [r6+0]        ; sets fn=1 iff K28.5!
+        bmi  is_k28
+
+        ; Strict RD check for 6b sub-block (also rejects cur_rd==0 automatically!)
+        mov  r7, r6
+        and  r7, r2
+        beq  rd_err
+        mov  r7, r6
+        andi r7, 4
+        beq  no_flip6
+        ldi  r7, 3
+        xor  r2, r7
+    no_flip6:
+        shri r6, 3             ; r6 = x[4:0]
+
+        ; 4b -> 3b LUT at SRAM #3 0x00C0 + (sym & 0xF)
+        andi r1, 0x0F
+        ldi  r7, 0xC0
+        add  r1, r7
+        ld   r1, [r1+0]
+        mov  r7, r1
+        and  r7, r2
+        beq  rd_err
+        mov  r7, r1
+        andi r7, 4
+        beq  no_flip4
+        ldi  r7, 3
+        xor  r2, r7
+    no_flip4:
+        andi r1, 0xE0          ; y << 5
+        or   r1, r6            ; decoded 8-bit data byte 0x00XX!
+
+    store_out:
+        st   r1, [r3+0]
+        addi r3, r3, 1
+        addi r4, r4, -1
+        bne  sym_loop
+
+        out  r5, MB_DATA       ; push total err_cnt to Host Mailbox
+        halt
+
+    is_k28:
+        andi r6, 1
+        bne  is_kpos
+        li   r6, 0x00FA        ; K28.5(RD-)
+        sub  r6, r1
+        bne  rd_err
+        cmpi r2, 2
+        beq  rd_err
+        ldi  r2, 2             ; next RD = RD+
+        li   r1, 0x01BC
+        b    store_out
+
+    is_kpos:
+        li   r6, 0x0305        ; K28.5(RD+)
+        sub  r6, r1
+        bne  rd_err
+        cmpi r2, 1
+        beq  rd_err
+        ldi  r2, 1             ; next RD = RD-
+        li   r1, 0x01BC
+        b    store_out
+
+    rd_err:
+        addi r5, r5, 1
+        ldi  r6, 1
+        out  r6, HOST_IRQ      ; flag RD/code violation on uo_out[6]!
+        mov  r1, r3
+        andi r1, 0x1F          ; sym_idx
+        lui  r1, 0xEE          ; 0xEE00 | sym_idx
+        b    store_out
+    """
+    be_words, _ = byteasm.assemble(be_8b10b_src)
+    assert len(be_words) <= 0x80, f"Byte-Engine 8b/10b program too large: {len(be_words)} words"
+    await host.write(D.BE_SRAM_BASE, be_words)
+    await host.write(D.BE_SRAM_BASE + 0x80, lut6)
+    await host.write(D.BE_SRAM_BASE + 0xC0, lut4)
+
+    # Thread 1: Dual-Polarity K28.5 Comma Hunter (CLC0 = 5 ones RD-, CLC1 = 5 zeros RD+)
     t1_asm = V02Asm()
-    t1_asm.wait("CLC", 0x1)                                  # K28.5 `11111` comma detected!
-    t1_asm.wait("PIN_0", 0)                                  # Exact falling edge `1->0` at bit 7 of K28.5!
-    t1_asm.wait60(27)                                        # Skip `0,1,0` (36 clks) -> center of sym 1 bit 0!
-    t1_asm.rpt(body_len=1, count=len(expected_after_comma) * 10)  # 90 bits = 9x 10b symbols, 0 bubbles!
-    t1_asm.insn(rx="SAMP_L0", dly=2)                         # exact (1+2)*4 = 12.000 clks/bit!
+    t1_asm.wait("CLC", 0x3)                                  # Lock on EITHER K28.5(RD-) or K28.5(RD+)!
+    t1_asm.jpin(0, 1, "comma_rd_neg")                        # uio[1]==1 -> RD- (5 ones); else RD+ (5 zeros)!
+    t1_asm.wait("PIN_1", 0)                                  # K28.5(RD+): rising edge 0->1 at bit 7
+    t1_asm.wait60(23)                                        # Skip 3 trailing bits minus 4-clk jmp
+    t1_asm.jmp("sample_syms")
+    t1_asm.label("comma_rd_neg")
+    t1_asm.wait("PIN_0", 0)                                  # K28.5(RD-): falling edge 1->0 at bit 7
+    t1_asm.wait60(27)                                        # Skip 3 trailing bits -> center of sym 1 bit 0
+    t1_asm.label("sample_syms")
+    t1_asm.rpt(body_len=1, count=N_RX_SYMS * 10)             # 90 bits = 9x 10b symbols -> T1_RXDATA FIFO!
+    t1_asm.insn(rx="SAMP_L0", dly=2)                         # exact (1+2)*4 = 12.000 clks/bit (5.00 Mbps)!
     t1_asm.halt()
 
     t1_shift = (9 << 0) | (9 << 4) | (0 << 8) | (1 << 10)    # 10b MSB-first, autopush=1
     await host.cfg_thread(1, t1_asm, div=0, shift=t1_shift, lanecfg=0x0000, lanein0=1)
 
-    for prefix_bits in ([1, 0, 1], [0, 1, 1, 0, 1, 0, 1]):   # 3-bit AND 7-bit misalignments!
-        # Squelch RX lane LOW before starting T1 so idle pull-up '1' never pre-triggers CLC0!
-        set_ext_pins(dut, oe_mask=0x02, val_mask=0x00)
-        await ClockCycles(dut.clk, 10)
-        await host.start_dma(
-            ch=1, direction=1, tid=1, sram_sel=1, base=0, length=len(expected_after_comma)
-        )
-        await host.write(D.csr_addr(D.G_CTRL), 0x02)         # Start T1 RX
-        await ClockCycles(dut.clk, 20)
+    rx_payload = [0xDE, 0xAD, 0xBE, 0xEF, 0x71, 0x28, 0x9C, 0x03]
 
-        # Build unaligned serial bit stream: prefix_bits + all 10-bit symbols MSB-first
-        bitstream = list(prefix_bits)
-        for sym in rx_syms_stream:
-            for bi in range(9, -1, -1):
-                bitstream.append((sym >> bi) & 1)
-        bitstream += [0, 0, 0]
-
-        for b in bitstream:
-            set_ext_pins(dut, oe_mask=0x02, val_mask=(b << 1))
-            await ClockCycles(dut.clk, 12)
-        set_ext_pins(dut, oe_mask=0x02, val_mask=0x00)
-        await ClockCycles(dut.clk, 100)
-        set_ext_pins(dut, oe_mask=0x00, val_mask=0x00)
-
-        dma1_stat = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
-        assert (dma1_stat & 0x3FF) == len(expected_after_comma), (
-            f"Prefix len {len(prefix_bits)}: RX DMA count={dma1_stat & 0x3FF} != {len(expected_after_comma)}"
-        )
-        got_syms = [w & 0x3FF for w in await host.read(D.LA_SRAM_BASE, n=len(expected_after_comma))]
-        assert got_syms == expected_after_comma, (
-            f"Prefix len {len(prefix_bits)}: 8b/10b RX comma-aligned mismatch!\n"
-            f"  got={[f'{x:010b}' for x in got_syms]}\n"
-            f"  exp={[f'{x:010b}' for x in expected_after_comma]}"
-        )
-        # Verify full running-disparity decode starting from RD+ (immediately after K28.5 RD-!)
-        rd_chk = +1
-        got_bytes = []
-        for idx_s, sym in enumerate(got_syms):
-            assert (sym, rd_chk) in _DEC_8B10B, f"RD violation at sym {idx_s}"
-            bv, is_k, rd_chk = _DEC_8B10B[(sym, rd_chk)]
-            if idx_s == 0:
-                assert is_k and sym == K28_5_RD_POS
+    def make_rx_stream(start_rd: int, inject_rd_err_idx: int = -1) -> List[int]:
+        syms: List[int] = []
+        cur_rd = start_rd
+        for idx, (is_k, b) in enumerate([(True, 0xBC), (True, 0xBC)] + [(False, x) for x in rx_payload]):
+            if idx == inject_rd_err_idx:
+                # Deliberately encode with OPPOSITE running disparity (valid 10b symbol, illegal RD!)
+                bad_sym, _ = encode_8b10b_symbol(b, -cur_rd, is_k28_5=is_k)
+                syms.append(bad_sym)
             else:
-                assert not is_k
-                got_bytes.append(bv)
-        assert got_bytes == rx_payload
+                sym, cur_rd = encode_8b10b_symbol(b, cur_rd, is_k28_5=is_k)
+                syms.append(sym)
+        return syms
+
+    # Three live RX test cases:
+    #   Case 1: 3-bit misaligned K28.5(RD-) lock via Pin-CLC0 -> clean on-chip Byte-Engine decode
+    #   Case 2: 7-bit misaligned K28.5(RD+) lock via Pin-CLC1 -> clean on-chip Byte-Engine decode
+    #   Case 3: 5-bit misaligned K28.5(RD-) lock + injected RD violation on 0xBE (captured sym #3)
+    cases = [
+        ("RD_NEG_3B", [1, 0, 1],             make_rx_stream(start_rd=-1),                     -1),
+        ("RD_POS_7B", [0, 1, 1, 0, 1, 0, 0], make_rx_stream(start_rd=+1),                     -1),
+        ("RD_ERR_5B", [1, 0, 0, 1, 1],       make_rx_stream(start_rd=-1, inject_rd_err_idx=4), 3),
+    ]
+
+    for case_name, prefix_bits, syms_stream, exp_err_idx in cases:
+        go_frame = cocotb.triggers.Event()
+
+        async def drive_stream(pbits=prefix_bits, sstream=syms_stream, ev=go_frame):
+            # Active alternating idle while Host SPI configures G_CTRL (prevents DC false-trigger on CLC0/1!)
+            idle_b = 0
+            while not ev.is_set():
+                set_ext_pins(dut, oe_mask=0x02, val_mask=(idle_b << 1))
+                idle_b ^= 1
+                await ClockCycles(dut.clk, 12)
+            # Ensure idle->prefix transition never creates >=5 identical bits
+            if idle_b == pbits[0]:
+                set_ext_pins(dut, oe_mask=0x02, val_mask=((1 - pbits[0]) << 1))
+                await ClockCycles(dut.clk, 12)
+            bitstream = list(pbits)
+            for sym in sstream:
+                for bi in range(9, -1, -1):
+                    bitstream.append((sym >> bi) & 1)
+            for b in bitstream:
+                set_ext_pins(dut, oe_mask=0x02, val_mask=(b << 1))
+                await ClockCycles(dut.clk, 12)
+            for _ in range(30):
+                set_ext_pins(dut, oe_mask=0x02, val_mask=(idle_b << 1))
+                idle_b ^= 1
+                await ClockCycles(dut.clk, 12)
+            set_ext_pins(dut, oe_mask=0x00, val_mask=0x00)
+
+        drv_task = cocotb.start_soon(drive_stream())
+        await host.write(D.csr_addr(D.HOST_IRQ), 0)
+        await host.write(D.csr_addr(D.G_CTRL), (1 << 9) | (1 << 10))  # reset Byte-Engine to PC=0
+        await host.write(D.csr_addr(D.G_CTRL), (1 << 8) | 0x02)       # start Byte-Engine + T1 RX!
+        go_frame.set()
+        await drv_task
+        await ClockCycles(dut.clk, 200)
+
+        # Read Byte-Engine summary from Mailbox + on-chip decoded buffer from SRAM #3 0x100..0x108!
+        mb_stat = await host.read(D.csr_addr(D.MB_STAT))
+        be_stat = await host.read(D.csr_addr(D.BE_STAT))
+        assert ((mb_stat >> 3) & 0x7) >= 1, (
+            f"{case_name}: Byte-Engine did not push err_cnt to Mailbox! mb_stat=0x{mb_stat:04X} be_stat=0x{be_stat:04X}"
+        )
+        err_cnt = await host.read(D.csr_addr(D.MB_DATA))
+        irq_pin = (int(dut.uo_out.value) >> 6) & 1
+        dec_buf = await host.read(D.BE_SRAM_BASE + 0x100, n=N_RX_SYMS)
+
+        if exp_err_idx < 0:
+            assert err_cnt == 0, f"{case_name}: unexpected on-chip RD error count={err_cnt}, buf={[hex(x) for x in dec_buf]}"
+            assert irq_pin == 0, f"{case_name}: unexpected HOST_IRQ=1 on clean stream!"
+            exp_buf = [0x01BC] + rx_payload
+            assert dec_buf == exp_buf, (
+                f"{case_name}: on-chip Byte-Engine 8b/10b decode mismatch!\n"
+                f"  got={[hex(x) for x in dec_buf]}\n"
+                f"  exp={[hex(x) for x in exp_buf]}"
+            )
+        else:
+            assert err_cnt >= 1, f"{case_name}: Byte-Engine FAILED to catch injected RD violation!"
+            assert irq_pin == 1, f"{case_name}: Byte-Engine did not assert HOST_IRQ on RD violation!"
+            assert dec_buf[0] == 0x01BC and dec_buf[1] == 0xDE and dec_buf[2] == 0xAD, (
+                f"{case_name}: pre-error bytes corrupted: {[hex(x) for x in dec_buf[:4]]}"
+            )
+            assert dec_buf[exp_err_idx] == (0xEE00 | exp_err_idx), (
+                f"{case_name}: expected RD error tag 0x{0xEE00 | exp_err_idx:04X} at idx {exp_err_idx}, "
+                f"got 0x{dec_buf[exp_err_idx]:04X}"
+            )
 
     dut._log.info(
-        f"TEST 10 PASS [8b/10b RD + K28.5 Comma Alignment @ 5.000 Mbps]: "
+        f"TEST 10 PASS [8b/10b Dual-Polarity K28.5 Comma + On-Chip Byte-Engine Decoder @ 5.00 Mbps]: "
         f"TX 10-sym stream verified (max_run=5, valid RD); "
-        f"RX Pin-CLC K28.5 comma locked at BOTH 3-bit & 7-bit arbitrary misalignments, "
-        f"100% bit-exact 10b symbol & RD recovery!"
+        f"RX locked BOTH K28.5(RD-) via Pin-CLC0 (3b off) & K28.5(RD+) via Pin-CLC1 (7b off), "
+        f"decoded all 8 bytes ON-CHIP via SRAM #3 LUTs, and caught injected RD violation (0xEE03 + HOST_IRQ)!"
     )
 
 
