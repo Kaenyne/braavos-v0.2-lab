@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 
 _THIS_DIR = Path(__file__).resolve().parent
 _V02_DIR = _THIS_DIR.parent
@@ -478,7 +478,10 @@ async def run_protocol_peer(
             max_clks = clks_per_bit * (total_bits + 20) + 400
             seen_cs_low = False
             for _ in range(max_clks):
-                await RisingEdge(dut.clk)
+                # Observe DUT outputs on FallingEdge (8.33 ns after posedge NBA update) so a
+                # realistic fast SPI slave (t_V < 8.3 ns) presents MISO before the next posedge,
+                # meeting the 2-FF input synchronizer pipeline even at 10 Mbps (3-clk half-period).
+                await FallingEdge(dut.clk)
                 out = int(dut.uio_out.value)
                 oe = int(dut.uio_oe.value)
                 cs = _wire_level(oe, out, cs_p)
@@ -577,7 +580,7 @@ async def run_protocol_peer(
         clk_cnt = 0
         max_clks = clks_per_bit * (total_clks_expected + 24) + 500
         for _ in range(max_clks):
-            await RisingEdge(dut.clk)
+            await FallingEdge(dut.clk)
             if (int(dut.uio_contention.value) >> dio_p) & 1:
                 contention_cycles += 1
             oe = int(dut.uio_oe.value)
@@ -616,27 +619,32 @@ async def run_protocol_peer(
     # -------------------------------------------------------------------------
     if lc in ("manchester_ieee", "manchester_thomas"):
         is_ieee = lc == "manchester_ieee"
-        clks_per_bit = timing_cycles[0] if timing_cycles else max(6, int(round(60e6 / spec["bitrate_bps"])))
-        half_bit = clks_per_bit // 2
+        step_c = step_clks_map[str(tx_tid)]
+        half_bit = step_c
+        base_bit_clks = 2 * step_c
         tx_pin = p + 0
         total_bits = pre + n_words * W
         drift_scale = 1.0 + drift_pct / 100.0
         idle_lvl = 1 if bus_mode == "open_drain" else pol
 
-        # Exact RTL per-bit duration accounting for finding L6:
-        # In wheels with spacing d<=2 and div>0, taken jflag TSR_HAS adds +d clks (1 div-stall slot)
+        # Exact RTL per-bit duration accounting for L6 (now modeled in timing_verifier too):
+        # Preamble bits and final bit take `2 * step_c`; taken loop bits on d<=2 add `branch_extra`.
         wheel_pos = [i for i, s in enumerate(proto.wheel) if s == tx_tid]
         wheel_d = len(proto.wheel) // max(1, len(wheel_pos))
         tx_div = proto.threads[tx_tid].div
-        branch_extra = wheel_d if (wheel_d <= 2 and tx_div > 0) else 0
+        if wheel_d <= 2:
+            branch_extra = wheel_d if tx_div > 0 else (((3 - wheel_d) + wheel_d - 1) // wheel_d) * wheel_d
+        else:
+            branch_extra = 0
+        clks_per_bit = base_bit_clks + branch_extra
 
-        # Precompute exact cumulative start offset and phase lengths for every bit 0..total_bits-1
+        # Precompute exact cumulative start offset for every bit 0..total_bits-1
         bit_starts: List[int] = []
         cur_off = 0
         for bk in range(total_bits):
             bit_starts.append(cur_off)
             is_taken_loop_bit = (bk >= pre) and (bk < total_bits - 1)
-            cur_off += clks_per_bit + (branch_extra if is_taken_loop_bit else 0)
+            cur_off += base_bit_clks + (branch_extra if is_taken_loop_bit else 0)
         total_frame_clks = cur_off
 
         def decode_manchester_single(trace: List[int], start_idx: int) -> List[int]:
@@ -668,48 +676,52 @@ async def run_protocol_peer(
                 elif seen_oe:
                     break
             assert seen_oe, "HD Manchester TX never drove OE"
-            step_c = step_clks_map[str(tx_tid)]
             start_idx = len(active_trace) - total_frame_clks
             assert 0 <= start_idx <= 3 * step_c, (
                 f"Unexpected HD Manchester active len {len(active_trace)} vs {total_frame_clks}"
             )
             decoded_bits = decode_manchester_single(active_trace, start_idx)
 
-            # Peer turnaround, then send sync falling pulse + Manchester RX reply with drift.
-            # manch_rx executes: wait_low io -> rpt 2, N (1 tick) -> rx=SAMP_L0 (samples at +2 ticks from wait_low).
-            # Sync low pulse of width 1.5 * half_bit places first rx=SAMP_L0 cleanly inside Bit 0 Phase 2.
-            for _ in range(clks_per_bit * 2):
+            # Peer turnaround, then send per-word sync falling pulse + W Manchester bits + idle high
+            rx_clks_bit = timing_cycles[1] if len(timing_cycles) >= 2 else clks_per_bit
+            rx_half_bit = max(2, rx_clks_bit // 2)
+            for _ in range(rx_clks_bit * 2):
                 await RisingEdge(dut.clk)
                 if (int(dut.uio_contention.value) >> tx_pin) & 1:
                     contention_cycles += 1
-            rx_bits_all = []
             for w in rx_words:
-                rx_bits_all.extend(word_to_bits(w, W, order))
-            sync_clks = max(2, int(round(1.0 * half_bit)))
-            bus.set_drive(tx_pin, 1, 0)
-            for _ in range(sync_clks):
-                await RisingEdge(dut.clk)
-                if (int(dut.uio_contention.value) >> tx_pin) & 1:
-                    contention_cycles += 1
-            prev_edge = 0
-            for k, b in enumerate(rx_bits_all):
-                p1, p2 = (1 - b, b) if is_ieee else (b, 1 - b)
-                bus.set_drive(tx_pin, 1, p1)
-                e1 = int(round((k + 0.5) * clks_per_bit * drift_scale))
-                for _ in range(max(1, e1 - prev_edge)):
+                w_bits = word_to_bits(w, W, order)
+                # Sync low pulse (0.5 * T_bit) triggers manch_rx wait_low
+                bus.set_drive(tx_pin, 1, 0)
+                for _ in range(rx_half_bit):
                     await RisingEdge(dut.clk)
                     if (int(dut.uio_contention.value) >> tx_pin) & 1:
                         contention_cycles += 1
-                prev_edge = e1
-                bus.set_drive(tx_pin, 1, p2)
-                e2 = int(round((k + 1.0) * clks_per_bit * drift_scale))
-                for _ in range(max(1, e2 - prev_edge)):
+                prev_edge = 0
+                for k, b in enumerate(w_bits):
+                    p1, p2 = (1 - b, b) if is_ieee else (b, 1 - b)
+                    bus.set_drive(tx_pin, 1, p1)
+                    e1 = int(round((k + 0.5) * rx_clks_bit * drift_scale))
+                    for _ in range(max(1, e1 - prev_edge)):
+                        await RisingEdge(dut.clk)
+                        if (int(dut.uio_contention.value) >> tx_pin) & 1:
+                            contention_cycles += 1
+                    prev_edge = e1
+                    bus.set_drive(tx_pin, 1, p2)
+                    e2 = int(round((k + 1.0) * rx_clks_bit * drift_scale))
+                    for _ in range(max(1, e2 - prev_edge)):
+                        await RisingEdge(dut.clk)
+                        if (int(dut.uio_contention.value) >> tx_pin) & 1:
+                            contention_cycles += 1
+                    prev_edge = e2
+                # Inter-word idle high (1.5 * T_bit) lets manch_rx exit wait_high cleanly before next word
+                bus.set_drive(tx_pin, 1, 1)
+                for _ in range(max(6, int(round(1.5 * rx_clks_bit)))):
                     await RisingEdge(dut.clk)
                     if (int(dut.uio_contention.value) >> tx_pin) & 1:
                         contention_cycles += 1
-                prev_edge = e2
             bus.set_drive(tx_pin, 0, 0)
-            await ClockCycles(dut.clk, clks_per_bit * 3)
+            await ClockCycles(dut.clk, rx_clks_bit * 3)
             assert contention_cycles == 0, f"HD Manchester contention cycles: {contention_cycles}"
         else:
             # Push-pull or open-drain Manchester TX
@@ -774,7 +786,17 @@ async def run_protocol_peer(
         tx_pin = p + 0
         b_bit = 7 if bus_mode == "open_drain" else 5
         step_c = step_clks_map[str(tx_tid)]
-        clks_per_bit = b_bit * step_c
+        wheel_pos = [i for i, s in enumerate(proto.wheel) if s == tx_tid]
+        wheel_d = len(proto.wheel) // max(1, len(wheel_pos))
+        tx_div = proto.threads[tx_tid].div
+        # Constant-time NRZI executes 2 taken branches/bit (PP/HD) or 3 taken branches/bit (OD).
+        # On d <= 2 wheels, each taken branch incurs the exact L6 flush/div-stall penalty.
+        n_taken_br = 3 if bus_mode == "open_drain" else 2
+        if wheel_d <= 2:
+            br_pen = wheel_d if tx_div > 0 else (((3 - wheel_d) + wheel_d - 1) // wheel_d) * wheel_d
+        else:
+            br_pen = 0
+        clks_per_bit = b_bit * step_c + n_taken_br * br_pen
         fifo_words, exp_wire_bits = _prepare_nrzi_tx_words(spec)
         total_tx_bits = len(fifo_words) * W
         init_lvl = 1 if bus_mode == "open_drain" else pol
@@ -846,11 +868,13 @@ async def run_protocol_peer(
 
             first_edge = next((i for i in range(1, len(trace)) if trace[i] != init_lvl), None)
             assert first_edge is not None, "No NRZI transition observed on TX pin"
-            # trace starts after host.write(G_CTRL) returns (~4 clks after bus_req).
-            # First toggle latency is (5*step_c - 6) for PP or (6*step_c - 6) for OD,
-            # strictly less than clks_per_bit = b_bit * step_c, so first_edge % clks_per_bit
-            # yields the exact phase of bit 0.
-            t_bit0 = first_edge % clks_per_bit
+            # Expected bit-0 toggle occurs near (4 * step_c - 2) for PP or (5 * step_c - 2) for OD.
+            # Stepping back by clks_per_bit into the [t0_est - T/2, t0_est + T/2] window avoids
+            # modulo wrap-to-zero when first_edge lands near an exact multiple of clks_per_bit (4 Mbps).
+            t0_est = max(0, (4 if bus_mode != "open_drain" else 5) * step_c - 2)
+            t_bit0 = first_edge
+            while t_bit0 - clks_per_bit >= max(1, t0_est - clks_per_bit // 2):
+                t_bit0 -= clks_per_bit
             sample_trace = trace
 
         # Sample all `len(exp_wire_bits)` NRZI wire levels at exact mid-bit `(t_bit0 + k*T + T//2)`
@@ -988,11 +1012,30 @@ async def run_protocol_peer(
     # -------------------------------------------------------------------------
     if lc == "differential":
         if fr["diff_coding"] == "manchester":
-            clks_per_bit = timing_cycles[0] if timing_cycles else max(6, int(round(60e6 / spec["bitrate_bps"])))
-            half_bit = clks_per_bit // 2
+            step_c = step_clks_map[str(tx_tid)]
+            half_bit = step_c
+            base_bit_clks = 2 * step_c
+            wheel_pos = [i for i, s in enumerate(proto.wheel) if s == tx_tid]
+            wheel_d = len(proto.wheel) // max(1, len(wheel_pos))
+            tx_div = proto.threads[tx_tid].div
+            if wheel_d <= 2:
+                branch_extra = wheel_d if tx_div > 0 else (((3 - wheel_d) + wheel_d - 1) // wheel_d) * wheel_d
+            else:
+                branch_extra = 0
+            clks_per_bit = base_bit_clks + branch_extra
+            rx_clks_bit = timing_cycles[1] if len(timing_cycles) >= 2 else clks_per_bit
+            rx_half_bit = max(2, rx_clks_bit // 2)
             tdp_p, tdn_p = p + 0, p + 1
             rdp_p, rdn_p = (p + 0, p + 1) if bus_mode == "half_duplex" else (p + 2, p + 3)
             total_tx_bits = pre + n_words * W
+
+            bit_starts_d: List[int] = []
+            cur_off_d = 0
+            for bk in range(total_tx_bits):
+                bit_starts_d.append(cur_off_d)
+                is_taken_loop_bit = (bk >= pre) and (bk < total_tx_bits - 1)
+                cur_off_d += base_bit_clks + (branch_extra if is_taken_loop_bit else 0)
+            total_frame_clks_d = cur_off_d
 
             rx_bits_all = []
             for w in rx_words:
@@ -1003,38 +1046,38 @@ async def run_protocol_peer(
                 rx_done = [False]
 
                 async def drive_diff_rx():
-                    await ClockCycles(dut.clk, max(6, clks_per_bit * 2))
+                    await ClockCycles(dut.clk, max(6, rx_clks_bit * 2))
                     for b in rx_bits_all:
                         # IEEE 802.3 differential Manchester: Phase 1 (~b, b), Phase 2 (b, ~b)
                         bus.set_pull_low(rdp_p, (1 - b) == 0)
                         bus.set_pull_low(rdn_p, b == 0)
-                        await ClockCycles(dut.clk, half_bit)
+                        await ClockCycles(dut.clk, rx_half_bit)
                         bus.set_pull_low(rdp_p, b == 0)
                         bus.set_pull_low(rdn_p, (1 - b) == 0)
-                        await ClockCycles(dut.clk, clks_per_bit - half_bit)
+                        await ClockCycles(dut.clk, rx_clks_bit - rx_half_bit)
                     # Clean SE0 EOF: RD+ == RD- == 0
                     bus.set_pull_low(rdp_p, True)
                     bus.set_pull_low(rdn_p, True)
-                    await ClockCycles(dut.clk, clks_per_bit * 3)
+                    await ClockCycles(dut.clk, rx_clks_bit * 3)
                     bus.set_pull_low(rdp_p, False)
                     bus.set_pull_low(rdn_p, False)
                     rx_done[0] = True
 
                 cocotb.start_soon(drive_diff_rx())
-                max_clks = clks_per_bit * (max(total_tx_bits, len(rx_bits_all)) + 14) + 120
+                max_clks = max(total_frame_clks_d, rx_clks_bit * len(rx_bits_all)) + max(clks_per_bit, rx_clks_bit) * 14 + 120
                 for _ in range(max_clks):
                     await RisingEdge(dut.clk)
                     oe = int(dut.uio_oe.value)
                     out = int(dut.uio_out.value)
                     oe_pair = ((oe >> tdp_p) & 1) | (((oe >> tdn_p) & 1) << 1)
                     td_trace.append((oe_pair, (out >> tdp_p) & 1, (out >> tdn_p) & 1))
-                    if rx_done[0] and len(td_trace) > clks_per_bit * (total_tx_bits + 4):
+                    if rx_done[0] and len(td_trace) > total_frame_clks_d + clks_per_bit * 4:
                         break
             else:
                 # Half-duplex differential Manchester on shared (dp, dn)
                 td_trace = []
                 seen_oe = False
-                max_tx_clks = clks_per_bit * (total_tx_bits + 12) + 200
+                max_tx_clks = total_frame_clks_d + clks_per_bit * 12 + 200
                 for _ in range(max_tx_clks):
                     await RisingEdge(dut.clk)
                     if (int(dut.uio_contention.value) >> tdp_p) & 0x3:
@@ -1049,27 +1092,27 @@ async def run_protocol_peer(
                         break
                 assert seen_oe, "HD Diff Manchester TX never enabled OE"
                 # Turnaround wait, then drive peer differential Manchester reply + SE0 EOF.
-                for _ in range(clks_per_bit * 2):
+                for _ in range(rx_clks_bit * 2):
                     await RisingEdge(dut.clk)
                     if (int(dut.uio_contention.value) >> tdp_p) & 0x3:
                         contention_cycles += 1
                 for b in rx_bits_all:
                     bus.set_drive(rdp_p, 1, 1 - b)
                     bus.set_drive(rdn_p, 1, b)
-                    for _ in range(half_bit):
+                    for _ in range(rx_half_bit):
                         await RisingEdge(dut.clk)
                         if (int(dut.uio_contention.value) >> tdp_p) & 0x3:
                             contention_cycles += 1
                     bus.set_drive(rdp_p, 1, b)
                     bus.set_drive(rdn_p, 1, 1 - b)
-                    for _ in range(clks_per_bit - half_bit):
+                    for _ in range(rx_clks_bit - rx_half_bit):
                         await RisingEdge(dut.clk)
                         if (int(dut.uio_contention.value) >> tdp_p) & 0x3:
                             contention_cycles += 1
                 # SE0 EOF
                 bus.set_drive(rdp_p, 1, 0)
                 bus.set_drive(rdn_p, 1, 0)
-                for _ in range(clks_per_bit * 3):
+                for _ in range(rx_clks_bit * 3):
                     await RisingEdge(dut.clk)
                     if (int(dut.uio_contention.value) >> tdp_p) & 0x3:
                         contention_cycles += 1
@@ -1078,19 +1121,18 @@ async def run_protocol_peer(
                 assert contention_cycles == 0, f"HD Diff Manchester contention: {contention_cycles}"
 
             active_tx = [(dp, dn) for (oe_p, dp, dn) in td_trace if oe_p == 0x3]
-            assert len(active_tx) >= total_tx_bits * clks_per_bit, (
-                f"Diff Manchester active clks {len(active_tx)} < {total_tx_bits * clks_per_bit}"
+            assert len(active_tx) >= total_frame_clks_d, (
+                f"Diff Manchester active clks {len(active_tx)} < {total_frame_clks_d}"
             )
-            # Every active clock must be strictly complementary (dp == ~dn).
-            # Skip any pre-data enable_oe setup clocks if pre > 0
-            start_off = len(active_tx) - total_tx_bits * clks_per_bit
+            start_off = len(active_tx) - total_frame_clks_d
             active_frame = active_tx[start_off:]
             for k, (dp, dn) in enumerate(active_frame):
                 assert dp == (1 ^ dn), f"Invalid diff state ({dp},{dn}) at active clk {k}"
             decoded_bits = []
             for bk in range(total_tx_bits):
-                p1 = active_frame[bk * clks_per_bit + max(0, half_bit // 2)]
-                p2 = active_frame[bk * clks_per_bit + half_bit + max(0, half_bit // 2)]
+                bs = bit_starts_d[bk]
+                p1 = active_frame[bs + max(0, half_bit // 2)]
+                p2 = active_frame[bs + half_bit + max(0, half_bit // 2)]
                 assert p1[0] == (1 ^ p2[0]), f"Missing mid-bit diff-Manchester transition at bit {bk}"
                 decoded_bits.append(p2[0])
             if pre > 0:

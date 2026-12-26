@@ -48,7 +48,7 @@ for _p in (str(_REPO_ROOT), str(_SW_DIR), str(_SPEC_DIR)):
         sys.path.insert(0, _p)
 
 import v02_defs as D  # noqa: E402
-from v02.compiler import CompiledProtocol, compile_protocol  # noqa: E402
+from v02.compiler import CompiledProtocol, compile_protocol, wheel_gap_stats, worst_slots_cycles  # noqa: E402
 from v02.compiler.errors import (  # noqa: E402
     CompilerError,
     ParseError,
@@ -303,7 +303,7 @@ class ThreadDemand:
 
 @dataclass
 class SchedulabilityResult:
-    """Output of the closed-form Rate-Concurrency Schedulability Equation."""
+    """Output of the closed-form Dual-Bound Rate-Concurrency Schedulability Equation."""
 
     schedulable: bool
     recommended_wheel: Optional[List[int]]
@@ -318,6 +318,8 @@ class SchedulabilityResult:
     limiting_constraint: str
     reason: str
     per_thread_details: List[Dict[str, Any]] = field(default_factory=list)
+    max_spacing_d: int = 0
+    wheel_jitter_ns: float = 0.0
 
 
 @dataclass
@@ -643,7 +645,20 @@ def _evaluate_wheel_for_demands(
     wheel: List[int],
     n_crcs: int,
 ) -> Tuple[bool, float, float, str, List[Dict[str, Any]]]:
-    """Check whether all `demands` satisfy the closed-form timing inequality on `wheel`.
+    """Evaluate the Dual-Bound Schedulability Theorem for `demands` on `wheel`.
+
+    Dual-Bound Schedulability Theorem:
+      1. Average Throughput Frontier:
+           f_bit <= (f_clk * (w_i / L)) / B_bit(path)
+         with exact integer slot quantization T_slot = d_eff * (1 + div) and exact
+         hardware pipeline flush overhead when d_min(i) < 3.
+      2. Hard Edge-Deadline / Jitter Frontier:
+           (d_min(i), d_max(i), gaps(i)) = wheel_gap_stats(wheel, i)
+         where d_min(i) governs branch-flush hazard freedom (d_min >= 3),
+         d_max(i) governs worst-case single-step edge latency
+           t_edge_max(i) = d_max(i) * (1 + div) / f_clk
+         and cycle-to-cycle wheel jitter is
+           J_wheel(i) = (d_max(i) - d_min(i)) / f_clk.
 
     Returns (feasible, max_feasible_bps_limiting, utilization_pct, reason, per_thread_details).
     """
@@ -653,23 +668,21 @@ def _evaluate_wheel_for_demands(
     limiting_max_bps = float("inf")
 
     for tid, td in enumerate(demands):
-        positions = [i for i, slot in enumerate(wheel) if slot == tid]
-        if not positions:
+        if tid not in wheel:
             return False, 0.0, 100.0, f"wheel {wheel} does not schedule thread {tid}", []
-        w_i = len(positions)
-        if w_i == 1:
-            d_i = L
-        else:
-            spacings = [(positions[(k + 1) % w_i] - positions[k]) % L for k in range(w_i)]
-            d_i = min(spacings)
+        d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
+        w_i = len(gaps)
+        d_i = d_min if d_min == d_max else max(1, L // w_i)
         slot_rate_hz = F_CLK_HZ * (w_i / float(L))
+        wheel_jitter_ns = (d_max - d_min) * CLK_PERIOD_NS
+        target_clks = F_CLK_HZ / td.bitrate_bps
 
         # Hardware zero-bubble spacing check: d_min >= 3 avoids IF/ID branch flush penalties.
         # Branch-free `repeat W { at_rate ... }` lowers to hardware FLOW_RPT (0 flush penalty).
-        branch_flush_clks = 0
-        if d_i < D_MIN_ZERO_BUBBLE and td.name not in ("sync_fd", "sync_od", "sync_hd"):
-            # Exact RTL flush penalty: ceil((3 - d_i) / d_i) * d_i
-            branch_flush_clks = ((3 - d_i + d_i - 1) // d_i) * d_i
+        is_rpt_loop = td.name in ("sync_fd", "sync_od", "sync_hd", "A_sync_fd", "B_sync_fd", "A_sync_od", "B_sync_od", "A_sync_hd", "B_sync_hd")
+        branch_flush_clks_div0 = 0
+        if d_min < D_MIN_ZERO_BUBBLE and not is_rpt_loop:
+            branch_flush_clks_div0 = ((3 - d_min + d_min - 1) // d_min) * d_i
 
         # Pad round-trip ceiling (~10 ns min transition interval -> 66 MHz max toggle rate)
         transitions_per_bit = 2.0 if td.bundles_per_bit >= 2 else 1.0
@@ -685,13 +698,17 @@ def _evaluate_wheel_for_demands(
 
         # Effective bundles / ticks per bit
         if td.oversample is not None:
-            eff_b = td.oversample
-            max_bps = slot_rate_hz / eff_b
-            target_step = F_CLK_HZ / (td.bitrate_bps * td.oversample)
+            M = td.oversample
+            eff_b = M
+            max_bps = min(slot_rate_hz / eff_b, F_CLK_HZ / (d_max * eff_b))
+            os_branch_extra = (M - 2) * d_i if (d_min < D_MIN_ZERO_BUBBLE and M >= 4) else 0
+            target_step = max(float(d_i), (target_clks - os_branch_extra) / M)
             div = max(0, int(round(target_step / d_i)) - 1)
+            if div == 0 and d_min < D_MIN_ZERO_BUBBLE:
+                div = max(0, int(round((target_clks / M) / d_i)) - 1)
             step_clks = d_i * (div + 1)
-            achieved_clks = step_clks * td.oversample
-            target_clks = F_CLK_HZ / td.bitrate_bps
+            achieved_clks = step_clks * M + (os_branch_extra if div > 0 else 0)
+            total_slots = M * (div + 1) + ((M - 2) if (d_min < D_MIN_ZERO_BUBBLE and div > 0 and M >= 4) else 0)
             err_pct = 100.0 * (achieved_clks - target_clks) / target_clks
 
             if td.bitrate_bps > max_bps * 1.0001:
@@ -700,7 +717,7 @@ def _evaluate_wheel_for_demands(
                     max_bps,
                     100.0 * td.bitrate_bps / max_bps,
                     (
-                        f"thread '{td.name}' oversampled rate {td.bitrate_bps * td.oversample / 1e6:.2f} MHz "
+                        f"thread '{td.name}' oversampled rate {td.bitrate_bps * M / 1e6:.2f} MHz "
                         f"exceeds slot rate {slot_rate_hz / 1e6:.2f} MHz (max {max_bps / 1e6:.3f} Mbps)"
                     ),
                     [],
@@ -728,16 +745,22 @@ def _evaluate_wheel_for_demands(
                     [],
                 )
         elif td.uses_explicit_ns_pulses:
-            # Explicit ns sub-bit pulses (PWM): div=0, each sub-pulse >= 1 slot, tail >= tail_slots_min
-            slot_ns = d_i * CLK_PERIOD_NS
+            # Explicit ns sub-bit pulses (PWM): div=0, requires d_min >= 3 so dly!=0 never flushes IF/ID
+            if d_min < D_MIN_ZERO_BUBBLE:
+                return (
+                    False,
+                    0.0,
+                    100.0,
+                    f"thread '{td.name}' PWM explicit-ns pulses require zero-bubble d_min >= 3 (got d_min={d_min})",
+                    [],
+                )
+            slot_ns = d_max * CLK_PERIOD_NS
             min_sub = td.min_subpulse_ns or slot_ns
-            # Need at least 1 slot for shortest pulse, and total slots >= bundles_per_bit + (tail_slots_min - 1)
             min_total_slots = max(td.bundles_per_bit + td.tail_slots_min - 1, int(math.ceil(td.bundles_per_bit)))
-            max_bps_slots = F_CLK_HZ / (min_total_slots * d_i)
-            # Sub-pulse ratio constraint: shortest sub-pulse >= 1 slot
+            max_bps_slots = F_CLK_HZ / (min_total_slots * d_max)
             t_bit_ns = 1e9 / td.bitrate_bps
             sub_ratio = min_sub / t_bit_ns
-            max_bps_sub = (sub_ratio * F_CLK_HZ) / d_i
+            max_bps_sub = (sub_ratio * F_CLK_HZ) / d_max
             max_bps = min(max_bps_slots, max_bps_sub)
 
             if min_sub < slot_ns - 1e-6 or td.bitrate_bps > max_bps * 1.0001:
@@ -751,11 +774,10 @@ def _evaluate_wheel_for_demands(
                     ),
                     [],
                 )
-            # Check total bit period fits >= 1 slot per pulse without overshoot
-            target_clks = F_CLK_HZ / td.bitrate_bps
-            achieved_clks = int(round(target_clks / d_i)) * d_i
-            if achieved_clks > target_clks + 1e-6:
-                # Compiler Pass 4 rejects div==0 overshoot > 0 clocks
+            total_slots = max(1, int(round(target_clks / d_i)))
+            achieved_clks = total_slots * d_i
+            # Allow 1-bps integer truncation (< 0.1%) since PWM emitter snaps at_rate to total_slots * slot_ns
+            if achieved_clks > target_clks * 1.001 + 1e-6:
                 return (
                     False,
                     max_bps,
@@ -767,9 +789,11 @@ def _evaluate_wheel_for_demands(
             err_pct = 100.0 * (achieved_clks - target_clks) / target_clks
         else:
             eff_b = td.bundles_per_bit
-            min_clks_per_bit = eff_b * d_i + branch_flush_clks
-            max_bps = F_CLK_HZ / min_clks_per_bit
-            target_clks = F_CLK_HZ / td.bitrate_bps
+            min_clks_per_bit = eff_b * d_i + branch_flush_clks_div0
+            max_bps_avg = F_CLK_HZ / min_clks_per_bit
+            # Hard edge-deadline frontier: single-step latency d_max <= target_clks
+            max_bps_edge = F_CLK_HZ / float(d_max)
+            max_bps = min(max_bps_avg, max_bps_edge)
 
             if td.bitrate_bps > max_bps * 1.0001:
                 return (
@@ -777,7 +801,7 @@ def _evaluate_wheel_for_demands(
                     max_bps,
                     100.0 * td.bitrate_bps / max_bps,
                     (
-                        f"thread '{td.name}' requires {eff_b} bundles/bit on d={d_i} "
+                        f"thread '{td.name}' requires {eff_b} bundles/bit on d_min={d_min}/d_max={d_max} "
                         f"(min {min_clks_per_bit} clks = {max_bps/1e6:.3f} Mbps), "
                         f"requested {td.bitrate_bps/1e6:.3f} Mbps"
                     ),
@@ -786,8 +810,14 @@ def _evaluate_wheel_for_demands(
             per_bundle = target_clks / eff_b
             div = max(0, int(round(per_bundle / d_i)) - 1)
             sc = d_i * (div + 1)
-            flush = (((3 - sc) + d_i - 1) // d_i) * d_i if sc < 3 else 0
+            if d_min < D_MIN_ZERO_BUBBLE and not is_rpt_loop:
+                flush = branch_flush_clks_div0 if div == 0 else d_i
+                flush_slots = (flush // d_i) if d_i > 0 else 0
+            else:
+                flush = 0
+                flush_slots = 0
             achieved_clks = eff_b * sc + flush
+            total_slots = eff_b * (div + 1) + flush_slots
             err_pct = 100.0 * (achieved_clks - target_clks) / target_clks
             if not td.uses_step_rate:
                 if (div == 0 and achieved_clks > target_clks + 1e-6) or (err_pct > 2.0):
@@ -799,6 +829,35 @@ def _evaluate_wheel_for_demands(
                         [],
                     )
 
+        # Dual-Bound Check 2: Hard Edge-Deadline (`d_max`) & worst circular slot span
+        edge_max_clks = d_max * (1 + div)
+        edge_max_ns = edge_max_clks * CLK_PERIOD_NS
+        worst_span_clks = max(achieved_clks, worst_slots_cycles(gaps, total_slots))
+        edge_limit = target_clks * (1.0 if div == 0 else 1.02) + 1e-6
+        if not td.uses_step_rate and edge_max_clks > edge_limit:
+            return (
+                False,
+                F_CLK_HZ / float(edge_max_clks),
+                100.0 * edge_max_clks / target_clks,
+                (
+                    f"thread '{td.name}' hard edge-deadline violated: "
+                    f"d_max = {d_max} > {target_clks:g} clks (d_min={d_min}, gaps={gaps}, "
+                    f"t_edge_max={edge_max_ns:.1f} ns, J_wheel={wheel_jitter_ns:.1f} ns)"
+                ),
+                [],
+            )
+        if not td.uses_step_rate and d_max > d_min and worst_span_clks > edge_limit:
+            return (
+                False,
+                F_CLK_HZ / float(worst_span_clks),
+                100.0 * worst_span_clks / target_clks,
+                (
+                    f"thread '{td.name}' worst circular wheel span {worst_span_clks} > {target_clks:.2f} clks "
+                    f"(d_min={d_min}, d_max={d_max}, gaps={gaps})"
+                ),
+                [],
+            )
+
         util = 100.0 * td.bitrate_bps / max(1.0, max_bps)
         worst_util = max(worst_util, util)
         limiting_max_bps = min(limiting_max_bps, max_bps)
@@ -807,9 +866,15 @@ def _evaluate_wheel_for_demands(
                 "tid": tid,
                 "name": td.name,
                 "wheel_spacing_d": d_i,
+                "d_min": d_min,
+                "d_max": d_max,
+                "wheel_gaps": gaps,
                 "bundles_per_bit": td.bundles_per_bit,
                 "oversample": td.oversample,
                 "predicted_div": div,
+                "predicted_clks_per_bit": achieved_clks,
+                "edge_max_ns": round(edge_max_ns, 2),
+                "wheel_jitter_ns": round(wheel_jitter_ns, 2),
                 "max_feasible_bps": round(max_bps, 1),
                 "utilization_pct": round(util, 2),
                 "predicted_err_pct": round(err_pct, 3),
@@ -823,8 +888,9 @@ def check_schedulable_demands(
     demands: List[ThreadDemand],
     n_crcs: int,
     elec_err: Optional[str] = None,
+    candidate_wheels: Optional[List[List[int]]] = None,
 ) -> SchedulabilityResult:
-    """Closed-form Rate-Concurrency Schedulability Equation over hardware constraints."""
+    """Closed-form Dual-Bound Rate-Concurrency Schedulability Equation over hardware constraints."""
     n_threads = len(demands)
     total_sram = sum(t.est_sram_words for t in demands)
     max_b_bit = max((t.bundles_per_bit for t in demands), default=1)
@@ -925,13 +991,16 @@ def check_schedulable_demands(
             reason=f"total estimated {total_sram} VLIW words > {MAX_TOTAL_WORDS}",
         )
 
-    # Evaluate zero-bubble candidate TDM wheels (matching Pass 2 solver)
-    candidates: List[List[int]] = [[0, 1, 2, 3]]
-    if n_threads <= 3:
-        candidates.append([0, 1, 2])
-        candidates.append([0, 1, 0, 2])
-    if n_threads == 1:
-        candidates.append([0, 0, 0, 0])
+    # Evaluate candidate TDM wheels (matching Pass 2 solver)
+    if candidate_wheels is not None:
+        candidates = [list(w) for w in candidate_wheels]
+    else:
+        candidates = [[0, 1, 2, 3]]
+        if n_threads <= 3:
+            candidates.append([0, 1, 2])
+            candidates.append([0, 1, 0, 2])
+        if n_threads == 1:
+            candidates.append([0, 0, 0, 0])
 
     best_fail_reason = "no feasible wheel"
     best_fail_max_bps = 0.0
@@ -940,7 +1009,9 @@ def check_schedulable_demands(
     for wheel in candidates:
         ok, max_bps, util, reason, details = _evaluate_wheel_for_demands(demands, wheel, n_crcs)
         if ok:
-            d_min = min(d["wheel_spacing_d"] for d in details)
+            d_min = min(d["d_min"] for d in details)
+            d_max = max(d["d_max"] for d in details)
+            max_jitter = max(d["wheel_jitter_ns"] for d in details)
             return SchedulabilityResult(
                 schedulable=True,
                 recommended_wheel=wheel,
@@ -953,8 +1024,10 @@ def check_schedulable_demands(
                 estimated_sram_words=total_sram,
                 estimated_crcs=n_crcs,
                 limiting_constraint="none",
-                reason=f"schedulable on wheel {wheel} (d_min={d_min}, util={util:.1f}%)",
+                reason=f"schedulable on wheel {wheel} (d_min={d_min}, d_max={d_max}, util={util:.1f}%)",
                 per_thread_details=details,
+                max_spacing_d=d_max,
+                wheel_jitter_ns=round(max_jitter, 2),
             )
         if max_bps >= best_fail_max_bps:
             best_fail_max_bps = max_bps
@@ -1067,7 +1140,6 @@ def _emit_protocol_sections(
                 pre_stmts.append(f"        {stop_stmt}")
 
             tx_step_attr = f", step_rate={f_bit} Hz" if prefix else ""
-            rx_step_attr = f", step_rate={f_bit * M} Hz" if prefix else ""
             thr_lines.extend([
                 f"    thread {tn('async_tx')} [mode=tx, bits={W}, order={order}, autopull{tx_step_attr}] {{",
                 f"        wait_tx;",
@@ -1085,7 +1157,7 @@ def _emit_protocol_sections(
                 f"        }} while tsr_has;",
                 f"        halt;",
                 f"    }}",
-                f"    thread {tn('async_rx')} [mode=rx, bits={W}, order={order}, autopush, oversample={M}{rx_step_attr}] {{",
+                f"    thread {tn('async_rx')} [mode=rx, bits={W}, order={order}, autopush, oversample={M}] {{",
                 "        crc_init;" if use_crc else "",
                 f"        loop {{",
                 f"            wait_low {pn('rx')};",
@@ -1135,9 +1207,8 @@ def _emit_protocol_sections(
                     f"        push;",
                     f"        wait_high {pn('io')};",
                 ])
-            hd_step_attr = f", step_rate={f_bit * M} Hz" if prefix else ""
             thr_lines.extend([
-                f"    thread {tn('async_hd')} [mode=txrx, bits={W}, order={order}, oversample={M}{hd_step_attr}] {{",
+                f"    thread {tn('async_hd')} [mode=txrx, bits={W}, order={order}, oversample={M}] {{",
                 f"        drive {pn('io')}=1; enable_oe {pn('io')};",
                 f"        delay {M} ticks;",
                 "        crc_init;" if use_crc else "",
@@ -1291,10 +1362,8 @@ def _emit_protocol_sections(
             pin_lines.append(f"        {pn('tx')}: uio[{p + 0}] open_drain;")
         elif spec.bus_mode == "half_duplex":
             pin_lines.append(f"        {pn('io')}: uio[{p + 0}] push_pull init=hiz;")
-            if is_ieee:
-                # Finding L9: TX_DIFF_PEEK/SHIFT writes both Lane 0 and Lane 1; bind dummy uo pin
-                # to Lane 1 so `done` allocates to Lane 3 (SS_L3) without clobbering.
-                pin_lines.append(f"        {pn('manch_n')}: uo[{4 if p == 0 else 5}] push_pull init=0;")
+            # Compiler L9 fix reserves Lane 1 automatically for single-pin shift_out_manchester,
+            # so `done` allocates safely to Lane 3 (SS_L3) without a dummy Lane 1 pin.
             pin_lines.append(f"        {pn('done')}: uo[{uo_off}] push_pull init=0;")
         else:
             pin_lines.append(f"        {pn('tx')}: uio[{p + 0}] push_pull init={pol};")
@@ -1317,10 +1386,7 @@ def _emit_protocol_sections(
                     pre_stmts.append(f"        drive {tx_pin}={ph};")
 
         if is_ieee:
-            if spec.bus_mode == "half_duplex":
-                body_op = f"                shift_out_manchester {tx_pin}, {pn('manch_n')}{crc_kw};"
-            else:
-                body_op = f"                shift_out_manchester {tx_pin}{crc_kw};"
+            body_op = f"                shift_out_manchester {tx_pin}{crc_kw};"
         else:
             body_op = (
                 f"                shift_out {tx_pin} peek;\n"
@@ -1351,27 +1417,42 @@ def _emit_protocol_sections(
         ])
 
         if spec.bus_mode == "half_duplex":
-            # Half-duplex RX thread uses explicit ns delay so Pass 2 selects div=0 (50 ns polling
-            # resolution on wait_low), placing shift_in dead-center inside Bit 0 Phase 2.
+            # Half-duplex RX thread uses div=0 (1-slot polling resolution on wait_low) and re-syncs
+            # on each word's 0.5*T_bit low sync pulse so open-loop clock drift stays within W <= 16 bits.
+            # Sampling time on wire is: t_wire = poll + 2*d_rx + D_clks (2-FF input sync cancels).
+            # Using max(t_bit, t_tx) avoids downward floor truncation below t_tx, and -7.0 clks
+            # centers Phase 2 on both d=3 (2.5*3-0.5=7.0) and d=4 wheels.
             samp_stmt = f"shift_in {pn('io')}{crc_kw};" if is_ieee else f"shift_in {pn('io')} inv{crc_kw};"
-            total_rx_bits = spec.num_words * W
-            t_bit_ns = 1e9 / f_bit
-            # Sync pulse = 0.5*T_bit; Bit 0 Phase 2 midpoint = 1.25*T_bit from sync falling edge.
-            # Account for ~2 clk sync + ~1.5 clk avg poll + 1 slot RPT setup (~100 ns -> ~0.3*T_bit).
             sched_m = check_schedulable(spec)
-            d_m = force_wheel_d if force_wheel_d is not None else (sched_m.min_spacing_d if sched_m.schedulable else 4)
-            slot_m_ns = d_m * CLK_PERIOD_NS
-            delay_to_p2_ns = max(slot_m_ns, 1.25 * t_bit_ns - (2.0 * CLK_PERIOD_NS + 1.5 * slot_m_ns))
+            t_bit_clks = F_CLK_HZ / float(f_bit)
+            t_tx_clks = (
+                float(sched_m.per_thread_details[0]["predicted_clks_per_bit"])
+                if (sched_m.schedulable and sched_m.per_thread_details)
+                else t_bit_clks
+            )
+            t_rx_target_clks = max(t_bit_clks, t_tx_clks)
+            t_rx_rate_ns = t_rx_target_clks * CLK_PERIOD_NS + 0.001
+            # At 10 Mbps (T=6, d=3) and 7.5 Mbps (T=8, d=4), 2*d_rx + poll already lands inside
+            # Bit 0 Phase 2 ([6, 9) and [8, 12)) with 0 extra delay slots.
+            delay_clks = 1.25 * t_rx_target_clks - 7.0
+            delay_line = (
+                f"            delay {delay_clks * CLK_PERIOD_NS:.2f} ns;"
+                if (t_rx_target_clks > 8.5 and delay_clks >= 2.0)
+                else ""
+            )
             thr_lines.extend([
-                f"    thread {tn('manch_rx')} [mode=rx, bits={W}, order={order}, autopush] {{",
+                f"    thread {tn('manch_rx')} [mode=rx, bits={W}, order={order}, autopush, div=0] {{",
                 "        crc_init;" if use_crc else "",
                 f"        wait_high {pn('done')};",
-                f"        wait_low {pn('io')};",
-                f"        delay {delay_to_p2_ns:.2f} ns;",
-                f"        repeat {total_rx_bits} {{",
-                f"            at_rate {f_bit} bps {{",
-                f"                {samp_stmt}",
+                f"        repeat {spec.num_words} {{",
+                f"            wait_low {pn('io')};",
+                delay_line,
+                f"            repeat {W} {{",
+                f"                at_rate {t_rx_rate_ns:.4f} ns {{",
+                f"                    {samp_stmt}",
+                f"                }}",
                 f"            }}",
+                f"            wait_high {pn('io')};",
                 f"        }}",
                 f"        halt;",
                 f"    }}",
@@ -1443,9 +1524,8 @@ def _emit_protocol_sections(
         if spec.bus_mode == "half_duplex":
             M = spec.oversample or 8
             half_plus = max(2, (3 * M) // 2 - 2)
-            nrzi_rx_step = f", step_rate={f_bit * M} Hz" if prefix else ""
             thr_lines.extend([
-                f"    thread {tn('nrzi_rx')} [mode=rx, bits={W}, order={order}, autopush, oversample={M}{nrzi_rx_step}] {{",
+                f"    thread {tn('nrzi_rx')} [mode=rx, bits={W}, order={order}, autopush, oversample={M}] {{",
                 f"        wait_high {pn('done')};",
                 f"        wait_low {pn('io')};",
                 f"        delay {half_plus} ticks;",
@@ -1571,11 +1651,13 @@ def _emit_protocol_sections(
         ])
 
         if spec.bus_mode == "half_duplex":
-            # RX thread waits for TX turnaround, then samples each active-low PWM bit at T0 + T_MID/2
+            # RX thread waits for TX turnaround, consumes the stale sticky falling edge left
+            # over from pwm_tx on the shared din wire, then samples each active-low peer PWM bit.
             sample_delay_ns = t0_ns + 0.5 * tmid_ns
             thr_lines.extend([
                 f"    thread {tn('pwm_rx')} [mode=rx, bits={W}, order={order}, autopush] {{",
                 f"        wait_high {pn('done')};",
+                f"        wait_fall {pn('din')};",
                 f"        repeat {spec.num_words * W} {{",
                 f"            wait_fall {pn('din')};",
                 f"            delay {sample_delay_ns:.4f} ns;",
@@ -1615,13 +1697,16 @@ def _emit_protocol_sections(
 
             pre_stmts = []
             if pre > 0:
-                pre_stmts.append(f"        enable_oe {tdp}, {tdn};")
                 for bi in range(pre):
                     b = (sync >> bi) & 1
                     # IEEE Manchester: bit 0 -> (1,0) then (0,1); bit 1 -> (0,1) then (1,0)
                     p1 = "0" if b == 1 else "1"
                     p2 = "1" if b == 1 else "0"
                     pre_stmts.append(f"        drive_diff {p1} {tdp}, {tdn};")
+                    if bi == 0:
+                        # Place enable_oe after first drive_diff so it packs with drive_diff (Cycle 1)
+                        # instead of hoisting into pull (Cycle 0) with out=(0,0).
+                        pre_stmts.append(f"        enable_oe {tdp}, {tdn};")
                     pre_stmts.append(f"        drive_diff {p2} {tdp}, {tdn};")
 
             rx_wait_prefix = f"        wait_high {pn('done')};" if spec.bus_mode == "half_duplex" else ""
@@ -2277,9 +2362,9 @@ def sample_protocol_space(
 # Frontier SVG Plot Generator (Zero external dependencies)
 # =============================================================================
 def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
-    """Render a clean engineering SVG plotting the schedulability frontier and empirical results."""
-    W_SVG, H_SVG = 900, 520
-    ML, MR, MT, MB = 80, 210, 50, 70
+    """Render an engineering SVG plotting both Throughput and d_max Edge-Deadline Frontiers."""
+    W_SVG, H_SVG = 940, 540
+    ML, MR, MT, MB = 80, 235, 52, 72
     PW = W_SVG - ML - MR
     PH = H_SVG - MT - MB
 
@@ -2296,18 +2381,24 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
         ly = math.log10(max(80_000.0, min(20_000_000.0, bps)))
         return MT + PH * (1.0 - (ly - y_min) / (y_max - y_min))
 
+    summ = results["summary"]
+    n_int = summ["interior_total"]
+    seeds = results.get("seeds")
+    title_suffix = f" ({n_int} Protocols, {len(seeds)} Seeds)" if seeds else f" ({n_int} Protocols)"
+
     svg: List[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W_SVG}" height="{H_SVG}" viewBox="0 0 {W_SVG} {H_SVG}">',
         '  <style>',
         '    text { font-family: "DejaVu Sans", Arial, sans-serif; fill: #1f2937; }',
-        '    .title { font-size: 15px; font-weight: 600; }',
+        '    .title { font-size: 14.5px; font-weight: 600; }',
         '    .axis { font-size: 11px; fill: #374151; }',
         '    .tick { font-size: 10px; fill: #4b5563; }',
         '    .grid { stroke: #e5e7eb; stroke-width: 1; }',
-        '    .legend { font-size: 10.5px; }',
+        '    .legend { font-size: 10.2px; }',
+        '    .annot { font-size: 9.5px; fill: #92400e; }',
         '  </style>',
         f'  <rect x="0" y="0" width="{W_SVG}" height="{H_SVG}" fill="#ffffff"/>',
-        f'  <text x="{ML}" y="28" class="title">BRAAVOS v0.2 Blinded 7D Protocol Space &amp; Rate-Concurrency Schedulability Frontier (60 MHz)</text>',
+        f'  <text x="{ML}" y="28" class="title">BRAAVOS v0.2 Dual-Bound Schedulability Frontier: Throughput &amp; d_max Edge Deadline{title_suffix}</text>',
     ]
 
     # Grid lines
@@ -2323,6 +2414,7 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
         (2_000_000, "2M"),
         (5_000_000, "5M"),
         (10_000_000, "10M"),
+        (12_000_000, "12M"),
         (15_000_000, "15M"),
     ]:
         py = sy(yv)
@@ -2334,10 +2426,14 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
     svg.append(f'  <text x="{ML + PW / 2:.1f}" y="{H_SVG - 18}" text-anchor="middle" class="axis">Effective Per-Bit VLIW Budget max(B_bit, M_oversample)</text>')
     svg.append(f'  <text x="20" y="{MT + PH / 2:.1f}" text-anchor="middle" transform="rotate(-90 20 {MT + PH / 2:.1f})" class="axis">Bitrate (bps, log scale)</text>')
 
-    # Analytical frontier lines: d=3 (20 MHz/thread) and d=4 (15 MHz/thread)
-    for d_val, color, dash, label in [
-        (3, "#0f766e", "none", "Frontier d=3 ([0,1,2], 20 MHz/thr)"),
-        (4, "#2563eb", "6,4", "Frontier d=4 ([0,1,2,3], 15 MHz/thr)"),
+    # Analytical frontier lines:
+    # 1) d=3 uniform Throughput Frontier ([0,1,2], 20 MHz/thr)
+    # 2) d=4 uniform Throughput & d_max=4 Edge Frontier ([0,1,2,3] & [0,1,2,3,0,1,2,3], 15 MHz/thr)
+    # 3) d_max=5 Hard Edge-Deadline Frontier ([0,1,2,0,3,1,2,3], same 2/8 share, d_min=3, d_max=5 -> 12 MHz edge ceiling)
+    for d_val, color, dash in [
+        (3, "#0f766e", "none"),
+        (4, "#2563eb", "6,4"),
+        (5, "#b45309", "2,3"),
     ]:
         pts = []
         for k in range(50):
@@ -2349,6 +2445,21 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
             f'  <polyline fill="none" stroke="{color}" stroke-width="2" stroke-dasharray="{dash}" points="{" ".join(pts)}"/>'
         )
 
+    # Shaded counterexample gap at B=1 between d_max=4 (15 MHz) and d_max=5 (12 MHz)
+    cx_b1 = sx(1.0)
+    y_15m = sy(15_000_000)
+    y_12m = sy(12_000_000)
+    svg.append(
+        f'  <line x1="{cx_b1:.1f}" y1="{y_15m:.1f}" x2="{cx_b1:.1f}" y2="{y_12m:.1f}" '
+        f'stroke="#b45309" stroke-width="3" stroke-opacity="0.65"/>'
+    )
+    svg.append(f'  <circle cx="{cx_b1:.1f}" cy="{y_15m:.1f}" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>')
+    svg.append(f'  <circle cx="{cx_b1:.1f}" cy="{y_12m:.1f}" r="4.5" fill="#b45309" stroke="#ffffff" stroke-width="1"/>')
+    svg.append(
+        f'  <text x="{cx_b1 + 8:.1f}" y="{(y_15m + y_12m) / 2 + 3:.1f}" class="annot">'
+        f'Equal-share 2/8 gap: d_max=4 (15M PASS) vs d_max=5 (12M, J=33ns)</text>'
+    )
+
     coding_colors = {
         "nrz_async": "#2563eb",
         "nrz_sync": "#7c3aed",
@@ -2359,7 +2470,9 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
         "differential": "#dc2626",
     }
 
-    # Plot 60 blinded interior samples
+    # Plot interior samples (60 single-seed or 300 multi-seed)
+    pt_r = 3.6 if n_int > 100 else 4.5
+    pt_alpha = 0.72 if n_int > 100 else 0.82
     for rec in results["interior_protocols"]:
         b_eff = rec["schedulability"]["estimated_bundles_per_bit"]
         if rec["spec"]["oversample"]:
@@ -2368,9 +2481,15 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
         py = sy(rec["spec"]["bitrate_bps"])
         col = coding_colors.get(rec["spec"]["line_coding"], "#374151")
         if rec["rtl_pass"]:
-            svg.append(f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="4.5" fill="{col}" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.8"/>')
+            svg.append(
+                f'  <circle cx="{px:.1f}" cy="{py:.1f}" r="{pt_r}" fill="{col}" '
+                f'fill-opacity="{pt_alpha}" stroke="#ffffff" stroke-width="0.6"/>'
+            )
         else:
-            svg.append(f'  <rect x="{px - 4:.1f}" y="{py - 4:.1f}" width="8" height="8" fill="#111827" stroke="#ef4444" stroke-width="1.5"/>')
+            svg.append(
+                f'  <rect x="{px - 3.8:.1f}" y="{py - 3.8:.1f}" width="7.6" height="7.6" '
+                f'fill="#111827" stroke="#ef4444" stroke-width="1.3"/>'
+            )
 
     # Plot rate-limited out-of-frontier probes as red X markers
     for pr in results["boundary_probes"]:
@@ -2391,21 +2510,24 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
     lx = ML + PW + 16
     ly = MT + 12
     svg.append(f'  <text x="{lx}" y="{ly}" class="legend" font-weight="600">Line Coding (RTL PASS)</text>')
-    ly += 18
+    ly += 17
     for lc, col in coding_colors.items():
-        svg.append(f'  <circle cx="{lx + 5}" cy="{ly - 3.5}" r="4.2" fill="{col}"/>')
+        svg.append(f'  <circle cx="{lx + 5}" cy="{ly - 3.5}" r="4.0" fill="{col}"/>')
         svg.append(f'  <text x="{lx + 15}" y="{ly}" class="legend">{lc}</text>')
-        ly += 17
+        ly += 16
 
     ly += 10
-    svg.append(f'  <text x="{lx}" y="{ly}" class="legend" font-weight="600">Frontier &amp; Probes</text>')
-    ly += 18
+    svg.append(f'  <text x="{lx}" y="{ly}" class="legend" font-weight="600">Dual-Bound Frontiers</text>')
+    ly += 17
     svg.append(f'  <line x1="{lx}" y1="{ly - 3.5}" x2="{lx + 16}" y2="{ly - 3.5}" stroke="#0f766e" stroke-width="2"/>')
-    svg.append(f'  <text x="{lx + 22}" y="{ly}" class="legend">d=3 (20 MHz/thr)</text>')
-    ly += 17
+    svg.append(f'  <text x="{lx + 22}" y="{ly}" class="legend">d=3 avg (20 MHz/thr)</text>')
+    ly += 16
     svg.append(f'  <line x1="{lx}" y1="{ly - 3.5}" x2="{lx + 16}" y2="{ly - 3.5}" stroke="#2563eb" stroke-width="2" stroke-dasharray="5,3"/>')
-    svg.append(f'  <text x="{lx + 22}" y="{ly}" class="legend">d=4 (15 MHz/thr)</text>')
-    ly += 17
+    svg.append(f'  <text x="{lx + 22}" y="{ly}" class="legend">d=4 / d_max=4 (15 MHz)</text>')
+    ly += 16
+    svg.append(f'  <line x1="{lx}" y1="{ly - 3.5}" x2="{lx + 16}" y2="{ly - 3.5}" stroke="#b45309" stroke-width="2" stroke-dasharray="2,3"/>')
+    svg.append(f'  <text x="{lx + 22}" y="{ly}" class="legend">d_max=5 edge (12 MHz)</text>')
+    ly += 16
     svg.append(
         f'  <g stroke="#b91c1c" stroke-width="2">'
         f'<line x1="{lx + 2}" y1="{ly - 8}" x2="{lx + 10}" y2="{ly}"/>'
@@ -2414,10 +2536,11 @@ def write_frontier_svg(results: Dict[str, Any], out_path: Path) -> None:
     )
     svg.append(f'  <text x="{lx + 22}" y="{ly}" class="legend">Rejected probe (X)</text>')
 
-    summ = results["summary"]
-    ly += 26
+    ly += 24
     svg.append(f'  <text x="{lx}" y="{ly}" class="legend" font-weight="600">Summary</text>')
     ly += 16
+    svg.append(f'  <text x="{lx}" y="{ly}" class="legend">Compiled: {summ["interior_compile_pass"]}/{summ["interior_total"]}</text>')
+    ly += 15
     svg.append(f'  <text x="{lx}" y="{ly}" class="legend">Interior RTL: {summ["interior_rtl_pass"]}/{summ["interior_total"]}</text>')
     ly += 15
     svg.append(f'  <text x="{lx}" y="{ly}" class="legend">Probes rej: {summ["boundary_rejected_correctly"]}/{summ["boundary_total"]}</text>')
@@ -2729,7 +2852,229 @@ def run_benchmark(
             shutil.rmtree(tmp_dir, ignore_errors=True)
         rtl_elapsed_s = time.monotonic() - t_rtl0
 
-    # Aggregate statistics
+    total_elapsed = time.monotonic() - t0
+    results = _finalize_single_seed_results(
+        seed=seed,
+        interior_records=interior_records,
+        probe_records=probe_records,
+        pair_records=pair_records,
+        t_compile=t_compile,
+        rtl_elapsed_s=rtl_elapsed_s,
+        total_elapsed=total_elapsed,
+    )
+    json_out.parent.mkdir(parents=True, exist_ok=True)
+    json_out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    if svg_out is not None:
+        write_frontier_svg(results, svg_out)
+    return results
+
+
+DEFAULT_MULTI_SEEDS: Tuple[int, ...] = (20260601, 777, 101, 202, 303)
+
+
+def _verify_d_max_counterexample() -> Dict[str, Any]:
+    """Verify the Dual-Bound d_max equal-share counterexample in both check_schedulable and compiler."""
+    wheel_a = [0, 1, 2, 3, 0, 1, 2, 3]
+    wheel_b = [0, 1, 2, 0, 3, 1, 2, 3]
+    dmin_a, dmax_a, gaps_a = wheel_gap_stats(wheel_a, 0)
+    dmin_b, dmax_b, gaps_b = wheel_gap_stats(wheel_b, 0)
+
+    demands = [
+        ThreadDemand(name="t0", bundles_per_bit=1, oversample=None, bitrate_bps=15_000_000.0, lanes_used=1),
+        ThreadDemand(name="t1", bundles_per_bit=1, oversample=None, bitrate_bps=1_000_000.0, lanes_used=1),
+        ThreadDemand(name="t2", bundles_per_bit=1, oversample=None, bitrate_bps=1_000_000.0, lanes_used=1),
+        ThreadDemand(name="t3", bundles_per_bit=1, oversample=None, bitrate_bps=1_000_000.0, lanes_used=1),
+    ]
+    res_a = check_schedulable_demands(demands, 0, candidate_wheels=[wheel_a])
+    res_b = check_schedulable_demands(demands, 0, candidate_wheels=[wheel_b])
+
+    src = (
+        "protocol DMAX_COUNTEREXAMPLE {\n"
+        "    clock 60 MHz;\n"
+        "    pins {\n"
+        "        tx: uio[0] push_pull init=0;\n"
+        "        b1: uio[1] push_pull init=0;\n"
+        "        b2: uio[2] push_pull init=0;\n"
+        "        b3: uio[3] push_pull init=0;\n"
+        "    }\n"
+        "    thread t0 [mode=tx, bits=8, order=msb, autopull] {\n"
+        "        pull;\n"
+        "        repeat 8 { at_rate 15 MHz { shift_out tx; } }\n"
+        "        halt;\n"
+        "    }\n"
+        "    thread t1 { loop { drive b1=1; drive b1=0; } }\n"
+        "    thread t2 { loop { drive b2=1; drive b2=0; } }\n"
+        "    thread t3 { loop { drive b3=1; drive b3=0; } }\n"
+        "}\n"
+    )
+    comp_a_ok = False
+    comp_b_rejected = False
+    comp_b_error = None
+    try:
+        compile_protocol(src, filename="dmax_a.bproto", wheel_override=wheel_a)
+        comp_a_ok = True
+    except CompilerError:
+        comp_a_ok = False
+    try:
+        compile_protocol(src, filename="dmax_b.bproto", wheel_override=wheel_b)
+    except TimingError as exc:
+        comp_b_rejected = True
+        comp_b_error = str(exc).splitlines()[0]
+
+    return {
+        "deadline_clks": 4,
+        "deadline_hz": 15_000_000,
+        "wheel_a": {
+            "wheel": wheel_a,
+            "share": "2/8",
+            "d_min": dmin_a,
+            "d_max": dmax_a,
+            "gaps": gaps_a,
+            "wheel_jitter_ns": round((dmax_a - dmin_a) * CLK_PERIOD_NS, 2),
+            "analytic_schedulable": res_a.schedulable,
+            "compiler_pass": comp_a_ok,
+        },
+        "wheel_b": {
+            "wheel": wheel_b,
+            "share": "2/8",
+            "d_min": dmin_b,
+            "d_max": dmax_b,
+            "gaps": gaps_b,
+            "wheel_jitter_ns": round((dmax_b - dmin_b) * CLK_PERIOD_NS, 2),
+            "analytic_schedulable": res_b.schedulable,
+            "analytic_reason": res_b.reason,
+            "compiler_rejected_timing_error": comp_b_rejected,
+            "compiler_error": comp_b_error,
+        },
+    }
+
+
+def _build_schedulability_model() -> Dict[str, Any]:
+    return {
+        "clock_hz": F_CLK_HZ,
+        "wheel_max_len": WHEEL_MAX_LEN,
+        "d_min_zero_bubble": D_MIN_ZERO_BUBBLE,
+        "max_threads": MAX_THREADS,
+        "max_thread_vliw_words": MAX_THREAD_WORDS,
+        "max_total_vliw_words": MAX_TOTAL_WORDS,
+        "max_crc_units": MAX_CRC_UNITS,
+        "pad_min_half_bit_ns": PAD_MIN_HALF_BIT_NS,
+        "throughput_frontier": "f_bit <= (f_clk * (w_i / L)) / B_bit(path), T_slot = d_eff * (1 + div)",
+        "hard_edge_deadline_frontier": (
+            "t_edge_max(i) = d_max(i) * (1 + div) / f_clk <= t_deadline; "
+            "d_min(i) = min(g_k) >= 3 for zero pipeline flush; "
+            "J_wheel(i) = (d_max(i) - d_min(i)) / f_clk"
+        ),
+        "concurrency_inequality": "sum(w_i / L) <= 1, N_threads <= 4, N_crc <= 2, sum(S_i) <= 512",
+        "dual_bound_d_max_counterexample": _verify_d_max_counterexample(),
+    }
+
+
+def _build_limitations_catalog() -> List[Dict[str, Any]]:
+    return [
+        {
+            "id": "L1_bit_stuffing_counter",
+            "status": "architectural_partition",
+            "component": "v02/compiler/frontend.py & barrel_core ISA",
+            "finding": (
+                "The .bproto language does not expose user-accessible arithmetic or run-length "
+                "counters (X/Y registers are compiler-managed for repeat/delay). Stateful NRZI "
+                "bit-stuffing (k in {4,5,6}) partitions across the host/frame layer "
+                "(pre-stuffing/unstuffing) and the bit engine (cycle-exact on-chip NRZI encoding)."
+            ),
+        },
+        {
+            "id": "L2_if_else_inside_at_rate",
+            "status": "resolved_wave7b",
+            "component": "v02/compiler/timing_verifier.py:_compute_region_cycle_bounds & scheduler.py",
+            "finding": (
+                "Resolved in Wave 7B: Pass 2 and Pass 4 now compute exact CFG per-path min/max "
+                "cycles across forward if/else diamonds inside at_rate regions rather than "
+                "summing both arms linearly."
+            ),
+        },
+        {
+            "id": "L3_uo_loopback_dag_latency",
+            "status": "architectural_partition",
+            "component": "v02/compiler/scheduler.py:build_dep_graph",
+            "finding": (
+                "The io_out_to_in DAG edge uses latency 0 (optimal for external bus sampling "
+                "like drive sclk=1; shift_in miso). Reading back a thread's own internal uo "
+                "loopback register immediately after shift_out uses an explicit 1-tick separation."
+            ),
+        },
+        {
+            "id": "L4_pwm_8slot_peephole_tail",
+            "status": "resolved_wave6b_wave7b",
+            "component": "v02/compiler/scheduler.py:_peephole_merge_adjacent",
+            "finding": (
+                "Resolved across Wave 6B and Wave 7B: trailing pure-flow branches absorb into "
+                "timed-pulse dly>=1 tails on div=0 wheels without stealing ticks from explicit "
+                "delay N ticks statements."
+            ),
+        },
+        {
+            "id": "L5_single_thread_diff_hd_lanes",
+            "status": "architectural_partition",
+            "component": "v02/compiler/ir.py:allocate_thread_lanes",
+            "finding": (
+                "Because each pin name maps to one lane per thread while TX_DIFF uses lanes "
+                "(0,1) and RX_SAMP_DIFF uses lanes (2,3), half-duplex differential turnaround "
+                "uses a 2-thread pair (TX driving/tristating dp/dn, RX sampling dp/dn)."
+            ),
+        },
+        {
+            "id": "L6_d_le_2_div_branch_stall",
+            "status": "resolved_wave7b",
+            "component": "v02/compiler/timing_verifier.py:_bundle_cycles & scheduler.py:solve_tdm_wheel",
+            "finding": (
+                "Resolved in Wave 7B: _bundle_cycles and Pass 2 solve_tdm_wheel now model the "
+                "exact +wheel_d if_killed_by_ex single-slot stall for taken branches and dly!=0 "
+                "on fast wheels (wheel_d < 3) with div > 0."
+            ),
+        },
+        {
+            "id": "L7_inter_pin_out_reordering",
+            "status": "architectural_partition",
+            "component": "v02/compiler/scheduler.py:build_dep_graph",
+            "finding": (
+                "Two consecutive pin-output micro-ops on different pins have no DAG ordering edge "
+                "when no input sample or timed pulse intervenes. Using timed pulse inserts an "
+                "exact temporal fence with zero extra VLIW bundles."
+            ),
+        },
+        {
+            "id": "L8_oversample_multi_protocol_step_rate",
+            "status": "resolved_wave7b",
+            "component": "v02/compiler/scheduler.py:solve_tdm_wheel & schedule_thread",
+            "finding": (
+                "Resolved in Wave 7B: Pass 2 and Pass 3 now derive oversample dividers from each "
+                "thread's own explicit at_rate target (falling back to protocol bitrate), removing "
+                "the need for manual step_rate workarounds in multi-protocol images."
+            ),
+        },
+        {
+            "id": "L9_single_pin_manchester_clobbers_lane1",
+            "status": "resolved_wave7b",
+            "component": "v02/compiler/ir.py:allocate_thread_lanes",
+            "finding": (
+                "Resolved in Wave 7B: allocate_thread_lanes now reserves Lane 1 from secondary "
+                "output allocation whenever single-pin shift_out_manchester is used so TX_DIFF "
+                "writes to t_out[1] cannot clobber co-allocated output pins."
+            ),
+        },
+    ]
+
+
+def _finalize_single_seed_results(
+    seed: int,
+    interior_records: List[Dict[str, Any]],
+    probe_records: List[Dict[str, Any]],
+    pair_records: List[Dict[str, Any]],
+    t_compile: float,
+    rtl_elapsed_s: float,
+    total_elapsed: float,
+) -> Dict[str, Any]:
     int_comp_pass = sum(1 for r in interior_records if r["compile_ok"])
     int_rtl_pass = sum(1 for r in interior_records if r["rtl_pass"])
     bnd_rej_ok = sum(1 for r in probe_records if r["rejected_cleanly"])
@@ -2737,14 +3082,12 @@ def run_benchmark(
     pair_comp_pass = sum(1 for r in pair_records if r["compile_ok"])
     pair_rtl_pass = sum(1 for r in pair_records if r["rtl_pass"])
 
-    # Frontier prediction accuracy across all 60 interior + 10 boundary probes = 70 points
     int_frontier_match = sum(
         1 for r in interior_records if r["schedulability"]["schedulable"] == r["compile_ok"]
     )
     total_frontier_pts = len(interior_records) + len(probe_records)
     frontier_acc_pct = 100.0 * (int_frontier_match + bnd_frontier_match) / max(1, total_frontier_pts)
 
-    # Breakdown by line coding, word width, bus mode, and frame check
     by_coding: Dict[str, Dict[str, int]] = {}
     by_width: Dict[str, Dict[str, int]] = {}
     by_bus: Dict[str, Dict[str, int]] = {}
@@ -2763,24 +3106,12 @@ def run_benchmark(
             if r["rtl_pass"]:
                 st["rtl_pass"] += 1
 
-    total_elapsed = time.monotonic() - t0
-    results: Dict[str, Any] = {
-        "benchmark": "wave6a_blinded_7d_protocol_space",
+    return {
+        "benchmark": "wave7b_blinded_7d_protocol_space",
         "target_rtl": "tt_um_lucasew0_braavos_v02",
         "clock_hz": F_CLK_HZ,
         "seed": seed,
-        "schedulability_model": {
-            "clock_hz": F_CLK_HZ,
-            "wheel_max_len": WHEEL_MAX_LEN,
-            "d_min_zero_bubble": D_MIN_ZERO_BUBBLE,
-            "max_threads": MAX_THREADS,
-            "max_thread_vliw_words": MAX_THREAD_WORDS,
-            "max_total_vliw_words": MAX_TOTAL_WORDS,
-            "max_crc_units": MAX_CRC_UNITS,
-            "pad_min_half_bit_ns": PAD_MIN_HALF_BIT_NS,
-            "rate_inequality": "f_bit <= (f_clk * w_i / L) / max(B_bit, M_oversample)",
-            "concurrency_inequality": "sum(w_i / L) <= 1, N_threads <= 4, N_crc <= 2, sum(S_i) <= 512",
-        },
+        "schedulability_model": _build_schedulability_model(),
         "summary": {
             "interior_total": len(interior_records),
             "interior_compile_pass": int_comp_pass,
@@ -2808,117 +3139,156 @@ def run_benchmark(
             "by_bus_mode": by_bus,
             "by_frame_check": by_check,
         },
-        "discovered_compiler_limitations": [
-            {
-                "id": "L1_bit_stuffing_counter",
-                "component": "v02/compiler/frontend.py & barrel_core ISA",
-                "finding": (
-                    "The .bproto language does not expose user-accessible arithmetic or run-length "
-                    "counters (X/Y registers are compiler-managed for repeat/delay). Stateful NRZI "
-                    "bit-stuffing (k in {4,5,6}) therefore partitions cleanly across the host/frame "
-                    "layer (pre-stuffing/unstuffing) and the bit engine (cycle-exact on-chip NRZI "
-                    "transition encoding via toggle/open-drain feedback)."
-                ),
-            },
-            {
-                "id": "L2_if_else_inside_at_rate",
-                "component": "v02/compiler/timing_verifier.py:_compute_region_cycles",
-                "finding": (
-                    "Pass 4 sums all bundles linearly between rate_start and rate_end rather than "
-                    "taking per-path worst-case cycles across if/else diamonds. Constant-time "
-                    "branching loops (such as on-chip NRZI encoding) therefore use explicit "
-                    "step_rate rather than at_rate."
-                ),
-            },
-            {
-                "id": "L3_uo_loopback_dag_latency",
-                "component": "v02/compiler/scheduler.py:build_dep_graph",
-                "finding": (
-                    "The io_out_to_in DAG edge uses latency 0 (optimal for external bus sampling "
-                    "like drive sclk=1; shift_in miso). Reading back a thread's own internal uo "
-                    "loopback register immediately after shift_out requires an explicit 1-tick "
-                    "separation so uo_obs_r updates before FLOW_JPIN samples it."
-                ),
-            },
-            {
-                "id": "L4_pwm_8slot_peephole_tail",
-                "component": "v02/compiler/scheduler.py:_peephole_merge_adjacent",
-                "finding": (
-                    "Inside div=0 do { at_rate ... } while tsr_has loops, _can_merge_trailing_branch "
-                    "only folds jflag TSR_HAS into a trailing bundle with dly=0. When a PWM tail "
-                    "pulse does not end on a dly=0 bundle, jflag occupies 1 extra wheel slot that "
-                    "must be budgeted into the tail duration."
-                ),
-            },
-            {
-                "id": "L5_single_thread_diff_hd_lanes",
-                "component": "v02/compiler/ir.py:allocate_thread_lanes",
-                "finding": (
-                    "Because each pin name maps to one lane per thread while TX_DIFF uses lanes "
-                    "(0,1) and RX_SAMP_DIFF uses lanes (2,3), half-duplex differential turnaround "
-                    "uses a 2-thread pair (TX driving/tristating dp/dn, RX sampling dp/dn with zero "
-                    "PINSEL conflict) rather than a single thread."
-                ),
-            },
-            {
-                "id": "L6_d_le_2_div_branch_stall",
-                "component": "v02/compiler/timing_verifier.py:_bundle_cycles vs braavos_v02_barrel_core.v:890",
-                "finding": (
-                    "In wheels with thread spacing d<=2 ([0,0,0,0] or [0,1,0,2]) and div>0, a taken "
-                    "branch asserts if_killed_by_ex on the same thread's slot 2 cycles later, gating "
-                    "one t_div_cnt decrement and adding +d clocks per taken branch (0.6-1.4% period "
-                    "shift on div>0 loops). Pass 4 _bundle_cycles only models flush when fetch_gap<3 "
-                    "rather than wheel_d<3."
-                ),
-            },
-            {
-                "id": "L7_inter_pin_out_reordering",
-                "component": "v02/compiler/scheduler.py:build_dep_graph",
-                "finding": (
-                    "Two consecutive pin-output micro-ops on different pins (e.g., drive mosi=b; "
-                    "drive sclk=1; drive mosi=b_next;) have no DAG ordering edge between them when "
-                    "no input sample or timed pulse intervenes, allowing mosi=b_next to hoist before "
-                    "sclk=1. Using timed pulse sclk=... for 1 tick inserts an exact temporal fence "
-                    "with zero extra VLIW bundles."
-                ),
-            },
-            {
-                "id": "L8_oversample_multi_protocol_step_rate",
-                "component": "v02/compiler/scheduler.py:solve_tdm_wheel",
-                "finding": (
-                    "Pass 2 computes oversample dividers only from protocol-level bitrate rather than "
-                    "per-thread at_rate declarations. Multi-protocol images combining threads at "
-                    "different bitrates therefore supply explicit step_rate on oversampled threads."
-                ),
-            },
-            {
-                "id": "L9_single_pin_manchester_clobbers_lane1",
-                "component": "v02/compiler/ir.py:allocate_thread_lanes",
-                "finding": (
-                    "Single-pin shift_out_manchester lowers to TX_DIFF_PEEK/TX_DIFF_SHIFT, which "
-                    "writes both t_out[0] and t_out[1] in braavos_v02_barrel_core.v, yet Pass 1 does "
-                    "not reserve Lane 1. Any secondary output pin in the same thread (such as a "
-                    "half-duplex handshake signal) is placed on Lane 1 and clobbered unless Lane 1 "
-                    "is explicitly reserved via the 2-pin form."
-                ),
-            },
-        ],
+        "discovered_compiler_limitations": _build_limitations_catalog(),
         "interior_protocols": interior_records,
         "boundary_probes": probe_records,
         "concurrent_pairs": pair_records,
     }
 
-    json_out.parent.mkdir(parents=True, exist_ok=True)
-    json_out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    if svg_out is not None:
-        write_frontier_svg(results, svg_out)
 
-    return results
+def run_multi_seed_benchmark(
+    seeds: List[int],
+    n_interior: int = 60,
+    n_pairs: int = 5,
+    skip_rtl: bool = False,
+    json_out: Path = _THIS_DIR / "proto_space_results.json",
+    svg_out: Optional[Path] = _THIS_DIR / "proto_space_frontier.svg",
+) -> Dict[str, Any]:
+    """Run the blinded 7D protocol benchmark across multiple independent seeds (e.g. 5 x 60 = 300 protocols)."""
+    t0 = time.monotonic()
+    per_seed_summaries: List[Dict[str, Any]] = []
+    all_interior: List[Dict[str, Any]] = []
+    all_pairs: List[Dict[str, Any]] = []
+    canonical_probes: List[Dict[str, Any]] = []
+    total_compile_s = 0.0
+    total_rtl_s = 0.0
+
+    for idx, sd in enumerate(seeds):
+        tmp_json = Path(tempfile.gettempdir()) / f"proto_space_seed_{sd}_{os.getpid()}.json"
+        try:
+            res_s = run_benchmark(
+                seed=sd,
+                n_interior=n_interior,
+                n_pairs=n_pairs,
+                skip_rtl=skip_rtl,
+                json_out=tmp_json,
+                svg_out=None,
+            )
+        finally:
+            if tmp_json.exists():
+                tmp_json.unlink()
+
+        ss = res_s["summary"]
+        total_compile_s += ss["compile_elapsed_s"]
+        total_rtl_s += ss["rtl_elapsed_s"]
+        per_seed_summaries.append({"seed": sd, **ss})
+        for rec in res_s["interior_protocols"]:
+            rec_copy = dict(rec)
+            rec_copy["seed"] = sd
+            all_interior.append(rec_copy)
+        for rec in res_s["concurrent_pairs"]:
+            rec_copy = dict(rec)
+            rec_copy["seed"] = sd
+            all_pairs.append(rec_copy)
+        if idx == 0:
+            canonical_probes = res_s["boundary_probes"]
+
+    int_comp_pass = sum(1 for r in all_interior if r["compile_ok"])
+    int_rtl_pass = sum(1 for r in all_interior if r["rtl_pass"])
+    bnd_rej_ok = sum(1 for r in canonical_probes if r["rejected_cleanly"])
+    bnd_frontier_match = sum(1 for r in canonical_probes if r["frontier_match"])
+    pair_comp_pass = sum(1 for r in all_pairs if r["compile_ok"])
+    pair_rtl_pass = sum(1 for r in all_pairs if r["rtl_pass"])
+
+    int_frontier_match = sum(
+        1 for r in all_interior if r["schedulability"]["schedulable"] == r["compile_ok"]
+    )
+    total_frontier_pts = len(all_interior) + len(canonical_probes)
+    frontier_acc_pct = 100.0 * (int_frontier_match + bnd_frontier_match) / max(1, total_frontier_pts)
+
+    by_coding: Dict[str, Dict[str, int]] = {}
+    by_width: Dict[str, Dict[str, int]] = {}
+    by_bus: Dict[str, Dict[str, int]] = {}
+    by_check: Dict[str, Dict[str, int]] = {}
+    for r in all_interior:
+        for bucket, key in [
+            (by_coding, r["spec"]["line_coding"]),
+            (by_width, str(r["spec"]["word_width"])),
+            (by_bus, r["spec"]["bus_mode"]),
+            (by_check, r["spec"]["frame_check"]),
+        ]:
+            st = bucket.setdefault(key, {"total": 0, "compile_pass": 0, "rtl_pass": 0})
+            st["total"] += 1
+            if r["compile_ok"]:
+                st["compile_pass"] += 1
+            if r["rtl_pass"]:
+                st["rtl_pass"] += 1
+
+    total_elapsed = time.monotonic() - t0
+    combined: Dict[str, Any] = {
+        "benchmark": "wave7b_multi_seed_blinded_7d_protocol_space",
+        "target_rtl": "tt_um_lucasew0_braavos_v02",
+        "clock_hz": F_CLK_HZ,
+        "seed": seeds[0],
+        "seeds": list(seeds),
+        "schedulability_model": _build_schedulability_model(),
+        "summary": {
+            "seeds_count": len(seeds),
+            "interior_total": len(all_interior),
+            "interior_compile_pass": int_comp_pass,
+            "interior_rtl_pass": int_rtl_pass,
+            "empirical_coverage_rate_pct": round(100.0 * int_rtl_pass / max(1, len(all_interior)), 2),
+            "boundary_total": len(canonical_probes),
+            "boundary_rejected_correctly": bnd_rej_ok,
+            "boundary_frontier_match": bnd_frontier_match,
+            "frontier_prediction_accuracy_pct": round(frontier_acc_pct, 2),
+            "concurrent_pairs_total": len(all_pairs),
+            "concurrent_pairs_compile_pass": pair_comp_pass,
+            "concurrent_pairs_rtl_pass": pair_rtl_pass,
+            "compile_elapsed_s": round(total_compile_s, 2),
+            "rtl_elapsed_s": round(total_rtl_s, 2),
+            "total_elapsed_s": round(total_elapsed, 2),
+            "avg_vliw_words_interior": round(
+                sum(r["vliw_words_total"] for r in all_interior if r["compile_ok"]) / max(1, int_comp_pass),
+                2,
+            ),
+            "max_vliw_words_interior": max((r["vliw_words_total"] for r in all_interior), default=0),
+        },
+        "per_seed_summaries": per_seed_summaries,
+        "coverage_breakdown": {
+            "by_line_coding": by_coding,
+            "by_word_width": by_width,
+            "by_bus_mode": by_bus,
+            "by_frame_check": by_check,
+        },
+        "discovered_compiler_limitations": _build_limitations_catalog(),
+        "interior_protocols": all_interior,
+        "boundary_probes": canonical_probes,
+        "concurrent_pairs": all_pairs,
+    }
+
+    json_out.parent.mkdir(parents=True, exist_ok=True)
+    json_out.write_text(json.dumps(combined, indent=2) + "\n", encoding="utf-8")
+    if svg_out is not None:
+        write_frontier_svg(combined, svg_out)
+    return combined
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Wave 6A Blinded 7D Protocol Space Benchmark for BRAAVOS v0.2")
-    ap.add_argument("--seed", type=int, default=20260601)
+    ap = argparse.ArgumentParser(description="Wave 7B Blinded 7D Protocol Space Benchmark for BRAAVOS v0.2")
+    ap.add_argument("--seed", type=int, default=20260601, help="Single deterministic PRNG seed")
+    ap.add_argument(
+        "--seeds",
+        type=int,
+        nargs="+",
+        default=None,
+        help="List of independent seeds to execute (e.g. --seeds 20260601 777 101 202 303)",
+    )
+    ap.add_argument(
+        "--multi-seed",
+        action="store_true",
+        help="Run all 5 default stress seeds (20260601, 777, 101, 202, 303 = 300 protocols)",
+    )
     ap.add_argument("--n-interior", type=int, default=60)
     ap.add_argument("--n-pairs", type=int, default=5)
     ap.add_argument("--skip-rtl", action="store_true", help="Run schedulability + compiler passes only")
@@ -2926,26 +3296,61 @@ def main() -> int:
     ap.add_argument("--svg-out", type=Path, default=_THIS_DIR / "proto_space_frontier.svg")
     args = ap.parse_args()
 
-    res = run_benchmark(
-        seed=args.seed,
-        n_interior=args.n_interior,
-        n_pairs=args.n_pairs,
-        skip_rtl=args.skip_rtl,
-        json_out=args.json_out,
-        svg_out=args.svg_out,
-    )
-    s = res["summary"]
-    print(
-        f"Wave 6A Summary (seed={args.seed}):\n"
-        f"  Interior protocols : {s['interior_compile_pass']}/{s['interior_total']} compiled, "
-        f"{s['interior_rtl_pass']}/{s['interior_total']} live RTL PASS ({s['empirical_coverage_rate_pct']}%)\n"
-        f"  Boundary probes    : {s['boundary_rejected_correctly']}/{s['boundary_total']} cleanly rejected "
-        f"(frontier accuracy {s['frontier_prediction_accuracy_pct']}%)\n"
-        f"  Concurrent pairs   : {s['concurrent_pairs_compile_pass']}/{s['concurrent_pairs_total']} compiled, "
-        f"{s['concurrent_pairs_rtl_pass']}/{s['concurrent_pairs_total']} live RTL PASS\n"
-        f"  Avg/Max VLIW words : {s['avg_vliw_words_interior']} / {s['max_vliw_words_interior']}\n"
-        f"  Runtime            : compile={s['compile_elapsed_s']}s, rtl={s['rtl_elapsed_s']}s, total={s['total_elapsed_s']}s"
-    )
+    seeds_list: Optional[List[int]] = None
+    if args.seeds is not None:
+        seeds_list = list(args.seeds)
+    elif args.multi_seed:
+        seeds_list = list(DEFAULT_MULTI_SEEDS)
+
+    if seeds_list is not None and len(seeds_list) > 1:
+        res = run_multi_seed_benchmark(
+            seeds=seeds_list,
+            n_interior=args.n_interior,
+            n_pairs=args.n_pairs,
+            skip_rtl=args.skip_rtl,
+            json_out=args.json_out,
+            svg_out=args.svg_out,
+        )
+        s = res["summary"]
+        print(f"Wave 7B Multi-Seed Summary (seeds={seeds_list}):")
+        for ps in res["per_seed_summaries"]:
+            print(
+                f"  seed={ps['seed']:>8}: interior {ps['interior_compile_pass']}/{ps['interior_total']} compiled, "
+                f"{ps['interior_rtl_pass']}/{ps['interior_total']} RTL PASS ({ps['empirical_coverage_rate_pct']}%), "
+                f"pairs {ps['concurrent_pairs_rtl_pass']}/{ps['concurrent_pairs_total']} RTL PASS"
+            )
+        print(
+            f"  TOTAL Interior     : {s['interior_compile_pass']}/{s['interior_total']} compiled, "
+            f"{s['interior_rtl_pass']}/{s['interior_total']} live RTL PASS ({s['empirical_coverage_rate_pct']}%)\n"
+            f"  Boundary probes    : {s['boundary_rejected_correctly']}/{s['boundary_total']} cleanly rejected "
+            f"(frontier accuracy {s['frontier_prediction_accuracy_pct']}%)\n"
+            f"  Concurrent pairs   : {s['concurrent_pairs_compile_pass']}/{s['concurrent_pairs_total']} compiled, "
+            f"{s['concurrent_pairs_rtl_pass']}/{s['concurrent_pairs_total']} live RTL PASS\n"
+            f"  Avg/Max VLIW words : {s['avg_vliw_words_interior']} / {s['max_vliw_words_interior']}\n"
+            f"  Runtime            : compile={s['compile_elapsed_s']}s, rtl={s['rtl_elapsed_s']}s, total={s['total_elapsed_s']}s"
+        )
+    else:
+        run_seed = seeds_list[0] if seeds_list else args.seed
+        res = run_benchmark(
+            seed=run_seed,
+            n_interior=args.n_interior,
+            n_pairs=args.n_pairs,
+            skip_rtl=args.skip_rtl,
+            json_out=args.json_out,
+            svg_out=args.svg_out,
+        )
+        s = res["summary"]
+        print(
+            f"Wave 7B Summary (seed={run_seed}):\n"
+            f"  Interior protocols : {s['interior_compile_pass']}/{s['interior_total']} compiled, "
+            f"{s['interior_rtl_pass']}/{s['interior_total']} live RTL PASS ({s['empirical_coverage_rate_pct']}%)\n"
+            f"  Boundary probes    : {s['boundary_rejected_correctly']}/{s['boundary_total']} cleanly rejected "
+            f"(frontier accuracy {s['frontier_prediction_accuracy_pct']}%)\n"
+            f"  Concurrent pairs   : {s['concurrent_pairs_compile_pass']}/{s['concurrent_pairs_total']} compiled, "
+            f"{s['concurrent_pairs_rtl_pass']}/{s['concurrent_pairs_total']} live RTL PASS\n"
+            f"  Avg/Max VLIW words : {s['avg_vliw_words_interior']} / {s['max_vliw_words_interior']}\n"
+            f"  Runtime            : compile={s['compile_elapsed_s']}s, rtl={s['rtl_elapsed_s']}s, total={s['total_elapsed_s']}s"
+        )
     ok = (
         s["interior_compile_pass"] == s["interior_total"]
         and s["boundary_rejected_correctly"] == s["boundary_total"]

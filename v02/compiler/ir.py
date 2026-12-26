@@ -281,6 +281,7 @@ class _PinUsage:
     needs_oe_or_tog: Set[str] = field(default_factory=set)
     driven: List[str] = field(default_factory=list)
     read: List[str] = field(default_factory=list)
+    manchester_clobbers_l1: bool = False
 
     def add_driven(self, name: str) -> None:
         if name not in self.driven:
@@ -364,6 +365,8 @@ def _scan_pin_usage(
                 if s.pins[0] not in usage.tx_shift:
                     usage.tx_shift.append(s.pins[0])
                 usage.add_driven(s.pins[0])
+                # Hardware TX_DIFF_PEEK / TX_DIFF_SHIFT always writes both t_out[0] and t_out[1]
+                usage.manchester_clobbers_l1 = True
             else:
                 raise SemanticError("shift_out_manchester expects 1 or 2 pins", s.loc, source)
         elif isinstance(s, (DriveDiffStmt, DriveSe0Stmt, IdleDiffStmt)):
@@ -504,6 +507,12 @@ def allocate_thread_lanes(
 
     # 4. Remaining driven pins: prioritize pins needing OE/toggle/open_drain, then pin declaration order
     # Prefer lane 1 (SS_L1_*), then lane 3 (SS_L3_*), then lane 0 (TX_C0/1), then lane 2 (TX_L2_0/1).
+    # If single-pin shift_out_manchester is used without an explicit differential TX pair, reserve
+    # Lane 1 from output allocation because TX_DIFF_PEEK/TX_DIFF_SHIFT writes both t_out[0] and t_out[1].
+    reserved_out_lanes: Set[int] = set()
+    if usage.manchester_clobbers_l1 and usage.diff_tx is None:
+        reserved_out_lanes.add(1)
+
     decl_rank = {name: i for i, name in enumerate(pin_decl_order)}
     rem_driven = [p for p in usage.driven if p not in pin_to_lane]
     rem_driven.sort(
@@ -517,23 +526,30 @@ def allocate_thread_lanes(
         pref = (1, 0) if needs_l01 else (1, 3, 2, 0)
         placed = False
         for lane in pref:
-            if lane not in lane_to_pin:
+            if lane not in lane_to_pin and lane not in reserved_out_lanes:
                 assign(pn, lane, "driven pin")
                 placed = True
                 break
         if not placed:
+            if 1 in reserved_out_lanes and needs_l01:
+                raise ResourceError(
+                    f"thread '{td.name}': pin '{pn}' requires OE/toggle/open-drain lane (0 or 1), "
+                    f"but lane 1 is reserved by single-pin shift_out_manchester (TX_DIFF writes t_out[1])",
+                    td.loc,
+                    source,
+                )
             raise ResourceError(
                 f"thread '{td.name}': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin '{pn}'",
                 td.loc,
                 source,
             )
 
-    # 5. Remaining read-only pins -> any free lane 0..3
+    # 5. Remaining read-only pins -> any free lane 0..3 (prefer non-reserved lanes first)
     for pn in usage.read:
         if pn in pin_to_lane:
             continue
         placed = False
-        for lane in (0, 1, 2, 3):
+        for lane in (0, 2, 3, 1):
             if lane not in lane_to_pin:
                 assign(pn, lane, "input pin")
                 placed = True

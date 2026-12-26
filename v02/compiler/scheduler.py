@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
-from typing import Dict, FrozenSet, List, Optional, Set, Tuple, Union
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 
 from .errors import ResourceError, SourceLoc
 from .frontend import Quantity
@@ -363,25 +363,113 @@ class WheelSolution:
     """Solved TDM wheel, per-thread dividers, and thread slot periods."""
 
     wheel: List[int]
-    thread_wheel_period: Dict[int, int]     # tid -> 60 MHz clocks between consecutive slots (div=0)
+    thread_wheel_period: Dict[int, int]     # tid -> average 60 MHz clocks between consecutive slots (div=0)
     thread_div: Dict[int, int]              # tid -> T_DIV register value
-    thread_step_clks: Dict[int, int]        # tid -> 60 MHz clocks per dly=0 instruction
+    thread_step_clks: Dict[int, int]        # tid -> nominal 60 MHz clocks per dly=0 instruction
     score_error_ns: float
     rationale: str
+    thread_d_min: Dict[int, int] = field(default_factory=dict)
+    thread_d_max: Dict[int, int] = field(default_factory=dict)
+    thread_wheel_gaps: Dict[int, List[int]] = field(default_factory=dict)
 
 
-def _wheel_period_for_tid(wheel: List[int], tid: int) -> Optional[int]:
-    """Return uniform clock spacing for `tid` in `wheel`, or None if absent/non-uniform."""
+def wheel_gap_stats(wheel: Sequence[int], tid: int) -> Tuple[int, int, List[int]]:
+    """Return circular wheel-gap statistics `(d_min, d_max, gaps)` for thread `tid`.
+
+    Given a repeating TDM wheel of length `L` where thread `tid` occurs at sorted slot
+    indices `p_0 < p_1 < ... < p_{w-1}`, the circular gaps (including wrap-around from
+    the last occurrence back to the first) are:
+        g_k = p_{k+1} - p_k          for 0 <= k < w - 1
+        g_{w-1} = L - p_{w-1} + p_0  (wrap-around gap)
+
+    `d_min = min(gaps)` governs pipeline branch-flush hazard freedom (`d_min >= 3`),
+    while `d_max = max(gaps)` governs worst-case single-step edge latency
+    `t_edge_max = d_max * (1 + div) / f_clk` and wheel jitter `(d_max - d_min) / f_clk`.
+    """
+    wlen = len(wheel)
+    if wlen == 0:
+        raise ValueError("wheel must be non-empty")
     positions = [i for i, s in enumerate(wheel) if s == tid]
     if not positions:
-        return None
-    wlen = len(wheel)
+        raise ValueError(f"thread {tid} does not appear in wheel {list(wheel)}")
     if len(positions) == 1:
-        return wlen
-    spacings = [(positions[(k + 1) % len(positions)] - positions[k]) % wlen for k in range(len(positions))]
-    if len(set(spacings)) == 1:
-        return spacings[0]
-    return wlen // len(positions)
+        gaps = [wlen]
+    else:
+        gaps = [
+            ((positions[(k + 1) % len(positions)] - positions[k]) % wlen) or wlen
+            for k in range(len(positions))
+        ]
+    return min(gaps), max(gaps), gaps
+
+
+def _wheel_period_for_tid(wheel: Sequence[int], tid: int) -> Optional[int]:
+    """Return nominal integer clock spacing for `tid` in `wheel`, or None if absent."""
+    if tid not in wheel:
+        return None
+    d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
+    if d_min == d_max:
+        return d_min
+    return len(wheel) // len(gaps)
+
+
+def _thread_oversample_target_hz(
+    tir: ThreadIR,
+    proto_bitrate_hz: Optional[float],
+) -> Optional[float]:
+    """Resolve the bit rate target (Hz) for an oversampled thread (L8).
+
+    Prefers explicit per-thread `at_rate` declarations (choosing the tightest / highest
+    rate if multiple exist) and falls back to protocol-level `bitrate` when absent or
+    when `at_rate` references `bitrate` / `bit_time`.
+    """
+    explicit_hz: List[float] = []
+    for info in tir.rate_regions.values():
+        if info.rate_qty.kind not in ("protocol_bitrate", "protocol_bit_time"):
+            explicit_hz.append(info.rate_qty.to_hz())
+    if explicit_hz:
+        return max(explicit_hz)
+    return proto_bitrate_hz
+
+
+def _estimate_cfg_max_bundles(items: List[ScheduledItem]) -> int:
+    """Compute worst-case per-path step/bundle count across forward `if/else` diamonds (Pass 2)."""
+    merged = _peephole_merge_adjacent(items, div=1, wheel_d=4)
+    n = len(merged)
+    if n == 0:
+        return 0
+    lbl_pos: Dict[str, int] = {}
+    for idx, it in enumerate(merged):
+        if it.kind == "label" and it.label is not None:
+            lbl_pos[it.label] = idx
+
+    dp = [0] * (n + 1)
+    for i in range(n - 1, -1, -1):
+        it = merged[i]
+        if it.kind != "bundle" or it.bundle is None:
+            dp[i] = dp[i + 1]
+            continue
+        b = it.bundle
+        if b.is_pure_delay and b.duration is not None and b.duration.kind in ("ticks", "slots"):
+            w = max(1, int(round(b.duration.value)))
+        else:
+            w = 1
+        if b.flow == "FLOW_JMP":
+            if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
+                dp[i] = w + dp[lbl_pos[b.imm]]
+            else:
+                dp[i] = w
+        elif b.flow == "FLOW_HALT":
+            dp[i] = w
+        elif b.flow in ("FLOW_JPIN", "FLOW_JFLAG", "FLOW_JNZ_X", "FLOW_JNZ_Y"):
+            fall = w + dp[i + 1]
+            if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
+                taken = w + dp[lbl_pos[b.imm]]
+                dp[i] = max(fall, taken)
+            else:
+                dp[i] = max(fall, w)
+        else:
+            dp[i] = w + dp[i + 1]
+    return dp[0]
 
 
 def _collect_rate_and_duration_constraints(
@@ -393,16 +481,24 @@ def _collect_rate_and_duration_constraints(
     rate_reqs: List[Tuple[float, int, bool]] = []
     explicit_dur_ns: List[float] = []
 
-    def _scan_nodes(nodes: List[IRNode], active_rate: Optional[int], rate_bundles: Dict[int, List[int]], rate_has_dur: Dict[int, bool]) -> None:
+    def _scan_nodes(
+        nodes: List[IRNode],
+        active_rate: Optional[int],
+        rate_items: Dict[int, List[ScheduledItem]],
+        rate_has_dur: Dict[int, bool],
+    ) -> None:
         cur_r = active_rate
         for nd in nodes:
             if isinstance(nd, RateMarkerNode):
                 if nd.is_start:
                     cur_r = nd.region_id
-                    rate_bundles.setdefault(cur_r, [0])
+                    rate_items.setdefault(cur_r, [])
                     rate_has_dur.setdefault(cur_r, False)
                 else:
                     cur_r = None
+            elif isinstance(nd, LabelNode):
+                if cur_r is not None:
+                    rate_items[cur_r].append(ScheduledItem("label", label=nd.name, is_trap=nd.is_trap))
             elif isinstance(nd, OpBlockNode):
                 packed, _ = pack_block_dag(nd.ops)
                 for op in nd.ops:
@@ -411,13 +507,14 @@ def _collect_rate_and_duration_constraints(
                         if cur_r is not None:
                             rate_has_dur[cur_r] = True
                 if cur_r is not None:
-                    rate_bundles[cur_r][0] += len(packed)
+                    for b in packed:
+                        rate_items[cur_r].append(ScheduledItem("bundle", bundle=b))
             elif isinstance(nd, RepeatNode):
-                _scan_nodes(nd.body, cur_r, rate_bundles, rate_has_dur)
+                _scan_nodes(nd.body, cur_r, rate_items, rate_has_dur)
 
-    rb: Dict[int, List[int]] = {}
+    ri: Dict[int, List[ScheduledItem]] = {}
     rhd: Dict[int, bool] = {}
-    _scan_nodes(tir.nodes, None, rb, rhd)
+    _scan_nodes(tir.nodes, None, ri, rhd)
 
     for rid, info in tir.rate_regions.items():
         if info.rate_qty.kind == "protocol_bitrate":
@@ -431,48 +528,57 @@ def _collect_rate_and_duration_constraints(
         else:
             target_hz = info.rate_qty.to_hz()
         target_clks = clock_hz / target_hz
-        min_b = max(1, rb.get(rid, [1])[0])
+        min_b = max(1, _estimate_cfg_max_bundles(ri.get(rid, [])))
         rate_reqs.append((target_clks, min_b, rhd.get(rid, False)))
 
     return rate_reqs, explicit_dur_ns
 
 
-def solve_tdm_wheel(pir: ProtocolIR) -> WheelSolution:
+def solve_tdm_wheel(
+    pir: ProtocolIR,
+    wheel_override: Optional[List[int]] = None,
+) -> WheelSolution:
     """Automatically solve for optimal TDM schedule wheel and per-thread `T_DIV`."""
     clock_hz = pir.ast.clock_hz
     proto_bitrate = pir.ast.bitrate_hz
     active_tids = sorted(pir.threads.keys())
     n_threads = len(active_tids)
 
-    # Candidate zero-bubble wheels (d >= 3) + 60 MHz Turbo [0,0,0,0] if single-thread needs it
-    candidates: List[Tuple[List[int], int]] = []  # (wheel, preference_penalty)
-    candidates.append(([0, 1, 2, 3], 0))          # Standard 4-slot wheel (d=4, 15 MHz/thread)
-    if n_threads <= 3:
-        candidates.append(([0, 1, 2], 1))         # 3-slot wheel (d=3, 20 MHz/thread -> 10BASE-T, WS2812B!)
-    if n_threads <= 3:
-        candidates.append(([0, 1, 0, 2], 2))      # Asymmetric 30/15/15 MHz wheel
-    if n_threads == 1:
-        candidates.append(([0, 0, 0, 0], 5))      # Single-thread 60 MHz Turbo (only if d=3/4 infeasible!)
+    if wheel_override is not None:
+        candidates: List[Tuple[List[int], int]] = [(list(wheel_override), 0)]
+    else:
+        # Candidate zero-bubble wheels (d >= 3) + 60 MHz Turbo [0,0,0,0] if single-thread needs it
+        candidates = []  # (wheel, preference_penalty)
+        candidates.append(([0, 1, 2, 3], 0))          # Standard 4-slot wheel (d=4, 15 MHz/thread)
+        if n_threads <= 3:
+            candidates.append(([0, 1, 2], 1))         # 3-slot wheel (d=3, 20 MHz/thread -> 10BASE-T, WS2812B)
+        if n_threads <= 3:
+            candidates.append(([0, 1, 0, 2], 2))      # Asymmetric 30/15/15 MHz wheel
+        if n_threads == 1:
+            candidates.append(([0, 0, 0, 0], 5))      # Single-thread 60 MHz Turbo (only if d=3/4 infeasible)
 
     # Pre-collect timing requirements per thread
     t_reqs: Dict[int, Tuple[List[Tuple[float, int, bool]], List[float]]] = {}
     for tid, tir in pir.threads.items():
         t_reqs[tid] = _collect_rate_and_duration_constraints(tir, clock_hz, proto_bitrate)
 
-    # Detect UART-style oversampled RX paired with 1-bundle TX sharing protocol bitrate
-    oversample_tids = {tid: tir.decl.oversample for tid, tir in pir.threads.items() if tir.decl.oversample}
-
     best: Optional[Tuple[Tuple[int, float, int], WheelSolution]] = None
 
     for wheel, pref_pen in candidates:
         periods: Dict[int, int] = {}
+        d_mins: Dict[int, int] = {}
+        d_maxs: Dict[int, int] = {}
+        wheel_gaps: Dict[int, List[int]] = {}
         valid_wheel = True
         for tid in active_tids:
-            p = _wheel_period_for_tid(wheel, tid)
-            if p is None:
+            if tid not in wheel:
                 valid_wheel = False
                 break
-            periods[tid] = p
+            d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
+            d_mins[tid] = d_min
+            d_maxs[tid] = d_max
+            wheel_gaps[tid] = gaps
+            periods[tid] = d_min if d_min == d_max else max(1, len(wheel) // len(gaps))
         if not valid_wheel:
             continue
 
@@ -481,25 +587,38 @@ def solve_tdm_wheel(pir: ProtocolIR) -> WheelSolution:
         infeasible = 0
         total_err_ns = 0.0
 
-        # Pass A: solve oversampled and explicit step_rate threads first
-        matched_bit_clks: Optional[int] = None
+        # Pass A: solve oversampled and explicit step_rate threads first (L8: per-thread at_rate target)
+        matched_bit_clks_by_hz: List[Tuple[float, int]] = []
         for tid in active_tids:
             tir = pir.threads[tid]
             d = periods[tid]
+            d_min = d_mins[tid]
             if tir.decl.div is not None:
                 divs[tid] = tir.decl.div
             elif tir.decl.step_rate is not None:
                 target_step = clock_hz / tir.decl.step_rate.to_hz()
                 divs[tid] = max(0, int(round(target_step / d)) - 1)
-            elif tir.decl.oversample is not None and proto_bitrate is not None:
-                target_step = clock_hz / (proto_bitrate * tir.decl.oversample)
-                divs[tid] = max(0, int(round(target_step / d)) - 1)
-                matched_bit_clks = d * (divs[tid] + 1) * tir.decl.oversample
+            elif tir.decl.oversample is not None:
+                os_hz = _thread_oversample_target_hz(tir, proto_bitrate)
+                if os_hz is not None:
+                    M = tir.decl.oversample
+                    # On d_min < 3 with div > 0, oversampled repeat pad+loop has (M - 2) taken branches/bit (L6)
+                    os_branch_extra = (M - 2) * d if (d_min < 3 and M >= 4) else 0
+                    target_step = max(float(d), (clock_hz / os_hz - os_branch_extra) / M)
+                    divs[tid] = max(0, int(round(target_step / d)) - 1)
+                    if divs[tid] == 0 and d_min < 3:
+                        # Recompute without div>0 stall if div==0
+                        target_step0 = clock_hz / (os_hz * M)
+                        divs[tid] = max(0, int(round(target_step0 / d)) - 1)
+                    eff_bit_clks = d * (divs[tid] + 1) * M + (os_branch_extra if divs[tid] > 0 else 0)
+                    matched_bit_clks_by_hz.append((os_hz, eff_bit_clks))
 
         # Pass B: solve remaining threads from `at_rate` / explicit durations
         for tid in active_tids:
             tir = pir.threads[tid]
             d = periods[tid]
+            d_min = d_mins[tid]
+            d_max = d_maxs[tid]
             rate_reqs, exp_durs = t_reqs[tid]
 
             if tid not in divs:
@@ -510,15 +629,15 @@ def solve_tdm_wheel(pir: ProtocolIR) -> WheelSolution:
                 elif rate_reqs:
                     # Pick tightest `at_rate` requirement
                     target_clks, min_b, _ = min(rate_reqs, key=lambda x: x[0] / max(1, x[1]))
-                    # If another thread established an oversampled matched bit clock for the same bitrate
-                    if (
-                        matched_bit_clks is not None
-                        and proto_bitrate is not None
-                        and abs(target_clks - (clock_hz / proto_bitrate)) < 1e-3
-                        and min_b == 1
-                        and matched_bit_clks % d == 0
-                    ):
-                        divs[tid] = max(0, (matched_bit_clks // d) - 1)
+                    # Match an oversampled peer thread sharing the same bit rate when possible
+                    matched_div: Optional[int] = None
+                    if min_b == 1:
+                        for os_hz, mbc in matched_bit_clks_by_hz:
+                            if abs(target_clks - (clock_hz / os_hz)) < 1e-3 and mbc % d == 0:
+                                matched_div = max(0, (mbc // d) - 1)
+                                break
+                    if matched_div is not None:
+                        divs[tid] = matched_div
                     else:
                         per_bundle = target_clks / max(1, min_b)
                         divs[tid] = max(0, int(round(per_bundle / d)) - 1)
@@ -528,26 +647,55 @@ def solve_tdm_wheel(pir: ProtocolIR) -> WheelSolution:
             sc = d * (divs[tid] + 1)
             step_clks[tid] = sc
 
-            # Score timing accuracy & feasibility on this wheel
+            # Score explicit step_rate accuracy (ensures 20 MHz step_rate prefers d=3 over d=4)
+            if tir.decl.step_rate is not None:
+                target_step = clock_hz / tir.decl.step_rate.to_hz()
+                if sc > target_step * 1.05 + 1e-6:
+                    infeasible += 1
+                total_err_ns += abs(sc - target_step) * (1e9 / clock_hz)
+
+            # Score timing accuracy & feasibility on this wheel (including d_min flush and d_max edge bound)
             for target_clks, min_b, has_sub_dur in rate_reqs:
+                edge_max_clks = d_max * (divs[tid] + 1)
+                if divs[tid] == 0 and edge_max_clks > target_clks + 1e-6:
+                    infeasible += 1
+                elif divs[tid] > 0 and edge_max_clks > target_clks * 1.02 + 1e-6:
+                    infeasible += 1
+
                 if has_sub_dur and divs[tid] == 0:
-                    # Bit period quantized to wheel slots `d`
+                    # Bit period quantized to wheel slots `d`; fast wheels (d_min < 3) flush on every dly!=0
+                    if d_min < 3:
+                        infeasible += 1
                     q_clks = round(target_clks / d) * d
                     err_clks = abs(q_clks - target_clks)
-                    if min_b * d > target_clks + 1e-6:
+                    if min_b * d > target_clks + 1e-6 or q_clks > target_clks + 1e-6:
                         infeasible += 1
                     total_err_ns += err_clks * (1e9 / clock_hz)
                 elif tir.decl.oversample is not None:
-                    actual_bit_clks = sc * tir.decl.oversample
+                    M = tir.decl.oversample
+                    os_branch_extra = (M - 2) * d if (d_min < 3 and divs[tid] > 0 and M >= 4) else 0
+                    actual_bit_clks = sc * M + os_branch_extra
                     err_clks = abs(actual_bit_clks - target_clks)
-                    if min_b * sc > actual_bit_clks + 1e-6:
+                    if (
+                        min_b * sc > actual_bit_clks + 1e-6
+                        or (divs[tid] == 0 and actual_bit_clks > target_clks + 1e-6)
+                        or (actual_bit_clks > target_clks * 1.02 + 1e-6)
+                    ):
                         infeasible += 1
                     total_err_ns += err_clks * (1e9 / clock_hz)
                 else:
-                    branch_pen = (((3 - sc) + d - 1) // d) * d if sc < 3 else 0
+                    if d_min < 3:
+                        if divs[tid] == 0:
+                            branch_pen = (((3 - d_min) + d_min - 1) // d_min) * d
+                        else:
+                            branch_pen = d
+                    else:
+                        branch_pen = 0
                     actual_clks = min_b * sc + branch_pen
-                    # Allow small baud rounding (< 2%), reject hard budget overshoot (e.g. 8 vs 6 clks)
-                    if actual_clks > target_clks * 1.02 + 1e-6:
+                    # Allow small baud rounding (<= 2%) on div>0, reject hard budget overshoot
+                    if (divs[tid] == 0 and actual_clks > target_clks + 1e-6) or (
+                        actual_clks > target_clks * 1.02 + 1e-6
+                    ):
                         infeasible += 1
                     err_clks = abs(actual_clks - target_clks)
                     total_err_ns += err_clks * (1e9 / clock_hz)
@@ -562,7 +710,8 @@ def solve_tdm_wheel(pir: ProtocolIR) -> WheelSolution:
         key = (infeasible, round(total_err_ns, 6), pref_pen)
         rationale = (
             f"wheel={wheel} selected (infeasible={infeasible}, "
-            f"total_timing_err={total_err_ns:.2f} ns, divs={divs})"
+            f"total_timing_err={total_err_ns:.2f} ns, divs={divs}, "
+            f"d_min={d_mins}, d_max={d_maxs})"
         )
         sol = WheelSolution(
             wheel=wheel,
@@ -571,11 +720,19 @@ def solve_tdm_wheel(pir: ProtocolIR) -> WheelSolution:
             thread_step_clks=step_clks,
             score_error_ns=total_err_ns,
             rationale=rationale,
+            thread_d_min=d_mins,
+            thread_d_max=d_maxs,
+            thread_wheel_gaps=wheel_gaps,
         )
         if best is None or key < best[0]:
             best = (key, sol)
 
-    assert best is not None
+    if best is None:
+        raise ResourceError(
+            f"wheel override {wheel_override} does not schedule all active threads {active_tids}",
+            pir.ast.loc,
+            pir.source,
+        )
     return best[1]
 
 
@@ -683,7 +840,9 @@ def _expand_timed_bundle(
                 rem = slots
                 while rem > 0:
                     take = min(rem, 8)
-                    out.append(ScheduledItem("bundle", bundle=VliwBundle(dly=take - 1, loc=b.loc)))
+                    out.append(
+                        ScheduledItem("bundle", bundle=VliwBundle(dly=take - 1, is_pure_delay=True, loc=b.loc))
+                    )
                     rem -= take
                 return out, False
             # Large delay on div=0: 8-slot (`dly=7`) countdown loop + remainder
@@ -692,14 +851,19 @@ def _expand_timed_bundle(
             rem = slots % 8
             out = _make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
             if rem > 0:
-                out.append(ScheduledItem("bundle", bundle=VliwBundle(dly=rem - 1, loc=b.loc)))
+                out.append(
+                    ScheduledItem("bundle", bundle=VliwBundle(dly=rem - 1, is_pure_delay=True, loc=b.loc))
+                )
             return out, False
         else:
             steps = max(0, int(round(target_clks / step_clks)))
             if steps == 0:
                 return [], False
             if steps <= 2:
-                return [ScheduledItem("bundle", bundle=VliwBundle(loc=b.loc)) for _ in range(steps)], False
+                return [
+                    ScheduledItem("bundle", bundle=VliwBundle(is_pure_delay=True, loc=b.loc))
+                    for _ in range(steps)
+                ], False
             if not free_regs:
                 raise ResourceError("no free counter register (X/Y) available for long delay", b.loc)
             return _make_counter_delay(steps, free_regs[0], lbl_gen, dly_per_iter=0, loc=b.loc), False
@@ -798,6 +962,27 @@ class ScheduledThread:
     rpt_loops_used: int
     reg_loops_used: int
     dag_edges_total: int
+    wheel: List[int] = field(default_factory=list)
+    d_min: int = 0
+    d_max: int = 0
+    wheel_gaps: List[int] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.wheel and self.tid in self.wheel:
+            dm, dx, gaps = wheel_gap_stats(self.wheel, self.tid)
+            if self.d_min <= 0:
+                self.d_min = dm
+            if self.d_max <= 0:
+                self.d_max = dx
+            if not self.wheel_gaps:
+                self.wheel_gaps = gaps
+        else:
+            if self.d_min <= 0:
+                self.d_min = self.wheel_period
+            if self.d_max <= 0:
+                self.d_max = self.wheel_period
+            if not self.wheel_gaps:
+                self.wheel_gaps = [self.wheel_period]
 
 
 def _items_have_branch_or_rpt(items: List[ScheduledItem]) -> bool:
@@ -898,13 +1083,18 @@ def _peephole_merge_adjacent(
                         i += 2
                         continue
                     # On zero-bubble div==0 wheels, a trailing pure-flow branch immediately
-                    # after a held `dly>=1` bundle can execute during the final held slot,
-                    # preserving exact pulse/bit timing without any same-cycle data hazard.
+                    # after a held timed-pulse `dly>=1` bundle can execute during the final held slot,
+                    # preserving exact pulse/bit timing without stealing ticks from explicit `delay` ops.
+                    is_timed_pulse = (
+                        not cur.bundle.is_pure_delay
+                        and any(op.duration is not None for op in cur.bundle.ops)
+                    )
                     if (
                         div == 0
                         and wheel_d >= 3
                         and cur.bundle.flow == "FLOW_NEXT"
                         and cur.bundle.dly >= 1
+                        and is_timed_pulse
                         and _is_pure_trailing_branch(nxt.bundle)
                     ):
                         cur.bundle.dly -= 1
@@ -926,15 +1116,33 @@ def schedule_thread(
     """Run Pass 3 (DAG VLIW packing + duration expansion + automatic `RPT` vs `X`/`Y` repeat lowering)."""
     tid = tir.tid
     wheel_d = wheel_sol.thread_wheel_period[tid]
+    d_min = wheel_sol.thread_d_min.get(tid, wheel_d)
+    d_max = wheel_sol.thread_d_max.get(tid, wheel_d)
+    wheel_gaps = list(wheel_sol.thread_wheel_gaps.get(tid, [wheel_d]))
     div = wheel_sol.thread_div[tid]
     step_clks = wheel_sol.thread_step_clks[tid]
 
-    # Exact bit period in clocks (matched to oversample if present)
+    # Exact bit period in clocks (matched to oversample if present, L8 per-thread at_rate aware)
+    os_target_hz: Optional[float] = None
     bit_clks: Optional[float] = None
     if tir.decl.oversample is not None:
+        os_target_hz = _thread_oversample_target_hz(tir, proto_bitrate_hz)
         bit_clks = float(step_clks * tir.decl.oversample)
     elif proto_bitrate_hz is not None:
         bit_clks = clock_hz / proto_bitrate_hz
+
+    def _rate_target_clks(rqty: Quantity) -> float:
+        if rqty.kind in ("protocol_bitrate", "protocol_bit_time") and bit_clks is not None:
+            return bit_clks
+        hz = rqty.to_hz()
+        if (
+            tir.decl.oversample is not None
+            and bit_clks is not None
+            and os_target_hz is not None
+            and abs(hz - os_target_hz) / max(1.0, os_target_hz) < 1e-6
+        ):
+            return bit_clks
+        return clock_hz / hz
 
     lbl_counter = [0]
 
@@ -991,12 +1199,7 @@ def schedule_thread(
                 rate_pad_steps = 0
                 if nd.rate_region_id is not None:
                     rinfo = tir.rate_regions[nd.rate_region_id]
-                    if rinfo.rate_qty.kind == "protocol_bitrate" and bit_clks is not None:
-                        target_clks = bit_clks
-                    elif rinfo.rate_qty.kind == "protocol_bit_time" and bit_clks is not None:
-                        target_clks = bit_clks
-                    else:
-                        target_clks = clock_hz / rinfo.rate_qty.to_hz()
+                    target_clks = _rate_target_clks(rinfo.rate_qty)
                     # Check dry-run body size (without polluting stats)
                     saved_stats = dict(stats)
                     dry_body = _schedule_nodes(nd.body, live_regs | {"Y"}, in_rpt_ancestor=False)
@@ -1024,14 +1227,15 @@ def schedule_thread(
                     b_cnt = _items_bundle_count(cand_body)
                     if 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
                         # Also check if div == 0 rate padding fits inside <=8 branch-free bundles
+                        rpt_pad_fits = True
                         if nd.rate_region_id is not None and div == 0:
                             rinfo = tir.rate_regions[nd.rate_region_id]
-                            t_clks = bit_clks if rinfo.rate_qty.kind in ("protocol_bitrate", "protocol_bit_time") and bit_clks else (clock_hz / rinfo.rate_qty.to_hz())
+                            t_clks = _rate_target_clks(rinfo.rate_qty)
                             cur_slots = sum(1 + it.bundle.dly for it in cand_body if it.kind == "bundle" and it.bundle)
-                            tgt_slots = int(round(t_clks / wheel_d))
+                            tgt_slots = int(math.floor(t_clks / wheel_d + 1e-9))
                             rem_slots = tgt_slots - cur_slots
                             if rem_slots > 0:
-                                # Try absorbing into `dly` + up to (8 - b_cnt) nop bundles!
+                                # Try absorbing into `dly` + up to (8 - b_cnt) nop bundles
                                 last_b = _get_last_bundle(cand_body)
                                 if last_b is not None and not last_b.is_branch() and not last_b.is_wait():
                                     add = min(rem_slots, 7 - last_b.dly)
@@ -1051,7 +1255,10 @@ def schedule_thread(
                                         insert_pos += 1
                                         rem_slots -= take
                                     b_cnt = _items_bundle_count(cand_body)
-                        if 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
+                                else:
+                                    # Padding does not fit in 8-word FLOW_RPT body: fall back to X/Y counter loop
+                                    rpt_pad_fits = False
+                        if rpt_pad_fits and 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
                             use_rpt = True
                             body_items = cand_body
                     if not use_rpt:
@@ -1063,7 +1270,7 @@ def schedule_thread(
                         if bit.kind == "bundle" and bit.bundle is not None:
                             bit.bundle.in_rpt_body = True
                     rpt_imm = (((b_cnt - 1) & 0x7) << 7) | (nd.count & 0x7F)
-                    # Pack FLOW_RPT into preceding bundle if its FLOW slot is free & dly == 0!
+                    # Pack FLOW_RPT into preceding bundle if its FLOW slot is free & dly == 0
                     prev_b = _get_last_bundle(out)
                     if prev_b is not None and prev_b.flow == "FLOW_NEXT" and prev_b.dly == 0 and not prev_b.is_pure_delay:
                         prev_b.flow = "FLOW_RPT"
@@ -1118,7 +1325,7 @@ def schedule_thread(
                             last_b = _get_last_bundle(body_items[:insert_pos])
                             pad_lbl = lbl_gen("rpad")
                             if last_b is not None and last_b.flow == "FLOW_NEXT" and last_b.dly == 0:
-                                # Pack `set_x (pad_needed - 1)` directly into the preceding bundle!
+                                # Pack `set_x (pad_needed - 1)` directly into the preceding bundle
                                 last_b.flow = pad_set
                                 last_b.imm = pad_needed - 1
                                 body_items.insert(insert_pos, ScheduledItem("label", label=pad_lbl))
@@ -1137,7 +1344,7 @@ def schedule_thread(
                         out.append(ScheduledItem("bundle", bundle=VliwBundle(flow=set_op, imm=nd.count - 1, loc=nd.loc)))
 
                     out.append(ScheduledItem("label", label=loop_lbl))
-                    # Place `jnz_reg` BEFORE trailing `rate_end` marker so Pass 4 accounts for it!
+                    # Place `jnz_reg` BEFORE trailing `rate_end` marker so Pass 4 accounts for it
                     if nd.rate_region_id is not None:
                         insert_pos = len(body_items)
                         for k in range(len(body_items) - 1, -1, -1):
@@ -1170,4 +1377,8 @@ def schedule_thread(
         rpt_loops_used=stats["rpt"],
         reg_loops_used=stats["reg"],
         dag_edges_total=stats["edges"],
+        wheel=list(wheel_sol.wheel),
+        d_min=d_min,
+        d_max=d_max,
+        wheel_gaps=wheel_gaps,
     )

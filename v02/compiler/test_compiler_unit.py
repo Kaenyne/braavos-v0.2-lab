@@ -749,8 +749,477 @@ def test_regression_w6b_06_back_to_back_repeats_do_not_corrupt_rpt_body():
     r2_idx = next(i for i, ln in enumerate(dis) if "rpt 2, 5" in ln)
     # Second RPT must start strictly AFTER the 2-bundle body of the first RPT!
     assert r2_idx >= r1_idx + 3, f"second FLOW_RPT overwrote first RPT body: {dis}"
-    # Delay after second RPT must not fold into the second RPT body!
+    # Delay after second RPT must not fold into the second RPT body
     assert "dly=" not in dis[r2_idx + 1] and "dly=" not in dis[r2_idx + 2], (
         f"post-loop delay folded into RPT body: {dis}"
     )
+
+
+# =============================================================================
+# 8. Wave 7B Dual-Bound d_max Theorem & Compiler Edge Fixes (L2, L6, L8, L9)
+# =============================================================================
+def test_wheel_gap_stats_circular_wrap_around():
+    """Verify circular wheel-gap statistics `(d_min, d_max, gaps)` including wrap-around."""
+    from v02.compiler.scheduler import wheel_gap_stats as sched_wgs
+    from v02.compiler.timing_verifier import wheel_gap_stats as verif_wgs, worst_slots_cycles
+
+    assert sched_wgs is verif_wgs
+    # Equal-share 8-slot counterexample wheels
+    assert sched_wgs([0, 1, 2, 3, 0, 1, 2, 3], 0) == (4, 4, [4, 4])
+    assert sched_wgs([0, 1, 2, 0, 3, 1, 2, 3], 0) == (3, 5, [3, 5])
+    # Wrap-around gap where last occurrence is near end of wheel
+    assert sched_wgs([1, 2, 0, 3, 1, 2, 3, 0], 0) == (3, 5, [5, 3])
+    # Single-occurrence, Turbo, and asymmetric wheels
+    assert sched_wgs([0, 1, 2, 3], 2) == (4, 4, [4])
+    assert sched_wgs([0, 0, 0, 0], 0) == (1, 1, [1, 1, 1, 1])
+    assert sched_wgs([0, 1, 0, 2], 0) == (2, 2, [2, 2])
+    assert sched_wgs([0, 1, 0, 2], 1) == (4, 4, [4])
+    # Circular k-slot worst-case spans
+    assert worst_slots_cycles([4, 4], 1) == 4
+    assert worst_slots_cycles([3, 5], 1) == 5
+    assert worst_slots_cycles([3, 5], 2) == 8
+    assert worst_slots_cycles([3, 5], 3) == 13
+
+    with pytest.raises(ValueError):
+        sched_wgs([], 0)
+    with pytest.raises(ValueError):
+        sched_wgs([0, 1, 2], 3)
+
+
+def test_d_max_dual_bound_passes_uniform_and_rejects_jittered_equal_share_wheel():
+    """Wheel A [0,1,2,3,0,1,2,3] passes a 4-clock edge deadline; Wheel B [0,1,2,0,3,1,2,3] fails d_max = 5 > 4."""
+    src_4clk = """
+    protocol EDGE_4CLK {
+        clock 60 MHz;
+        pins {
+            tx: uio[0] push_pull init=0;
+            b1: uio[1] push_pull init=0;
+            b2: uio[2] push_pull init=0;
+            b3: uio[3] push_pull init=0;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, autopull] {
+            pull;
+            repeat 8 {
+                at_rate 15 MHz {
+                    shift_out tx;
+                }
+            }
+            halt;
+        }
+        thread t1 { loop { drive b1=1; drive b1=0; } }
+        thread t2 { loop { drive b2=1; drive b2=0; } }
+        thread t3 { loop { drive b3=1; drive b3=0; } }
+    }
+    """
+    # Wheel A: thread 0 share = 2/8, gaps = [4, 4], d_min = 4, d_max = 4 -> PASS
+    comp_a = compile_protocol(src_4clk, wheel_override=[0, 1, 2, 3, 0, 1, 2, 3])
+    assert len(comp_a.timing_reports) == 1
+    rep_a = comp_a.timing_reports[0]
+    assert rep_a.d_min == 4
+    assert rep_a.d_max == 4
+    assert rep_a.wheel_jitter_ns == pytest.approx(0.0)
+    assert rep_a.worst_case_cycles == 4
+
+    # Wheel B: exact same share = 2/8 and d_min = 3, but gaps = [3, 5], d_max = 5 > 4 -> TimingError
+    with pytest.raises(TimingError) as exc:
+        compile_protocol(src_4clk, wheel_override=[0, 1, 2, 0, 3, 1, 2, 3])
+    msg = str(exc.value)
+    assert "d_max = 5 > 4" in msg
+    assert "J_wheel" in msg
+
+
+def test_d_max_jittered_wheel_passes_5clk_deadline_and_reports_jitter():
+    """Wheel B [0,1,2,0,3,1,2,3] (d_min=3, d_max=5) satisfies a 5-clock (12 MHz) edge deadline."""
+    src_5clk = """
+    protocol EDGE_5CLK {
+        clock 60 MHz;
+        pins {
+            tx: uio[0] push_pull init=0;
+            b1: uio[1] push_pull init=0;
+            b2: uio[2] push_pull init=0;
+            b3: uio[3] push_pull init=0;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, autopull] {
+            pull;
+            repeat 8 {
+                at_rate 12 MHz {
+                    shift_out tx;
+                }
+            }
+            halt;
+        }
+        thread t1 { loop { drive b1=1; drive b1=0; } }
+        thread t2 { loop { drive b2=1; drive b2=0; } }
+        thread t3 { loop { drive b3=1; drive b3=0; } }
+    }
+    """
+    comp_b = compile_protocol(src_5clk, wheel_override=[0, 1, 2, 0, 3, 1, 2, 3])
+    rep = comp_b.timing_reports[0]
+    assert rep.d_min == 3
+    assert rep.d_max == 5
+    assert rep.worst_case_cycles == 5
+    assert rep.wheel_jitter_ns == pytest.approx(2.0 * (1e9 / 60e6), rel=1e-4)
+
+
+def test_l9_single_pin_manchester_reserves_lane_1_from_secondary_outputs():
+    """L9: single-pin shift_out_manchester reserves Lane 1 so secondary output pins are not clobbered."""
+    src = """
+    protocol MANCH_L9 {
+        clock 60 MHz;
+        bitrate 2 Mbps;
+        pins {
+            tx:   uio[0] push_pull init=0;
+            done: uo[0]  push_pull init=0;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, autopull] {
+            pull;
+            do {
+                at_rate bitrate {
+                    shift_out_manchester tx;
+                }
+            } while tsr_has;
+            drive done=1;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    lmap = comp.threads[0].lane_map
+    assert lmap[0] == "tx"
+    assert 1 not in lmap, f"Lane 1 must stay reserved for TX_DIFF clobber safety, got {lmap}"
+    assert "done" in lmap.values()
+    done_lane = next(k for k, v in lmap.items() if v == "done")
+    assert done_lane in (2, 3)
+
+    # Secondary output requiring OE/toggle/open-drain (lanes 0/1 only) must be rejected cleanly
+    src_conflict = """
+    protocol MANCH_L9_CONFLICT {
+        clock 60 MHz;
+        pins {
+            tx:  uio[0] push_pull init=0;
+            aux: uio[1] open_drain;
+        }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            pull;
+            shift_out_manchester tx;
+            drive aux=0;
+            release aux;
+            halt;
+        }
+    }
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src_conflict)
+    assert "lane 1 is reserved by single-pin shift_out_manchester" in str(exc.value)
+
+
+def test_l6_fast_wheel_div_gt_0_branch_stall_exact_cycles():
+    """L6: _bundle_cycles models exact +wheel_d if_killed_by_ex stall for wheel_d < 3 with div > 0."""
+    from v02.compiler.scheduler import VliwBundle
+    from v02.compiler.timing_verifier import _bundle_cycles
+
+    jmp_b = VliwBundle(flow="FLOW_JMP", imm="L0")
+    nop_b = VliwBundle()
+    dly_b = VliwBundle(dly=1)
+
+    # d=1 ([0,0,0,0]): div=0 taken branch adds +2; div>0 taken branch or dly!=0 adds +1
+    assert _bundle_cycles(jmp_b, wheel_d=1, div=0) == 3
+    assert _bundle_cycles(jmp_b, wheel_d=1, div=1) == 3
+    assert _bundle_cycles(jmp_b, wheel_d=1, div=5) == 7
+    assert _bundle_cycles(nop_b, wheel_d=1, div=5) == 6
+    assert _bundle_cycles(dly_b, wheel_d=1, div=2) == 5
+    assert _bundle_cycles(jmp_b, wheel_d=1, div=5, branch_taken=False) == 6
+
+    # d=2 ([0,1,0,2]): div=0 taken branch adds +2; div>0 taken branch adds +2
+    assert _bundle_cycles(jmp_b, wheel_d=2, div=0) == 4
+    assert _bundle_cycles(jmp_b, wheel_d=2, div=1) == 6
+    assert _bundle_cycles(jmp_b, wheel_d=2, div=5) == 14
+    assert _bundle_cycles(nop_b, wheel_d=2, div=5) == 12
+    assert _bundle_cycles(jmp_b, wheel_d=2, div=5, branch_taken=False) == 12
+
+    # d=3, d=4: zero pipeline flush overhead
+    assert _bundle_cycles(jmp_b, wheel_d=3, div=0) == 3
+    assert _bundle_cycles(jmp_b, wheel_d=3, div=2) == 9
+    assert _bundle_cycles(jmp_b, wheel_d=4, div=2) == 12
+
+    # End-to-end verification on wheel_override=[0,1,0,2] with div=1 (sc=4) and 2-bundle loop:
+    # 2 bundles * 4 clks + 2 clks if_killed_by_ex taken-branch stall = 10 clks (6 MHz exact)
+    src = """
+    protocol FAST_DIV_BRANCH {
+        clock 60 MHz;
+        pins {
+            tx: uio[0] push_pull init=0;
+            b1: uio[1] push_pull init=0;
+            b2: uio[2] push_pull init=0;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, autopull, div=1] {
+            pull;
+            do {
+                at_rate 6 MHz {
+                    shift_out_manchester tx;
+                }
+            } while tsr_has;
+            halt;
+        }
+        thread t1 { loop { drive b1=1; drive b1=0; } }
+        thread t2 { loop { drive b2=1; drive b2=0; } }
+    }
+    """
+    comp = compile_protocol(src, wheel_override=[0, 1, 0, 2])
+    assert comp.timing_reports[0].achieved_cycles == 10
+    assert comp.timing_reports[0].error_ns == pytest.approx(0.0)
+
+    # Same div=1 loop on [0,1,0,2] cannot meet 7.5 MHz (8 clks) because actual is 10 clks (+25%)
+    src_tight = src.replace("at_rate 6 MHz", "at_rate 7.5 MHz")
+    with pytest.raises(TimingError) as exc:
+        compile_protocol(src_tight, wheel_override=[0, 1, 0, 2])
+    assert "requires 10 cycles" in str(exc.value)
+
+
+def test_l2_cfg_per_path_cycles_inside_at_rate_if_else_diamond():
+    """L2: constant-time if/else diamond inside at_rate verifies per-path cycles, not linear sum."""
+    src_balanced = """
+    protocol NRZI_AT_RATE {
+        clock 60 MHz;
+        pins {
+            aux: uo[0]  push_pull init=0;
+            tx:  uio[0] push_pull init=1;
+        }
+        thread nrzi_tx [mode=tx, bits=8, order=lsb, autopull] {
+            pull;
+            do {
+                at_rate 1 MHz {
+                    shift_out aux;
+                    delay 1 tick;
+                    if pin_low aux {
+                        toggle tx;
+                    } else {
+                        delay 1 tick;
+                    }
+                }
+            } while tsr_has;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src_balanced)
+    assert len(comp.timing_reports) == 1
+    rep = comp.timing_reports[0]
+    # 5 bundles/bit * 12 clks/bundle = 60 clks (1 MHz exact), both then & else arms equal
+    assert rep.achieved_cycles == 60
+    assert rep.min_path_cycles == 60
+    assert rep.error_ns == pytest.approx(0.0)
+
+    # Unbalanced diamond: then arm = 4 bundles, else arm = 2 bundles, budget = 3 bundles -> rejected
+    src_unbalanced = """
+    protocol UNBALANCED_IF {
+        clock 60 MHz;
+        pins {
+            sel: uio[0] input;
+            out: uio[1] push_pull init=0;
+        }
+        thread t0 [div=0] {
+            at_rate 5 MHz {
+                if pin_high sel {
+                    drive out=1;
+                    drive out=0;
+                    drive out=1;
+                    drive out=0;
+                } else {
+                    drive out=0;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    # On d=4, div=0: budget 5 MHz = 12 clks (3 slots). Then arm takes jpin(1)+4 drives = 5 slots (20 clks)
+    with pytest.raises(TimingError) as exc:
+        compile_protocol(src_unbalanced, wheel_override=[0, 1, 2, 3])
+    assert "requires 20 cycles" in str(exc.value)
+
+
+def test_l8_oversample_uses_per_thread_at_rate_without_step_rate():
+    """L8: multi-protocol oversampled threads derive dividers from their own at_rate targets."""
+    src = """
+    protocol DUAL_UART_L8 {
+        clock 60 MHz;
+        pins {
+            tx0: uio[0] push_pull init=1;
+            rx0: uio[1] input;
+            tx1: uio[2] push_pull init=1;
+            rx1: uio[3] input;
+        }
+        thread uart0_tx [mode=tx, bits=8, order=lsb, autopull] {
+            wait_tx;
+            pull;
+            do {
+                drive tx0=0;
+                repeat 8 {
+                    at_rate 115200 bps {
+                        shift_out tx0;
+                    }
+                }
+                drive tx0=1;
+            } while tsr_has;
+            halt;
+        }
+        thread uart0_rx [mode=rx, bits=8, order=lsb, autopush, oversample=8] {
+            loop {
+                wait_low rx0;
+                delay 10 ticks;
+                repeat 8 {
+                    at_rate 115200 bps {
+                        shift_in rx0;
+                    }
+                }
+                wait_high rx0;
+            }
+        }
+        thread uart1_tx [mode=tx, bits=8, order=lsb, autopull] {
+            wait_tx;
+            pull;
+            do {
+                drive tx1=0;
+                repeat 8 {
+                    at_rate 375 kbps {
+                        shift_out tx1;
+                    }
+                }
+                drive tx1=1;
+            } while tsr_has;
+            halt;
+        }
+        thread uart1_rx [mode=rx, bits=8, order=lsb, autopush, oversample=8] {
+            loop {
+                wait_low rx1;
+                delay 10 ticks;
+                repeat 8 {
+                    at_rate 375 kbps {
+                        shift_in rx1;
+                    }
+                }
+                wait_high rx1;
+            }
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert comp.wheel == [0, 1, 2, 3]
+    # Thread 1 (115200 * 8 = 921.6 kHz -> d=4, div=15 -> 64 clks/tick, 512 clks/bit)
+    # Thread 0 (115200 TX) auto-matches Thread 1: 512 / 4 - 1 = 127
+    assert comp.threads[1].div == 15
+    assert comp.threads[0].div == 127
+    # Thread 3 (375k * 8 = 3 MHz -> 20 clks/tick -> d=4, div=4 -> 160 clks/bit exact)
+    # Thread 2 (375k TX) auto-matches Thread 3: 160 / 4 - 1 = 39
+    assert comp.threads[3].div == 4
+    assert comp.threads[2].div == 39
+    assert (comp.threads[0].div + 1) == (comp.threads[1].div + 1) * 8
+    assert (comp.threads[2].div + 1) == (comp.threads[3].div + 1) * 8
+
+
+def test_l8_per_thread_at_rate_overrides_protocol_bitrate_for_oversample():
+    """L8: explicit per-thread at_rate overrides protocol-level bitrate on oversampled threads."""
+    src = """
+    protocol MIXED_BITRATE_L8 {
+        clock 60 MHz;
+        bitrate 115200 bps;
+        pins {
+            rx_slow: uio[0] input;
+            rx_fast: uio[1] input;
+        }
+        thread slow_rx [mode=rx, bits=8, order=lsb, autopush, oversample=8] {
+            loop {
+                wait_low rx_slow;
+                delay 10 ticks;
+                repeat 8 {
+                    at_rate bitrate {
+                        shift_in rx_slow;
+                    }
+                }
+                wait_high rx_slow;
+            }
+        }
+        thread fast_rx [mode=rx, bits=8, order=lsb, autopush, oversample=8] {
+            loop {
+                wait_low rx_fast;
+                delay 10 ticks;
+                repeat 8 {
+                    at_rate 500 kbps {
+                        shift_in rx_fast;
+                    }
+                }
+                wait_high rx_fast;
+            }
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    # On 2 threads, [0,1,2] (d=3) makes 500 kbps * 8 = 4 MHz (15 clks = 3 * 5 -> div=4) exact
+    assert comp.threads[0].div != comp.threads[1].div
+    step_fast = comp.threads[1].wheel_period * (comp.threads[1].div + 1)
+    assert step_fast * 8 == 120
+
+
+def test_l2_unbalanced_if_else_reports_distinct_min_and_max_path_cycles():
+    """L2: unbalanced if/else within budget passes and records both min_path_cycles and achieved_cycles."""
+    src = """
+    protocol ASYM_IF_PASS {
+        clock 60 MHz;
+        pins {
+            sel: uio[0] input;
+            out: uio[1] push_pull init=0;
+        }
+        thread t0 [div=0] {
+            at_rate 3 MHz {
+                if pin_high sel {
+                    drive out=1;
+                    drive out=0;
+                    drive out=1;
+                    drive out=0;
+                } else {
+                    drive out=0;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    # Budget 3 MHz = 20 clks on d=4, div=0.
+    # Else arm: jpin (4) + drive (4) = 8 clks. Then arm: jpin (4) + 4 drives (16) = 20 clks.
+    comp = compile_protocol(src, wheel_override=[0, 1, 2, 3])
+    rep = comp.timing_reports[0]
+    assert rep.achieved_cycles == 20
+    assert rep.min_path_cycles == 8
+    assert rep.min_path_cycles < rep.achieved_cycles
+
+
+def test_regression_w7b_div0_rpt_fallback_pads_inside_loop_after_io():
+    """W7B: div=0 repeat at_rate needing >8 padded bundles falls back to X/Y loop with I/O before padding."""
+    src = """
+    protocol DIV0_LONG_RPT {
+        clock 60 MHz;
+        pins { io: uio[0] input; }
+        thread rx [mode=rx, bits=5, order=lsb, autopush, div=0] {
+            repeat 5 {
+                at_rate 240 kbps {
+                    shift_in io;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    # 240 kbps on d=3 (250 clks -> 83 slots > 64 slots = 8*8 -> cannot fit in FLOW_RPT)
+    comp = compile_protocol(src, wheel_override=[0, 1, 2])
+    dis = comp.threads[0].disassembly
+    assert not any("rpt " in ln for ln in dis), f"must not emit unpadded FLOW_RPT: {dis}"
+    # shift_in must execute at the HEAD of the loop body (before nop padding and jnz)
+    samp_idx = next(i for i, ln in enumerate(dis) if "rx=SAMP_L0" in ln)
+    jnz_idx = next(i for i, ln in enumerate(dis) if "jnz_" in ln)
+    assert samp_idx < jnz_idx, f"rx=SAMP_L0 must precede padding and loop back-edge: {dis}"
+    assert comp.timing_reports[0].achieved_cycles == 249
+
+
+
 

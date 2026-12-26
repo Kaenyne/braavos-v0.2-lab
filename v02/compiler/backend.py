@@ -461,6 +461,7 @@ def compile_protocol(
     filename: str = "<input>",
     bitrate_override: Optional[float] = None,
     clock_override: Optional[float] = None,
+    wheel_override: Optional[List[int]] = None,
 ) -> CompiledProtocol:
     """Compile `.bproto` protocol source through all 5 passes into a verified `CompiledProtocol`."""
     # Frontend: Lex & Parse -> AST
@@ -486,7 +487,7 @@ def compile_protocol(
     pir: ProtocolIR = lower_protocol(ast, frontend_syn, pins, thread_ids, source)
 
     # Pass 2: Solve optimal TDM schedule wheel & per-thread dividers
-    wheel_sol: WheelSolution = solve_tdm_wheel(pir)
+    wheel_sol: WheelSolution = solve_tdm_wheel(pir, wheel_override=wheel_override)
 
     # Pass 3: DAG VLIW bundle packing + duration lowering + RPT vs X/Y repeat lowering
     scheduled: Dict[int, ScheduledThread] = {}
@@ -550,6 +551,7 @@ def compile_file(
     path: str,
     bitrate_override: Optional[float] = None,
     clock_override: Optional[float] = None,
+    wheel_override: Optional[List[int]] = None,
 ) -> CompiledProtocol:
     """Read and compile a `.bproto` file from disk."""
     with open(path, "r", encoding="utf-8") as f:
@@ -559,4 +561,5 @@ def compile_file(
         filename=os.path.basename(path),
         bitrate_override=bitrate_override,
         clock_override=clock_override,
+        wheel_override=wheel_override,
     )
