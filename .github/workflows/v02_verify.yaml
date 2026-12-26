@@ -71,7 +71,7 @@ jobs:
             exit 1
           fi
 
-      - name: Run v0.2 cocotb RTL suites (core, protocols, novel, dpll_ext, chaos, paired_dpll, compiler)
+      - name: Run v0.2/v0.3 cocotb RTL suites (core, protocols, novel, dpll_ext, chaos, paired_dpll, hft_real, interop, compiler)
         shell: bash
         run: |
           cd v02/test
@@ -87,6 +87,10 @@ jobs:
           make chaos WAVES=0
           python -m cocotb_tools.check_results results.xml
           make paired_dpll WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          make hft_real WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          make interop WAVES=0
           python -m cocotb_tools.check_results results.xml
           cd ../compiler
           make clean
@@ -105,10 +109,14 @@ jobs:
           python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
 
+      - name: Run compiler mutation suite (20/20 killed)
+        shell: bash
+        run: python3 v02/verif/mutate_compiler.py --json-out /tmp/ci_mutation_compiler.json
+
       - name: Run Yosys synthesis check
         shell: bash
         run: yosys -s v02/synth_check.ys
 
-      - name: Run formal SAT verification (12/12 Q.E.D.)
+      - name: Run formal SAT verification (27/27 Q.E.D.)
         shell: bash
         run: python3 v02/verif/formal/run_formal_v02.py

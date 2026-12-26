@@ -2,6 +2,61 @@
 
 Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles, 60 MHz).
 
+## v0.3.0-rc.1 (2026-12-26)
+
+Zero RTL changes vs. `v0.3.0-beta.1` (keeps physical LibreLane Run 3 GDS valid):
+
+- **`.bproto` Compiler v2 & 6 adversarial bug fixes (`v02/compiler/`, `v02/sw/rp2350_loader.py`):**
+  Added first-class `.bproto` syntax and ordered CSR backend lowering for all Wave 5 and Wave 7
+  hardware blocks (`dpll`, `wait_dpll` auto-fused with `shift_in`, `glitch_filter`, `event`
+  crossbar + `emit_event`/`wait_event`, autonomous dual-channel `dma`, `pair_compare`, and
+  `auto_fuzzer`), exact cached branch-and-bound arbitrary asymmetric TDM wheel synthesis
+  (`L <= 8`, e.g., `[0,1,0,2,0,1,0,3]` and `[0,1,2,0,1,0,2,1]`), user counters (`counter`,
+  `dec_nz`/`dec_jz`, dynamic `repeat <counter>`), and a 4-stage cross-bundle VLIW peephole
+  optimizer (`1.53x` packing on the 145-program fuzz suite, `1,325 -> 1,241` words, `-6.3%`).
+  Root-cause fixed all 6 bugs surfaced by Track 8E adversarial fuzzing (`BUG-8E-01`..`BUG-8E-06`,
+  including two silent RTL miscompiles on nested `repeat`/`break` and Hi-Z `enable_oe -> drive`).
+  Verified `119/119` Python SW/compiler unit tests, `15/15` live RTL compiler tests (including 4
+  new v0.3 `.bproto` examples), and `145/145` valid + `30/30` negative differential fuzzing.
+- **HFT adversarial protocols, non-list real protocols & 4-thread concurrency (`v02/test/test_v02_hft_real_protos.py`):**
+  Verified `11/11` live wire-level RTL tests on unmodified `v02/rtl/`: MIL-STD-1553 (1 Mbps
+  Manchester + 90-cycle illegal `1.5T` command/data sync pulses), DMX512 (250 kbaud + real
+  88-92 us BREAK / 8-12 us MAB + 25 slots), I2S digital audio (1.5 MHz BCLK, 0-cycle jitter),
+  QSPI 4-bit parallel nibble mode (7.50 Mbps Quad, 16.7 ns Ext2 handoff, 0 contention), LIN 2.2A
+  (open-drain TX + DPLL0 lock on `+1.69%` drifted master), IEEE 1588v2 PTP hardware timestamping
+  (`16.67 ns` resolution, `0.00 ns` jitter), NASDAQ ITCH/OUCH wire-speed binary risk-filter with
+  exact **50.00 ns (3-cycle)** hardware Kill-Switch reflex, IEEE 802.3 MDIO Clause 22 (2.50 MHz
+  bidirectional tristate turnaround, 0 contention), IRIG-B 3-symbol 2:5:8 PWM, 8b/10b running
+  disparity + K28.5 comma alignment (3-bit and 7-bit misalignment lock), and simultaneous
+  4-thread concurrency (`1,103`-cycle 4-way overlap, `15.250 Mbps` aggregate throughput, 0
+  crosstalk).
+- **Third-party MIT Verilog IP interoperability suite (`v02/test/third_party/`, `v02/test/test_v02_interop.py`):**
+  Eliminated self-grading bias by wiring BRAAVOS pins directly to 9 unmodified MIT-licensed
+  upstream Verilog IP files (`alexforencich/verilog-uart`, `alexforencich/verilog-i2c`,
+  `alexforencich/verilog-ethernet` `axis_gmii_rx`/`lfsr`, and `nandland/spi-master`). Verified
+  `5/5` live `iverilog` interop tests: full-duplex UART at 115.2k/500k/1.5M baud, bidirectional
+  open-drain I2C controller + target with 160-cycle SCL clock stretching and 0 OD violations,
+  SPI modes 0-3, 76-byte 10BASE-T Ethernet FCS verification + 1-bit payload/FCS fault rejection,
+  and 3-core simultaneous UART+I2C+SPI wire-level overlap (`861` clocks).
+- **Expanded formal SAT (`27/27 Q.E.D.`), `86/86` RTL mutation, and post-synthesis randomized GL sim (`v02/verif/`):**
+  Added 14 formal SAT proofs (`9/9` `read_verilog -formal` harnesses, `27/27 Q.E.D.`) covering
+  `braavos_v02_dpll.v` (unbounded `[-512,+511]` trim clamp), `ext2_thread_xbar_dma.v` (address
+  bounds, burst completion, arbiter mutex), `ext3_tcam_auto_fuzzer.v` (unbounded open-drain
+  safety under active fault injection), and `braavos_pair.v` (monotonic saturating counter and
+  frozen first-fault latch). Added 8 surgical `braavos_pair.v` mutants (`86/86 = 100.0%` full-chip
+  RTL mutants killed). Built `synth_gl_randinit.py` synthesizing all 35,379 cells (`4,309` FFs)
+  and passing `18/18` live tests across 6 power-up modes (`POWERUP_SEED=1,42,1337,2026`, `ALL1`,
+  and `ALL-X`) with 0 `X`/`Z` output leakage; hardened `v02/test/Makefile` `GATES=yes` for final
+  post-layout PDK sign-off.
+- **Targeted adversarial compiler fuzzing, `20/20` compiler mutation & 504-protocol space stress (`v02/verif/`):**
+  Cross-verified Compiler v2 with `140/140` adversarial nested-CFG/multi-thread differential RTL
+  programs (`1.40x` packing, `0/6` `BUG-8E-01..06` remaining), `44/44` negative rejections,
+  `20/20 (100.0%)` compiler mutants killed across all 5 passes, `504` unseen blinded synthetic
+  protocols (`504/504` compiled, `499/504 = 99.01%` live RTL pass), `54` concurrent tuples
+  (`16/16` 3-way, `8/8` 4-way), and `28/28 (100.0%)` exact `+/-1`-cycle `d_max`/`R_i` boundary
+  probes. Wired `hft_real`, `interop`, `mutate_compiler.py`, and `27/27` formal SAT into
+  `.github/workflows/v02_verify.yaml` (`69/69` CI cocotb RTL tests).
+
 ## v0.3.0-beta.1 (2026-12-26)
 
 - **Architectural `FLOW_RPT` commit-rollback & strict Yosys loop-var hygiene (`v02/rtl/`):**
