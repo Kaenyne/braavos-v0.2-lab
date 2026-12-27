@@ -15,7 +15,7 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
 | `v02/docs/` | Datasheet-style v0.2/v0.3 specs: `architecture.md`, `verification.md`, `physical.md`, `info.md` | Current reference documentation |
 | `v02/extensions/` | Standalone archive of experimental modules (`ext1`–`ext3` now integrated in `v02/rtl/`; `ext4` 4B/5B + LUT codec remains optional) | Unit-tested and Yosys-benchmarked |
 | `experiments/` | Stage 0 architecture bake-off (`arch_lab/`), v0.1 pain-test suite (`pain_test/`), and wire checkers (`verif_factory/`) | Archived exploration and shared VCD protocol checkers |
-| `docs/BRAAVOS_Wave6_Verification_and_Writeup_Brief.pdf` | 7-page verification methodology, write-up strategy, and roadmap brief (companion to `docs/BRAAVOS_v0.3_Update_Brief.pdf`) | Team technical briefs |
+| `docs/BRAAVOS_v0.3_Architecture_and_Verification_Dossier.pdf` | **8-page comprehensive v0.3 Architecture, Compiler v2, 7D Protocol-Space, HFT/MIT Interop, 10-Layer Verification & Run 4 Physical Sign-Off Dossier** (companion to earlier Wave 5/6 briefs in `docs/`) | Team sync & write-up dossier |
 
 ## Git branches
 
