@@ -246,9 +246,12 @@ def build_dep_graph(ops: List[MicroOp]) -> DepGraph:
                 edges.append(DepEdge(i, j, 1, "after_barrier"))
                 continue
 
-            # RTL suppresses ex_commit while any stalling wait stalls, so pin I/O ops
-            # BEFORE a stalling wait (or its pinned leader) must commit on an earlier cycle!
-            if (_is_stalling_wait_op(vj) or j in wait_leaders) and (ui.is_pin_out or ui.is_pin_in):
+            # RTL suppresses ex_commit while any stalling wait stalls, so externally observable
+            # pin I/O and FIFO ops (RX_PUSH / TX_PULL) BEFORE a stalling wait (or its pinned
+            # leader) must commit on an earlier cycle (BUG-9A-04)!
+            if (_is_stalling_wait_op(vj) or j in wait_leaders) and (
+                ui.is_pin_out or ui.is_pin_in or ("RX_FIFO" in ui.writes) or ("TX_FIFO" in ui.writes)
+            ):
                 edges.append(DepEdge(i, j, 1, "io_before_wait"))
                 continue
 
@@ -893,18 +896,38 @@ def synthesize_tdm_wheel(
 def _generate_synthesized_wheel_candidates(
     active_tids: List[int],
     allow_turbo_multi: bool = False,
+    max_d_max: Optional[Dict[int, int]] = None,
 ) -> List[Tuple[List[int], int]]:
     """Generate canonical synthesized TDM wheel candidates across all lengths `L in 1..8`."""
     n_threads = len(active_tids)
     tids_tuple = tuple(active_tids)
+    max_dmax_t = tuple(sorted(max_d_max.items())) if max_d_max else ()
     seen: Set[Tuple[int, ...]] = set()
     candidates: List[Tuple[List[int], int]] = []
 
-    def _add(wheel: Sequence[int], pen: int) -> None:
+    def _score_pen(wt: Sequence[int]) -> int:
+        L_len = len(wt)
+        d_mins = []
+        jitters = []
+        for t in active_tids:
+            dm, dx, _ = wheel_gap_stats(wt, t)
+            d_mins.append(dm)
+            jitters.append(dx - dm)
+        min_dm = min(d_mins)
+        sum_jit = sum(jitters)
+        if min_dm >= 3 and sum_jit == 0:
+            return 2 + L_len
+        if min_dm >= 2 and sum_jit == 0:
+            return 10 + L_len
+        if min_dm >= 2:
+            return 20 + sum_jit * 4 + L_len
+        return 40 + sum_jit * 4 + L_len
+
+    def _add(wheel: Sequence[int], pen: Optional[int] = None) -> None:
         wt = tuple(wheel)
         if wt not in seen:
             seen.add(wt)
-            candidates.append((list(wt), pen))
+            candidates.append((list(wt), _score_pen(wt) if pen is None else pen))
 
     # Zero-bubble uniform canonical wheels (preserves exact baseline preferences)
     _add([0, 1, 2, 3], 0)
@@ -924,25 +947,13 @@ def _generate_synthesized_wheel_candidates(
             if g > 1:
                 continue
             wt = _find_min_dmax_arrangement(counts_t)
-            if wt is None:
-                continue
-            d_mins = []
-            jitters = []
-            for t in active_tids:
-                dm, dx, _ = wheel_gap_stats(wt, t)
-                d_mins.append(dm)
-                jitters.append(dx - dm)
-            min_dm = min(d_mins)
-            sum_jit = sum(jitters)
-            if min_dm >= 3 and sum_jit == 0:
-                pen = 2 + L
-            elif min_dm >= 2 and sum_jit == 0:
-                pen = 10 + L
-            elif min_dm >= 2:
-                pen = 20 + sum_jit * 4 + L
-            else:
-                pen = 40 + sum_jit * 4 + L
-            _add(wt, pen)
+            if wt is not None:
+                _add(wt)
+            # Also synthesize Pareto-constrained arrangement honoring explicit max_d_max (BUG-9A-01)
+            if max_dmax_t:
+                wt_c = _find_min_dmax_arrangement(counts_t, max_dmax_t)
+                if wt_c is not None:
+                    _add(wt_c)
 
     if n_threads == 1:
         _add([0, 0, 0, 0], 45)
@@ -980,8 +991,9 @@ def solve_tdm_wheel(
         candidates: List[Tuple[List[int], int]] = [(list(eff_override), 0)]
     else:
         # Validate explicit share/gap feasibility upfront for sharp TimingError diagnostics
+        seeded_wheel: Optional[List[int]] = None
         if explicit_shares or explicit_max_gap:
-            synthesize_tdm_wheel(
+            seeded_wheel = synthesize_tdm_wheel(
                 active_tids,
                 min_shares=explicit_shares or None,
                 max_d_max=explicit_max_gap or None,
@@ -993,7 +1005,10 @@ def solve_tdm_wheel(
         candidates = _generate_synthesized_wheel_candidates(
             active_tids,
             allow_turbo_multi=allow_turbo_multi,
+            max_d_max=explicit_max_gap or None,
         )
+        if seeded_wheel is not None and not any(w == seeded_wheel for w, _ in candidates):
+            candidates.append((list(seeded_wheel), 25 + len(seeded_wheel)))
 
     # Pre-collect timing requirements per thread
     t_reqs: Dict[int, Tuple[List[Tuple[float, int, bool, bool]], List[float]]] = {}
@@ -1323,8 +1338,10 @@ def _expand_timed_bundle(
                     )
                     rem -= take
                 return out, False
-            # Large delay on div=0: 8-slot (`dly=7`) countdown loop + remainder
-            reg = free_regs[0] if free_regs else "X"
+            # Large delay on div=0: 8-slot (`dly=7`) countdown loop + remainder (BUG-9A-03: never clobber live X/Y!)
+            if not free_regs:
+                raise ResourceError("no free counter register (X/Y) available for long delay", b.loc)
+            reg = free_regs[0]
             iters = slots // 8
             rem = slots % 8
             out = _make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
@@ -1518,7 +1535,9 @@ def _has_merge_hazard(prev_b: VliwBundle, next_b: VliwBundle) -> bool:
         u_out_lanes = _pin_lanes_in(u.writes, "PIN_OUT:")
         u_oe_lanes = _pin_lanes_in(u.writes, "PIN_OE:")
         for v in next_b.ops:
-            if _is_stalling_wait_op(v) and (u.is_pin_out or u.is_pin_in):
+            if _is_stalling_wait_op(v) and (
+                u.is_pin_out or u.is_pin_in or ("RX_FIFO" in u.writes) or ("TX_FIFO" in u.writes)
+            ):
                 return True
             if u.is_pin_in and v.is_pin_out:
                 return True
@@ -1783,13 +1802,13 @@ def _peephole_optimize_items(
             elif it.kind in ("rate_start", "rate_end"):
                 dce_out.append(it)
             elif it.kind == "bundle" and it.bundle is not None:
+                if dead:
+                    continue
                 inside_rpt = (rpt_rem > 0) or it.bundle.in_rpt_body
                 if rpt_rem > 0:
                     rpt_rem -= 1
                 if it.bundle.flow == "FLOW_RPT" and isinstance(it.bundle.imm, int):
                     rpt_rem = ((it.bundle.imm >> 7) & 0x7) + 1
-                if dead and not inside_rpt:
-                    continue
                 dce_out.append(it)
                 if not inside_rpt and it.bundle.flow in ("FLOW_JMP", "FLOW_HALT"):
                     dead = True
@@ -1944,11 +1963,21 @@ def schedule_thread(
                             needs_rate_pad_loop = True
                             rate_pad_steps = target_steps
 
-                # Try scheduling body as zero-overhead RPT first if eligible
+                def _has_dynamic_repeat(sub_nodes: List[IRNode]) -> bool:
+                    for sn in sub_nodes:
+                        if isinstance(sn, RepeatNode):
+                            if sn.dynamic_counter is not None or _has_dynamic_repeat(sn.body):
+                                return True
+                    return False
+
+                # Try scheduling body as zero-overhead RPT first if eligible (BUG-9A-02:
+                # static repeat wrapping dynamic `repeat <counter>` must fall back to X/Y loop
+                # so the inner dynamic repeat can use hardware FLOW_RPT!)
                 can_try_rpt = (
                     (not in_rpt_ancestor)
                     and (not needs_rate_pad_loop)
                     and (1 <= nd.count <= 127)
+                    and (not _has_dynamic_repeat(nd.body))
                 )
 
                 body_items: List[ScheduledItem] = []

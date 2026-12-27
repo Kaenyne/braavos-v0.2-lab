@@ -78,9 +78,9 @@ def run_yosys_sat(script: str, cwd: Path) -> Dict[str, object]:
         ln.strip() for ln in lines
         if "Solving problem" in ln or "SAT proof finished" in ln or "ERROR:" in ln
     ]
-    vars_m = re.search(r"Solving problem with (\d+) variables and (\d+) clauses", out)
-    n_vars = int(vars_m.group(1)) if vars_m else 0
-    n_clauses = int(vars_m.group(2)) if vars_m else 0
+    vars_all = re.findall(r"Solving problem with (\d+) variables and (\d+) clauses", out)
+    n_vars = sum(int(v) for v, _ in vars_all)
+    n_clauses = sum(int(c) for _, c in vars_all)
     tail_lines = [
         ln.strip() for ln in lines[-20:]
         if ln.strip() and not ln.startswith("End of script") and not ln.startswith("Yosys ")
@@ -113,6 +113,9 @@ def main() -> int:
     v01 = args.v01_src
     stub = formal_dir / "sram_formal_stub.v"
     fifo_v = v01 / "braavos_fifo.v"
+    be_v = v01 / "braavos_byte_engine.v"
+    crc_v = v01 / "braavos_crc.v"
+    v01blocks_v = formal_dir / "formal_v02_v01blocks.v"
     core_v = rtl / "braavos_v02_barrel_core.v"
     fe_v = rtl / "braavos_v02_pin_fe.v"
     la_v = rtl / "braavos_v02_la_fuzzer.v"
@@ -132,7 +135,7 @@ def main() -> int:
     }
 
     # -------------------------------------------------------------------------
-    # 1. Syntax-verify all 9 formal harnesses with `read_verilog -formal`
+    # 1. Syntax-verify all 13 formal harnesses with `read_verilog -formal`
     # -------------------------------------------------------------------------
     harnesses = [
         ("formal_v02_od_safety", "", [stub, fifo_v, core_v, fe_v, formal_dir / "formal_v02_od_safety.v"]),
@@ -144,6 +147,10 @@ def main() -> int:
         ("formal_v02_ext2_dma", "", [ext2_v, formal_dir / "formal_v02_ext2_dma.v"]),
         ("formal_v02_ext3_safety", "", [ext3_v, formal_dir / "formal_v02_ext3_safety.v"]),
         ("formal_v02_pair_safety", "", [pair_v, formal_dir / "formal_v02_pair_safety.v"]),
+        ("formal_v02_fifo_safety", "", [fifo_v, be_v, crc_v, v01blocks_v]),
+        ("formal_v02_byte_engine_safety", "", [fifo_v, be_v, crc_v, v01blocks_v]),
+        ("formal_v02_crc_safety", "", [fifo_v, be_v, crc_v, v01blocks_v]),
+        ("formal_v02_crc_byte_feed", "", [fifo_v, be_v, crc_v, v01blocks_v]),
     ]
     if not only_set:
         for name, extra, files in harnesses:
@@ -669,23 +676,249 @@ def main() -> int:
         p11c_pair_bmc,
     )
 
+    # -------------------------------------------------------------------------
+    # Proof 12: Inherited v0.1 Mid-Plane FIFO (braavos_fifo.v)
+    # -------------------------------------------------------------------------
+    p12a_fifo_bounds = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_fifo_safety; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 assum_level_le4 1 "
+        "-prove prop_level_le4 1 -prove prop_flags_exact 1 "
+        "-prove prop_rst_clean 1 -prove prop_no_overflow 1 -prove prop_no_underflow 1"
+    )
+    run_proof(
+        "proof12a_fifo_bounds_flags_unbounded",
+        "Proof 12: Inherited v0.1 FIFO Safety",
+        "UNBOUNDED inductive 1-step (all reachable states cnt<=4, arbitrary push/pop/wdata/rst): level<=4 closure, empty==(level==0), full==(level==4), clean rst, no overflow when full&&!pop, no underflow when empty&&!push",
+        "Yosys MiniSAT unbounded inductive 1-step proof on formal_v02_fifo_safety",
+        p12a_fifo_bounds,
+    )
+
+    p12b_fifo_simul = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_fifo_safety; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 assum_level_le4 1 "
+        "-prove prop_simul_mid_inv 1 -prove prop_simul_full_dec 1 -prove prop_simul_empty_inc 1"
+    )
+    run_proof(
+        "proof12b_fifo_simul_pushpop_unbounded",
+        "Proof 12: Inherited v0.1 FIFO Safety",
+        "UNBOUNDED (all reachable states cnt<=4): simultaneous push&&pop preserves level when 0<level<4, cleanly decrements to 3 at full (no overflow), and cleanly increments to 1 at empty (no underflow)",
+        "Yosys MiniSAT unbounded 1-step transition proof on formal_v02_fifo_safety",
+        p12b_fifo_simul,
+    )
+
+    p12c_fifo_bmc = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_fifo_safety; proc; flatten; memory; opt; "
+        f"sat -verify -seq 12 -set-init-zero -set-at 1 rst 1 {rst_12} -prove-skip 1 "
+        "-prove prop_level_le4 1 -prove prop_flags_exact 1 "
+        "-prove prop_ref_cnt_eq 1 -prove prop_ref_flags_eq 1 -prove prop_ref_data_eq 1"
+    )
+    run_proof(
+        "proof12c_fifo_ordering_bmc12",
+        "Proof 12: Inherited v0.1 FIFO Safety",
+        "Sequential BMC depth=12 over arbitrary symbolic push/pop/simultaneous push+pop & 16-bit wdata sequences: strict FWFT FIFO data-integrity and ordering equivalence against formal reference shadow shift-queue (zero dropped, duplicated, or reordered words)",
+        "Yosys MiniSAT sequential BMC depth=12 on formal_v02_fifo_safety",
+        p12c_fifo_bmc,
+    )
+
+    # -------------------------------------------------------------------------
+    # Proof 13: Inherited v0.1 Byte-Engine (braavos_byte_engine.v)
+    # -------------------------------------------------------------------------
+    set_r_snaps = " ".join(f"-set-at 1 u_be.r[{k}] sym_r{k}" for k in range(1, 8))
+    prove_r_snaps = " ".join(f"-prove u_be.r[{k}] snap_r{k}" for k in range(1, 8))
+    p13a_be_r0 = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_byte_engine_safety; proc; flatten; memory_map; opt; "
+        "sat -verify -seq 1 -set-at 1 u_be.rd 3'd0 -prove u_be.vd 16'd0; "
+        "sat -verify -seq 1 -set-at 1 u_be.rs 3'd0 -prove u_be.vs 16'd0; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        f"-set-at 1 rst 0 -set-at 1 u_be.state 3'd2 -set-at 1 u_be.rd 3'd0 {set_r_snaps} {prove_r_snaps}; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        f"-set-at 1 rst 0 -set-at 1 u_be.state 3'd4 -set-at 1 u_be.ld_rd 3'd0 {set_r_snaps} {prove_r_snaps}"
+    )
+    run_proof(
+        "proof13a_be_r0_rw_safety_unbounded",
+        "Proof 13: Inherited v0.1 Byte-Engine Safety",
+        "UNBOUNDED (all 2^N states): rd==0 ==> vd==0, rs==0 ==> vs==0, and writing with rd==0 in S_EXEC (ALU/JAL) or ld_rd==0 in S_MWAIT (LD/IN) NEVER corrupts any register r[1..7]",
+        "Yosys MiniSAT unbounded SAT (-seq 1 & 1-step transition) on formal_v02_byte_engine_safety",
+        p13a_be_r0,
+    )
+
+    prove_r_zero = " ".join(f"-prove u_be.r[{k}] 16'd0" for k in range(1, 8))
+    p13b_be_halt_run_rst = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_byte_engine_safety; proc; flatten; memory_map; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd0 -set-at 1 u_be.hlt 1 -set-at 1 run 1 -set-at 1 bus_req 0 "
+        "-prove u_be.state 3'd0 -prove bus_req 0 -prove pc_o prev_pc -prove u_be.hlt 1 -prove halted 0; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd0 -set-at 1 run 0 -set-at 1 bus_req 0 "
+        "-prove u_be.state 3'd0 -prove bus_req 0 -prove pc_o prev_pc -prove u_be.hlt 0 -prove halted 0; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 1 "
+        f"-prove u_be.state 3'd0 -prove pc_o 9'd0 -prove bus_req 0 -prove u_be.hlt 0 -prove halted 0 {prove_r_zero}"
+    )
+    run_proof(
+        "proof13b_be_halt_run_rst_unbounded",
+        "Proof 13: Inherited v0.1 Byte-Engine Safety",
+        "UNBOUNDED (all 2^N states): HALT quiescence (hlt==1 && run==1 && !bus_req keeps bus_req==0 & pc frozen), !run quiescence in S_FETCH (clears hlt, keeps bus_req==0 & pc frozen), and rst returns cleanly to S_FETCH, pc=0, bus_req=0, hlt=0, r[1..7]=0",
+        "Yosys MiniSAT unbounded 1-step transition proofs on formal_v02_byte_engine_safety",
+        p13b_be_halt_run_rst,
+    )
+
+    p13c_be_addr = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_byte_engine_safety; proc; flatten; memory_map; opt; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd2 -set-at 1 u_be.op 4'd6 -set-at 1 u_be.i8 sym_i8 "
+        "-prove bus_req 1 -prove bus_we 0 -prove bus_addr snap_csr_addr -prove prop_csr_window_addr 1 -prove u_be.state 3'd3; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd2 -set-at 1 u_be.op 4'd7 -set-at 1 u_be.i8 sym_i8 -set-at 1 u_be.vd sym_vd "
+        "-prove bus_req 1 -prove bus_we 1 -prove bus_addr snap_csr_addr -prove prop_csr_window_addr 1 -prove bus_wdata snap_vd -prove u_be.state 3'd3; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd2 -set-at 1 u_be.op 4'd4 -set-at 1 u_be.vs sym_vs -set-at 1 u_be.s6 sym_s6 "
+        "-prove bus_req 1 -prove bus_we 0 -prove bus_addr snap_ldst_addr -prove u_be.state 3'd3; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd2 -set-at 1 u_be.op 4'd5 -set-at 1 u_be.vs sym_vs -set-at 1 u_be.s6 sym_s6 -set-at 1 u_be.vd sym_vd "
+        "-prove bus_req 1 -prove bus_we 1 -prove bus_addr snap_ldst_addr -prove bus_wdata snap_vd -prove u_be.state 3'd3; "
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 rst 0 -set-at 1 u_be.state 3'd0 -set-at 1 run 1 -set-at 1 u_be.hlt 0 -set-at 1 bus_req 0 "
+        "-prove bus_req 1 -prove bus_we 0 -prove bus_addr snap_fetch_addr"
+    )
+    run_proof(
+        "proof13c_be_bus_addr_windows_unbounded",
+        "Proof 13: Inherited v0.1 Byte-Engine Safety",
+        "UNBOUNDED (all 2^N states): IN/OUT bus_addr strictly within CSR window 16'h8000..16'h80FF ({8'h80, i8}), LD/ST bus_addr exact vs+s6 with transition to S_MEM (and bus_wdata==vd on ST/OUT), and FETCH bus_addr exact {7'd0, pc} in SRAM window 16'h0000..16'h01FF",
+        "Yosys MiniSAT unbounded 1-step transition proofs on formal_v02_byte_engine_safety",
+        p13c_be_addr,
+    )
+
+    p13d_be_bmc = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_byte_engine_safety; proc; flatten; memory_map; opt; "
+        f"sat -verify -seq 12 -set-init-zero -set-at 1 rst 1 {rst_12} -prove-skip 1 "
+        "-prove prop_rst_clean 1 -prove prop_halted_1cyc 1 "
+        "-prove prop_no_req_while_halted 1 -prove prop_gnt_drops_req 1 -prove prop_no_bus_and_halted 1"
+    )
+    run_proof(
+        "proof13d_be_symbolic_stream_bmc12",
+        "Proof 13: Inherited v0.1 Byte-Engine Safety",
+        "Sequential BMC depth=12 over arbitrary symbolic instructions, run, bus_gnt, bus_rvalid, & events: clean reset, bus_req handshake drops cleanly on bus_gnt, halted is strictly a 1-cycle pulse, zero bus_req emitted while halted, and PC stays frozen while halted",
+        "Yosys MiniSAT sequential BMC depth=12 on formal_v02_byte_engine_safety",
+        p13d_be_bmc,
+    )
+
+    # -------------------------------------------------------------------------
+    # Proof 14: Inherited v0.1 Programmable CRC-1..32 Unit (braavos_crc.v)
+    # -------------------------------------------------------------------------
+    p14a_crc_unbounded = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_crc_safety; proc; flatten; memory; opt; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 1 "
+        "-prove u_crc.cfg 11'd0 -prove u_crc.poly 32'd0 -prove u_crc.init 32'd0 -prove u_crc.crc 32'd0 "
+        "-prove u_crc.feed_sr 8'd0 -prove u_crc.feed_cnt 4'd0 -prove u_crc.tap_v 0 -prove u_crc.tap_ini 0; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 0 -set-at 1 u_crc.tap_en 0 "
+        "-prove u_crc.tap_v 0 -prove u_crc.tap_ini 0; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 u_crc.feed_cnt 4'd0 "
+        "-prove u_crc.feed_cnt 4'd0; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 u_crc.tap_v 1 -set-at 1 u_crc.feed_cnt 4'd5 "
+        "-prove u_crc.feed_cnt 4'd5; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 ref_cfg u_crc.cfg -set-at 1 u_crc.tap_ini 1 "
+        "-prove prop_dut_val_masked 1; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 ref_cfg u_crc.cfg -set-at 1 u_crc.tap_ini 0 -set-at 1 u_crc.tap_v 1 "
+        "-prove prop_dut_val_masked 1; "
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 0 -set-at 1 csr_we 0 -set-at 1 ref_cfg u_crc.cfg -set-at 1 u_crc.tap_ini 0 -set-at 1 u_crc.feed_go 1 "
+        "-prove prop_dut_val_masked 1"
+    )
+    run_proof(
+        "proof14a_crc_reset_mask_tap_unbounded",
+        "Proof 14: Inherited v0.1 CRC-1..32 Safety",
+        "UNBOUNDED (all 2^N states & all 32 CRC widths 1..32, normal & reflected): clean reset, tap_en==0 gates tap_v/tap_ini, feed_cnt never underflows from 0, tap_v has strict priority over byte-feed, and tap_ini/tap_v/feed_go ALWAYS zero all bits above configured CRC width",
+        "Yosys MiniSAT unbounded 1-step transition proofs on formal_v02_crc_safety",
+        p14a_crc_unbounded,
+    )
+
+    p14b_crc_induct = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_crc_safety; proc; flatten; memory; opt; "
+        # Base case: rst=1 establishes exact DUT == Golden Reference equality
+        "sat -verify -seq 2 -prove-skip 1 -set-at 1 rst 1 "
+        "-prove u_crc.cfg ref_cfg -prove u_crc.poly ref_poly -prove u_crc.init ref_init "
+        "-prove u_crc.crc ref_crc -prove u_crc.feed_sr ref_feed_sr -prove u_crc.feed_cnt ref_feed_cnt "
+        "-prove u_crc.tap_v ref_tap_v -prove u_crc.tap_bit ref_tap_bit -prove u_crc.tap_ini ref_tap_ini "
+        "-prove prop_csr_rdata_eq 1 -prove prop_rst_clean 1; "
+        # Inductive step: assuming DUT == Golden Reference at cycle t, proves DUT == Golden Reference
+        # at cycle t+1 for ALL 32 widths, ALL 2^32 polys, ALL 2^32 seeds, normal & reflected, arbitrary CSR & taps
+        "sat -verify -seq 2 -prove-skip 1 "
+        "-set-at 1 u_crc.cfg ref_cfg -set-at 1 u_crc.poly ref_poly -set-at 1 u_crc.init ref_init "
+        "-set-at 1 u_crc.crc ref_crc -set-at 1 u_crc.feed_sr ref_feed_sr -set-at 1 u_crc.feed_cnt ref_feed_cnt "
+        "-set-at 1 u_crc.tap_v ref_tap_v -set-at 1 u_crc.tap_bit ref_tap_bit -set-at 1 u_crc.tap_ini ref_tap_ini "
+        "-prove u_crc.cfg ref_cfg -prove u_crc.poly ref_poly -prove u_crc.init ref_init "
+        "-prove u_crc.crc ref_crc -prove u_crc.feed_sr ref_feed_sr -prove u_crc.feed_cnt ref_feed_cnt "
+        "-prove u_crc.tap_v ref_tap_v -prove u_crc.tap_bit ref_tap_bit -prove u_crc.tap_ini ref_tap_ini "
+        "-prove prop_csr_rdata_eq 1"
+    )
+    run_proof(
+        "proof14b_crc_step_induct_unbounded",
+        "Proof 14: Inherited v0.1 CRC-1..32 Safety",
+        "UNBOUNDED mathematical induction (base + step for ALL t >= 0, ALL 32 widths 1..32, ALL 2^32 polynomials, ALL 2^32 seeds, normal & reflected, arbitrary CSR writes/reads & tx/rx taps): bit-exact equivalence between braavos_crc and independent combinational reference CRC model across all state registers and all 8 CSR addresses",
+        "Yosys MiniSAT unbounded mathematical induction (base + 1-step) on formal_v02_crc_safety",
+        p14b_crc_induct,
+    )
+
+    p14c_crc_byte = (
+        f"read_verilog {fifo_v} {be_v} {crc_v} {v01blocks_v}; "
+        "hierarchy -check -top formal_v02_crc_byte_feed; proc; flatten; memory; opt; "
+        # IEEE 802.3 CRC-32 (width=32, reflected=1, lsb_first=1, poly=0xEDB88320) over ALL 2^32 seeds x 256 bytes
+        f"sat -verify -seq 16 -set-init-zero -set-at 1 rst 1 {rst_16} -prove-skip 1 "
+        "-set-at 1 sym_wm1 5'd31 -set-at 1 sym_reflect 1 -set-at 1 sym_lsb_first 1 -set-at 1 sym_poly 32'hEDB88320 "
+        "-prove prop_byte_feed_exact 1; "
+        # CRC-16-CCITT (width=16, reflected=0, lsb_first=0, poly=0x00001021) over ALL 2^32 seeds x 256 bytes
+        f"sat -verify -seq 16 -set-init-zero -set-at 1 rst 1 {rst_16} -prove-skip 1 "
+        "-set-at 1 sym_wm1 5'd15 -set-at 1 sym_reflect 0 -set-at 1 sym_lsb_first 0 -set-at 1 sym_poly 32'h00001021 "
+        "-prove prop_byte_feed_exact 1; "
+        # CRC-8 ATM/SMBus (width=8, reflected=0, lsb_first=0, poly=0x00000007) over ALL 2^32 seeds x 256 bytes
+        f"sat -verify -seq 16 -set-init-zero -set-at 1 rst 1 {rst_16} -prove-skip 1 "
+        "-set-at 1 sym_wm1 5'd7 -set-at 1 sym_reflect 0 -set-at 1 sym_lsb_first 0 -set-at 1 sym_poly 32'h00000007 "
+        "-prove prop_byte_feed_exact 1"
+    )
+    run_proof(
+        "proof14c_crc_byte_feed_std_bmc16",
+        "Proof 14: Inherited v0.1 CRC-1..32 Safety",
+        "Sequential BMC depth=16 for IEEE 802.3 CRC-32 (0xEDB88320 refl/LSB), CRC-16-CCITT (0x1021 norm/MSB), & CRC-8 (0x07 norm/MSB) over ALL 2^32 symbolic seeds x ALL 256 bytes: 8-clock FEED holds busy==1 for exact 8 cycles, clears busy==0 on cycle 9, and matches 8-step unrolled combinational CRC-byte reference bit-for-bit",
+        "Yosys MiniSAT sequential BMC depth=16 on formal_v02_crc_byte_feed",
+        p14c_crc_byte,
+    )
+
     # Summary statistics
     all_proofs = list(results["sat_proofs"].values())
     n_total = len(all_proofs)
     n_proven = sum(1 for p in all_proofs if p["proven"])
     n_syn = len(results["syntax_checks"])
     n_syn_ok = sum(1 for s in results["syntax_checks"].values() if s["ok"])
+    total_vars = sum(int(p["sat_vars"]) for p in all_proofs)
+    total_clauses = sum(int(p["sat_clauses"]) for p in all_proofs)
     results["summary"] = {
         "syntax_passed": n_syn_ok,
         "syntax_total": n_syn,
         "proofs_proven": n_proven,
         "proofs_total": n_total,
+        "total_sat_vars": total_vars,
+        "total_sat_clauses": total_clauses,
         "all_qed": (n_proven == n_total and n_total > 0 and n_syn_ok == n_syn),
     }
 
     args.json_out.parent.mkdir(parents=True, exist_ok=True)
     args.json_out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-    print(f"\nFormal Summary: syntax {n_syn_ok}/{n_syn} PASS, SAT proofs {n_proven}/{n_total} Q.E.D.")
+    print(
+        f"\nFormal Summary: syntax {n_syn_ok}/{n_syn} PASS, "
+        f"SAT proofs {n_proven}/{n_total} Q.E.D. "
+        f"(total vars={total_vars:,}, clauses={total_clauses:,})"
+    )
     return 0 if results["summary"]["all_qed"] else 1
 
 

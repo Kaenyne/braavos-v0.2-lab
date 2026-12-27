@@ -1,0 +1,95 @@
+{
+  "suite": "BRAAVOS v0.2 Wave 9 Track A \u2014 Compiler v2 Differential Fuzzer (Live RTL)",
+  "valid_total": 120,
+  "valid_passed": 120,
+  "valid_failed": 0,
+  "negative_programs": {
+    "total": 40,
+    "passed": 40,
+    "failed": 0,
+    "failures": []
+  },
+  "by_family": {
+    "V2-A": {
+      "total": 36,
+      "passed": 36,
+      "failed": 0
+    },
+    "V2-B": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0
+    },
+    "V2-C": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0
+    },
+    "V2-D": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0
+    },
+    "V2-E": {
+      "total": 24,
+      "passed": 24,
+      "failed": 0
+    }
+  },
+  "total_micro_ops": 1226,
+  "total_vliw_words": 987,
+  "avg_packing_ratio": 1.242,
+  "wall_time_s": 104.79,
+  "bugs_discovered_and_fixed": [
+    {
+      "id": "BUG-9A-01",
+      "file": "v02/compiler/scheduler.py",
+      "summary": "solve_tdm_wheel failed on feasible Pareto-tradeoff asymmetric TDM wheels (L=6,8) because _generate_synthesized_wheel_candidates ignored explicit max_d_max constraints",
+      "triggers": [
+        "v2_e_04",
+        "v2_e_06",
+        "v2_e_17",
+        "v2_e_18",
+        "v2_e_20"
+      ]
+    },
+    {
+      "id": "BUG-9A-02",
+      "file": "v02/compiler/scheduler.py",
+      "summary": "Static repeat wrapping dynamic `repeat <counter>` crashed with ResourceError during speculative FLOW_RPT dry-run instead of falling back to Y register loop",
+      "triggers": [
+        "v2_a_08",
+        "v2_a_09"
+      ]
+    },
+    {
+      "id": "BUG-9A-03",
+      "file": "v02/compiler/scheduler.py",
+      "summary": "Long div=0 delay (>24 slots) silently fell back to register X and clobbered live user counter when both X and Y were reserved instead of raising ResourceError",
+      "triggers": [
+        "v2_neg_23"
+      ]
+    },
+    {
+      "id": "BUG-9A-04",
+      "file": "v02/compiler/scheduler.py",
+      "summary": "Externally observable FIFO ops (RX_PUSH, TX_PULL) were packed into stalling wait bundles (e.g., push; wait_event;), suppressing commit until un-stall",
+      "triggers": [
+        "v2_c_16",
+        "v2_c_17",
+        "v2_c_18",
+        "v2_c_19"
+      ]
+    },
+    {
+      "id": "BUG-9A-05",
+      "file": "v02/compiler/scheduler.py",
+      "summary": "Stage-3 peephole DCE deleted unreachable dead FLOW_RPT headers after break/halt while leaking their orphaned dead FLOW_RPT body bundles into IMEM",
+      "triggers": [
+        "v2_a_24",
+        "v2_a_25"
+      ]
+    }
+  ],
+  "failures": []
+}

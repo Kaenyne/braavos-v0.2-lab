@@ -29,12 +29,14 @@ cores inside `iverilog` + `cocotb`:
 from __future__ import annotations
 
 import os
+import random
 import sys
 import zlib
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
+from cocotb.handle import Force, HierarchyObject, Release
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 
 _TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 _V02_DIR = os.path.dirname(_TEST_DIR)
@@ -217,14 +219,130 @@ def _init_tb_inputs(dut, mode: int = MODE_IDLE):
 
 
 _clock_task = None
+_powered_up = False
+
+
+async def _power_up(dut):
+    """Gate-level only: start every BRAAVOS flop (and any latch) at a deterministic 0/1.
+
+    Walks ONLY `dut.user_project` (never touching the third-party MIT Verilog IP cores)
+    and supports both IHP PDK standard-cell flops (`_dfrb`, `_dfbb`, `_dfq`, `_dlh`)
+    and Yosys generic gate-level flops (`$_DFF*`, `$_DFFE*`, `$_SDFF*`, `$_ADFF*`,
+    `$_DLATCH*`). Matches v0.1/v0.2 `POWERUP_SEED` (default 1) so gates cannot stall
+    on reconvergent X-propagation during synchronous reset.
+    """
+    seed = int(os.environ.get("POWERUP_SEED", "1"))
+    rng = random.Random(seed)
+    cells = [c for c in dut.user_project if isinstance(c, HierarchyObject)]
+
+    def _find_q(cell):
+        if hasattr(cell, "Q"):
+            return cell.Q
+        for sub in cell:
+            if sub._name == "Q":
+                return sub
+        return None
+
+    pdk_flops = [
+        q
+        for c in cells
+        if ("_dfrb" in c._def_name or "_dfbb" in c._def_name or "_dfq" in c._def_name)
+        for q in (_find_q(c),)
+        if q is not None
+    ]
+    pdk_latches = [
+        q
+        for c in cells
+        if "_dlh" in c._def_name
+        for q in (_find_q(c),)
+        if q is not None
+    ]
+
+    yosys_flops = []
+    yosys_latches = []
+    if not pdk_flops:
+        yosys_flops = [
+            q
+            for c in cells
+            if (
+                "$_DFF" in c._def_name
+                or "$_SDFF" in c._def_name
+                or "$_ADFF" in c._def_name
+            )
+            for q in (_find_q(c),)
+            if q is not None
+        ]
+        yosys_latches = [
+            q
+            for c in cells
+            if "$_DLATCH" in c._def_name
+            for q in (_find_q(c),)
+            if q is not None
+        ]
+
+    flops = pdk_flops or yosys_flops
+    latches = pdk_latches or yosys_latches
+    assert flops, "no flops found in dut.user_project gate-level netlist"
+
+    # If a custom cell library (e.g. cells_randinit.v) already initialized every Yosys
+    # flop to a clean 0/1 at t=0 via +POWERUP_SEED, preserve that initialization.
+    if yosys_flops and all(str(q.value) in ("0", "1") for q in yosys_flops[:64]):
+        dut._log.info(
+            f"power-up: {len(yosys_flops)} Yosys flops pre-initialized by cell library (POWERUP_SEED={seed})"
+        )
+        return
+
+    if yosys_flops:
+        # Yosys simcells.v models `Q` as `output reg Q`; direct deposit sets power-up
+        # state cleanly in Icarus Verilog without Force/Release net-reversion artifacts.
+        for q in yosys_flops + yosys_latches:
+            q.value = rng.getrandbits(1)
+        await ClockCycles(dut.clk, 2, FallingEdge)
+        dut._log.info(
+            f"power-up (Yosys, POWERUP_SEED={seed}): {len(yosys_flops)} flops and "
+            f"{len(yosys_latches)} latches randomized"
+        )
+        return
+
+    # IHP PDK stdcells drive `Q` from a UDP primitive: Force -> 2 falling edges -> Release.
+    for q in pdk_flops + pdk_latches:
+        q.value = Force(rng.getrandbits(1))
+    await ClockCycles(dut.clk, 2, FallingEdge)
+    for q in pdk_flops:
+        q.value = Release()
+    if pdk_latches:
+        await ClockCycles(dut.clk, 6, FallingEdge)
+        for q in pdk_latches:
+            q.value = Release()
+    dut._log.info(
+        f"power-up (PDK, POWERUP_SEED={seed}): {len(pdk_flops)} flops and {len(pdk_latches)} latches randomized"
+    )
+
+
+async def wait_threads_halted(
+    host: V02Host, dut, thread_mask: int, max_polls: int = 40, poll_gap: int = 20
+) -> int:
+    """Poll external Host SPI CSR `G_CTRL` until all threads in `thread_mask` halt."""
+    g_ctrl = thread_mask
+    for _ in range(max_polls):
+        g_ctrl = await host.read(D.csr_addr(D.G_CTRL))
+        if (g_ctrl & thread_mask) == 0:
+            return g_ctrl
+        await ClockCycles(dut.clk, poll_gap)
+    raise AssertionError(
+        f"Timed out waiting for threads mask 0x{thread_mask:X} to halt (G_CTRL=0x{g_ctrl:04X})"
+    )
 
 
 async def reset_interop(dut, mode: int, period_ns: float = 16.668) -> V02Host:
-    global _clock_task
+    global _clock_task, _powered_up
     if _clock_task is None or _clock_task.done():
         _clock_task = cocotb.start_soon(Clock(dut.clk, period_ns, unit="ns").start())
     _init_tb_inputs(dut, mode=mode)
     dut.rst_n.value = 0
+    if os.environ.get("GATES") == "yes" and not _powered_up:
+        _powered_up = True
+        await _power_up(dut)
     await ClockCycles(dut.clk, 12)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 6)
@@ -740,10 +858,7 @@ async def test_02_i2c_forencich_open_drain_bidirectional(dut):
     cap_task = cocotb.start_soon(capture_i2cs_write(len(wr_payload)))
     await host.write(D.csr_addr(D.G_CTRL), 0x0001)
     await cap_task
-    for _ in range(3000):
-        await RisingEdge(dut.clk)
-        if (int(dut.user_project.t_running.value) & 0x1) == 0:
-            break
+    await wait_threads_halted(host, dut, 0x1)
 
     assert int(dut.i2c_od_viol_cnt.value) == 0, f"Part A1 OD violation: {int(dut.i2c_od_viol_cnt.value)}"
     assert slave_rx == wr_payload, f"Part A1 Forencich i2c_slave RX mismatch: exp {wr_payload}, got {slave_rx}"
@@ -796,12 +911,17 @@ async def test_02_i2c_forencich_open_drain_bidirectional(dut):
             else:
                 dut.i2cs_s_axis_tvalid.value = 0
 
-            if (int(dut.user_project.t_running.value) & 0x1) == 0 and tx_idx >= len(rd_from_slave):
+            if (
+                tx_idx >= len(rd_from_slave)
+                and int(dut.i2cs_bus_active.value) == 0
+                and int(dut.i2cs_busy.value) == 0
+            ):
                 break
 
     svc_task = cocotb.start_soon(service_i2cs_rs_read())
     await host.write(D.csr_addr(D.G_CTRL), 0x0001)
     await svc_task
+    await wait_threads_halted(host, dut, 0x1)
     await ClockCycles(dut.clk, 40)
 
     got_read_bytes = [await host.read(D.thr_csr(0, D.T_RXDATA)) for _ in range(len(rd_from_slave))]
@@ -822,10 +942,7 @@ async def test_02_i2c_forencich_open_drain_bidirectional(dut):
     await host.write(D.thr_csr(0, D.T_TXDATA), (0x51 << 1) | 0)  # Mismatch (slave is 0x50)
     await host.write(D.thr_csr(0, D.T_TXDATA), 0xFF)             # Must NOT be transmitted
     await host.write(D.csr_addr(D.G_CTRL), 0x0001)
-    for _ in range(5000):
-        await RisingEdge(dut.clk)
-        if (int(dut.user_project.t_running.value) & 0x1) == 0:
-            break
+    await wait_threads_halted(host, dut, 0x1)
     nack_val = await host.read(D.thr_csr(0, D.T_RXDATA))
     t0_lvls = await host.read(D.thr_csr(0, D.T_TXDATA))
     assert nack_val == 1, f"Part A3 expected NACK=1 from Forencich i2c_slave for addr 0x51, got {nack_val}"
@@ -1175,11 +1292,8 @@ async def test_05_concurrent_multicore_interop(dut):
     got_spi_ip, spi_ts = await spi_task
     await i2c_rx_task
 
-    # Wait for I2C controller (T2) and SPI slave (T3) to halt cleanly
-    for _ in range(5000):
-        await RisingEdge(dut.clk)
-        if (int(dut.user_project.t_running.value) & 0xC) == 0:
-            break
+    # Wait for I2C controller (T2) and SPI slave (T3) to halt cleanly via Host SPI CSR G_CTRL
+    await wait_threads_halted(host, dut, 0xC)
     await ClockCycles(dut.clk, 60)
 
     got_uart_brv = [await host.read(D.thr_csr(1, D.T_RXDATA)) for _ in range(len(uart_ip_tx))]

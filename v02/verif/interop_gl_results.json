@@ -1,0 +1,157 @@
+{
+  "target": "tt_um_lucasew0_braavos_v02 (BRAAVOS v0.3 — Third-Party MIT Verilog IP Interoperability Suite: RTL & Flat Gate-Level)",
+  "simulator": "Icarus Verilog 12.0 + cocotb 2.1.0",
+  "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+  "third_party_ips": [
+    "alexforencich/verilog-uart (uart.v, uart_tx.v, uart_rx.v — MIT)",
+    "alexforencich/verilog-i2c (i2c_master.v, i2c_slave.v — MIT)",
+    "nandland/spi-master (SPI_Master.v, SPI_Master_With_Single_CS.v — MIT)",
+    "alexforencich/verilog-ethernet (axis_gmii_rx.v, lfsr.v — MIT)"
+  ],
+  "internal_dut_probes": 0,
+  "rtl_run": {
+    "command": "make -C v02/test -f Makefile.interop WAVES=0",
+    "sim_build": "sim_build/interop_rtl",
+    "passed": true,
+    "tests_passed": 5,
+    "tests_total": 5,
+    "wall_elapsed_s": 32.35,
+    "sim_real_time_s": 30.87,
+    "total_sim_time_ns": 5802547.50,
+    "tests": [
+      {
+        "name": "test_01_uart_forencich_full_duplex",
+        "status": "PASS",
+        "sim_time_ns": 1170443.63,
+        "real_time_s": 6.67,
+        "notes": "115200, 500000, 1500000 baud full-duplex; frame_err=0, overrun_err=0, contention=0"
+      },
+      {
+        "name": "test_02_i2c_forencich_open_drain_bidirectional",
+        "status": "PASS",
+        "sim_time_ns": 1620679.64,
+        "real_time_s": 8.99,
+        "notes": "0 OD violations; WR + WR+RS+RD w/ 160-clk slave SCL stretch + NACK abort; i2c_master->BRAAVOS Target 1-cyc TCAM ACK + mismatch NACK"
+      },
+      {
+        "name": "test_03_spi_nandland_modes_0_to_3",
+        "status": "PASS",
+        "sim_time_ns": 875336.69,
+        "real_time_s": 4.24,
+        "notes": "All 4 CPOL/CPHA modes (0..3) full-duplex multi-byte; contention=0"
+      },
+      {
+        "name": "test_04_ethernet_forencich_mac_fcs_and_fault",
+        "status": "PASS",
+        "sim_time_ns": 1419963.59,
+        "real_time_s": 7.29,
+        "notes": "76B 10BASE-T frame (7B Pre + SFD + 64B Payload + 4B Live HW FCS=0x29DC83EE); 0 diff viol; 1-bit payload & FCS faults rejected"
+      },
+      {
+        "name": "test_05_concurrent_multicore_interop",
+        "status": "PASS",
+        "sim_time_ns": 716123.95,
+        "real_time_s": 3.67,
+        "notes": "Simultaneous Forencich UART + Forencich I2C + Nandland SPI; 0 OD viol, 0 contention, 0 UART err; 3-way wire overlap=861 clks (I2C=30130..36450, UART=30543..31743, SPI=30435..31404)"
+      }
+    ]
+  },
+  "gl_run": {
+    "command": "make -C v02/test -f Makefile.interop GATES=yes GL_NETLIST=<flat_yosys_gl.v> POWERUP_SEED=42 WAVES=0",
+    "sim_build": "sim_build/interop_gl",
+    "cell_library": "/usr/share/yosys/simcells.v",
+    "pdk_ready": true,
+    "pdk_notes": "Makefile.interop and _power_up() also support routed IHP PDK netlists (PDK_STDCELL_V=... USE_POWER_PINS=1) with Force/Release on _dfrb/_dfbb/_dfq/_dlh cells inside dut.user_project only.",
+    "synth_elapsed_s": 40.69,
+    "synth_stats": {
+      "total_cells": 28559,
+      "total_flops": 4309,
+      "total_comb_gates": 24246,
+      "total_sram_macros": 4,
+      "flops_by_type": {
+        "$_DFFE_PP_": 1161,
+        "$_DFF_P_": 41,
+        "$_SDFFCE_PN0P_": 1053,
+        "$_SDFFCE_PN1P_": 18,
+        "$_SDFFCE_PP0P_": 32,
+        "$_SDFFE_PP0N_": 41,
+        "$_SDFFE_PP0P_": 1140,
+        "$_SDFFE_PP1P_": 46,
+        "$_SDFF_PP0_": 777
+      },
+      "comb_by_type": {
+        "$_AND_": 6570,
+        "$_MUX_": 3712,
+        "$_NAND_": 8803,
+        "$_NOR_": 893,
+        "$_NOT_": 746,
+        "$_OR_": 2464,
+        "$_XNOR_": 649,
+        "$_XOR_": 409
+      },
+      "sram_macros": {
+        "RM_IHPSG13_1P_512x16_c2_bm_bist": 4
+      }
+    },
+    "powerup_seed": 42,
+    "flops_randomized_per_test": 4309,
+    "latches_randomized_per_test": 0,
+    "execution_mode": "5 independent cold-booted GL shards (each randomizing all 4,309 BRAAVOS flops via POWERUP_SEED=42 before rst_n release, run in parallel across 4 CPU workers)",
+    "passed": true,
+    "tests_passed": 5,
+    "tests_total": 5,
+    "wall_elapsed_s": 370.56,
+    "sum_test_real_time_s": 1323.74,
+    "total_sim_time_ns": 5802647.51,
+    "tests": [
+      {
+        "name": "test_01_uart_forencich_full_duplex",
+        "status": "PASS",
+        "sim_time_ns": 1170476.96,
+        "real_time_s": 292.93,
+        "flops_randomized": 4309,
+        "notes": "115200, 500000, 1500000 baud full-duplex; frame_err=0, overrun_err=0, contention=0"
+      },
+      {
+        "name": "test_02_i2c_forencich_open_drain_bidirectional",
+        "status": "PASS",
+        "sim_time_ns": 1620696.31,
+        "real_time_s": 342.91,
+        "flops_randomized": 4309,
+        "notes": "0 OD violations; WR + WR+RS+RD w/ 160-clk slave SCL stretch + NACK abort; i2c_master->BRAAVOS Target 1-cyc TCAM ACK + mismatch NACK"
+      },
+      {
+        "name": "test_03_spi_nandland_modes_0_to_3",
+        "status": "PASS",
+        "sim_time_ns": 875353.36,
+        "real_time_s": 225.43,
+        "flops_randomized": 4309,
+        "notes": "All 4 CPOL/CPHA modes (0..3) full-duplex multi-byte; contention=0"
+      },
+      {
+        "name": "test_04_ethernet_forencich_mac_fcs_and_fault",
+        "status": "PASS",
+        "sim_time_ns": 1419980.26,
+        "real_time_s": 329.76,
+        "flops_randomized": 4309,
+        "notes": "76B 10BASE-T frame (7B Pre + SFD + 64B Payload + 4B Live HW FCS=0x29DC83EE); 0 diff viol; 1-bit payload & FCS faults rejected"
+      },
+      {
+        "name": "test_05_concurrent_multicore_interop",
+        "status": "PASS",
+        "sim_time_ns": 716140.62,
+        "real_time_s": 132.71,
+        "flops_randomized": 4309,
+        "notes": "Cycle-exact match to RTL: 0 OD viol, 0 contention, 0 UART err; 3-way wire overlap=861 clks (I2C=30130..36450, UART=30543..31743, SPI=30435..31404)"
+      }
+    ]
+  },
+  "summary": {
+    "rtl_passed": "5/5",
+    "gl_passed": "5/5",
+    "cycle_exact_rtl_vs_gl": true,
+    "all_4309_flops_randomized": true,
+    "zero_internal_rtl_probes": true,
+    "all_passed": true
+  }
+}

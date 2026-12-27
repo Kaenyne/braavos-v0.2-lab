@@ -1,12 +1,19 @@
 # Makefile for BRAAVOS Third-Party Open-Source Verilog IP Interoperability Suite
 # Runs unmodified MIT-licensed third-party Verilog protocol IP cores directly
-# against tt_um_lucasew0_braavos_v02 pins in iverilog + cocotb:
-#   make -f Makefile.interop           # Run full interop suite (WAVES=0 recommended for speed)
-#   make -f Makefile.interop WAVES=0   # Fast run without FST waveform dump
+# against tt_um_lucasew0_braavos_v02 pins in iverilog + cocotb (RTL or Gate-Level):
+#   make -f Makefile.interop WAVES=0
+#   make -f Makefile.interop GATES=yes GL_NETLIST=/path/to/flat_gl.v POWERUP_SEED=42 WAVES=0
+#   make -f Makefile.interop GATES=yes GL_NETLIST=/path/to/tt_um_lucasew0_braavos_v02.nl.v \
+#        PDK_STDCELL_V=/path/to/sg13cmos5l_stdcell.v USE_POWER_PINS=1 POWERUP_SEED=42 WAVES=0
 SIM ?= icarus
 FST ?= -fst
 WAVES ?= 0
+GATES ?= no
+POWERUP_SEED ?= 1
+USE_POWER_PINS ?= 0
 TOPLEVEL_LANG ?= verilog
+export POWERUP_SEED
+export GATES
 
 REPO_ROOT  = $(abspath $(CURDIR)/../..)
 V01_SRC    = $(REPO_ROOT)/src
@@ -15,7 +22,7 @@ SRAM_DIR   = $(REPO_ROOT)/test/sram_model
 TP_DIR     = $(CURDIR)/third_party
 
 # Third-party unmodified MIT-licensed Verilog IP cores (compiled before BRAAVOS
-# RTL because verilog-uart and verilog-i2c do not set `default_nettype).
+# RTL / netlist because verilog-uart and verilog-i2c do not set `default_nettype).
 THIRD_PARTY_SOURCES = \
 	$(TP_DIR)/verilog-uart/uart_tx.v \
 	$(TP_DIR)/verilog-uart/uart_rx.v \
@@ -49,7 +56,6 @@ V02_SOURCES = \
 	$(V02_RTL)/braavos_pair.v \
 	$(V02_RTL)/braavos_v02_top.v
 
-SIM_BUILD        = sim_build/interop
 COMPILE_ARGS    += -g2005 -DFUNCTIONAL -DSIM -I$(V02_RTL)
 
 ifeq ($(WAVES),1)
@@ -58,8 +64,57 @@ endif
 
 VERILOG_SOURCES += $(THIRD_PARTY_SOURCES)
 VERILOG_SOURCES += $(SRAM_MODEL)
-VERILOG_SOURCES += $(V01_REUSED) $(V02_SOURCES)
-VERILOG_SOURCES += $(CURDIR)/tb_v02_interop.v
+
+ifneq ($(GATES),yes)
+
+# RTL simulation (isolated build & results path — never touches sim_build/rtl or results.xml)
+SIM_BUILD           ?= sim_build/interop_rtl
+RESULTS_XML         ?= $(SIM_BUILD)/results.xml
+COCOTB_RESULTS_FILE ?= $(RESULTS_XML)
+VERILOG_SOURCES     += $(V01_REUSED) $(V02_SOURCES)
+
+else
+
+# Gate-level simulation supporting BOTH:
+#   (a) Yosys post-synthesis flattened gate-level netlist (uses YOSYS_SIMCELLS or GL_CELL_LIB)
+#   (b) Routed IHP PDK netlist (e.g. tt_um_lucasew0_braavos_v02.nl.v) with PDK_STDCELL_V / PDK_ROOT
+SIM_BUILD           ?= sim_build/interop_gl
+RESULTS_XML         ?= $(SIM_BUILD)/results.xml
+COCOTB_RESULTS_FILE ?= $(RESULTS_XML)
+COMPILE_ARGS        += -DGL_TEST
+ifeq ($(USE_POWER_PINS),1)
+COMPILE_ARGS        += -DUSE_POWER_PINS
+endif
+COCOTB_PLUSARGS     += +POWERUP_SEED=$(POWERUP_SEED)
+
+GL_NETLIST          ?= $(CURDIR)/gate_level_netlist.v
+YOSYS_SIMCELLS      ?= /usr/share/yosys/simcells.v
+PDK                 ?= ihp-sg13cmos5l
+PDK_CELL_PREFIX      = $(patsubst ihp-%,%,$(PDK))
+PDK_LIBS_REF         = $(PDK_ROOT)/$(PDK)/libs.ref
+
+ifneq ($(strip $(PDK_STDCELL_V)),)
+  PDK_UDP_V         ?= $(filter-out $(PDK_STDCELL_V),$(wildcard $(dir $(firstword $(PDK_STDCELL_V)))*_udp.v))
+  VERILOG_SOURCES   += $(PDK_IO_V) $(PDK_UDP_V) $(PDK_STDCELL_V)
+else ifneq ($(strip $(GL_CELL_LIB)),)
+  VERILOG_SOURCES   += $(GL_CELL_LIB)
+else ifneq ($(strip $(PDK_ROOT)),)
+  _PDK_STDCELL_AUTO  = $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_stdcell.v)
+  ifneq ($(strip $(_PDK_STDCELL_AUTO)),)
+    VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_io/verilog/$(PDK_CELL_PREFIX)_io.v)
+    VERILOG_SOURCES += $(wildcard $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL_PREFIX)_udp.v)
+    VERILOG_SOURCES += $(_PDK_STDCELL_AUTO)
+  endif
+  VERILOG_SOURCES   += $(wildcard $(YOSYS_SIMCELLS))
+else
+  VERILOG_SOURCES   += $(YOSYS_SIMCELLS)
+endif
+
+VERILOG_SOURCES     += $(GL_NETLIST)
+
+endif
+
+VERILOG_SOURCES     += $(CURDIR)/tb_v02_interop.v
 
 TOPLEVEL             = tb_v02_interop
 COCOTB_TEST_MODULES ?= test_v02_interop

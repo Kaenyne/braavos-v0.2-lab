@@ -1,0 +1,293 @@
+{
+  "target": "BRAAVOS v0.3 RTL === Gate-Level Formal Equivalence (equiv_make + equiv_simple + equiv_induct)",
+  "mode": "yosys_synth_gl",
+  "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+  "gl_netlist": "yosys_synth_abc_cmos_gates",
+  "cell_libs": [],
+  "modules": [
+    {
+      "module": "braavos_fifo",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 0.29,
+      "equiv_elapsed_s": 0.14,
+      "total_elapsed_s": 0.43,
+      "synth_stats": {
+        "total_cells": 219,
+        "total_flops": 71,
+        "total_comb_gates": 148,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 90,
+      "equiv_cells_proven": 90,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_pair",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 0.22,
+      "equiv_elapsed_s": 0.09,
+      "total_elapsed_s": 0.31,
+      "synth_stats": {
+        "total_cells": 277,
+        "total_flops": 69,
+        "total_comb_gates": 208,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 73,
+      "equiv_cells_proven": 73,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_host_spi",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 1.0,
+      "equiv_elapsed_s": 2.16,
+      "total_elapsed_s": 3.16,
+      "synth_stats": {
+        "total_cells": 688,
+        "total_flops": 114,
+        "total_comb_gates": 574,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 116,
+      "equiv_cells_proven": 116,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_crc",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 1.08,
+      "equiv_elapsed_s": 0.88,
+      "total_elapsed_s": 1.95,
+      "synth_stats": {
+        "total_cells": 1448,
+        "total_flops": 122,
+        "total_comb_gates": 1326,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 138,
+      "equiv_cells_proven": 138,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "ext3_tcam_auto_fuzzer",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 1.05,
+      "equiv_elapsed_s": 0.59,
+      "total_elapsed_s": 1.65,
+      "synth_stats": {
+        "total_cells": 1138,
+        "total_flops": 114,
+        "total_comb_gates": 1024,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 158,
+      "equiv_cells_proven": 158,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "ext1_pin_glitch_filter",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 1.69,
+      "equiv_elapsed_s": 1.15,
+      "total_elapsed_s": 2.84,
+      "synth_stats": {
+        "total_cells": 1864,
+        "total_flops": 185,
+        "total_comb_gates": 1679,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 216,
+      "equiv_cells_proven": 216,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_v02_la_fuzzer",
+      "is_top": false,
+      "sram_blackboxes": 1,
+      "synth_elapsed_s": 2.19,
+      "equiv_elapsed_s": 1.75,
+      "total_elapsed_s": 3.95,
+      "synth_stats": {
+        "total_cells": 1548,
+        "total_flops": 181,
+        "total_comb_gates": 1366,
+        "total_sram_macros": 1
+      },
+      "equiv_cells_total": 284,
+      "equiv_cells_proven": 284,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "ext2_thread_xbar_dma",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 2.91,
+      "equiv_elapsed_s": 3.06,
+      "total_elapsed_s": 5.98,
+      "synth_stats": {
+        "total_cells": 2395,
+        "total_flops": 201,
+        "total_comb_gates": 2194,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 280,
+      "equiv_cells_proven": 280,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_v02_dpll",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 4.09,
+      "equiv_elapsed_s": 12.69,
+      "total_elapsed_s": 16.77,
+      "synth_stats": {
+        "total_cells": 4175,
+        "total_flops": 262,
+        "total_comb_gates": 3913,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 301,
+      "equiv_cells_proven": 301,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_byte_engine",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 2.06,
+      "equiv_elapsed_s": 22.23,
+      "total_elapsed_s": 24.29,
+      "synth_stats": {
+        "total_cells": 2486,
+        "total_flops": 204,
+        "total_comb_gates": 2282,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 199,
+      "equiv_cells_proven": 199,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_v02_pin_fe",
+      "is_top": false,
+      "sram_blackboxes": 0,
+      "synth_elapsed_s": 10.51,
+      "equiv_elapsed_s": 99.64,
+      "total_elapsed_s": 110.16,
+      "synth_stats": {
+        "total_cells": 5673,
+        "total_flops": 810,
+        "total_comb_gates": 4863,
+        "total_sram_macros": 0
+      },
+      "equiv_cells_total": 766,
+      "equiv_cells_proven": 766,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "braavos_v02_barrel_core",
+      "is_top": false,
+      "sram_blackboxes": 2,
+      "synth_elapsed_s": 17.05,
+      "equiv_elapsed_s": 103.73,
+      "total_elapsed_s": 120.78,
+      "synth_stats": {
+        "total_cells": 10596,
+        "total_flops": 1662,
+        "total_comb_gates": 8932,
+        "total_sram_macros": 2
+      },
+      "equiv_cells_total": 2126,
+      "equiv_cells_proven": 2126,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    },
+    {
+      "module": "tt_um_lucasew0_braavos_v02",
+      "is_top": true,
+      "sram_blackboxes": 4,
+      "synth_elapsed_s": 74.46,
+      "equiv_elapsed_s": 475.64,
+      "total_elapsed_s": 550.12,
+      "synth_stats": {
+        "total_cells": 35305,
+        "total_flops": 4306,
+        "total_comb_gates": 30995,
+        "total_sram_macros": 4
+      },
+      "equiv_cells_total": 4658,
+      "equiv_cells_proven": 4658,
+      "equiv_cells_unproven": 0,
+      "proven_pct": 100.0,
+      "proven": true,
+      "rc": 0,
+      "error": ""
+    }
+  ],
+  "summary": {
+    "submodules_proven": 12,
+    "submodules_total": 12,
+    "top_proven": true,
+    "targets_proven": 13,
+    "targets_total": 13,
+    "total_equiv_cells_proven": 9405,
+    "total_equiv_cells_unproven": 0,
+    "total_elapsed_s": 550.13,
+    "all_equivalent": true
+  }
+}

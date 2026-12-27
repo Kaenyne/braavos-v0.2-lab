@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""BRAAVOS v0.2 Track 8E — Compiler Mutation Testing Engine (Sabotaging the Compiler).
+"""BRAAVOS v0.2 Wave 9 Track A — Compiler Mutation Testing Engine (30 Non-Equivalent Mutants).
 
-Injects 20 surgical, realistic bugs across all 5 compiler passes into isolated
-`/tmp/braavos_cmut_*` copies of `v02/compiler/` (NEVER modifying tracked
+Injects 30 surgical, realistic bugs across all 5 compiler passes AND Compiler v2 features
+into isolated `/tmp/braavos_cmut_*` copies of `v02/compiler/` (NEVER modifying tracked
 `v02/compiler/` files in-place) and evaluates our combined verification stack:
 
-  Stage 1 — Fast Static/Unit + Adversarial Negative Suite:
+  Stage 1 — Fast Static/Unit + Adversarial & v2 Negative/Oracle Suite:
             * `v02/compiler/test_compiler_unit.py`
             * `v02/verif/fuzz_compiler_adversarial.py` (44 negative cases + frontend LUT check)
-  Stage 2 — Live RTL Differential Compiler Fuzzer (`iverilog` + `cocotb`):
+            * `v02/verif/fuzz_compiler_v2.py` (40 v2 negative cases + static CSR/fusion/wheel/DCE checks)
+  Stage 2 — Live RTL Differential Compiler Fuzzers (`iverilog` + `cocotb`):
             * Executes compiled binaries from the mutated compiler live on
-              `tt_um_lucasew0_braavos_v02` vs `ref_interp` (targeted adversarial cases
-              covering all 4 families A/B/C/D).
+              `tt_um_lucasew0_braavos_v02` vs `ref_interp` (adversarial families A/B/C/D
+              and Compiler v2 families V2-A/B/C/D/E).
 
-Mutant distribution (20 mutants across all 5 passes):
+Mutant distribution (30 mutants across all 5 passes + Compiler v2 features):
   - Frontend / LUT Synth (3): truth-table flip, polarity inversion, missing precedence
   - IR / Lowering        (4): drop PIN_OUT<->PIN_OE edge, drop TX_PULL/JF_TX_EMPTY edge,
                               break arb_check Lane-0 binding, FLOW_RPT count off-by-one
@@ -24,6 +25,11 @@ Mutant distribution (20 mutants across all 5 passes):
                               off-by-one at_rate/oversample check, CFG min-path vs max-path
   - Backend              (4): VLIW imm_hi bitfield shift corruption, IMEM label offset +1,
                               hardcoded wheel CSR packing, drop dly bitfield
+  - Compiler v2 Features(10): user counter live_regs clobber, dec_jz polarity inversion,
+                              wait_dpll auto-fusion break, DPLL CTRL-before-STEP CSR order,
+                              wait_event bit-9 drop, DMA direction bit inversion,
+                              branch-and-bound d_max cap bypass, Pareto max_d_max wheel drop,
+                              Stage-3 DCE dead-code leak, Stage-4 cross-bundle TX slot clobber
 
 Writes structured results to `v02/verif/mutation_compiler_results.json`.
 """
@@ -66,6 +72,8 @@ class CompilerMutant:
     replace2: Optional[str] = None
     # Fast targeted RTL filter (substring of case_id/family) to run first in Stage 2
     rtl_filter: str = ""
+    # Which Stage-2 RTL fuzzer suite to run: "adversarial" or "v2"
+    rtl_suite: str = "adversarial"
 
 
 MUTANTS: List[CompilerMutant] = [
@@ -305,6 +313,152 @@ MUTANTS: List[CompilerMutant] = [
         replace="            dly=0,",
         rtl_filter="adv_b_02",
     ),
+
+    # =========================================================================
+    # Compiler v2 Features (10 mutants across counters, DPLL, XBAR/DMA, TDM, Peephole)
+    # =========================================================================
+    CompilerMutant(
+        id="M21_V2_CNT_LIVE_REGS",
+        compiler_pass="v2_counters",
+        file="scheduler.py",
+        description="Drop user_counter_regs from init_live_regs (allows compiler repeat/delay loops to clobber user X/Y)",
+        find="    init_live_regs = set(tir.user_counter_regs)",
+        replace="    init_live_regs = set()  # MUTANT: dropped user counter register reservation",
+        rtl_filter="v2_a_08",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M22_V2_CNT_DEC_JZ_INV",
+        compiler_pass="v2_counters",
+        file="ir.py",
+        description="Invert dec_jz branch polarity in _emit_cond_jump (treats dec_jz identically to dec_nz)",
+        find="            want_jnz = (cond.kind == \"dec_nz\" and not eff_neg) or (cond.kind == \"dec_jz\" and eff_neg)",
+        replace="            want_jnz = (cond.kind == \"dec_nz\" and not eff_neg) or (cond.kind == \"dec_jz\" and not eff_neg)",
+        rtl_filter="v2_a_02",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M23_V2_DPLL_NO_FUSE",
+        compiler_pass="v2_dpll",
+        file="ir.py",
+        description="Disable wait_dpll + shift_in <ch>.bit atomic VLIW bundle fusion",
+        find="                if si_pin is not None and si_pin.bank == \"dpll\" and si_pin.index == expected_bit_sel:",
+        replace="                if False and si_pin is not None and si_pin.bank == \"dpll\" and si_pin.index == expected_bit_sel:",
+        rtl_filter="v2_b_00",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M24_V2_DPLL_CSR_ORDER",
+        compiler_pass="v2_dpll",
+        file="ir.py",
+        description="Corrupt DPLL CSR write ordering (writes DPLL_CTRL enable before DPLL_STEP/DPLL_PINS)",
+        find=(
+            "        writes = [\n"
+            "            (base + 1, self.step & 0xFFFF),\n"
+            "            (base + 2, self.pins & 0xFFFF),\n"
+            "        ]\n"
+            "        if self.phase != 0:\n"
+            "            writes.append((base + 3, self.phase & 0xFFFF))\n"
+            "        writes.append((base + 0, self.ctrl & 0xFFFF))"
+        ),
+        replace=(
+            "        writes = [\n"
+            "            (base + 0, self.ctrl & 0xFFFF),\n"
+            "            (base + 1, self.step & 0xFFFF),\n"
+            "            (base + 2, self.pins & 0xFFFF),\n"
+            "        ]\n"
+            "        if self.phase != 0:\n"
+            "            writes.append((base + 3, self.phase & 0xFFFF))"
+        ),
+        rtl_filter="v2_b_00",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M25_V2_XBAR_WAIT_BIT",
+        compiler_pass="v2_xbar_dma",
+        file="ir.py",
+        description="Drop wait-mode bit 9 in WaitEventStmt lowering (lowers wait_event as emit_event)",
+        find=(
+            "            elif isinstance(s, WaitEventStmt):\n"
+            "                cur_ops.append(\n"
+            "                    self._op(\n"
+            "                        slot=\"FLOW\",\n"
+            "                        op=\"FLOW_EVT\",\n"
+            "                        imm=(1 << 9),"
+        ),
+        replace=(
+            "            elif isinstance(s, WaitEventStmt):\n"
+            "                cur_ops.append(\n"
+            "                    self._op(\n"
+            "                        slot=\"FLOW\",\n"
+            "                        op=\"FLOW_EVT\",\n"
+            "                        imm=0,"
+        ),
+        rtl_filter="v2_c_08",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M26_V2_DMA_DIR_BIT",
+        compiler_pass="v2_xbar_dma",
+        file="ir.py",
+        description="Invert Ext2 DMA direction bit in _compile_dmas (swaps sram_to_tx and rx_to_sram)",
+        find="        dir_bit = 0 if dd.direction == \"sram_to_tx\" else 1",
+        replace="        dir_bit = 1 if dd.direction == \"sram_to_tx\" else 0",
+        rtl_filter="v2_c_00",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M27_V2_TDM_DMAX_CAP",
+        compiler_pass="v2_tdm_synth",
+        file="scheduler.py",
+        description="Bypass d_max cap check in branch-and-bound _find_min_dmax_arrangement (accepts violating gaps)",
+        find="                if dx > caps[t] or dm < min_dmin.get(t, 1):",
+        replace="                if False and (dx > caps[t] or dm < min_dmin.get(t, 1)):",
+        find2="        if ideal_dmax[t] > cap:",
+        replace2="        if False and ideal_dmax[t] > cap:",
+        rtl_filter="v2_e_04",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M28_V2_TDM_PARETO_DROP",
+        compiler_pass="v2_tdm_synth",
+        file="scheduler.py",
+        description="Drop Pareto-constrained max_d_max candidate synthesis in solve_tdm_wheel (re-introduces BUG-9A-01)",
+        find="            if max_dmax_t:\n                wt_c = _find_min_dmax_arrangement(counts_t, max_dmax_t)",
+        replace="            if False and max_dmax_t:\n                wt_c = _find_min_dmax_arrangement(counts_t, max_dmax_t)",
+        find2="        if seeded_wheel is not None and not any(w == seeded_wheel for w, _ in candidates):",
+        replace2="        if False and seeded_wheel is not None and not any(w == seeded_wheel for w, _ in candidates):",
+        rtl_filter="v2_e_04",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M29_V2_PEEP_DCE_LEAK",
+        compiler_pass="v2_peephole",
+        file="scheduler.py",
+        description="Disable Stage-3 dead-code elimination after unconditional FLOW_JMP/FLOW_HALT in _peephole_optimize_items",
+        find=(
+            "            elif it.kind == \"bundle\" and it.bundle is not None:\n"
+            "                if dead:\n"
+            "                    continue"
+        ),
+        replace=(
+            "            elif it.kind == \"bundle\" and it.bundle is not None:\n"
+            "                if False and dead:\n"
+            "                    continue"
+        ),
+        rtl_filter="v2_a_24",
+        rtl_suite="v2",
+    ),
+    CompilerMutant(
+        id="M30_V2_PEEP_TX_CLOBBER",
+        compiler_pass="v2_peephole",
+        file="scheduler.py",
+        description="Drop TX slot disjointness check in Stage-4 _can_merge_disjoint_bundles (silently clobbers TX ops)",
+        find="    if prev_b.tx != \"TX_NOP\" and next_b.tx != \"TX_NOP\":\n        return False",
+        replace="    if False and prev_b.tx != \"TX_NOP\" and next_b.tx != \"TX_NOP\":\n        return False",
+        rtl_filter="v2_a_28",
+        rtl_suite="v2",
+    ),
 ]
 
 
@@ -377,7 +531,7 @@ def _create_mutated_sandbox(mutant: CompilerMutant) -> Path:
         os.symlink(_V02_DIR / sub, v02_pkg / sub)
     dst_verif = v02_pkg / "verif"
     dst_verif.mkdir(parents=True)
-    for fname in ("fuzz_compiler_adversarial.py", "test_fuzz_adversarial_rtl.py"):
+    for fname in ("fuzz_compiler_adversarial.py", "test_fuzz_adversarial_rtl.py", "fuzz_compiler_v2.py"):
         shutil.copy2(_VERIF_DIR / fname, dst_verif / fname)
 
     target_file = dst_comp / mutant.file
@@ -539,6 +693,14 @@ if not has_same_cycle:
     print("KILLED_BY=stage1_shift_crc_same_cycle:CRC_TX_detached_from_TX_TSR")
     sys.exit(17)
 
+# 2b. Run 40 Compiler v2 negative cases (infeasible L<=8 wheels, counter exhaustion, peripheral limits)
+from v02.verif.fuzz_compiler_v2 import run_v2_negative_suite
+neg_v2 = run_v2_negative_suite()
+if neg_v2["failed"] > 0:
+    first = neg_v2["failures"][0]
+    print(f"KILLED_BY=stage1_v2_negative:{first['case_id']} ({first['reason']})")
+    sys.exit(18)
+
 print("STAGE1_SURVIVED")
 sys.exit(0)
 """
@@ -561,7 +723,7 @@ def _evaluate_one_mutant(
         env["PYTHONPATH"] = f"{sb}:{_SW_DIR}:{_SPEC_DIR}"
         env["PYTHONDONTWRITEBYTECODE"] = "1"
 
-        # Stage 1: Unit tests + adversarial negative suite + structural compiler checks
+        # Stage 1: Unit tests + adversarial & v2 negative suites + structural compiler checks
         p1 = subprocess.run(
             ["python3", "-c", _STAGE1_DRIVER],
             cwd=sb,
@@ -590,13 +752,19 @@ def _evaluate_one_mutant(
             env2 = env.copy()
             env2["PYGPI_PYTHON_BIN"] = pygpi_bin
             env2["GPI_USERS"] = gpi_users
-            env2["COCOTB_TEST_MODULES"] = "test_fuzz_adversarial_rtl"
             env2["COCOTB_TOPLEVEL"] = "tb_v02"
             env2["COCOTB_RESULTS_FILE"] = str(sb / "results.xml")
             env2["COCOTB_LOG_LEVEL"] = "WARNING"
-            env2["ADV_FUZZ_OUT_JSON"] = str(rtl_out)
-            if mutant.rtl_filter:
-                env2["ADV_FUZZ_FILTER"] = mutant.rtl_filter
+            if mutant.rtl_suite == "v2":
+                env2["COCOTB_TEST_MODULES"] = "fuzz_compiler_v2"
+                env2["V2_FUZZ_OUT_JSON"] = str(rtl_out)
+                if mutant.rtl_filter:
+                    env2["V2_FUZZ_FILTER"] = mutant.rtl_filter
+            else:
+                env2["COCOTB_TEST_MODULES"] = "test_fuzz_adversarial_rtl"
+                env2["ADV_FUZZ_OUT_JSON"] = str(rtl_out)
+                if mutant.rtl_filter:
+                    env2["ADV_FUZZ_FILTER"] = mutant.rtl_filter
             env2["PYTHONPATH"] = f"{sb}:{sb / 'v02' / 'verif'}:{_SW_DIR}:{_SPEC_DIR}"
 
             p2 = subprocess.run(
@@ -689,7 +857,7 @@ def run_compiler_mutation_suite(
     run_rtl_for_all: bool = False,
     json_out: Path = _VERIF_DIR / "mutation_compiler_results.json",
 ) -> Dict[str, Any]:
-    """Run all 20 compiler mutants in parallel isolated `/tmp/braavos_cmut_*` sandboxes."""
+    """Run all 30 compiler mutants in parallel isolated `/tmp/braavos_cmut_*` sandboxes."""
     t0 = time.monotonic()
     _verify_unmutated_baseline()
     shared_tmp = Path(tempfile.mkdtemp(prefix="braavos_cmut_vvp_"))
@@ -734,7 +902,7 @@ def run_compiler_mutation_suite(
             bp["survived"] += 1
 
     doc = {
-        "suite": "BRAAVOS v0.2 Track 8E Compiler Mutation Testing",
+        "suite": "BRAAVOS v0.2 Wave 9 Track A Compiler Mutation Testing (30 Mutants)",
         "total_mutants": len(results),
         "killed": killed_cnt,
         "survived": len(survived),
@@ -752,7 +920,7 @@ def run_compiler_mutation_suite(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="BRAAVOS v0.2 Compiler Mutation Testing (20 mutants)")
+    ap = argparse.ArgumentParser(description="BRAAVOS v0.2 Compiler Mutation Testing (30 mutants)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--rtl-all", action="store_true", help="Also run Stage 2 live RTL on every mutant")
     ap.add_argument("--json-out", type=Path, default=_VERIF_DIR / "mutation_compiler_results.json")

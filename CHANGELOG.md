@@ -6,6 +6,35 @@ Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 t
 
 Zero RTL changes vs. `v0.3.0-beta.1` / `v0.3.0-rc.1` (keeps physical LibreLane Run 4 GDS valid):
 
+- **Wave 9 deep verification expansion (4 parallel tracks, zero RTL changes):**
+  - *Compiler v2 feature fuzzer & 5 bug fixes (`v02/verif/fuzz_compiler_v2.py`, `v02/compiler/scheduler.py`, `v02/verif/mutate_compiler.py`):*
+    Differentially fuzzed Compiler v2 features (`counter`/`dec_nz`/dynamic `repeat <counter>`,
+    `dpll`/`wait_dpll` auto-fusion, `event`/`dma`, `glitch_filter`/`pair_compare`/`auto_fuzzer`,
+    branch-and-bound `L=5..8` asymmetric TDM wheels, and 4-stage peephole) across `120/120` valid
+    and `40/40` negative live RTL programs. Uncovered and root-cause fixed 5 genuine Compiler v2
+    bugs (`BUG-9A-01..05`, including two silent miscompiles on user-counter `X` clobber and
+    `RX_PUSH`/`TX_PULL` packed into stalling `wait_event` bundles), locking 6 new unit
+    regressions (`69/69` compiler pytest, `137/137` total pytest) and expanding compiler mutation
+    testing from `20` to **30/30 (100.0%) killed**.
+  - *Full-SoC Byte-Engine, Mailbox, CRC & 4-Master Arbiter differential fuzzer (`v02/verif/fuzz_v02_soc.py`):*
+    Built an independent cycle-accurate Python golden model for `braavos_byte_engine`,
+    `braavos_fifo` mailboxes, hardware `CRC0`/`CRC1`, and Ext2 DMA + Host SPI SRAM #3 arbitration;
+    passed **125/125 randomized SoC programs (0 mismatches)** across `2,849,501` cycles, `34,007`
+    Byte-Engine instructions, `8,163` SRAM words, `86` CRC checks, `209` simultaneous `push && pop`
+    FIFO boundary cycles, and live 4-master contention (`471` Host-vs-BE preemptions, `182`
+    Host/BE-vs-DMA stalls, `112` CH0-vs-CH1 collisions, `24` 3+ master storms).
+  - *Formal SAT expansion (`37/37 Q.E.D.`) & Formal `RTL === Gate-Level` Equivalence (`13/13`):*
+    Added `v02/verif/formal/formal_v02_v01blocks.v` proving all 3 reused v0.1 blocks
+    (`braavos_fifo`, `braavos_byte_engine`, `braavos_crc`), expanding formal SAT to **37/37
+    Q.E.D.** (`13/13` harnesses, `8.92M` vars, `24.04M` clauses). Added
+    `v02/verif/formal/run_equiv_gl.py` (Yosys `equiv_make` + `equiv_induct`, CLI-ready for Run 4
+    routed PDK netlists via `--gl-netlist`), mathematically proving **12/12 submodules + 1/1 full
+    flattened `tt_um_lucasew0_braavos_v02` top-level (`9,405/9,405` `$equiv` cells, 0 unproven)**.
+  - *Third-Party MIT Verilog IP Interop Gate-Level Proof (`v02/test/test_v02_interop.py`, `v02/test/Makefile.interop`):*
+    Removed all 4 internal `t_running` probes (0 internal probes), added `GATES=yes` +
+    `POWERUP_SEED` support, and verified **5/5 PASS on RTL AND 5/5 PASS directly on the flattened
+    BRAAVOS v0.3 gate-level netlist (`28,559` flat cells, `4,309/4,309` flops randomized)** with
+    cycle-exact 861-clock 3-core UART+I2C+SPI wire overlap (`v02/verif/interop_gl_results.json`).
 - **Upgraded HFT & real-world protocol tests (`v02/test/test_v02_hft_real_protos.py`, `2aa76d7`, 11/11 PASS):**
   - *Test 6 (IEEE 1588v2 Layer-2 PTP):* Upgraded to full 14-byte Layer-2 Ethernet MAC header + all
     16 bits of EtherType `0x88F7` validated on-chip via Pin-CLC0..2 + Thread 0 + 6-rule TCAM,

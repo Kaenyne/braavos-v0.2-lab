@@ -1776,7 +1776,156 @@ def test_regression_bug_8e_06_enable_oe_exposes_prior_staged_drive_before_shift_
     assert tsr_idx > oe_drv_idx, f"enable_oe and shift_out merged, clobbering staged drive l0=1: {dis}"
 
 
+# =============================================================================
+# 11. Wave 9 Track A Compiler v2 Fuzzing Regressions (BUG-9A-01 .. BUG-9A-05)
+# =============================================================================
+def test_regression_bug_9a_01_pareto_asymmetric_tdm_wheel_synthesis():
+    """BUG-9A-01: solve_tdm_wheel honors explicit max_gap on Pareto-tradeoff L=6 and L=8 wheels."""
+    from v02.compiler import wheel_gap_stats
+
+    src_l6 = """
+    protocol BUG_9A_01_L6 {
+        clock 60 MHz;
+        thread t0 [min_share=3/6, max_gap=2] { halt; }
+        thread t1 [min_share=2/6, max_gap=4] { halt; }
+        thread t2 [min_share=1/6, max_gap=6] { halt; }
+    }
+    """
+    comp6 = compile_protocol(src_l6)
+    assert len(comp6.wheel) == 6
+    assert wheel_gap_stats(comp6.wheel, 0)[1] <= 2
+    assert wheel_gap_stats(comp6.wheel, 1)[1] <= 4
+    assert wheel_gap_stats(comp6.wheel, 2)[1] <= 6
+
+    src_l8 = """
+    protocol BUG_9A_01_L8 {
+        clock 60 MHz;
+        thread t0 [min_share=3/8, max_gap=3] { halt; }
+        thread t1 [min_share=2/8, max_gap=5] { halt; }
+        thread t2 [min_share=2/8, max_gap=5] { halt; }
+        thread t3 [min_share=1/8, max_gap=8] { halt; }
+    }
+    """
+    comp8 = compile_protocol(src_l8)
+    assert len(comp8.wheel) == 8
+    assert wheel_gap_stats(comp8.wheel, 0)[1] <= 3
+    assert [comp8.wheel.count(t) for t in range(4)] == [3, 2, 2, 1]
 
 
+def test_regression_bug_9a_02_static_repeat_wrapping_dynamic_repeat():
+    """BUG-9A-02: outer static repeat falls back to Y loop so inner dynamic `repeat <counter>` uses FLOW_RPT."""
+    src = """
+    protocol BUG_9A_02 {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }
+        thread t0 [div=0] {
+            counter n = 3;
+            repeat 2 {
+                repeat n {
+                    drive a=1;
+                    drive a=0;
+                }
+                drive b=1;
+                drive b=0;
+            }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    assert any("set_x 3" in ln for ln in dis), f"missing user counter X init: {dis}"
+    assert any("set_y 1" in ln for ln in dis), f"outer repeat 2 must lower to Y: {dis}"
+    assert any("rpt 2, 0" in ln for ln in dis), f"inner dynamic repeat n must emit FLOW_RPT(2, 0): {dis}"
+    assert any("jnz_y" in ln for ln in dis), f"missing outer jnz_y back-edge: {dis}"
 
+
+def test_regression_bug_9a_03_div0_long_delay_does_not_clobber_user_counters():
+    """BUG-9A-03: long div=0 delay (>24 slots) raises ResourceError when both X and Y are reserved."""
+    src = """
+    protocol BUG_9A_03 {
+        clock 60 MHz;
+        pins { p: uio[0] push_pull init=0; }
+        thread t0 [div=0] {
+            counter a = 3;
+            counter b = 2;
+            delay 30 slots;
+            do { drive p=1; } while dec_nz(a);
+            do { drive p=0; } while dec_nz(b);
+            halt;
+        }
+    }
+    """
+    with pytest.raises(ResourceError) as exc:
+        compile_protocol(src)
+    assert "long delay" in str(exc.value)
+
+
+def test_regression_bug_9a_04_rx_push_not_packed_into_stalling_wait():
+    """BUG-9A-04: externally observable RX_PUSH/TX_PULL must commit BEFORE a following stalling wait."""
+    src = """
+    protocol BUG_9A_04 {
+        clock 60 MHz;
+        pins { din: uio[0] input; done: uio[1] push_pull init=0; }
+        event t1 -> t0 action=wake;
+        thread t0 [mode=rx, bits=8, order=msb, div=0] {
+            repeat 8 { shift_in din; }
+            push;
+            wait_event;
+            drive done=1;
+            halt;
+        }
+        thread t1 { emit_event; halt; }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    assert not any("wait_evt" in ln and "rx=PUSH" in ln for ln in dis), (
+        f"RX_PUSH must not pack into stalling wait_evt: {dis}"
+    )
+    push_idx = next(i for i, ln in enumerate(dis) if "rx=PUSH" in ln)
+    wait_idx = next(i for i, ln in enumerate(dis) if "wait_evt" in ln)
+    assert push_idx < wait_idx, f"rx=PUSH must precede wait_evt: {dis}"
+
+
+def test_regression_bug_9a_05_dce_eliminates_dead_flow_rpt_bodies():
+    """BUG-9A-05: Stage-3 peephole DCE removes unreachable dead FLOW_RPT headers AND their bodies."""
+    src = """
+    protocol BUG_9A_05 {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }
+        thread t0 [div=0] {
+            drive a=1;
+            halt;
+            repeat 4 {
+                drive a=0;
+                drive b=1;
+            }
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    assert len(dis) == 1 and "halt" in dis[0], f"dead FLOW_RPT body leaked after halt: {dis}"
+
+
+def test_v2_peephole_preserves_disjoint_tx_slot_ops():
+    """Stage-4 cross-bundle peephole must never overwrite TX_PULL with a subsequent TX_C1/TX_L2_1."""
+    src = """
+    protocol PEEP_TX_SLOT {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, div=0] {
+            pull;
+            delay 0 slots;
+            drive tx=1;
+            shift_out tx;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    assert any("tx=PULL" in ln for ln in dis), f"TX_PULL clobbered by cross-bundle merge: {dis}"
+    assert any("tx=C1" in ln for ln in dis), f"TX_C1 clobbered by cross-bundle merge: {dis}"
 

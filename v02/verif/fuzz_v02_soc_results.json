@@ -1,0 +1,80 @@
+{
+  "seed": 202609,
+  "programs_target": 125,
+  "programs_completed": 125,
+  "families": {
+    "A_byte_engine_isa": {
+      "target": 40,
+      "completed": 40
+    },
+    "B_mailbox_waitev_irq": {
+      "target": 30,
+      "completed": 30
+    },
+    "C_hardware_crc0_crc1": {
+      "target": 25,
+      "completed": 25
+    },
+    "D_4master_sram3_storm": {
+      "target": 30,
+      "completed": 30
+    }
+  },
+  "host_spi": {
+    "transactions": 3228,
+    "words_written": 21637,
+    "words_read": 9339
+  },
+  "verification_counts": {
+    "family_a_completed": 40,
+    "family_b_completed": 30,
+    "family_c_completed": 25,
+    "family_d_completed": 30,
+    "be_sram_words_verified": 6392,
+    "la_sram_words_verified": 235,
+    "be_pc_audits_verified": 100,
+    "mailbox_words_verified": 231,
+    "mailbox_stat_checks_verified": 230,
+    "host_irq_checks_verified": 180,
+    "crc_results_verified": 86,
+    "crc_bytes_fed": 469,
+    "dma_words_verified": 802,
+    "dma_stat_checks_verified": 120,
+    "host_storm_words_verified": 1536,
+    "direct_fifo_cycles_verified": 600,
+    "direct_fifo_simul_push_pop_hits": 209,
+    "direct_fifo_full_simul_pp_hits": 37,
+    "direct_fifo_empty_simul_pp_hits": 12,
+    "golden_be_insns_total": 29508
+  },
+  "hardware_counters": {
+    "total_sim_cycles": 2849501,
+    "be_instructions_executed_rtl": 34007,
+    "be_waitev_cycles": 112166,
+    "be_bus_ops": 48116,
+    "host_spi_bus_ops": 33914,
+    "host_preempt_be_cycles": 471,
+    "sram3_host_be_ops": 73062,
+    "sram3_dma_ops": 871,
+    "sram4_dma_ops": 401,
+    "sram3_be_stalls_dma_cycles": 182,
+    "dma_ch0_vs_ch1_contention_cycles": 112,
+    "sram3_3way_storm_cycles": 24,
+    "crc0_bit_steps": 3352,
+    "crc1_bit_steps": 3088,
+    "crc0_byte_feeds": 251,
+    "crc1_byte_feeds": 218,
+    "mailbox_h2b_pushes": 231,
+    "mailbox_h2b_pops": 231,
+    "mailbox_h2b_full_drops": 20,
+    "mailbox_b2h_pushes": 231,
+    "mailbox_b2h_pops": 231,
+    "mailbox_b2h_full_drops": 20,
+    "soc_thread_fifo_simul_push_pop_cycles": 6
+  },
+  "mismatch_count": 0,
+  "mismatches": [],
+  "passed": true,
+  "elapsed_s": 226.24,
+  "vvp_rc": 0
+}

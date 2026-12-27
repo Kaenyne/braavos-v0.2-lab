@@ -1,7 +1,7 @@
 {
-  "suite": "BRAAVOS v0.2 Track 8E Compiler Mutation Testing",
-  "total_mutants": 20,
-  "killed": 20,
+  "suite": "BRAAVOS v0.2 Wave 9 Track A Compiler Mutation Testing (30 Mutants)",
+  "total_mutants": 30,
+  "killed": 30,
   "survived": 0,
   "mutation_score_pct": 100.0,
   "survived_ids": [],
@@ -30,11 +30,36 @@
       "total": 4,
       "killed": 4,
       "survived": 0
+    },
+    "v2_counters": {
+      "total": 2,
+      "killed": 2,
+      "survived": 0
+    },
+    "v2_dpll": {
+      "total": 2,
+      "killed": 2,
+      "survived": 0
+    },
+    "v2_xbar_dma": {
+      "total": 2,
+      "killed": 2,
+      "survived": 0
+    },
+    "v2_tdm_synth": {
+      "total": 2,
+      "killed": 2,
+      "survived": 0
+    },
+    "v2_peephole": {
+      "total": 2,
+      "killed": 2,
+      "survived": 0
     }
   },
-  "stage1_kills": 18,
-  "stage2_only_kills": 2,
-  "wall_time_s": 14.65,
+  "stage1_kills": 27,
+  "stage2_only_kills": 3,
+  "wall_time_s": 35.97,
   "mutants": [
     {
       "id": "M01_LUT_TRUTH_FLIP",
@@ -49,7 +74,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.09
+      "elapsed_s": 3.43
     },
     {
       "id": "M02_LUT_POL_INV",
@@ -64,7 +89,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.71
+      "elapsed_s": 3.48
     },
     {
       "id": "M03_FE_BOOL_PREC",
@@ -79,7 +104,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.5
+      "elapsed_s": 3.47
     },
     {
       "id": "M04_IR_PIN_OUT_OE_EDGE",
@@ -94,7 +119,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.26
+      "elapsed_s": 3.53
     },
     {
       "id": "M05_IR_TX_PULL_HAZARD",
@@ -109,7 +134,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.66
+      "elapsed_s": 3.5
     },
     {
       "id": "M06_IR_ARB_LANE0",
@@ -124,7 +149,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.68
+      "elapsed_s": 3.62
     },
     {
       "id": "M07_IR_RPT_OFF1",
@@ -139,7 +164,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.28
+      "elapsed_s": 3.55
     },
     {
       "id": "M08_SCH_PEEPHOLE_RPT",
@@ -154,7 +179,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.19
+      "elapsed_s": 3.52
     },
     {
       "id": "M09_SCH_DLY_ABSORB_UNTIMED",
@@ -169,7 +194,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.66
+      "elapsed_s": 3.56
     },
     {
       "id": "M10_SCH_SHIFT_CRC_EDGE",
@@ -184,7 +209,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.14
+      "elapsed_s": 3.12
     },
     {
       "id": "M11_SCH_RPT_BACK2BACK",
@@ -199,7 +224,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.1
+      "elapsed_s": 3.05
     },
     {
       "id": "M12_SCH_DIV0_BRANCH_PAD",
@@ -214,7 +239,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.1
+      "elapsed_s": 3.39
     },
     {
       "id": "M13_TV_DMAX_TO_AVG",
@@ -229,7 +254,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.95
+      "elapsed_s": 2.98
     },
     {
       "id": "M14_TV_DROP_D2_STALL",
@@ -244,7 +269,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.91
+      "elapsed_s": 3.36
     },
     {
       "id": "M15_TV_AT_RATE_OS_OFF1",
@@ -259,7 +284,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.63
+      "elapsed_s": 3.49
     },
     {
       "id": "M16_TV_CFG_MAX_PATH",
@@ -274,7 +299,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.24
+      "elapsed_s": 3.31
     },
     {
       "id": "M17_BE_VLIW_BITFIELD",
@@ -289,7 +314,7 @@
       "stage2_ran": true,
       "stage2_killed": true,
       "stage2_reason": "rtl_diff:adv_a_01 (threads did not halt within 2800 clocks)",
-      "elapsed_s": 5.68
+      "elapsed_s": 11.24
     },
     {
       "id": "M18_BE_IMEM_OFFSET",
@@ -304,7 +329,7 @@
       "stage2_ran": true,
       "stage2_killed": true,
       "stage2_reason": "rtl_diff:adv_a_01 (threads did not halt within 2800 clocks)",
-      "elapsed_s": 5.27
+      "elapsed_s": 11.65
     },
     {
       "id": "M19_BE_WHEEL_PACK",
@@ -319,7 +344,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.94
+      "elapsed_s": 3.6
     },
     {
       "id": "M20_BE_DROP_DLY",
@@ -334,7 +359,157 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 1.77
+      "elapsed_s": 3.63
+    },
+    {
+      "id": "M21_V2_CNT_LIVE_REGS",
+      "compiler_pass": "v2_counters",
+      "file": "scheduler.py",
+      "description": "Drop user_counter_regs from init_live_regs (allows compiler repeat/delay loops to clobber user X/Y)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.53
+    },
+    {
+      "id": "M22_V2_CNT_DEC_JZ_INV",
+      "compiler_pass": "v2_counters",
+      "file": "ir.py",
+      "description": "Invert dec_jz branch polarity in _emit_cond_jump (treats dec_jz identically to dec_nz)",
+      "killed": true,
+      "killed_stage": "stage2_live_rtl_fuzz",
+      "kill_reason": "rtl_diff:v2_a_02 (AssertionError: T0 pin 'ck' transitions RTL ['0', '1', '0'] != ref ['0', '1', '0', '1', '0']\nassert ['0', '1', '0'] == [)",
+      "stage1_killed": false,
+      "stage1_reason": "",
+      "stage2_ran": true,
+      "stage2_killed": true,
+      "stage2_reason": "rtl_diff:v2_a_02 (AssertionError: T0 pin 'ck' transitions RTL ['0', '1', '0'] != ref ['0', '1', '0', '1', '0']\nassert ['0', '1', '0'] == [)",
+      "elapsed_s": 8.35
+    },
+    {
+      "id": "M23_V2_DPLL_NO_FUSE",
+      "compiler_pass": "v2_dpll",
+      "file": "ir.py",
+      "description": "Disable wait_dpll + shift_in <ch>.bit atomic VLIW bundle fusion",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.46
+    },
+    {
+      "id": "M24_V2_DPLL_CSR_ORDER",
+      "compiler_pass": "v2_dpll",
+      "file": "ir.py",
+      "description": "Corrupt DPLL CSR write ordering (writes DPLL_CTRL enable before DPLL_STEP/DPLL_PINS)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.45
+    },
+    {
+      "id": "M25_V2_XBAR_WAIT_BIT",
+      "compiler_pass": "v2_xbar_dma",
+      "file": "ir.py",
+      "description": "Drop wait-mode bit 9 in WaitEventStmt lowering (lowers wait_event as emit_event)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.48
+    },
+    {
+      "id": "M26_V2_DMA_DIR_BIT",
+      "compiler_pass": "v2_xbar_dma",
+      "file": "ir.py",
+      "description": "Invert Ext2 DMA direction bit in _compile_dmas (swaps sram_to_tx and rx_to_sram)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.79
+    },
+    {
+      "id": "M27_V2_TDM_DMAX_CAP",
+      "compiler_pass": "v2_tdm_synth",
+      "file": "scheduler.py",
+      "description": "Bypass d_max cap check in branch-and-bound _find_min_dmax_arrangement (accepts violating gaps)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_v2_negative:v2_neg_12 (unexpected ResourceError: v2_neg_12.bproto:1:1: [resource] wheel override None does not schedule all active threads [0, 1, 2]",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_v2_negative:v2_neg_12 (unexpected ResourceError: v2_neg_12.bproto:1:1: [resource] wheel override None does not schedule all active threads [0, 1, 2]",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.73
+    },
+    {
+      "id": "M28_V2_TDM_PARETO_DROP",
+      "compiler_pass": "v2_tdm_synth",
+      "file": "scheduler.py",
+      "description": "Drop Pareto-constrained max_d_max candidate synthesis in solve_tdm_wheel (re-introduces BUG-9A-01)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.55
+    },
+    {
+      "id": "M29_V2_PEEP_DCE_LEAK",
+      "compiler_pass": "v2_peephole",
+      "file": "scheduler.py",
+      "description": "Disable Stage-3 dead-code elimination after unconditional FLOW_JMP/FLOW_HALT in _peephole_optimize_items",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.52
+    },
+    {
+      "id": "M30_V2_PEEP_TX_CLOBBER",
+      "compiler_pass": "v2_peephole",
+      "file": "scheduler.py",
+      "description": "Drop TX slot disjointness check in Stage-4 _can_merge_disjoint_bundles (silently clobbers TX ops)",
+      "killed": true,
+      "killed_stage": "stage1_unit_neg_oracle",
+      "kill_reason": "stage1_unit_tests",
+      "stage1_killed": true,
+      "stage1_reason": "stage1_unit_tests",
+      "stage2_ran": false,
+      "stage2_killed": false,
+      "stage2_reason": "",
+      "elapsed_s": 3.21
     }
   ]
 }

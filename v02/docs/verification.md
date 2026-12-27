@@ -2,46 +2,53 @@
 
 Status: RTL simulation (`69` CI cocotb tests covering core protocols, 10 non-list/HFT real
 protocols, 4-thread concurrency, 5 third-party MIT Verilog IP interop tests, and 15 compiled
-`.bproto` v2 programs), strict lint (`0` warnings), `27/27` formal SAT proofs across all 8
-v0.2/v0.3 RTL blocks, differential barrel fuzzing (`152/152`), compiler translation validation
-(`145/145`) + targeted adversarial compiler fuzzing (`140/140` valid, `44/44` negative),
-`20/20` compiler mutation testing, blinded 7D random-protocol benchmarking (`300/300` 5-seed +
-`504`-protocol 9-seed adversarial sweep + `28/28` exact `+/-1`-cycle boundary probes), DPLL
-Shmoo characterization (`255` runs), adversarial chaos contention stress (`4/4`), wire-level
-VCD checks (`5/5`), full-chip `86/86` RTL mutation testing, and post-synthesis gate-level
-randomized flop-init simulation (`4,309` FFs across 6 power-up modes, plus `8/8` pin/CSR-only
-`test_v02.py` pass on the flattened 35,379-cell GL netlist) are complete on `v02/rtl/` and
-`v02/compiler/`. Final post-P&R gate-level simulation (`GATES=yes`) on LibreLane Run 4 and
-physical FPGA hardware-in-the-loop testing remain open (see Section 11).
+`.bproto` v2 programs), strict lint (`0` warnings), `37/37` formal SAT proofs across all 11
+v0.2/v0.3 + reused v0.1 RTL blocks, formal RTL-to-Gate-Level equivalence (`13/13` targets,
+`9,405/9,405` `$equiv` cells proven, `0` unproven), differential barrel fuzzing (`152/152`),
+Full-SoC Byte-Engine/Mailbox/CRC/4-master-arbiter differential fuzzing (`125/125`, `2.85M`
+cycles), compiler translation validation + v1/v2 targeted adversarial fuzzing (`145 + 140 + 120`
+valid, `30 + 44 + 40` negative, `20` real compiler bugs fixed), `30/30` compiler mutation
+testing, blinded 7D random-protocol benchmarking (`300/300` 5-seed + `504`-protocol 9-seed
+adversarial sweep + `28/28` exact `+/-1`-cycle boundary probes), DPLL Shmoo characterization
+(`255` runs), adversarial chaos contention stress (`4/4`), wire-level VCD checks (`5/5`),
+full-chip `86/86` RTL mutation testing, post-synthesis gate-level randomized flop-init
+simulation (`4,309` FFs across 6 power-up modes + `8/8` pin/CSR-only `test_v02.py`), and
+**5/5 third-party MIT Verilog IP interop directly on the flattened gate-level netlist**
+(`4,309/4,309` flops randomized) are complete on `v02/rtl/` and `v02/compiler/`. Final post-P&R
+gate-level simulation (`GATES=yes`) on LibreLane Run 4 and physical FPGA hardware-in-the-loop
+testing remain open (see Section 12).
 
 Toolchain: Icarus Verilog 12.0 (RTL and Yosys GL; Tiny Tapeout iverilog 13 for PDK `GATES=yes`),
-Verilator 5.020, cocotb 2.1.0, Yosys 0.33 (MiniSAT `sat -verify` and `read_verilog -formal`),
-and the behavioral IHP `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM model (`test/sram_model/`).
+Verilator 5.020, cocotb 2.1.0, Yosys 0.33 (MiniSAT `sat -verify`, `read_verilog -formal`, and
+`equiv_make`/`equiv_induct`), and the behavioral IHP `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM
+model (`test/sram_model/`).
 
 ## 1. Summary scorecard
 
 | Check | Command | Result | Artifact |
 |---|---|---|---|
 | Strict RTL lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` and `iverilog -g2005 -Wall ...` | 0 warnings, 0 errors | `.github/workflows/v02_verify.yaml` |
-| Core RTL suite (pin/CSR-only GL-ready, incl. `FLOW_RPT` rollback) | `make -C v02/test WAVES=0` | 8/8 pass | `v02/test/test_v02.py` |
+| Core RTL suite (pin/CSR-only GL-ready, incl. `FLOW_RPT` rollback) | `make -C v02/test WAVES=0` | 8/8 pass (RTL + flat GL) | `v02/test/test_v02.py` |
 | Core protocol suite (8 protocols + USB RX + RP2350 loader) | `make -C v02/test protocols WAVES=0` | 10/10 pass | `v02/test/test_v02_protocols.py` |
 | Novel protocol & demo suite (4 protocols + 2 demos) | `make -C v02/test novel WAVES=0` | 6/6 pass | `v02/test/test_v02_novel.py` |
 | DPLL & integrated Extensions 1-3 suite | `make -C v02/test dpll_ext WAVES=0` | 5/5 pass | `v02/test/test_v02_dpll_ext.py` |
 | Adversarial chaos contention storm | `make -C v02/test chaos WAVES=0` | 4/4 pass | `v02/test/test_v02_chaos.py` |
 | Paired two-device comparator + drifting DPLL suite | `make -C v02/test paired_dpll WAVES=0` | 5/5 pass | `v02/test/test_v02_paired_dpll.py` |
-| HFT adversarial, non-list real protocols & 4-thread concurrency | `make -C v02/test hft_real WAVES=0` | 11/11 pass | `v02/test/test_v02_hft_real_protos.py` |
-| Third-party MIT Verilog IP interop (UART/I2C/SPI/Ethernet) | `make -C v02/test interop WAVES=0` | 5/5 pass | `v02/test/test_v02_interop.py` |
+| HFT adversarial, non-list real protocols & 4-thread concurrency | `make -C v02/test hft_real WAVES=0` | 11/11 pass (0 probes) | `v02/test/test_v02_hft_real_protos.py` |
+| Third-party MIT Verilog IP interop (UART/I2C/SPI/Ethernet) | `make -C v02/test interop WAVES=0` (and `GATES=yes`) | 5/5 RTL pass + **5/5 flat GL pass** (`4,309` FFs) | `v02/verif/interop_gl_results.json` |
 | Compiled `.bproto` v2 live RTL suite | `make -C v02/compiler WAVES=0` | 15/15 pass | `v02/compiler/test_compiler_rtl.py` |
-| Python SW, assembler, compiler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 131/131 pass (40 + 16 + 63 + 5 + 7) | `v02/sw/`, `v02/compiler/`, `v02/physical/` |
-| Formal SAT proofs (all 8 v0.2/v0.3 RTL blocks) | `python3 v02/verif/formal/run_formal_v02.py` | 9/9 syntax pass; 27/27 Q.E.D. | `v02/verif/formal_v02_results.json` |
+| Python SW, assembler, compiler, PDN & log-parser unit tests | `pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py` | 137/137 pass (40 + 16 + 69 + 5 + 7) | `v02/sw/`, `v02/compiler/`, `v02/physical/` |
+| Formal SAT proofs (all 11 v0.2/v0.3 + v0.1 RTL blocks) | `python3 v02/verif/formal/run_formal_v02.py` | 13/13 harnesses; **37/37 Q.E.D.** (`8.92M` vars, `24.04M` clauses) | `v02/verif/formal_v02_results.json` |
+| Formal RTL === Gate-Level equivalence (`equiv_induct`) | `python3 v02/verif/formal/run_equiv_gl.py` | **13/13 proven** (12 submodules + top; **9,405/9,405** `$equiv` cells, 0 unproven) | `v02/verif/formal/equiv_gl_results.json` |
 | Extended barrel differential fuzzer | `python3 v02/verif/fuzz_v02_barrel.py` | 152/152 pass, 445,056 checks, 0 mismatches | `v02/verif/fuzz_v02_results.json` |
+| Full-SoC Byte-Engine, Mailbox, CRC & 4-Master Arbiter fuzzer | `python3 v02/verif/fuzz_v02_soc.py` | **125/125 pass**, `2.85M` cycles, `34,007` BE insns, 0 mismatches | `v02/verif/fuzz_v02_soc_results.json` |
 | Blinded 7D random-protocol benchmark (5 seeds) | `python3 v02/verif/proto_space_bench.py --multi-seed` | 300/300 interior + 25/25 pairs pass; 10/10 probes rejected (100% frontier) | `v02/verif/proto_space_results.json` |
 | Expanded adversarial protocol-space sweep (9 fresh seeds) | `python3 v02/verif/proto_space_adversarial.py --workers 3` | 504/504 compiled (499/504 RTL, 99.01%); 53/54 tuples (16/16 3-way, 8/8 4-way); 28/28 exact `+/-1`-cyc probes | `v02/verif/proto_space_adversarial_results.json` |
-| Compiler translation validation + adversarial fuzzing | `test_fuzz_compiler_rtl` & `v02/verif/fuzz_compiler_adversarial.py` | 145/145 + 140/140 valid RTL pass; 30/30 + 44/44 negative rejected; 15 bugs fixed total | `v02/verif/fuzz_adversarial_results.json` |
-| Compiler mutation testing (5 compiler passes) | `python3 v02/verif/mutate_compiler.py` | 20/20 killed (100.0%), 0 survivors | `v02/verif/mutation_compiler_results.json` |
+| Compiler translation validation + v1/v2 adversarial fuzzing | `test_fuzz_compiler_rtl`, `fuzz_compiler_adversarial.py`, `fuzz_compiler_v2.py` | 145/145 + 140/140 + **120/120** valid RTL pass; 30 + 44 + **40** neg rejected; **20 bugs fixed total** | `v02/verif/fuzz_compiler_v2_results.json` |
+| Compiler mutation testing (all 5 passes + v2 features) | `python3 v02/verif/mutate_compiler.py` | **30/30 killed (100.0%)**, 0 survivors | `v02/verif/mutation_compiler_results.json` |
 | DPLL Shmoo characterization | `python3 v02/verif/dpll_shmoo.py` | 255 live 32B runs; 248/255 (97.25%) analytical match | `v02/verif/dpll_shmoo_results.json` |
 | Independent wire-level VCD checks | `python3 v02/verif/vcd_verify_v02.py` | 5/5 pass, 0 violations | `v02/verif/vcd_verify_v02_results.json` |
-| Full-chip parallel RTL mutation testing (all 8 RTL modules) | `python3 v02/verif/mutate_v02.py --workers 4` | 86/86 killed (100.0%), 0 survivors, 0 errors | `v02/verif/mutation_v02_results.json` |
+| Full-chip parallel RTL mutation testing (all 8 v0.2/v0.3 modules) | `python3 v02/verif/mutate_v02.py --workers 4` | 86/86 killed (100.0%), 0 survivors, 0 errors | `v02/verif/mutation_v02_results.json` |
 | Post-synthesis GL sim w/ randomized flop init (`4,309` FFs) | `python3 v02/verif/synth_gl_randinit.py --workers 3` | 18/18 pass across 6 power-up modes (4 seeds + ALL1 + ALL-X), 0 X-leakage | `v02/verif/synth_gl_randinit_results.json` |
 
 ## 2. RTL simulation suites (`v02/test/` and `v02/compiler/`, 69 CI cocotb tests)
@@ -167,14 +174,12 @@ on every clock cycle: zero power-on pin glitches on idle-high signals, zero open
   `dpll`/`wait_dpll` auto-fusion, `glitch_filter`, `event` crossbar + `dma`, `pair_compare`,
   `auto_fuzzer`, arbitrary `L <= 8` asymmetric TDM wheels, and user counters (`counter`/`dec_nz`).
 
-## 3. Formal SAT proofs (`v02/verif/formal/run_formal_v02.py`, 27/27 Q.E.D.)
+## 3. Formal SAT proofs (`v02/verif/formal/run_formal_v02.py`, 37/37 Q.E.D.)
 
-Nine formal harnesses covering every v0.2/v0.3 RTL module (`formal_v02_od_safety.v`,
-`formal_v02_diff_manchester.v`, `formal_v02_reflex_latency.v`, `formal_v02_la_safety.v`,
-`formal_v02_tdm_3slot.v`, `formal_v02_dpll_safety.v`, `formal_v02_ext2_dma.v`,
-`formal_v02_ext3_safety.v`, and `formal_v02_pair_safety.v`) pass `yosys -p "read_verilog
--formal ...; prep"` (9/9) and all **27 MiniSAT proofs (`sat -verify`)** finish Q.E.D.
-(**7,003,964 total SAT variables, 18,844,559 total clauses, 0 counterexamples**):
+Thirteen formal harnesses covering **all 11 RTL modules** (all 8 v0.2/v0.3 modules plus all 3
+reused v0.1 blocks: `braavos_fifo`, `braavos_byte_engine`, and `braavos_crc`) pass
+`yosys -p "read_verilog -formal ...; prep"` (13/13) and all **37 MiniSAT proofs (`sat -verify`)**
+finish Q.E.D. (**8,919,402 total SAT variables, 24,044,730 total clauses, 0 counterexamples**):
 
 | Proof key | Scope | Method | Verdict |
 |---|---|---|---|
@@ -205,25 +210,47 @@ Nine formal harnesses covering every v0.2/v0.3 RTL module (`formal_v02_od_safety
 | `proof11a_pair_count_sat_unbounded` | `braavos_pair` matched count is monotonic, step `<= 1`, saturates at `16'hFFFF` | Unbounded (all states), `braavos_pair` | Q.E.D. |
 | `proof11b_pair_first_fault_freeze_unbounded` | Fault 1/2 capture freezes `fault/count/first/second` until `rst \|\| configure` | Unbounded (all states), `braavos_pair` | Q.E.D. |
 | `proof11c_pair_contract_bmc16` | Full `braavos_pair` contract incl. Fault 1/2/3 classification and `age <= window` | BMC-16 | Q.E.D. |
+| `proof12a_fifo_bounds_flags_unbounded` | `level <= 4`, `empty==(level==0)`, `full==(level==4)`, no overflow/underflow | Unbounded (all states), `braavos_fifo` | Q.E.D. |
+| `proof12b_fifo_simul_pushpop_unbounded` | Simultaneous `push && pop` level preservation (`0<lvl<4`) & boundary behavior | Unbounded (all states), `braavos_fifo` | Q.E.D. |
+| `proof12c_fifo_ordering_bmc12` | FWFT strict ordering & zero drop/dup/reorder against shadow queue | BMC-12, `braavos_fifo` | Q.E.D. |
+| `proof13a_be_r0_rw_safety_unbounded` | `r0` reads as 0 and writes to `rd==0`/`ld_rd==0` never corrupt `r[1..7]` | Unbounded (all states), `braavos_byte_engine` | Q.E.D. |
+| `proof13b_be_halt_run_rst_unbounded` | `HALT` and `!run` quiescence (`bus_req==0`, frozen `pc`) and clean reset | Unbounded (all states), `braavos_byte_engine` | Q.E.D. |
+| `proof13c_be_bus_addr_windows_unbounded` | `IN`/`OUT` in `0x8000..0x80FF`, `LD`/`ST` exact `vs+s6`, `FETCH` in `0x0000..0x01FF` | Unbounded (all states), `braavos_byte_engine` | Q.E.D. |
+| `proof13d_be_symbolic_stream_bmc12` | Symbolic instruction/bus/event stream contract (`halted` 1-cyc pulse, `bus_req` handshake) | BMC-12, `braavos_byte_engine` | Q.E.D. |
+| `proof14a_crc_reset_mask_tap_unbounded` | Reset cleanliness, `tap_en==0` gating, `tap_v` priority, width-mask zeroing (`1..32b`) | Unbounded (all states), `braavos_crc` | Q.E.D. |
+| `proof14b_crc_step_induct_unbounded` | Unbounded induction across all 32 widths and `2^32` polys/seeds vs reference CRC model | Unbounded induction, `braavos_crc` | Q.E.D. |
+| `proof14c_crc_byte_feed_std_bmc16` | 8-clock `FEED` equivalence for IEEE CRC-32, CRC-16-CCITT, and CRC-8 (`2^32` seeds x 256B) | BMC-16, `braavos_crc` | Q.E.D. |
 
-## 4. Constrained-random differential fuzzer (`v02/verif/fuzz_v02_barrel.py`)
+## 4. Constrained-random differential fuzzers (`fuzz_v02_barrel.py` & `fuzz_v02_soc.py`)
 
-An independent cycle-accurate Python golden model of `braavos_v02_barrel_core` and
-`braavos_v02_pin_fe` (including `FLOW_RPT` commit-rollback, `FLOW_WAIT_DPLL = 0xE`,
-`FLOW_EVT = 0xF`, DPLL lane sources `24..31`, and Ext2 crossbar wake/start/trap ports) is
-checked against `iverilog` + `cocotb` + behavioral IHP SRAM models (`seed = 202602`):
+Two independent cycle-accurate Python golden-model fuzzers verify the full RTL surface against
+`iverilog` + `cocotb` + behavioral IHP SRAM models:
 
-- **152/152 programs passed** across 6 TDM wheels (`[0,1,2,3]`, `[0,1,2]`, `[0,1,0,2]`,
-  `[0,0,0,0]`, `[0,1,2,3,0,1]`, `[0,2,None,1,3]`) plus `FLOW_RPT` stall/wait and DPLL/event
-  stress cases.
-- **18,544 active cycles**, **445,056 signal-cycle checks**, **3,743** committed VLIW
-  instructions (`150` `FLOW_RPT`, `57` `FLOW_WAIT_DPLL`, `52` `FLOW_EVT` emits, `52` `FLOW_EVT`
-  waits, `1,119` crossbar traps, `1,131` crossbar starts, `7,619` CLC fires, `6,236` TCAM fires,
-  `3,145` CSR audits), and **115,412** open-drain lane-cycle checks (0 violations).
-- **0 mismatches, 0 errata hits.** Earlier during development, this fuzzer found a 7-bit wrap
-  in `braavos_v02_pin_fe.v` (`clc_scnt[i] + 7'd1` wrapping at 127 on steady-high inputs); the
-  comparison was widened to 8 bits and closed with `test_07_pin_clc_steady_high_no_wrap` and
-  `proof_clc_no_wrap`.
+- **Barrel core + Pin front-end fuzzer (`v02/verif/fuzz_v02_barrel.py`, `seed = 202602`):**
+  - **152/152 programs passed** across 6 TDM wheels (`[0,1,2,3]`, `[0,1,2]`, `[0,1,0,2]`,
+    `[0,0,0,0]`, `[0,1,2,3,0,1]`, `[0,2,None,1,3]`) plus `FLOW_RPT` stall/wait and DPLL/event
+    stress cases.
+  - **18,544 active cycles**, **445,056 signal-cycle checks**, **3,743** committed VLIW
+    instructions (`150` `FLOW_RPT`, `57` `FLOW_WAIT_DPLL`, `52` `FLOW_EVT` emits, `52` `FLOW_EVT`
+    waits, `1,119` crossbar traps, `1,131` crossbar starts, `7,619` CLC fires, `6,236` TCAM fires,
+    `3,145` CSR audits), and **115,412** open-drain lane-cycle checks (0 violations, 0 mismatches).
+  - Earlier during development, this fuzzer found a 7-bit wrap in `braavos_v02_pin_fe.v`
+    (`clc_scnt[i] + 7'd1` wrapping at 127 on steady-high inputs); widened to 8 bits and closed
+    with `test_07_pin_clc_steady_high_no_wrap` and `proof_clc_no_wrap`.
+- **Full-SoC Byte-Engine, Mailbox, CRC & 4-Master SRAM #3 Arbiter fuzzer (`v02/verif/fuzz_v02_soc.py`, `seed = 202609`):**
+  - **125/125 randomized SoC programs passed (0 mismatches)** across 4 stress families:
+    Family A (40 Byte-Engine ISA/flag/branch/`jal`-`jr`/signed-offset `ld`-`st` torture),
+    Family B (30 Mailbox `h2b`/`b2h` + `waitev` + `HOST_IRQ` + 4-entry full/empty boundary +
+    600-cycle direct simultaneous `push && pop` FIFO torture), Family C (25 Hardware `CRC0`/`CRC1`
+    differential tests across widths `1..32`, normal/reflected, dual-master feeds), and Family D
+    (30 live 4-master SRAM #3 contention storms combining Byte-Engine compute + Host SPI bursts +
+    Ext2 DMA CH0/CH1 + active barrel threads).
+  - Verified **2,849,501 simulated cycles**, **34,007 Byte-Engine instructions**, **8,163 SRAM
+    words** bit-for-bit (`6,392` SRAM #3 + `235` SRAM #4 + `1,536` live Host storm), **86**
+    32-bit CRC results, **802** DMA payload words, **209** direct + **6** live simultaneous
+    `braavos_fifo` `push && pop` cycles, and passive hardware contention counters proving **471**
+    Host-vs-BE preemptions, **182** Host/BE-vs-DMA stalls, **112** CH0-vs-CH1 collisions, and
+    **24** simultaneous 3+ master storms with 0 mismatches.
 
 ## 5. Blinded 7D protocol-space benchmarks & Dual-Bound Schedulability Frontier
 
@@ -258,30 +285,41 @@ Results:
   - **28/28 (100.0%)** exact `+/-1`-cycle `d_max` and `R_i` mathematical boundary probes matched
     the analytical theorem prediction.
 
-## 6. Compiler translation validation, adversarial fuzzing & 20/20 compiler mutation
+## 6. Compiler translation validation, adversarial v1/v2 fuzzing & 30/30 compiler mutation
 
 An independent sequential `.bproto` AST reference interpreter (`v02/compiler/ref_interp.py`,
 with zero VLIW packing, DAG reordering, or TDM wheel compilation) differentially verifies the
-5-pass VLIW compiler against live `iverilog` RTL across two fuzzing suites plus a compiler
-mutation suite:
+5-pass VLIW compiler against live `iverilog` RTL across three fuzzing suites plus a 30-mutant
+compiler mutation suite:
 
 - **Core differential fuzzing (`v02/compiler/fuzz_compiler.py`, `test_fuzz_compiler_rtl`):**
   **145/145 valid programs** pass live on RTL (100.0%), shrinking from `1,325` to **`1,241`
   VLIW words (`1.53x` packing, `-6.3%`)** under Compiler v2's 4-stage peephole optimizer;
   **30/30 negative programs** rejected with structured `CompilerError` subclasses. Surfaced and
-  root-cause fixed 6 initial VLIW bugs (`W6B-01`..`W6B-06`: `FLOW_RPT` body merging,
-  `TX_PULL`/`JF_TX_EMPTY` RAW hazards, missing `PIN_OUT <-> PIN_OE` DAG edges, `arb_check`
-  Lane-0 binding, trailing loop-back `dly` absorption, and back-to-back `FLOW_RPT` overwrite).
-- **Targeted adversarial compiler fuzzing (`v02/verif/fuzz_compiler_adversarial.py`):**
+  root-cause fixed 6 initial VLIW bugs (`W6B-01`..`W6B-06`).
+- **Targeted v1 adversarial compiler fuzzing (`v02/verif/fuzz_compiler_adversarial.py`):**
   Targets nested `repeat`/`while`/`if-else`/`break`, Hi-Z turnaround sequences, `d_max` spans,
-  and multi-thread interference. Surfaced 6 additional real compiler bugs (`BUG-8E-01`..`BUG-8E-06`,
-  including two silent RTL miscompiles on nested `repeat`/`break` and Hi-Z `enable_oe -> drive`).
-  All 6 were root-cause fixed in Compiler v2 and cross-verified live: **140/140 valid** + **44/44
-  negative** pass (`0/6` bugs remaining, `15` total compiler bugs fixed across Waves 6-8).
-- **Compiler mutation testing (`v02/verif/mutate_compiler.py`):** 20 targeted mutants injected
-  across all 5 compiler passes (`frontend_lut_synth` 3/3, `ir_lowering` 4/4, `scheduler_packer`
-  5/5, `timing_verifier` 4/4, `backend` 4/4) -> **20/20 killed (100.0%)**, 0 survivors (`18`
-  killed in Stage-1 unit/fuzz tests, `2` killed by Stage-2 live RTL equivalence).
+  and multi-thread interference. Surfaced and root-cause fixed 6 real compiler bugs
+  (`BUG-8E-01`..`BUG-8E-06`, including two silent RTL miscompiles on nested `repeat`/`break` and
+  Hi-Z `enable_oe -> drive`). Cross-verified live: **140/140 valid** + **44/44 negative** pass.
+- **Compiler v2 feature differential fuzzing (`v02/verif/fuzz_compiler_v2.py`):**
+  Targets Compiler v2's brand-new features across 5 families (`V2-A` user counters `counter`/
+  `dec_nz`/`dec_jz`/dynamic `repeat <counter>` + peephole, `V2-B` `dpll`/`wait_dpll` auto-fusion,
+  `V2-C` `event` crossbar + dual-channel `dma`, `V2-D` `glitch_filter`/`pair_compare`/
+  `auto_fuzzer`, `V2-E` branch-and-bound `L=5..8` asymmetric TDM wheels against an independent
+  brute-force circular wheel oracle). Surfaced and root-cause fixed **5 genuine Compiler v2 bugs
+  (`BUG-9A-01`..`BUG-9A-05`)**: Pareto asymmetric wheel synthesis missing `max_d_max`, static
+  `repeat` wrapping dynamic `repeat <counter>` crashing dry-run, long `div==0` delay silently
+  clobbering live user counter `X`, `RX_PUSH`/`TX_PULL` packed into stalling `wait_event`
+  bundles (deadlocking because RTL suppresses `ex_commit` during `ex_stall`), and Stage-3 DCE
+  leaking orphaned dead `FLOW_RPT` bodies. All 5 fixed in `v02/compiler/scheduler.py` (**20 total
+  real compiler bugs found and fixed** across Waves 6-9), verified **120/120 valid** + **40/40
+  negative** live on RTL (`69/69` compiler unit tests).
+- **Compiler mutation testing (`v02/verif/mutate_compiler.py`):** 30 non-equivalent mutants
+  injected across all 5 compiler passes + all 5 Compiler v2 feature areas (`frontend_lut_synth`
+  3/3, `ir_lowering` 4/4, `scheduler_packer` 5/5, `timing_verifier` 4/4, `backend` 4/4,
+  `v2_counters` 2/2, `v2_dpll` 2/2, `v2_xbar_dma` 2/2, `v2_tdm_synth` 2/2, `v2_peephole` 2/2) ->
+  **30/30 killed (100.0%)**, 0 survivors (`27` Stage-1 + `3` Stage-2 live RTL kills).
 
 ## 7. Silicon-style DPLL Shmoo characterization (`v02/verif/dpll_shmoo.py`)
 
@@ -335,23 +373,60 @@ Per-mutant kill attribution across baseline `test_v02.py`, `test_v02_mutkill.py`
 kills), `fuzz_v02_barrel.py` (`12` survivor kills), and formal SAT (`14` survivor kills) is
 stored in `v02/verif/mutation_v02_results.json`.
 
-## 10. Post-synthesis gate-level simulation with randomized flop init (`4,309` FFs)
+## 10. Post-synthesis gate-level simulation (4,309-FF randomized power-up + MIT IP interop)
 
 Because ASIC flip-flops power up in arbitrary unknown states (unlike FPGA bitstreams),
 `v02/verif/synth_gl_randinit.py` synthesizes the entire `tt_um_lucasew0_braavos_v02` top-level
-in Yosys (`35,379` cells: `31,066` combinational gates, **`4,309` flip-flops**, `4` SRAM macros)
-and forces every flip-flop across 6 power-up modes before asserting `rst_n`:
+in Yosys (`28,559` post-ABC flat cells: `24,246` combinational gates, **`4,309` flip-flops**,
+`4` SRAM macros) and forces every flip-flop across 6 power-up modes before asserting `rst_n`:
 
 - `POWERUP_SEED = 1, 42, 1337, 2026` (pseudo-random 0/1 across all 4,309 FFs)
 - `POWERUP_ALL1` (all 4,309 FFs forced to `1`)
 - `POWERUP_X` (all 4,309 FFs forced to `X`)
 
-Results (`v02/verif/synth_gl_randinit_results.json`): **18/18 live tests pass (6/6 modes)** with
-**0 `X`/`Z` output leakage** after reset. In addition, the rewritten pin/CSR-only `v02/test/test_v02.py`
-passed **8/8** on the flattened 35,379-cell gate-level netlist (`+POWERUP_SEED=42`), confirming
-readiness for final routed PDK `GATES=yes` sign-off.
+Results:
+- **Randomized power-up suite (`v02/verif/synth_gl_randinit_results.json`):** **18/18 live tests
+  pass (6/6 modes)** with **0 `X`/`Z` output leakage** after reset.
+- **Pin/CSR-only core suite (`v02/test/test_v02.py`):** **8/8 pass** on the flattened gate-level
+  netlist (`+POWERUP_SEED=42`), zero internal RTL probes.
+- **Third-Party MIT Verilog IP Interop on Gate-Level (`v02/verif/interop_gl_results.json`):**
+  All 4 `t_running` internal probes were removed from `v02/test/test_v02_interop.py`, and
+  `v02/test/Makefile.interop` gained full `GATES=yes` + `POWERUP_SEED` support (both Yosys GL
+  and routed IHP PDK netlists). All **5/5 unmodified MIT Verilog IP cores** (`alexforencich`
+  UART, I2C with 160-cycle SCL stretching, Ethernet MAC/FCS + fault injection, `nandland` SPI
+  modes 0-3, and 3-core simultaneous overlap) pass directly against the flattened gate-level
+  BRAAVOS netlist (`4,309/4,309` flops randomized with `POWERUP_SEED=42`), matching the RTL
+  861-clock 3-way wire overlap cycle-for-cycle.
 
-## 11. Open verification items
+## 11. Formal RTL-to-Gate-Level equivalence (`v02/verif/formal/run_equiv_gl.py`, 13/13 proven)
+
+Using Yosys 0.33 `equiv_make` + `equiv_simple` + `equiv_induct` + `equiv_status -assert`
+(treating the 4 `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros as identical blackboxes in gold
+and gate), `run_equiv_gl.py` mathematically proves bit-for-bit functional equivalence between
+RTL and synthesized gate-level netlists across all 12 submodules plus the full flattened chip
+(`v02/verif/formal/equiv_gl_results.json`, **9,405/9,405 `$equiv` cells proven, 0 unproven**):
+
+| Target module | `$equiv` cells proven | Unproven | Verdict |
+|---|---:|---:|---|
+| `braavos_fifo` | 90 / 90 | 0 | PROVEN |
+| `braavos_pair` | 73 / 73 | 0 | PROVEN |
+| `braavos_host_spi` | 116 / 116 | 0 | PROVEN |
+| `braavos_crc` | 138 / 138 | 0 | PROVEN |
+| `ext3_tcam_auto_fuzzer` | 158 / 158 | 0 | PROVEN |
+| `ext1_pin_glitch_filter` | 216 / 216 | 0 | PROVEN |
+| `braavos_v02_la_fuzzer` (1 SRAM blackbox) | 284 / 284 | 0 | PROVEN |
+| `ext2_thread_xbar_dma` | 280 / 280 | 0 | PROVEN |
+| `braavos_v02_dpll` | 301 / 301 | 0 | PROVEN |
+| `braavos_byte_engine` | 199 / 199 | 0 | PROVEN |
+| `braavos_v02_pin_fe` | 766 / 766 | 0 | PROVEN |
+| `braavos_v02_barrel_core` (2 SRAM blackboxes) | 2,126 / 2,126 | 0 | PROVEN |
+| `tt_um_lucasew0_braavos_v02` (full flattened top, 4 SRAMs) | 4,658 / 4,658 | 0 | PROVEN |
+| **Total (13/13 targets)** | **9,405 / 9,405** | **0** | **100.0% PROVEN** |
+
+`run_equiv_gl.py` also accepts `--gl-netlist <path> [--cell-lib <pdk.v>]` so the same formal
+equivalence proof can be executed directly on LibreLane Run 4's routed PDK netlist.
+
+## 12. Open verification items
 
 The following verification steps are not yet complete and are required before tapeout sign-off:
 
@@ -365,7 +440,9 @@ The following verification steps are not yet complete and are required before ta
    - Run 4 is in progress on `9f7c47a` (zero RTL changes) with post-GRT timing/design repair
      enabled (`RUN_POST_GRT_RESIZER_TIMING: true`, `RUN_POST_GRT_DESIGN_REPAIR: true`,
      `PL_RESIZER_SETUP_SLACK_MARGIN: 3.0`, `MAX_TRANSITION_CONSTRAINT: 0.75`) and pin/CSR-only
-     `test_v02.py` for full `8/8` `GATES=yes` sign-off under Tiny Tapeout's `iverilog 13`.
+     `test_v02.py` + `test_v02_interop.py` for full PDK `GATES=yes` sign-off under Tiny Tapeout's
+     `iverilog 13`, plus `--gl-netlist` formal equivalence via `run_equiv_gl.py`.
 2. **FPGA hardware-in-the-loop testing:** No physical FPGA/RP2350 bench test against external
    hardware transceivers has been run yet (simulated third-party Verilog IP interop against
-   independent MIT UART, I2C, SPI, and Ethernet cores is complete in `test_v02_interop.py`).
+   independent MIT UART, I2C, SPI, and Ethernet cores is complete on both RTL and flattened GL
+   in `test_v02_interop.py`).
