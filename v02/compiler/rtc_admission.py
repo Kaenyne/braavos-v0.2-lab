@@ -1,0 +1,1588 @@
+"""
+BRAAVOS v0.3 Real-Time Calculus (RTC) End-to-End Whole-Chip Resource Admission Engine.
+
+Implements discrete-time Real-Time Calculus (ETH Zurich Modular Performance Analysis /
+Thiele & Le Boudec Network Calculus formulation) over 60 MHz system clock horizons
+`t = 0 .. T_H`, parameterized directly from verified BRAAVOS v0.3 RTL semantics:
+
+  1. Exact `src/braavos_fifo.v` 4x16 FWFT FIFO Full-Push Rejection Semantics:
+       `do_push = push && (cnt != 3'd4)`
+       `do_pop  = pop  && (cnt != 3'd0)`
+     When `cnt == 4` (`full == 1`), a simultaneous `push && pop` REJECTS the pushed word
+     (`do_push == 0`), silently dropping it while decrementing `cnt` from 4 to 3.
+     Consequently, the exact hardware-safe backlog threshold for non-synchronized streams
+     is `B_max <= 3` (strictly `< 4`), NOT the naive `<= 4` assumed for bypass FIFOs.
+
+  2. Exact 4-Master Shared SRAM #3 Arbitration Hierarchy
+     (`v02/rtl/braavos_v02_top.v` & `v02/rtl/ext2_thread_xbar_dma.v`):
+       Priority 0 (Highest): Host SPI (`u_host`, `h_req`) -> `beta_Host(t) = t`
+       Priority 1          : Byte-Engine (`u_be`, `be_gnt = be_req & ~h_req`)
+                             -> `beta_BE(t) = sup_{0 <= s <= t} (s - alpha_Host(s))`
+       Priority 2          : DMA CH0 (`u_dma0`, `dma_gnt_sram3 = ~be_sram_men`,
+                             strict priority on TX push bus & RR-first on SRAM port)
+                             -> `beta_DMA0(t)` residual after Host + BE
+       Priority 3          : DMA CH1 (`u_dma1`, residual after Host + BE + DMA0)
+                             -> `beta_DMA1(t) = sup_{0 <= s <= t} (beta_DMA(s) - alpha_DMA0(s))`
+
+  3. Exact Hardware Cycle Costs (from RTL):
+       - DMA RX -> SRAM: 1 cycle/word sustained (`sram_we=1` & `rx_fifo_pop=1` same cycle),
+         1-cycle synchronous FIFO push-to-visible latency (`L_rx = 1`).
+       - DMA SRAM -> TX: 1 cycle/word sustained, 1-cycle SRAM read pipeline fill (`L_tx = 1`).
+       - Byte-Engine (`src/braavos_byte_engine.v` + 2-cycle unified bus read):
+           * ALU / Branch / NOP : 5 clks total, 1 SRAM #3 fetch cycle
+           * ST (SRAM #3 store) : 6 clks total, 2 SRAM #3 cycles (fetch + store, offsets [0, 2])
+           * OUT (CSR write)    : 6 clks total, 1 SRAM #3 fetch cycle
+           * LD (SRAM #3 load)  : 8 clks total, 2 SRAM #3 cycles (fetch + load, offsets [0, 2])
+           * IN (CSR read)      : 8 clks total, 1 SRAM #3 fetch cycle
+           * WAITEV (ready)     : 6 clks total, 1 SRAM #3 fetch cycle
+       - Host SPI (`src/braavos_host_spi.v`, SCK <= clk/4):
+           * 1 bus word transaction per `32 * spi_half_clks` clocks (`64` clks @ `half=2`).
+
+  4. CRC0 / CRC1 2-Unit Resource Mutex Check (`src/braavos_crc.v`):
+       Each of the 2 hardware CRC units binds to a single `(tid, dir)` tap (`cfg[8:7]`,
+       `cfg[9]`). Concurrent protocols cannot claim >2 units or share one unit across
+       distinct active `(tid, dir)` flows.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+
+# =============================================================================
+# Verified BRAAVOS v0.3 Silicon Constants (Extracted Directly from RTL)
+# =============================================================================
+DEFAULT_CLOCK_HZ: float = 60_000_000.0
+
+# src/braavos_fifo.v: 4-word FWFT FIFO with `do_push = push && (cnt != 3'd4)`
+FIFO_DEPTH: int = 4
+FIFO_SAFE_BACKLOG: int = 3          # Exact safe limit (full && pop drops push at cnt==4!)
+FIFO_NAIVE_BACKLOG: int = 4         # Unsound idealized bypass-FIFO limit
+FIFO_PUSH_VISIBILITY_CLKS: int = 1  # Synchronous push at posedge k -> !empty at k+1
+
+# v02/rtl/ext2_thread_xbar_dma.v
+DMA_RX_CYCLES_PER_WORD: int = 1     # Single-cycle pop + SRAM write when granted
+DMA_RX_STARTUP_CLKS: int = 1        # Synchronous FIFO push-to-visible latency
+DMA_TX_CYCLES_PER_WORD: int = 1     # Pipelined 1-word/cycle SRAM read -> TX FIFO push
+DMA_TX_STARTUP_CLKS: int = 1        # 1-cycle SRAM read latency to first tx_fifo_push
+
+# src/braavos_byte_engine.v + v02/rtl/braavos_v02_top.v (2-cycle read pipeline)
+BE_ALU_CLKS: int = 5
+BE_ALU_SRAM_CYC: int = 1
+BE_ST_CLKS: int = 6
+BE_ST_SRAM_CYC: int = 2
+BE_ST_SRAM_OFFSETS: Tuple[int, ...] = (0, 2)
+BE_OUT_CLKS: int = 6
+BE_OUT_SRAM_CYC: int = 1
+BE_LD_CLKS: int = 8
+BE_LD_SRAM_CYC: int = 2
+BE_LD_SRAM_OFFSETS: Tuple[int, ...] = (0, 2)
+BE_IN_CLKS: int = 8
+BE_IN_SRAM_CYC: int = 1
+BE_WAITEV_CLKS: int = 6
+BE_WAITEV_SRAM_CYC: int = 1
+
+# src/braavos_crc.v & chip-wide resource counts
+NUM_CRC_UNITS: int = 2
+NUM_DMA_CHANNELS: int = 2
+NUM_THREADS: int = 4
+
+
+# =============================================================================
+# Core Discrete-Time Real-Time Calculus (RTC) Curve Primitives
+# =============================================================================
+@dataclass(frozen=True)
+class DiscreteCurve:
+    """Discrete-time non-decreasing curve f[t] defined over clock steps t = 0..horizon."""
+
+    values: Tuple[int, ...]
+    asymptotic_rate: float = 0.0
+    label: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.values:
+            raise ValueError("DiscreteCurve requires at least one sample (t=0)")
+        if self.values[0] != 0:
+            raise ValueError(f"DiscreteCurve must satisfy f(0) == 0, got {self.values[0]}")
+
+    @property
+    def horizon(self) -> int:
+        return len(self.values) - 1
+
+    def __getitem__(self, t: int) -> int:
+        if t < 0:
+            return 0
+        if t >= len(self.values):
+            return self.values[-1]
+        return self.values[t]
+
+    def __len__(self) -> int:
+        return len(self.values)
+
+
+def zero_curve(horizon: int, label: str = "0") -> DiscreteCurve:
+    """Identically zero curve f(t) = 0 for all t = 0..horizon."""
+    return DiscreteCurve(tuple([0] * (horizon + 1)), asymptotic_rate=0.0, label=label)
+
+
+def linear_curve(horizon: int, rate: int = 1, label: str = "t") -> DiscreteCurve:
+    """Exact discrete linear curve f(t) = rate * t for t = 0..horizon."""
+    return DiscreteCurve(
+        tuple(rate * t for t in range(horizon + 1)),
+        asymptotic_rate=float(rate),
+        label=label,
+    )
+
+
+def pjd_arrival_curve(
+    horizon: int,
+    period_clks: float,
+    *,
+    jitter_clks: float = 0.0,
+    burst_words: int = 1,
+    min_spacing_clks: float = 1.0,
+    max_words: Optional[int] = None,
+    label: str = "alpha_pjd",
+) -> DiscreteCurve:
+    """Exact discrete-time Periodic-with-Jitter-and-Burst (PJD) upper arrival curve.
+
+    For any clock window of length `t >= 1` cycles (with `alpha^u(0) = 0`):
+      `alpha^u(t) = min(ceil(t / min_spacing_clks), (burst_words - 1) + ceil((t + jitter_clks) / period_clks))`
+    optionally capped at `max_words` for finite transfers.
+    """
+    if period_clks <= 0.0:
+        raise ValueError(f"period_clks must be > 0, got {period_clks}")
+    if min_spacing_clks <= 0.0:
+        raise ValueError(f"min_spacing_clks must be > 0, got {min_spacing_clks}")
+    if burst_words < 1:
+        raise ValueError(f"burst_words must be >= 1, got {burst_words}")
+    if jitter_clks < 0.0:
+        raise ValueError(f"jitter_clks must be >= 0, got {jitter_clks}")
+
+    eps = 1e-9
+    vals = [0] * (horizon + 1)
+    for t in range(1, horizon + 1):
+        peak_cap = int(math.ceil(t / min_spacing_clks - eps))
+        pjd_val = (burst_words - 1) + int(math.ceil((t + jitter_clks) / period_clks - eps))
+        v = min(peak_cap, pjd_val)
+        if max_words is not None and v > max_words:
+            v = max_words
+        if v < vals[t - 1]:
+            v = vals[t - 1]
+        vals[t] = v
+
+    asymp = 0.0 if max_words is not None else (1.0 / period_clks)
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
+def periodic_pattern_arrival_curve(
+    horizon: int,
+    period: int,
+    active_offsets: Sequence[int],
+    *,
+    max_events: Optional[int] = None,
+    label: str = "alpha_pattern",
+) -> DiscreteCurve:
+    """Exact tightest subadditive upper arrival curve of a repeating hardware cycle pattern.
+
+    Given a repeating cycle pattern of length `period` with active accesses at cycle
+    offsets `active_offsets` (mod `period`), returns:
+      `alpha^u(t) = max_{0 <= phi < period} #{k in [0, t) : (phi + k) mod period in active_offsets}`
+    This captures exact cycle-level SRAM #3 access patterns such as Byte-Engine `ST`
+    (`[0, 2]` mod 6), `LD` (`[0, 2]` mod 8), `ALU` (`[0]` mod 5), and Host SPI (`[0]` mod 64).
+    """
+    if period <= 0:
+        raise ValueError(f"period must be > 0, got {period}")
+    norm_offsets = sorted({o % period for o in active_offsets})
+    if not norm_offsets:
+        return zero_curve(horizon, label=label)
+
+    # Prefix sum of two periods to answer any window of length r < period in O(1)
+    m = len(norm_offsets)
+    marks = [0] * (2 * period)
+    for o in norm_offsets:
+        marks[o] = 1
+        marks[o + period] = 1
+    pref = [0] * (2 * period + 1)
+    for i in range(2 * period):
+        pref[i + 1] = pref[i] + marks[i]
+
+    # Exact max over all starting phases for remainders r = 0..period-1
+    rem_max = [0] * period
+    for r in range(1, period):
+        best = 0
+        for phi in range(period):
+            cnt = pref[phi + r] - pref[phi]
+            if cnt > best:
+                best = cnt
+        rem_max[r] = best
+
+    vals = [0] * (horizon + 1)
+    for t in range(1, horizon + 1):
+        full, rem = divmod(t, period)
+        v = full * m + rem_max[rem]
+        if max_events is not None and v > max_events:
+            v = max_events
+        vals[t] = v
+
+    asymp = 0.0 if max_events is not None else (float(m) / float(period))
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
+def burst_blocker_arrival_curve(
+    horizon: int,
+    burst_clks: int,
+    *,
+    repeat_period: Optional[int] = None,
+    label: str = "alpha_burst",
+) -> DiscreteCurve:
+    """Upper arrival curve for a contiguous blocking burst of `burst_clks` cycles.
+
+    If `repeat_period` is None, models a single worst-case burst (`min(t, burst_clks)`).
+    If `repeat_period` is given, models `burst_clks` contiguous cycles every `repeat_period`.
+    """
+    if burst_clks <= 0:
+        return zero_curve(horizon, label=label)
+    if repeat_period is None:
+        vals = tuple(min(t, burst_clks) for t in range(horizon + 1))
+        return DiscreteCurve(vals, asymptotic_rate=0.0, label=label)
+    if repeat_period < burst_clks:
+        raise ValueError(f"repeat_period ({repeat_period}) must be >= burst_clks ({burst_clks})")
+    return periodic_pattern_arrival_curve(
+        horizon,
+        repeat_period,
+        list(range(burst_clks)),
+        label=label,
+    )
+
+
+def add_curves(*curves: DiscreteCurve, label: str = "sum") -> DiscreteCurve:
+    """Pointwise superposition of discrete curves over a common horizon."""
+    if not curves:
+        raise ValueError("add_curves requires at least one curve")
+    horizon = curves[0].horizon
+    for c in curves[1:]:
+        if c.horizon != horizon:
+            raise ValueError(f"Curve horizon mismatch: {c.horizon} != {horizon}")
+    vals = [0] * (horizon + 1)
+    for c in curves:
+        cv = c.values
+        for t in range(horizon + 1):
+            vals[t] += cv[t]
+    asymp = sum(c.asymptotic_rate for c in curves)
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
+def leftover_service_curve(
+    beta: DiscreteCurve,
+    alpha_hi: DiscreteCurve,
+    *,
+    label: str = "beta_residual",
+) -> DiscreteCurve:
+    """Exact Real-Time Calculus strict-priority left-over (residual) service curve.
+
+    Computes the Thiele / Le Boudec left-over service curve:
+      `beta_rem(t) = sup_{0 <= s <= t} (beta(s) - alpha_hi(s))`
+    Since `beta(0) - alpha_hi(0) = 0`, the result is non-negative and non-decreasing.
+    """
+    if beta.horizon != alpha_hi.horizon:
+        raise ValueError(f"Horizon mismatch: beta={beta.horizon} vs alpha_hi={alpha_hi.horizon}")
+    horizon = beta.horizon
+    bv = beta.values
+    av = alpha_hi.values
+    vals = [0] * (horizon + 1)
+    run_max = 0
+    for t in range(1, horizon + 1):
+        diff = bv[t] - av[t]
+        if diff > run_max:
+            run_max = diff
+        vals[t] = run_max
+    asymp = max(0.0, beta.asymptotic_rate - alpha_hi.asymptotic_rate)
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
+def rr_two_channel_service_curve(
+    beta_pool: DiscreteCurve,
+    alpha_peer: DiscreteCurve,
+    *,
+    is_ch0: bool,
+    label: str = "beta_rr",
+) -> DiscreteCurve:
+    """Exact 1:1 Round-Robin service curve for DMA CH0/CH1 sharing `beta_pool` SRAM cycles.
+
+    In `ext2_thread_xbar_dma.v`, `rr_prio` resets to 0 (CH0 wins first tie) and toggles on
+    every simultaneous `ch0_sram_req && ch1_sram_req && sram_gnt`. Therefore, a continuously
+    backlogged channel is guaranteed at least:
+      - `max(leftover(beta_pool, alpha_peer), ceil(beta_pool / 2))` for CH0 (wins first tie),
+      - `max(leftover(beta_pool, alpha_peer), floor(beta_pool / 2))` for CH1.
+    """
+    strict_rem = leftover_service_curve(beta_pool, alpha_peer, label=label)
+    horizon = beta_pool.horizon
+    bv = beta_pool.values
+    sv = strict_rem.values
+    vals = [0] * (horizon + 1)
+    for t in range(1, horizon + 1):
+        rr_share = (bv[t] + 1) // 2 if is_ch0 else (bv[t] // 2)
+        vals[t] = max(sv[t], rr_share)
+    asymp = max(strict_rem.asymptotic_rate, 0.5 * beta_pool.asymptotic_rate)
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
+def scale_service_to_words(
+    beta_cyc: DiscreteCurve,
+    cycles_per_word: int,
+    *,
+    startup_clks: int = 0,
+    first_service_clks: Optional[int] = None,
+    label: str = "beta_words",
+) -> DiscreteCurve:
+    """Convert a bus-cycle service curve `beta_cyc(t)` into a word-level service curve.
+
+    Parameters
+    ----------
+    beta_cyc : DiscreteCurve
+        Lower service curve in bus clock cycles available to this master.
+    cycles_per_word : int
+        Exact bus-available clock cycles needed to service 1 word (`>= 1`).
+    startup_clks : int
+        Clock shift before the master can begin servicing a freshly arrived word
+        (e.g., `1` cycle for synchronous FIFO push -> `!empty` visibility on DMA RX,
+        or `K` cycles when DMA is held off by a crossbar trigger).
+    first_service_clks : Optional[int]
+        If specified (e.g., Byte-Engine woken from `WAITEV`, popping word #1 in `6`
+        bus-available clocks and subsequent words every `cycles_per_word` clocks),
+        computes `1 + floor((c - first_service_clks) / cycles_per_word)` once
+        `c >= first_service_clks`; otherwise uses worst-case asynchronous phase
+        `floor(c / cycles_per_word)`.
+    """
+    if cycles_per_word < 1:
+        raise ValueError(f"cycles_per_word must be >= 1, got {cycles_per_word}")
+    if startup_clks < 0:
+        raise ValueError(f"startup_clks must be >= 0, got {startup_clks}")
+
+    horizon = beta_cyc.horizon
+    bv = beta_cyc.values
+    vals = [0] * (horizon + 1)
+    for t in range(1, horizon + 1):
+        eff_t = t - startup_clks
+        if eff_t <= 0:
+            vals[t] = 0
+            continue
+        c = bv[eff_t]
+        if first_service_clks is not None:
+            if c < first_service_clks:
+                vals[t] = 0
+            else:
+                vals[t] = 1 + (c - first_service_clks) // cycles_per_word
+        else:
+            vals[t] = c // cycles_per_word
+
+    asymp = beta_cyc.asymptotic_rate / float(cycles_per_word)
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
+def backlog_bound(alpha: DiscreteCurve, beta: DiscreteCurve) -> Tuple[int, int]:
+    """Exact RTC worst-case backlog bound: `B_max = sup_{0 <= t <= T_H} [alpha^u(t) - beta^l(t)]`.
+
+    Returns `(B_max, t_star)` where `t_star` is the earliest clock horizon achieving `B_max`.
+    """
+    horizon = min(alpha.horizon, beta.horizon)
+    av = alpha.values
+    bv = beta.values
+    b_max = 0
+    t_star = 0
+    for t in range(horizon + 1):
+        diff = av[t] - bv[t]
+        if diff > b_max:
+            b_max = diff
+            t_star = t
+    return b_max, t_star
+
+
+def delay_bound(alpha: DiscreteCurve, beta: DiscreteCurve) -> Tuple[Optional[int], int]:
+    """Exact RTC worst-case end-to-end latency bound (horizontal deviation):
+
+      `D_max = sup_{0 <= t <= T_H} inf { tau >= 0 : alpha^u(t) <= beta^l(t + tau) }`
+
+    Returns `(D_max_clks, t_star)`. If `alpha^u(t)` exceeds `beta^l(T_H)` within the
+    evaluated horizon (unbounded delay), returns `(None, t_star)`.
+    """
+    horizon = min(alpha.horizon, beta.horizon)
+    av = alpha.values
+    bv = beta.values
+    d_max = 0
+    t_star = 0
+    u = 0  # Monotone two-pointer scan: O(horizon) total!
+    for t in range(horizon + 1):
+        req = av[t]
+        if req <= 0:
+            continue
+        if u < t:
+            u = t
+        while u <= horizon and bv[u] < req:
+            u += 1
+        if u > horizon:
+            return None, t
+        tau = u - t
+        if tau > d_max:
+            d_max = tau
+            t_star = t
+    return d_max, t_star
+
+
+# =============================================================================
+# BRAAVOS v0.3 Workload & Hardware Contention Specification Dataclasses
+# =============================================================================
+@dataclass(frozen=True)
+class HostSpiTrafficProfile:
+    """Host SPI Master (Priority 0 on SRAM #3 and shared 16-bit bus)."""
+
+    active: bool = False
+    spi_half_clks: int = 2               # SCK = clk / (2 * half); half=2 => 64 clks/16b word
+    burst_words: Optional[int] = None    # None = continuous streaming
+    targets_sram3: bool = True           # False = CSR/Code/LA only (stalls BE, not SRAM #3 DMA)
+    explicit_burst_clks: int = 0         # Optional contiguous bus-blocking burst
+    explicit_period_clks: Optional[int] = None
+
+    def sram3_arrival_curve(self, horizon: int) -> DiscreteCurve:
+        if not self.active or not self.targets_sram3:
+            return zero_curve(horizon, label="alpha_host_sram3")
+        return self._build_curve(horizon, label="alpha_host_sram3")
+
+    def bus_arrival_curve(self, horizon: int) -> DiscreteCurve:
+        if not self.active:
+            return zero_curve(horizon, label="alpha_host_bus")
+        return self._build_curve(horizon, label="alpha_host_bus")
+
+    def _build_curve(self, horizon: int, label: str) -> DiscreteCurve:
+        if self.explicit_burst_clks > 0:
+            return burst_blocker_arrival_curve(
+                horizon,
+                self.explicit_burst_clks,
+                repeat_period=self.explicit_period_clks,
+                label=label,
+            )
+        word_period = max(1, 32 * self.spi_half_clks)
+        return periodic_pattern_arrival_curve(
+            horizon,
+            word_period,
+            (0,),
+            max_events=self.burst_words,
+            label=label,
+        )
+
+
+@dataclass(frozen=True)
+class ByteEngineProfile:
+    """Byte-Engine (Priority 1 on SRAM #3; code fetch + LD/ST share SRAM #3)."""
+
+    active: bool = False
+    mode: str = "idle"                      # "idle", "contender", "fifo_consumer", "fifo_producer"
+    serviced_tid: Optional[int] = None
+    serviced_dir: str = "rx"                # "rx" (BE drains RX FIFO) or "tx" (BE feeds TX FIFO)
+    loop_clks: int = 35                     # Clocks per BE loop iteration / per serviced word
+    sram3_offsets: Tuple[int, ...] = (0, 2) # Exact SRAM #3 access cycle offsets mod loop_clks
+    first_service_clks: Optional[int] = None
+    max_sram3_accesses: Optional[int] = None
+
+    @classmethod
+    def st_contender(cls) -> "ByteEngineProfile":
+        """Tight SRAM #3 `ST` burst loop: 2 SRAM #3 cycles every 6 clocks (33.33%)."""
+        return cls(
+            active=True,
+            mode="contender",
+            loop_clks=BE_ST_CLKS,
+            sram3_offsets=BE_ST_SRAM_OFFSETS,
+        )
+
+    @classmethod
+    def ld_contender(cls) -> "ByteEngineProfile":
+        """Tight SRAM #3 `LD` burst loop: 2 SRAM #3 cycles every 8 clocks (25.00%)."""
+        return cls(
+            active=True,
+            mode="contender",
+            loop_clks=BE_LD_CLKS,
+            sram3_offsets=BE_LD_SRAM_OFFSETS,
+        )
+
+    @classmethod
+    def alu_contender(cls) -> "ByteEngineProfile":
+        """Tight ALU/NOP instruction fetch loop: 1 SRAM #3 cycle every 5 clocks (20.00%)."""
+        return cls(
+            active=True,
+            mode="contender",
+            loop_clks=BE_ALU_CLKS,
+            sram3_offsets=(0,),
+        )
+
+    @classmethod
+    def rx_drain_loop(
+        cls,
+        tid: int,
+        loop_clks: int = 35,
+        sram3_offsets: Optional[Tuple[int, ...]] = None,
+        first_service_clks: Optional[int] = None,
+    ) -> "ByteEngineProfile":
+        """Byte-Engine draining thread `tid`'s RX FIFO into SRAM #3 at `loop_clks` clks/word."""
+        if sram3_offsets is None:
+            # Default 6-insn loop (waitev+in+st+addi+addi+bne = 35 clks, 7 SRAM #3 cycles)
+            if loop_clks >= 35:
+                sram3_offsets = (0, 6, 14, 16, 20, 25, 30)
+            else:
+                step = max(2, loop_clks // max(1, loop_clks // 5))
+                sram3_offsets = tuple(range(0, loop_clks, step))
+        return cls(
+            active=True,
+            mode="fifo_consumer",
+            serviced_tid=tid,
+            serviced_dir="rx",
+            loop_clks=loop_clks,
+            sram3_offsets=sram3_offsets,
+            first_service_clks=first_service_clks,
+        )
+
+    def sram3_arrival_curve(self, horizon: int) -> DiscreteCurve:
+        if not self.active or self.mode == "idle":
+            return zero_curve(horizon, label="alpha_be_sram3")
+        return periodic_pattern_arrival_curve(
+            horizon,
+            self.loop_clks,
+            self.sram3_offsets,
+            max_events=self.max_sram3_accesses,
+            label="alpha_be_sram3",
+        )
+
+
+@dataclass(frozen=True)
+class ThreadFlowSpec:
+    """One active thread TX consumption or RX production word flow."""
+
+    tid: int
+    name: str
+    direction: str                          # "rx" (thread -> FIFO -> drain) or "tx" (feed -> FIFO -> thread)
+    word_bits: int = 8                      # Bits per FIFO word (1..16)
+    bitrate_hz: Optional[float] = None      # Wire bit rate (f_bit); used if word_period_clks is None
+    word_period_clks: Optional[float] = None  # Exact clocks per word (overrides bitrate_hz)
+    burst_words: int = 1                    # Initial burst size B >= 1
+    total_words: Optional[int] = None       # Finite transfer word count N (None = steady-state)
+    wheel_d_min: int = 4                    # Minimum TDM wheel gap (clocks)
+    wheel_d_max: int = 4                    # Maximum TDM wheel gap (clocks)
+    service_agent: str = "dma0"             # "dma0", "dma1", "be", "host", "prefill_only", "none"
+    sram_sel: int = 0                       # 0 = SRAM #3 (BE), 1 = SRAM #4 (LA)
+    prefill_words: int = 0                  # Initial TX FIFO prefill Q_0 (0..4)
+    startup_delay_clks: int = 0             # Extra hold-off before service begins (e.g., crossbar kick delay)
+    min_word_spacing_clks: Optional[float] = None
+
+    def effective_word_period_clks(self, clock_hz: float) -> float:
+        if self.word_period_clks is not None:
+            return float(self.word_period_clks)
+        if self.bitrate_hz is None or self.bitrate_hz <= 0.0:
+            raise ValueError(f"Flow '{self.name}' requires either word_period_clks or bitrate_hz > 0")
+        return (float(self.word_bits) * clock_hz) / float(self.bitrate_hz)
+
+    @property
+    def wheel_jitter_clks(self) -> float:
+        return float(max(0, self.wheel_d_max - self.wheel_d_min))
+
+    def arrival_curve(self, horizon: int, clock_hz: float) -> DiscreteCurve:
+        period = self.effective_word_period_clks(clock_hz)
+        min_sp = (
+            float(self.min_word_spacing_clks)
+            if self.min_word_spacing_clks is not None
+            else float(max(1, self.wheel_d_min))
+        )
+        min_sp = min(min_sp, period)
+        return pjd_arrival_curve(
+            horizon,
+            period,
+            jitter_clks=self.wheel_jitter_clks,
+            burst_words=self.burst_words,
+            min_spacing_clks=min_sp,
+            max_words=self.total_words,
+            label=f"alpha_T{self.tid}_{self.direction}",
+        )
+
+
+@dataclass(frozen=True)
+class CrcClaim:
+    """Hardware CRC unit assignment claim (2 physical units: CRC0, CRC1)."""
+
+    crc_idx: int
+    tid: int
+    direction: str = "tx"                   # "tx" or "rx"
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class Sram3WorkloadProfile:
+    """Whole-chip BRAAVOS v0.3 workload & resource contention specification."""
+
+    name: str = "unnamed_workload"
+    clock_hz: float = DEFAULT_CLOCK_HZ
+    horizon_clks: int = 2048
+    host: HostSpiTrafficProfile = field(default_factory=HostSpiTrafficProfile)
+    byte_engine: ByteEngineProfile = field(default_factory=ByteEngineProfile)
+    flows: Tuple[ThreadFlowSpec, ...] = ()
+    crc_claims: Tuple[CrcClaim, ...] = ()
+    la_sram4_burst_clks: int = 0            # Optional LA RLE write burst blocking SRAM #4
+    la_sram4_period_clks: Optional[int] = None
+    dma_arb_mode: str = "strict_priority"   # "strict_priority" (Host>BE>DMA0>DMA1) or "rtl_rr"
+
+
+# =============================================================================
+# Admission Report Dataclasses
+# =============================================================================
+@dataclass(frozen=True)
+class FlowAdmissionResult:
+    """Per-flow Real-Time Calculus backlog, latency, and FIFO admission certificate."""
+
+    tid: int
+    name: str
+    direction: str
+    service_agent: str
+    sram_sel: int
+    word_period_clks: float
+    b_max: int
+    b_max_t_star: int
+    safe_threshold: int
+    naive_threshold: int
+    naive_false_admit: bool                 # True when naive <=4 admits, but exact <=3 rejects!
+    d_max_clks: Optional[int]
+    d_max_ns: Optional[float]
+    d_max_t_star: int
+    arrival_rate_mwps: float
+    service_rate_mwps: float
+    stable: bool
+    admitted: bool
+    reason: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "tid": self.tid,
+            "name": self.name,
+            "direction": self.direction,
+            "service_agent": self.service_agent,
+            "sram_sel": self.sram_sel,
+            "word_period_clks": round(self.word_period_clks, 4),
+            "b_max": self.b_max,
+            "b_max_t_star": self.b_max_t_star,
+            "safe_threshold": self.safe_threshold,
+            "naive_threshold": self.naive_threshold,
+            "naive_false_admit": self.naive_false_admit,
+            "d_max_clks": self.d_max_clks,
+            "d_max_ns": round(self.d_max_ns, 3) if self.d_max_ns is not None else None,
+            "d_max_t_star": self.d_max_t_star,
+            "arrival_rate_mwps": round(self.arrival_rate_mwps, 6),
+            "service_rate_mwps": round(self.service_rate_mwps, 6),
+            "stable": self.stable,
+            "admitted": self.admitted,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
+class CrcMutexReport:
+    """Verification of the 2-unit CRC0/CRC1 hardware mutex constraint."""
+
+    units_used: int
+    units_available: int
+    admitted: bool
+    conflicts: Tuple[str, ...]
+    assignments: Tuple[Dict[str, Any], ...]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "units_used": self.units_used,
+            "units_available": self.units_available,
+            "admitted": self.admitted,
+            "conflicts": list(self.conflicts),
+            "assignments": list(self.assignments),
+        }
+
+
+@dataclass(frozen=True)
+class Sram3BusSummary:
+    """4-Master SRAM #3 utilization & residual service-rate summary."""
+
+    host_util_pct: float
+    be_util_pct: float
+    dma0_util_pct: float
+    dma1_util_pct: float
+    total_util_pct: float
+    beta_host_rate_mcps: float
+    beta_be_rate_mcps: float
+    beta_dma0_rate_mcps: float
+    beta_dma1_rate_mcps: float
+    dma_arb_mode: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "host_util_pct": round(self.host_util_pct, 4),
+            "be_util_pct": round(self.be_util_pct, 4),
+            "dma0_util_pct": round(self.dma0_util_pct, 4),
+            "dma1_util_pct": round(self.dma1_util_pct, 4),
+            "total_util_pct": round(self.total_util_pct, 4),
+            "beta_host_rate_mcps": round(self.beta_host_rate_mcps, 4),
+            "beta_be_rate_mcps": round(self.beta_be_rate_mcps, 4),
+            "beta_dma0_rate_mcps": round(self.beta_dma0_rate_mcps, 4),
+            "beta_dma1_rate_mcps": round(self.beta_dma1_rate_mcps, 4),
+            "dma_arb_mode": self.dma_arb_mode,
+        }
+
+
+@dataclass(frozen=True)
+class RtcAdmissionReport:
+    """Complete whole-chip Real-Time Calculus admission certificate."""
+
+    name: str
+    clock_hz: float
+    horizon_clks: int
+    admitted: bool
+    naive_admitted: bool
+    fifo_safe_threshold: int
+    flows: Tuple[FlowAdmissionResult, ...]
+    sram3_bus: Sram3BusSummary
+    crc_mutex: CrcMutexReport
+    violations: Tuple[str, ...]
+
+    @property
+    def max_b_max(self) -> int:
+        return max((f.b_max for f in self.flows), default=0)
+
+    @property
+    def max_d_max_clks(self) -> Optional[int]:
+        if not self.flows:
+            return 0
+        if any(f.d_max_clks is None for f in self.flows):
+            return None
+        return max(f.d_max_clks for f in self.flows if f.d_max_clks is not None)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "clock_hz": self.clock_hz,
+            "horizon_clks": self.horizon_clks,
+            "admitted": self.admitted,
+            "naive_admitted": self.naive_admitted,
+            "fifo_safe_threshold": self.fifo_safe_threshold,
+            "max_b_max": self.max_b_max,
+            "max_d_max_clks": self.max_d_max_clks,
+            "sram3_bus": self.sram3_bus.to_dict(),
+            "crc_mutex": self.crc_mutex.to_dict(),
+            "flows": [f.to_dict() for f in self.flows],
+            "violations": list(self.violations),
+        }
+
+    def format_report(self) -> str:
+        status = "ADMITTED" if self.admitted else "REJECTED"
+        lines = [
+            f"BRAAVOS v0.3 Real-Time Calculus Admission Report: {self.name} [{status}]",
+            "=" * 78,
+            f"Clock: {self.clock_hz / 1e6:.3f} MHz | Horizon: {self.horizon_clks} clks | "
+            f"FIFO Safe Limit: B_max <= {self.fifo_safe_threshold} (braavos_fifo.v full&&pop drop at 4)",
+            (
+                f"SRAM #3 4-Master Utilization ({self.sram3_bus.dma_arb_mode}): "
+                f"Host={self.sram3_bus.host_util_pct:.2f}% + "
+                f"BE={self.sram3_bus.be_util_pct:.2f}% + "
+                f"DMA0={self.sram3_bus.dma0_util_pct:.2f}% + "
+                f"DMA1={self.sram3_bus.dma1_util_pct:.2f}% = "
+                f"{self.sram3_bus.total_util_pct:.2f}%"
+            ),
+            (
+                f"Residual Service Rates (Mcyc/s): "
+                f"Host={self.sram3_bus.beta_host_rate_mcps:.2f}, "
+                f"BE={self.sram3_bus.beta_be_rate_mcps:.2f}, "
+                f"DMA0={self.sram3_bus.beta_dma0_rate_mcps:.2f}, "
+                f"DMA1={self.sram3_bus.beta_dma1_rate_mcps:.2f}"
+            ),
+            f"CRC Mutex: {self.crc_mutex.units_used}/{self.crc_mutex.units_available} units "
+            f"[{'PASS' if self.crc_mutex.admitted else 'FAIL'}]",
+            "Flows:",
+        ]
+        for fl in self.flows:
+            st = "PASS" if fl.admitted else "FAIL"
+            d_str = f"{fl.d_max_clks} clks ({fl.d_max_ns:.1f} ns)" if fl.d_max_clks is not None else "UNBOUNDED"
+            naive_tag = " [NAIVE <=4 FALSE-ADMIT!]" if fl.naive_false_admit else ""
+            lines.append(
+                f"  [{st}] T{fl.tid} {fl.name} ({fl.direction.upper()}, {fl.service_agent}, "
+                f"SRAM#{3 if fl.sram_sel == 0 else 4}): "
+                f"B_max={fl.b_max}/{fl.safe_threshold} @t={fl.b_max_t_star}, "
+                f"D_max={d_str}, arr={fl.arrival_rate_mwps:.3f} Mw/s, "
+                f"srv={fl.service_rate_mwps:.3f} Mw/s{naive_tag}"
+            )
+        if self.violations:
+            lines.append("Violations:")
+            for v in self.violations:
+                lines.append(f"  - {v}")
+        return "\n".join(lines)
+
+
+# =============================================================================
+# Whole-Chip RTC Admission Analyzer
+# =============================================================================
+def verify_crc_mutex(claims: Sequence[CrcClaim]) -> CrcMutexReport:
+    """Verify BRAAVOS 2-unit CRC0/CRC1 exclusive hardware tap assignment."""
+    conflicts: List[str] = []
+    by_idx: Dict[int, List[CrcClaim]] = {}
+    assignments: List[Dict[str, Any]] = []
+
+    for c in claims:
+        assignments.append(
+            {
+                "crc_idx": c.crc_idx,
+                "tid": c.tid,
+                "direction": c.direction,
+                "name": c.name or f"T{c.tid}_{c.direction}",
+            }
+        )
+        if c.crc_idx not in (0, 1):
+            conflicts.append(
+                f"CRC unit index {c.crc_idx} out of hardware range [0, {NUM_CRC_UNITS - 1}] "
+                f"(claimed by T{c.tid} {c.direction})"
+            )
+            continue
+        by_idx.setdefault(c.crc_idx, []).append(c)
+
+    if len(claims) > NUM_CRC_UNITS:
+        conflicts.append(
+            f"Requested {len(claims)} concurrent CRC claims, exceeding {NUM_CRC_UNITS} physical CRC units"
+        )
+
+    for cidx, clist in sorted(by_idx.items()):
+        distinct = {(c.tid, c.direction) for c in clist}
+        if len(distinct) > 1:
+            desc = ", ".join(f"T{t}.{d}" for t, d in sorted(distinct))
+            conflicts.append(f"CRC{cidx} resource mutex conflict across concurrent flows: {desc}")
+
+    return CrcMutexReport(
+        units_used=len(by_idx),
+        units_available=NUM_CRC_UNITS,
+        admitted=(len(conflicts) == 0),
+        conflicts=tuple(conflicts),
+        assignments=tuple(assignments),
+    )
+
+
+def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
+    """Run exact discrete-time Real-Time Calculus whole-chip resource admission analysis.
+
+    Computes:
+      1. Exact 4-master strict-priority (or RTL round-robin DMA) residual service curves
+         on SRAM #3 (`Host SPI > Byte-Engine > DMA CH0 > DMA CH1`) and SRAM #4 (`LA > DMA`).
+      2. Per-flow exact worst-case backlog `B_max = sup_{t >= 0} [alpha^u(t) - beta^l(t)]`
+         enforcing `braavos_fifo.v` `full && pop` rejection (`B_max <= 3`).
+      3. Per-flow exact worst-case delay `D_max = sup_{t >= 0} inf{tau : alpha^u(t) <= beta^l(t+tau)}`.
+      4. CRC0/CRC1 2-unit resource mutex verification.
+    """
+    H = int(profile.horizon_clks)
+    f_clk = float(profile.clock_hz)
+    clk_ns = 1e9 / f_clk
+    mcps = f_clk / 1e6
+
+    # 1. Raw resource curves
+    beta_host_sram3 = linear_curve(H, rate=1, label="beta_Host")
+    beta_raw_sram4 = linear_curve(H, rate=1, label="beta_SRAM4_raw")
+
+    # 2. Priority 0 (Host SPI) & Priority 1 (Byte-Engine)
+    alpha_host_sram3 = profile.host.sram3_arrival_curve(H)
+    alpha_host_bus = profile.host.bus_arrival_curve(H)
+
+    # Exact left-over service curve for Byte-Engine on shared 16-bit bus / SRAM #3
+    beta_be_cyc = leftover_service_curve(beta_host_sram3, alpha_host_bus, label="beta_BE")
+    alpha_be_sram3 = profile.byte_engine.sram3_arrival_curve(H)
+
+    # Total higher-priority demand preempting DMA on SRAM #3: Host(SRAM #3) + BE(SRAM #3)
+    # Note: Even when Host collides with BE on a cycle, Host takes cycle k and BE shifts to k+1,
+    # so combined SRAM #3 cycles taken by Host+BE is bounded by alpha_host_sram3 + alpha_be_sram3.
+    alpha_hi_sram3 = add_curves(alpha_host_sram3, alpha_be_sram3, label="alpha_Host_plus_BE")
+    beta_dma_sram3_pool = leftover_service_curve(beta_host_sram3, alpha_hi_sram3, label="beta_DMA_SRAM3_pool")
+
+    # SRAM #4 residual service after optional Logic Analyzer RLE writes
+    if profile.la_sram4_burst_clks > 0:
+        alpha_la_sram4 = burst_blocker_arrival_curve(
+            H,
+            profile.la_sram4_burst_clks,
+            repeat_period=profile.la_sram4_period_clks,
+            label="alpha_LA_SRAM4",
+        )
+        beta_dma_sram4_pool = leftover_service_curve(beta_raw_sram4, alpha_la_sram4, label="beta_DMA_SRAM4_pool")
+    else:
+        beta_dma_sram4_pool = beta_raw_sram4
+
+    # 3. Precompute DMA0 and DMA1 SRAM #3 demand curves (1 SRAM cycle per word!)
+    flow_alphas: Dict[int, DiscreteCurve] = {}
+    dma0_sram3_curves: List[DiscreteCurve] = []
+    dma1_sram3_curves: List[DiscreteCurve] = []
+    dma0_sram4_curves: List[DiscreteCurve] = []
+    dma1_sram4_curves: List[DiscreteCurve] = []
+    dma0_tx_active = False
+
+    for idx, fl in enumerate(profile.flows):
+        ac = fl.arrival_curve(H, f_clk)
+        flow_alphas[idx] = ac
+        if fl.service_agent == "dma0":
+            if fl.direction == "tx":
+                dma0_tx_active = True
+            if fl.sram_sel == 0:
+                dma0_sram3_curves.append(ac)
+            else:
+                dma0_sram4_curves.append(ac)
+        elif fl.service_agent == "dma1":
+            if fl.sram_sel == 0:
+                dma1_sram3_curves.append(ac)
+            else:
+                dma1_sram4_curves.append(ac)
+
+    alpha_dma0_sram3 = (
+        add_curves(*dma0_sram3_curves, label="alpha_DMA0_SRAM3")
+        if dma0_sram3_curves
+        else zero_curve(H, label="alpha_DMA0_SRAM3")
+    )
+    alpha_dma1_sram3 = (
+        add_curves(*dma1_sram3_curves, label="alpha_DMA1_SRAM3")
+        if dma1_sram3_curves
+        else zero_curve(H, label="alpha_DMA1_SRAM3")
+    )
+    alpha_dma0_sram4 = (
+        add_curves(*dma0_sram4_curves, label="alpha_DMA0_SRAM4")
+        if dma0_sram4_curves
+        else zero_curve(H, label="alpha_DMA0_SRAM4")
+    )
+    alpha_dma1_sram4 = (
+        add_curves(*dma1_sram4_curves, label="alpha_DMA1_SRAM4")
+        if dma1_sram4_curves
+        else zero_curve(H, label="alpha_DMA1_SRAM4")
+    )
+
+    # 4. Exact DMA CH0 and CH1 SRAM #3 & SRAM #4 service curves
+    if profile.dma_arb_mode == "rtl_rr":
+        # Exact RTL 1:1 round-robin on SRAM port (when both target same SRAM)
+        beta_dma0_sram3_cyc = (
+            rr_two_channel_service_curve(beta_dma_sram3_pool, alpha_dma1_sram3, is_ch0=True, label="beta_DMA0_SRAM3")
+            if dma1_sram3_curves
+            else beta_dma_sram3_pool
+        )
+        beta_dma1_sram3_cyc = (
+            rr_two_channel_service_curve(beta_dma_sram3_pool, alpha_dma0_sram3, is_ch0=False, label="beta_DMA1_SRAM3")
+            if dma0_sram3_curves
+            else beta_dma_sram3_pool
+        )
+        beta_dma0_sram4_cyc = (
+            rr_two_channel_service_curve(beta_dma_sram4_pool, alpha_dma1_sram4, is_ch0=True, label="beta_DMA0_SRAM4")
+            if dma1_sram4_curves
+            else beta_dma_sram4_pool
+        )
+        beta_dma1_sram4_cyc = (
+            rr_two_channel_service_curve(beta_dma_sram4_pool, alpha_dma0_sram4, is_ch0=False, label="beta_DMA1_SRAM4")
+            if dma0_sram4_curves
+            else beta_dma_sram4_pool
+        )
+    else:
+        # Strict-priority residual service hierarchy: Host > BE > DMA0 > DMA1
+        beta_dma0_sram3_cyc = beta_dma_sram3_pool
+        beta_dma1_sram3_cyc = leftover_service_curve(beta_dma_sram3_pool, alpha_dma0_sram3, label="beta_DMA1_SRAM3")
+        beta_dma0_sram4_cyc = beta_dma_sram4_pool
+        beta_dma1_sram4_cyc = leftover_service_curve(beta_dma_sram4_pool, alpha_dma0_sram4, label="beta_DMA1_SRAM4")
+
+    # 5. Evaluate each thread flow against its exact service curve and FIFO limit
+    flow_results: List[FlowAdmissionResult] = []
+    violations: List[str] = []
+
+    for idx, fl in enumerate(profile.flows):
+        alpha = flow_alphas[idx]
+        period_clks = fl.effective_word_period_clks(f_clk)
+
+        # Select service curve for this flow
+        if fl.service_agent == "dma0":
+            base_cyc = beta_dma0_sram3_cyc if fl.sram_sel == 0 else beta_dma0_sram4_cyc
+            cpw = DMA_RX_CYCLES_PER_WORD if fl.direction == "rx" else DMA_TX_CYCLES_PER_WORD
+            base_lat = DMA_RX_STARTUP_CLKS if fl.direction == "rx" else DMA_TX_STARTUP_CLKS
+            beta_words = scale_service_to_words(
+                base_cyc,
+                cpw,
+                startup_clks=base_lat + fl.startup_delay_clks,
+                label=f"beta_T{fl.tid}_dma0",
+            )
+        elif fl.service_agent == "dma1":
+            base_cyc = beta_dma1_sram3_cyc if fl.sram_sel == 0 else beta_dma1_sram4_cyc
+            # On TX FIFO push bus, CH0 always has strict priority over CH1 (`ch1_tx_full_eff`)
+            if fl.direction == "tx" and dma0_tx_active and fl.sram_sel == 1:
+                dma0_tx_all = add_curves(*(dma0_sram3_curves + dma0_sram4_curves), label="alpha_DMA0_tx_bus")
+                base_cyc = leftover_service_curve(base_cyc, dma0_tx_all, label="beta_DMA1_tx_bus")
+            cpw = DMA_RX_CYCLES_PER_WORD if fl.direction == "rx" else DMA_TX_CYCLES_PER_WORD
+            base_lat = DMA_RX_STARTUP_CLKS if fl.direction == "rx" else DMA_TX_STARTUP_CLKS
+            beta_words = scale_service_to_words(
+                base_cyc,
+                cpw,
+                startup_clks=base_lat + fl.startup_delay_clks,
+                label=f"beta_T{fl.tid}_dma1",
+            )
+        elif fl.service_agent == "be":
+            be_cpw = max(1, profile.byte_engine.loop_clks)
+            beta_words = scale_service_to_words(
+                beta_be_cyc,
+                be_cpw,
+                startup_clks=fl.startup_delay_clks,
+                first_service_clks=profile.byte_engine.first_service_clks,
+                label=f"beta_T{fl.tid}_be",
+            )
+        elif fl.service_agent == "host":
+            host_cpw = max(1, 32 * profile.host.spi_half_clks)
+            beta_words = scale_service_to_words(
+                beta_host_sram3,
+                host_cpw,
+                startup_clks=FIFO_PUSH_VISIBILITY_CLKS + fl.startup_delay_clks,
+                label=f"beta_T{fl.tid}_host",
+            )
+        elif fl.service_agent in ("prefill_only", "none"):
+            beta_words = zero_curve(H, label=f"beta_T{fl.tid}_none")
+        else:
+            raise ValueError(f"Unknown service_agent '{fl.service_agent}' on flow '{fl.name}'")
+
+        b_max, b_t_star = backlog_bound(alpha, beta_words)
+        if fl.service_agent in ("prefill_only", "none"):
+            d_max, d_t_star = 0, 0
+        else:
+            d_max, d_t_star = delay_bound(alpha, beta_words)
+
+        arr_rate = alpha.asymptotic_rate
+        srv_rate = beta_words.asymptotic_rate
+        # Active-window arrival rate (words/clock) even for finite transfers
+        active_arr_rate = 1.0 / period_clks if period_clks > 0.0 else arr_rate
+        # Finite transfers are always asymptotically stable; infinite streams need arr <= srv
+        stable = (fl.total_words is not None) or (arr_rate <= srv_rate + 1e-12)
+
+        if fl.direction == "rx":
+            safe_thresh = FIFO_SAFE_BACKLOG  # 3 (exact braavos_fifo.v full && pop drop at 4!)
+            naive_thresh = FIFO_NAIVE_BACKLOG
+            # For a finite pre-sized RX buffer with no active drainer ("none"/"prefill_only"),
+            # exact FIFO capacity without simultaneous push&&pop is still capped at FIFO_DEPTH
+            # if <=4 total words, or <=3 if concurrent drain can collide at cnt==4.
+            if fl.service_agent in ("none", "prefill_only"):
+                safe_thresh = FIFO_DEPTH
+        else:
+            safe_thresh = fl.prefill_words if fl.service_agent in ("prefill_only", "none") else max(fl.prefill_words, FIFO_SAFE_BACKLOG)
+            naive_thresh = max(safe_thresh, FIFO_NAIVE_BACKLOG)
+
+        admitted_flow = (b_max <= safe_thresh) and stable
+        naive_false_admit = (not admitted_flow) and stable and (b_max <= naive_thresh) and (fl.direction == "rx")
+
+        if admitted_flow:
+            reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words)"
+        elif not stable:
+            reason = (
+                f"REJECT: unstable rate (arrival {active_arr_rate * mcps:.3f} Mw/s > "
+                f"residual service {srv_rate * mcps:.3f} Mw/s, B_max={b_max} over H={H})"
+            )
+            violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+        else:
+            extra = " [braavos_fifo.v full&&pop drops push at cnt==4!]" if b_max == 4 and fl.direction == "rx" else ""
+            reason = f"REJECT: B_max={b_max} > safe limit {safe_thresh} @ t={b_t_star}{extra}"
+            violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+
+        flow_results.append(
+            FlowAdmissionResult(
+                tid=fl.tid,
+                name=fl.name,
+                direction=fl.direction,
+                service_agent=fl.service_agent,
+                sram_sel=fl.sram_sel,
+                word_period_clks=period_clks,
+                b_max=b_max,
+                b_max_t_star=b_t_star,
+                safe_threshold=safe_thresh,
+                naive_threshold=naive_thresh,
+                naive_false_admit=naive_false_admit,
+                d_max_clks=d_max,
+                d_max_ns=(d_max * clk_ns) if d_max is not None else None,
+                d_max_t_star=d_t_star,
+                arrival_rate_mwps=active_arr_rate * mcps,
+                service_rate_mwps=srv_rate * mcps,
+                stable=stable,
+                admitted=admitted_flow,
+                reason=reason,
+            )
+        )
+
+    # 6. CRC0/CRC1 2-unit hardware mutex verification
+    crc_report = verify_crc_mutex(profile.crc_claims)
+    if not crc_report.admitted:
+        violations.extend(crc_report.conflicts)
+
+    # 7. Compute active-window SRAM #3 bus utilization across all 4 masters
+    def _eff_rate(c: DiscreteCurve) -> float:
+        if c.asymptotic_rate > 0.0:
+            return c.asymptotic_rate
+        if H > 0 and c[H] > 0:
+            return float(c[H]) / float(H)
+        return 0.0
+
+    host_u = _eff_rate(alpha_host_sram3) * 100.0
+    be_u = _eff_rate(alpha_be_sram3) * 100.0
+    dma0_u = sum(
+        (100.0 / fl.effective_word_period_clks(f_clk))
+        for fl in profile.flows
+        if fl.service_agent == "dma0" and fl.sram_sel == 0
+    )
+    dma1_u = sum(
+        (100.0 / fl.effective_word_period_clks(f_clk))
+        for fl in profile.flows
+        if fl.service_agent == "dma1" and fl.sram_sel == 0
+    )
+    sram3_summary = Sram3BusSummary(
+        host_util_pct=host_u,
+        be_util_pct=be_u,
+        dma0_util_pct=dma0_u,
+        dma1_util_pct=dma1_u,
+        total_util_pct=host_u + be_u + dma0_u + dma1_u,
+        beta_host_rate_mcps=beta_host_sram3.asymptotic_rate * mcps,
+        beta_be_rate_mcps=beta_be_cyc.asymptotic_rate * mcps,
+        beta_dma0_rate_mcps=beta_dma0_sram3_cyc.asymptotic_rate * mcps,
+        beta_dma1_rate_mcps=beta_dma1_sram3_cyc.asymptotic_rate * mcps,
+        dma_arb_mode=profile.dma_arb_mode,
+    )
+
+    overall_admitted = (len(violations) == 0)
+    naive_admitted = (
+        crc_report.admitted
+        and all((f.stable and f.b_max <= f.naive_threshold) for f in flow_results)
+    )
+
+    return RtcAdmissionReport(
+        name=profile.name,
+        clock_hz=f_clk,
+        horizon_clks=H,
+        admitted=overall_admitted,
+        naive_admitted=naive_admitted,
+        fifo_safe_threshold=FIFO_SAFE_BACKLOG,
+        flows=tuple(flow_results),
+        sram3_bus=sram3_summary,
+        crc_mutex=crc_report,
+        violations=tuple(violations),
+    )
+
+
+# =============================================================================
+# Seamless Integration Helper for `v02/compiler/backend.py:CompiledProtocol`
+# =============================================================================
+def _wheel_gaps_for_tid(wheel: Sequence[int], tid: int) -> Tuple[int, int]:
+    """Compute exact circular `(d_min, d_max)` slot gap for `tid` on TDM `wheel`."""
+    positions = [i for i, x in enumerate(wheel) if x == tid]
+    if not positions:
+        return (len(wheel) or 4, len(wheel) or 4)
+    wlen = len(wheel)
+    gaps: List[int] = []
+    for i, pos in enumerate(positions):
+        nxt = positions[(i + 1) % len(positions)]
+        g = (nxt - pos) if nxt > pos else (wlen - pos + nxt)
+        gaps.append(g)
+    return min(gaps), max(gaps)
+
+
+def analyze_compiled_protocol(
+    comp: Any,
+    sram3_profile: Optional[Sram3WorkloadProfile] = None,
+    *,
+    horizon_clks: int = 2048,
+    host_profile: Optional[HostSpiTrafficProfile] = None,
+    be_profile: Optional[ByteEngineProfile] = None,
+    dma_arb_mode: str = "strict_priority",
+    extra_flows: Sequence[ThreadFlowSpec] = (),
+) -> RtcAdmissionReport:
+    """Drop-in RTC admission verifier for any `CompiledProtocol` from `v02/compiler/`.
+
+    Extracts:
+      - Exact TDM wheel circular gap jitter `(d_min, d_max)` per thread
+      - Per-thread word width `W` from `T_SHIFT` (`[3:0]+1` TX, `[7:4]+1` RX)
+      - Per-thread achieved bitrates from `comp.timing_reports` (fallback: `step_clks`)
+      - Autonomous DMA CH0/CH1 configurations from `comp.dmas` (`dir`, `tid`, `sram_sel`, `len`)
+      - Hardware CRC0/CRC1 unit claims from `comp.crcs` (`cfg[6]`, `cfg[8:7]`, `cfg[9]`)
+      - Optional Host SPI and Byte-Engine contention overlays from `sram3_profile` or kwargs
+    """
+    clock_hz = float(getattr(comp, "clock_hz", DEFAULT_CLOCK_HZ))
+    wheel = list(getattr(comp, "wheel", [0, 1, 2, 3]))
+    threads = getattr(comp, "threads", {})
+    timing_reports = getattr(comp, "timing_reports", [])
+    dmas = getattr(comp, "dmas", [])
+    crcs = getattr(comp, "crcs", [])
+    name = str(getattr(comp, "name", "compiled_protocol"))
+
+    # Map tid -> fastest achieved bitrate from timing_reports
+    tid_bitrate: Dict[int, float] = {}
+    for tr in timing_reports:
+        tid = int(tr.tid)
+        hz = float(tr.achieved_hz)
+        if hz > 0.0:
+            tid_bitrate[tid] = max(tid_bitrate.get(tid, 0.0), hz)
+
+    # Map (tid, dir) -> DMA entry
+    dma_by_key: Dict[Tuple[int, str], Dict[str, Any]] = {}
+    for dm in dmas:
+        ctrl_raw = dm.get("ctrl", 0)
+        ctrl = int(ctrl_raw, 0) if isinstance(ctrl_raw, str) else int(ctrl_raw)
+        ch = int(dm.get("channel", 0))
+        d_dir = "rx" if ((ctrl >> 2) & 1) else "tx"
+        d_tid = (ctrl >> 3) & 0x3
+        d_sram = (ctrl >> 5) & 1
+        d_len = int(dm.get("length", 64))
+        if d_len == 0:
+            d_len = 512
+        dma_by_key[(d_tid, d_dir)] = {
+            "channel": ch,
+            "sram_sel": d_sram,
+            "length": d_len,
+            "name": str(dm.get("name", f"dma{ch}")),
+        }
+
+    # Resolve Host SPI & Byte-Engine profiles
+    eff_host = (
+        host_profile
+        if host_profile is not None
+        else (sram3_profile.host if sram3_profile is not None else HostSpiTrafficProfile())
+    )
+    eff_be = (
+        be_profile
+        if be_profile is not None
+        else (sram3_profile.byte_engine if sram3_profile is not None else ByteEngineProfile())
+    )
+    eff_arb = sram3_profile.dma_arb_mode if sram3_profile is not None else dma_arb_mode
+    eff_horizon = sram3_profile.horizon_clks if sram3_profile is not None else horizon_clks
+
+    # Build ThreadFlowSpec list from compiled threads + DMA bindings
+    flows: List[ThreadFlowSpec] = []
+    for tid, tb in sorted(threads.items()):
+        d_min, d_max = _wheel_gaps_for_tid(wheel, tid)
+        shift = int(getattr(tb, "shift", 0))
+        tx_bits = (shift & 0xF) + 1
+        rx_bits = ((shift >> 4) & 0xF) + 1
+        autopull = bool((shift >> 9) & 1)
+        autopush = bool((shift >> 10) & 1)
+        step_clks = max(1, int(getattr(tb, "step_clks", d_max * (1 + int(getattr(tb, "div", 0))))))
+        role = str(getattr(tb, "role", f"thread_{tid}"))
+
+        # Determine bit period in clocks
+        if tid in tid_bitrate and tid_bitrate[tid] > 0.0:
+            bit_hz = tid_bitrate[tid]
+        else:
+            # Conservative estimate from thread step_clks
+            bit_hz = clock_hz / float(step_clks)
+
+        # Check RX flow (if DMA bound, BE servicing RX, or autopush enabled)
+        if (tid, "rx") in dma_by_key:
+            dm = dma_by_key[(tid, "rx")]
+            flows.append(
+                ThreadFlowSpec(
+                    tid=tid,
+                    name=f"{role}_rx",
+                    direction="rx",
+                    word_bits=rx_bits,
+                    bitrate_hz=bit_hz,
+                    total_words=dm["length"],
+                    wheel_d_min=d_min,
+                    wheel_d_max=d_max,
+                    service_agent=f"dma{dm['channel']}",
+                    sram_sel=dm["sram_sel"],
+                )
+            )
+        elif eff_be.active and eff_be.mode == "fifo_consumer" and eff_be.serviced_tid == tid:
+            flows.append(
+                ThreadFlowSpec(
+                    tid=tid,
+                    name=f"{role}_rx",
+                    direction="rx",
+                    word_bits=rx_bits,
+                    bitrate_hz=bit_hz,
+                    wheel_d_min=d_min,
+                    wheel_d_max=d_max,
+                    service_agent="be",
+                    sram_sel=0,
+                )
+            )
+        elif autopush:
+            # Unbound autopush RX thread: check against Host SPI drain if host active, else prefill-bounded 4w
+            flows.append(
+                ThreadFlowSpec(
+                    tid=tid,
+                    name=f"{role}_rx",
+                    direction="rx",
+                    word_bits=rx_bits,
+                    bitrate_hz=bit_hz,
+                    total_words=FIFO_SAFE_BACKLOG,
+                    wheel_d_min=d_min,
+                    wheel_d_max=d_max,
+                    service_agent="host" if eff_host.active else "prefill_only",
+                    sram_sel=0,
+                )
+            )
+
+        # Check TX flow (if DMA bound, BE feeding TX, or autopull enabled)
+        if (tid, "tx") in dma_by_key:
+            dm = dma_by_key[(tid, "tx")]
+            flows.append(
+                ThreadFlowSpec(
+                    tid=tid,
+                    name=f"{role}_tx",
+                    direction="tx",
+                    word_bits=tx_bits,
+                    bitrate_hz=bit_hz,
+                    total_words=dm["length"],
+                    wheel_d_min=d_min,
+                    wheel_d_max=d_max,
+                    service_agent=f"dma{dm['channel']}",
+                    sram_sel=dm["sram_sel"],
+                    prefill_words=FIFO_SAFE_BACKLOG,
+                )
+            )
+        elif eff_be.active and eff_be.mode == "fifo_producer" and eff_be.serviced_tid == tid:
+            flows.append(
+                ThreadFlowSpec(
+                    tid=tid,
+                    name=f"{role}_tx",
+                    direction="tx",
+                    word_bits=tx_bits,
+                    bitrate_hz=bit_hz,
+                    wheel_d_min=d_min,
+                    wheel_d_max=d_max,
+                    service_agent="be",
+                    sram_sel=0,
+                    prefill_words=FIFO_SAFE_BACKLOG,
+                )
+            )
+        elif autopull:
+            flows.append(
+                ThreadFlowSpec(
+                    tid=tid,
+                    name=f"{role}_tx",
+                    direction="tx",
+                    word_bits=tx_bits,
+                    bitrate_hz=bit_hz,
+                    total_words=FIFO_DEPTH,
+                    wheel_d_min=d_min,
+                    wheel_d_max=d_max,
+                    service_agent="prefill_only",
+                    sram_sel=0,
+                    prefill_words=FIFO_DEPTH,
+                )
+            )
+
+    if sram3_profile is not None and sram3_profile.flows:
+        flows.extend(sram3_profile.flows)
+    if extra_flows:
+        flows.extend(extra_flows)
+
+    # Extract CRC claims from `comp.crcs` = [(crc_idx, cfg, poly, init), ...]
+    crc_claims: List[CrcClaim] = []
+    for row in crcs:
+        cidx = int(row[0])
+        cfg = int(row[1])
+        tap_en = bool((cfg >> 6) & 1)
+        eng = (cfg >> 7) & 0x3
+        dir_rx = bool((cfg >> 9) & 1)
+        if tap_en:
+            crc_claims.append(
+                CrcClaim(
+                    crc_idx=cidx,
+                    tid=eng,
+                    direction="rx" if dir_rx else "tx",
+                    name=f"CRC{cidx}_T{eng}_{'rx' if dir_rx else 'tx'}",
+                )
+            )
+    if sram3_profile is not None and sram3_profile.crc_claims:
+        crc_claims.extend(sram3_profile.crc_claims)
+
+    merged_profile = Sram3WorkloadProfile(
+        name=name,
+        clock_hz=clock_hz,
+        horizon_clks=eff_horizon,
+        host=eff_host,
+        byte_engine=eff_be,
+        flows=tuple(flows),
+        crc_claims=tuple(crc_claims),
+        la_sram4_burst_clks=sram3_profile.la_sram4_burst_clks if sram3_profile is not None else 0,
+        la_sram4_period_clks=sram3_profile.la_sram4_period_clks if sram3_profile is not None else None,
+        dma_arb_mode=eff_arb,
+    )
+    return evaluate_rtc_admission(merged_profile)
+
+
+# =============================================================================
+# Showcase Workload Certificate Builders (BRAAVOS v0.3 Multi-Protocol Profiles)
+# =============================================================================
+def build_showcase_profiles() -> Dict[str, Sram3WorkloadProfile]:
+    """Build exact RTC workload profiles for the 4 BRAAVOS v0.3 showcase deployments."""
+    return {
+        # 1. 15.250 Mbps 4-Thread Simultaneous Overlap (TEST 11):
+        #    T0: UART 1.500 Mbps (10b/byte = 400 clks/word) via DMA CH0 SRAM #3
+        #    T1: Full-Duplex SPI 1.875 MHz (3.75 Mbps, 16b = 512 clks/word), 4w prefilled
+        #    T2: IEEE 802.3 MDIO 2.500 MHz (16b = 384 clks/word) via DMA CH1 SRAM #3
+        #    T3: NASDAQ OUCH/ITCH Risk-Filter 7.500 Mbps (4b nibble bus, 16b word = 128 clks/w)
+        "overlap_4thr_15p25mbps": Sram3WorkloadProfile(
+            name="15.250 Mbps 4-Thread Simultaneous Overlap (UART+SPI+MDIO+OUCH)",
+            clock_hz=DEFAULT_CLOCK_HZ,
+            horizon_clks=4096,
+            host=HostSpiTrafficProfile(active=False),
+            byte_engine=ByteEngineProfile(active=False),
+            flows=(
+                ThreadFlowSpec(
+                    tid=0, name="uart_tx_1p5mbps", direction="tx",
+                    word_bits=8, word_period_clks=400.0, total_words=8,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="dma0", sram_sel=0, prefill_words=3,
+                ),
+                ThreadFlowSpec(
+                    tid=1, name="spi_fd_tx_1p875mhz", direction="tx",
+                    word_bits=16, word_period_clks=512.0, total_words=4,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="prefill_only", sram_sel=0, prefill_words=4,
+                ),
+                ThreadFlowSpec(
+                    tid=1, name="spi_fd_rx_1p875mhz", direction="rx",
+                    word_bits=16, word_period_clks=512.0, total_words=4,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="prefill_only", sram_sel=0,
+                ),
+                ThreadFlowSpec(
+                    tid=2, name="mdio_tx_2p5mhz", direction="tx",
+                    word_bits=16, word_period_clks=384.0, total_words=6,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="dma1", sram_sel=0, prefill_words=3,
+                ),
+                ThreadFlowSpec(
+                    tid=3, name="ouch_risk_rx_7p5mbps", direction="rx",
+                    word_bits=16, word_period_clks=128.0, total_words=4,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="prefill_only", sram_sel=0,
+                ),
+            ),
+            dma_arb_mode="strict_priority",
+        ),
+        # 2. DMX512 Dual-Channel Autonomous DMA (TEST 2):
+        #    250.0 kbaud 8N2 = 11 bits * 240 clks/bit = 2,640 clks/slot
+        #    T0 TX fed by DMA CH0 (SRAM #3, 25 slots); T1 RX drained by DMA CH1 (SRAM #4, 25 slots)
+        "dmx512_dual_ch_dma": Sram3WorkloadProfile(
+            name="DMX512-A 250.0 kbaud 8N2 Dual-Ch Autonomous DMA (SRAM#3 + SRAM#4)",
+            clock_hz=DEFAULT_CLOCK_HZ,
+            horizon_clks=4096,
+            host=HostSpiTrafficProfile(active=False),
+            byte_engine=ByteEngineProfile(active=False),
+            flows=(
+                ThreadFlowSpec(
+                    tid=0, name="dmx512_tx_250k", direction="tx",
+                    word_bits=8, word_period_clks=2640.0, total_words=25,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="dma0", sram_sel=0, prefill_words=3,
+                ),
+                ThreadFlowSpec(
+                    tid=1, name="dmx512_rx_250k", direction="rx",
+                    word_bits=8, word_period_clks=2640.0, total_words=25,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="dma1", sram_sel=1,
+                ),
+            ),
+            dma_arb_mode="strict_priority",
+        ),
+        # 3. 8b/10b 5.00 Mbps On-Chip Byte-Engine Decoder (TEST 10):
+        #    10-bit symbols @ 5.00 Mbps = 120 clks/symbol; Byte-Engine decodes via SRAM #3 LUTs
+        #    in 106 clks/symbol (< 120 clks/symbol -> B_max = 1 <= 3, zero backlog accumulation!)
+        "line8b10b_5mbps_be_decoder": Sram3WorkloadProfile(
+            name="8b/10b 5.00 Mbps On-Chip Byte-Engine Decoder (106 < 120 clks/sym)",
+            clock_hz=DEFAULT_CLOCK_HZ,
+            horizon_clks=2048,
+            host=HostSpiTrafficProfile(active=False),
+            byte_engine=ByteEngineProfile(
+                active=True,
+                mode="fifo_consumer",
+                serviced_tid=1,
+                serviced_dir="rx",
+                loop_clks=106,
+                # 17 instructions (1 waitev, 1 in, 2 ld, 1 st, 12 alu/br = 20 SRAM#3 cycles / 106 clks)
+                sram3_offsets=(0, 6, 14, 19, 24, 29, 34, 36, 42, 47, 52, 57, 62, 67, 72, 74, 80, 85, 90, 96),
+                first_service_clks=6,
+            ),
+            flows=(
+                ThreadFlowSpec(
+                    tid=1, name="rx_8b10b_5mbps", direction="rx",
+                    word_bits=10, bitrate_hz=5_000_000.0, total_words=None,
+                    wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+                ),
+            ),
+            dma_arb_mode="strict_priority",
+        ),
+        # 4. 10BASE-T Ethernet Full-Duplex + DMA0 RX + Dual CRC0/CRC1 (with Host SPI polling!):
+        #    10.00 Mbps on 3-slot wheel [0, 1, 2] (d_min=d_max=3), 16-bit words = 96 clks/word
+        #    DMA CH0 drains RX FIFO -> SRAM #3, DMA CH1 feeds TX FIFO <- SRAM #3, Host SPI active!
+        "eth_10baset_fd_dma0_rx": Sram3WorkloadProfile(
+            name="10BASE-T 10.00 Mbps Full-Duplex + DMA0 RX + DMA1 TX + Dual CRC32 + Host SPI",
+            clock_hz=DEFAULT_CLOCK_HZ,
+            horizon_clks=2048,
+            host=HostSpiTrafficProfile(active=True, spi_half_clks=2, targets_sram3=True),
+            byte_engine=ByteEngineProfile(active=False),
+            flows=(
+                ThreadFlowSpec(
+                    tid=1, name="eth_10baset_rx", direction="rx",
+                    word_bits=16, bitrate_hz=10_000_000.0, total_words=None,
+                    wheel_d_min=3, wheel_d_max=3, service_agent="dma0", sram_sel=0,
+                ),
+                ThreadFlowSpec(
+                    tid=0, name="eth_10baset_tx", direction="tx",
+                    word_bits=16, bitrate_hz=10_000_000.0, total_words=None,
+                    wheel_d_min=3, wheel_d_max=3, service_agent="dma1", sram_sel=0, prefill_words=3,
+                ),
+            ),
+            crc_claims=(
+                CrcClaim(crc_idx=0, tid=0, direction="tx", name="IEEE802.3_TX_CRC32"),
+                CrcClaim(crc_idx=1, tid=1, direction="rx", name="IEEE802.3_RX_CRC32"),
+            ),
+            dma_arb_mode="strict_priority",
+        ),
+    }
+
+
+__all__ = [
+    "BE_ALU_CLKS",
+    "BE_ALU_SRAM_CYC",
+    "BE_IN_CLKS",
+    "BE_IN_SRAM_CYC",
+    "BE_LD_CLKS",
+    "BE_LD_SRAM_CYC",
+    "BE_LD_SRAM_OFFSETS",
+    "BE_OUT_CLKS",
+    "BE_OUT_SRAM_CYC",
+    "BE_ST_CLKS",
+    "BE_ST_SRAM_CYC",
+    "BE_ST_SRAM_OFFSETS",
+    "BE_WAITEV_CLKS",
+    "BE_WAITEV_SRAM_CYC",
+    "ByteEngineProfile",
+    "CrcClaim",
+    "CrcMutexReport",
+    "DEFAULT_CLOCK_HZ",
+    "DMA_RX_CYCLES_PER_WORD",
+    "DMA_RX_STARTUP_CLKS",
+    "DMA_TX_CYCLES_PER_WORD",
+    "DMA_TX_STARTUP_CLKS",
+    "DiscreteCurve",
+    "FIFO_DEPTH",
+    "FIFO_NAIVE_BACKLOG",
+    "FIFO_PUSH_VISIBILITY_CLKS",
+    "FIFO_SAFE_BACKLOG",
+    "FlowAdmissionResult",
+    "HostSpiTrafficProfile",
+    "NUM_CRC_UNITS",
+    "NUM_DMA_CHANNELS",
+    "NUM_THREADS",
+    "RtcAdmissionReport",
+    "Sram3BusSummary",
+    "Sram3WorkloadProfile",
+    "ThreadFlowSpec",
+    "add_curves",
+    "analyze_compiled_protocol",
+    "backlog_bound",
+    "build_showcase_profiles",
+    "burst_blocker_arrival_curve",
+    "delay_bound",
+    "evaluate_rtc_admission",
+    "leftover_service_curve",
+    "linear_curve",
+    "periodic_pattern_arrival_curve",
+    "pjd_arrival_curve",
+    "rr_two_channel_service_curve",
+    "scale_service_to_words",
+    "verify_crc_mutex",
+    "zero_curve",
+]

@@ -56,6 +56,7 @@ class TimingReportEntry:
     worst_case_cycles: int = 0
     edge_max_ns: float = 0.0
     wheel_jitter_ns: float = 0.0
+    two_sided_ok: bool = True
 
 
 def worst_slots_cycles(gaps: Sequence[int], num_slots: int) -> int:
@@ -320,6 +321,7 @@ def verify_and_finalize_thread(
     tir: ThreadIR,
     st: ScheduledThread,
     pir: ProtocolIR,
+    strict_rate_tol_pct: Optional[float] = None,
 ) -> List[TimingReportEntry]:
     """Run Pass 4 on one scheduled thread: pad/verify all `at_rate` regions & check hardware limits.
 
@@ -517,6 +519,36 @@ def verify_and_finalize_thread(
             err_ns = achieved_ns - target_ns
             err_pct = (err_ns / target_ns) * 100.0 if target_ns > 0 else 0.0
 
+            # Dual-Bound Check 3: Two-sided exact-rate verification for async/oversampled
+            # threads (always +/-2% on oversample) or explicit strict_rate_tol_pct callers.
+            eff_two_sided_tol: Optional[float] = strict_rate_tol_pct
+            if tir.decl.oversample is not None:
+                os_tol = 2.0 if eff_two_sided_tol is None else min(eff_two_sided_tol, 2.0)
+                eff_two_sided_tol = os_tol
+            two_sided_ok = abs(err_pct) <= (eff_two_sided_tol if eff_two_sided_tol is not None else 2.0) + 1e-6
+            if eff_two_sided_tol is not None and abs(err_pct) > eff_two_sided_tol + 1e-6:
+                raise TimingError(
+                    f"thread '{tir.decl.name}': at_rate {rinfo.rate_qty} two-sided exact-rate "
+                    f"tolerance (+/-{eff_two_sided_tol:.2f}%) violated: target is "
+                    f"{target_cycles:.2f} cycles ({target_hz:.1f} Hz), but emitted schedule runs "
+                    f"at {actual_cycles} cycles ({achieved_hz:.1f} Hz, error {err_pct:+.2f}%)",
+                    rinfo.loc,
+                    pir.source,
+                )
+            if tir.decl.oversample is not None:
+                os_M = tir.decl.oversample
+                os_branch_extra = (os_M - 2) * wheel_d if (d_min < 3 and div > 0 and os_M >= 4) else 0
+                os_tick_bit_clks = wheel_d * (div + 1) * os_M + (os_branch_extra if div > 0 else 0)
+                os_tick_err_pct = ((os_tick_bit_clks - target_cycles) / target_cycles) * 100.0 if target_cycles > 0 else 0.0
+                if abs(os_tick_err_pct) > eff_two_sided_tol + 1e-6:
+                    raise TimingError(
+                        f"thread '{tir.decl.name}': oversample={os_M} tick grid ({wheel_d * (div + 1)} clks/tick, "
+                        f"{os_tick_bit_clks} clks/bit, {os_tick_err_pct:+.2f}%) violates +/-{eff_two_sided_tol:.2f}% "
+                        f"tolerance for target {target_cycles:.2f} clks/bit ({target_hz:.1f} Hz)",
+                        rinfo.loc,
+                        pir.source,
+                    )
+
             reports.append(
                 TimingReportEntry(
                     tid=tir.tid,
@@ -538,6 +570,7 @@ def verify_and_finalize_thread(
                     worst_case_cycles=worst_span_clks,
                     edge_max_ns=edge_max_ns,
                     wheel_jitter_ns=wheel_jitter_ns,
+                    two_sided_ok=two_sided_ok,
                 )
             )
             idx = end_idx + 1
@@ -592,6 +625,7 @@ def verify_and_finalize_thread(
 def verify_protocol(
     pir: ProtocolIR,
     scheduled: Dict[int, ScheduledThread],
+    strict_rate_tol_pct: Optional[float] = None,
 ) -> List[TimingReportEntry]:
     """Run Pass 4 verification across all threads and global hardware limits."""
     if len(scheduled) > D.NUM_THREADS:
@@ -615,5 +649,12 @@ def verify_protocol(
 
     all_reports: List[TimingReportEntry] = []
     for tid in sorted(scheduled.keys()):
-        all_reports.extend(verify_and_finalize_thread(pir.threads[tid], scheduled[tid], pir))
+        all_reports.extend(
+            verify_and_finalize_thread(
+                pir.threads[tid],
+                scheduled[tid],
+                pir,
+                strict_rate_tol_pct=strict_rate_tol_pct,
+            )
+        )
     return all_reports

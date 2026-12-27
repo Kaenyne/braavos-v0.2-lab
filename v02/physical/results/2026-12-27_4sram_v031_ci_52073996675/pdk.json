@@ -1,0 +1,7 @@
+{
+  "FLOW_NAME": "LibreLane",
+  "FLOW_VERSION": "3.1.0",
+  "PDK": "ihp-sg13cmos5l",
+  "PDK_SOURCE": "IHP-Open-PDK",
+  "PDK_VERSION": "e73adb4045731ddec21634146d536380057f6a26"
+}

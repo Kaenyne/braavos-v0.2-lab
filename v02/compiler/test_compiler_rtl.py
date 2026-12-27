@@ -177,10 +177,16 @@ def decode_uart_waveform(samples, clocks_per_bit: int, n_bytes: int):
     return decoded
 
 
-async def _run_uart_check(dut, baud: int, tx_bytes, rx_bytes):
+async def _run_uart_check(dut, baud: int, tx_bytes, rx_bytes, expected_wheel=None):
     host = await reset_dut(dut)
-    proto = compile_file(os.path.join(_EX_DIR, "uart_fd.bproto"), bitrate_override=baud)
-    assert proto.wheel == [0, 1, 2, 3]
+    proto = compile_file(
+        os.path.join(_EX_DIR, "uart_fd.bproto"),
+        bitrate_override=baud,
+        strict_rate_tol_pct=2.0,
+    )
+    if expected_wheel is None:
+        expected_wheel = [0, 1, 2, 3]
+    assert proto.wheel == expected_wheel, f"expected wheel {expected_wheel}, got {proto.wheel}"
     clks_per_bit = proto.metadata["clocks_per_bit"]
 
     await host.load_compiled(proto, start=False)
@@ -226,7 +232,7 @@ async def _run_uart_check(dut, baud: int, tx_bytes, rx_bytes):
 
 
 # =============================================================================
-# 1. UART Full-Duplex (115200 baud AND 1.500 Mbps)
+# 1. UART Full-Duplex (115200 baud, 1.200 Mbps exact-rate L=5, AND 1.500 Mbps)
 # =============================================================================
 @cocotb.test()
 async def test_01_compiled_uart_115200(dut):
@@ -238,6 +244,18 @@ async def test_01_compiled_uart_115200(dut):
 async def test_02_compiled_uart_1500k(dut):
     """Compiled `uart_fd.bproto` (bitrate=1.5 Mbps) full-duplex TX + RX live on RTL."""
     await _run_uart_check(dut, baud=1_500_000, tx_bytes=[0x5A, 0x0F, 0xE1], rx_bytes=[0x96, 0x3C, 0x42])
+
+
+@cocotb.test()
+async def test_02b_compiled_uart_1200k(dut):
+    """Compiled `uart_fd.bproto` (bitrate=1.2 Mbps = 50 clks/bit, auto L=5 wheel [0,1,2,3,2]) live on RTL."""
+    await _run_uart_check(
+        dut,
+        baud=1_200_000,
+        tx_bytes=[0x55, 0xA3],
+        rx_bytes=[0x80, 0x3C],
+        expected_wheel=[0, 1, 2, 3, 2],
+    )
 
 
 # =============================================================================

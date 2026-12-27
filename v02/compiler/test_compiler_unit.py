@@ -2250,8 +2250,63 @@ def test_regression_w11b_c2_c3_1thread_manchester_d2_and_d1_flush():
         }}
         """
         comp = compile_protocol(src)
-        assert comp.wheel == [0, 1, 0, 2], f"rate={rate}: expected [0,1,0,2], got {comp.wheel}"
-        # Also verify explicit Turbo [0,0,0,0] compiles cleanly with branch-flush rounding (Bug C2)
+        assert comp.timing_reports and comp.timing_reports[0].status == "PASS"
+        assert abs(comp.timing_reports[0].error_pct) <= 2.0 + 1e-6
+        # Also verify explicit d=2 [0,1,0,2] and Turbo [0,0,0,0] compile cleanly with branch-flush rounding (Bugs C2/C3)
+        comp_d2 = compile_protocol(src, wheel_override=[0, 1, 0, 2])
+        assert comp_d2.wheel == [0, 1, 0, 2]
         comp_d1 = compile_protocol(src, wheel_override=[0, 0, 0, 0])
         assert comp_d1.wheel == [0, 0, 0, 0]
+
+
+def test_uart_fd_1200k_exact_rate_auto_wheel_and_two_sided_guard():
+    """Wave 12 exact-rate check: uart_fd.bproto @ 1.2 Mbaud (50 clks/bit) auto-selects
+    5-slot zero-bubble wheel [0,1,2,3,2] with 0.00% TX/RX error, while forcing
+    wheel=[0,1,2,3] raises TimingError instead of falsely reporting PASS at 40/48 clks."""
+    uart_path = os.path.join(os.path.dirname(__file__), "examples", "uart_fd.bproto")
+
+    # 1. Auto wheel: hits exact 50.0 clks (0.00% error) on both TX (5w) and RX (8w, 10x oversample)
+    comp = compile_file(uart_path, bitrate_override=1_200_000, strict_rate_tol_pct=2.0)
+    assert comp.wheel == [0, 1, 2, 3, 2]
+    assert len(comp.timing_reports) == 2
+    for tr in comp.timing_reports:
+        assert tr.achieved_cycles == 50
+        assert abs(tr.error_pct) < 1e-6
+        assert tr.two_sided_ok is True
+
+    # 2. Forced [0,1,2,3]: 50 clks is not divisible by 4 -> oversample=10 & two-sided check reject
+    with pytest.raises(TimingError, match="two-sided exact-rate|oversample="):
+        compile_file(uart_path, bitrate_override=1_200_000, wheel_override=[0, 1, 2, 3])
+
+    # 3. 1.5 Mbaud control (40 clks/bit) keeps canonical [0,1,2,3] with 0.00% error
+    comp15 = compile_file(uart_path, bitrate_override=1_500_000, strict_rate_tol_pct=2.0)
+    assert comp15.wheel == [0, 1, 2, 3]
+    for tr in comp15.timing_reports:
+        assert tr.achieved_cycles == 40
+        assert abs(tr.error_pct) < 1e-6
+        assert tr.two_sided_ok is True
+
+    # 4. Explicit strict_rate_tol_pct catches non-oversampled too-fast at_rate emission too
+    src_fast = """
+    protocol STRICT_TX_ONLY {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=1; }
+        thread t [mode=tx, bits=8, order=lsb, autopull] {
+            loop {
+                pull;
+                repeat 8 {
+                    at_rate 1200000 bps {
+                        shift_out tx;
+                    }
+                }
+            }
+        }
+    }
+    """
+    comp_ub = compile_protocol(src_fast, wheel_override=[0, 1, 2, 3])
+    assert comp_ub.timing_reports[0].achieved_cycles == 48
+    assert comp_ub.timing_reports[0].two_sided_ok is False
+    with pytest.raises(TimingError, match="two-sided exact-rate"):
+        compile_protocol(src_fast, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0)
+
 

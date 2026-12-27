@@ -1,0 +1,1705 @@
+{
+  "validator": "braavos_v03_alive2_z3_smt_timed_tv",
+  "logic": "QF_BV",
+  "z3_version": "5.5.0",
+  "bounded_k_steps": 24,
+  "total_wall_seconds": 193.88,
+  "negative_controls": {
+    "total_controls": 6,
+    "caught_sat_count": 6,
+    "all_passed": true,
+    "controls": {
+      "bug1_P33_nrzi_jump_threading": {
+        "protocol": "P33_nrzi_op_8b_msb (seed 777)",
+        "fault": "Stage-1 jump-threading forced ON (preserve_cycle_timing=False) -> -1 step (-15 clks) asymmetry on aux=0",
+        "buggy_verdict": "SAT",
+        "buggy_tv": {
+          "verdict": "SAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "SAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 15,
+          "ref_bundles": 14,
+          "opt_bundles": 13,
+          "transformed": true,
+          "solve_ms": 1242.16,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": {
+            "divergence_kind": "timed",
+            "divergence": {
+              "channel": "crc_tx",
+              "event_idx": 3,
+              "val_A": 0,
+              "val_B": 0,
+              "clk_A": 225,
+              "clk_B": 210,
+              "delta_clks": -15,
+              "reason": "timestamp_mismatch"
+            },
+            "C_ref_clks": 255,
+            "C_opt_clks": 255,
+            "delta_clks": 0,
+            "steps_ref": 16,
+            "steps_opt": 16,
+            "halted_ref": false,
+            "halted_opt": false,
+            "init_state": {
+              "out": 0,
+              "oe": 0,
+              "X": 65535,
+              "Y": 0,
+              "TSR": "0x2718",
+              "RSR": "0x0",
+              "tx_cnt": 4,
+              "rx_cnt": 0,
+              "eof": false,
+              "arb": false,
+              "tx_fifo_len": 0
+            },
+            "pin_inputs": {
+              "L0": [
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L1": [
+                1,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L2": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L3": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "trace_ref": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: tx=PULL ss=L1_1 crc=INIT",
+                "clk_start": 0,
+                "clk_end": 15
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 15,
+                "clk_end": 30
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: nop",
+                "clk_start": 30,
+                "clk_end": 45
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: jpin L0 hi __t0_else_3",
+                "clk_start": 45,
+                "clk_end": 60
+              },
+              {
+                "step": 4,
+                "pc": 8,
+                "insn": "pc=8: set_x 1",
+                "clk_start": 60,
+                "clk_end": 75
+              },
+              {
+                "step": 5,
+                "pc": 9,
+                "insn": "pc=9: jnz_x __t0_dly_1",
+                "clk_start": 75,
+                "clk_end": 105
+              },
+              {
+                "step": 6,
+                "pc": 10,
+                "insn": "pc=10: jflag(5) __t0_do_1",
+                "clk_start": 105,
+                "clk_end": 120
+              },
+              {
+                "step": 7,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 120,
+                "clk_end": 135
+              },
+              {
+                "step": 8,
+                "pc": 2,
+                "insn": "pc=2: nop",
+                "clk_start": 135,
+                "clk_end": 150
+              },
+              {
+                "step": 9,
+                "pc": 3,
+                "insn": "pc=3: jpin L0 hi __t0_else_3",
+                "clk_start": 150,
+                "clk_end": 165
+              },
+              {
+                "step": 10,
+                "pc": 4,
+                "insn": "pc=4: jpin L1 hi __t0_else_6",
+                "clk_start": 165,
+                "clk_end": 180
+              },
+              {
+                "step": 11,
+                "pc": 6,
+                "insn": "pc=6: ss=L1_0",
+                "clk_start": 180,
+                "clk_end": 195
+              },
+              {
+                "step": 12,
+                "pc": 7,
+                "insn": "pc=7: jmp __t0_endif_4",
+                "clk_start": 195,
+                "clk_end": 210
+              },
+              {
+                "step": 13,
+                "pc": 10,
+                "insn": "pc=10: jflag(5) __t0_do_1",
+                "clk_start": 210,
+                "clk_end": 225
+              },
+              {
+                "step": 14,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 225,
+                "clk_end": 240
+              },
+              {
+                "step": 15,
+                "pc": 2,
+                "insn": "pc=2: nop",
+                "clk_start": 240,
+                "clk_end": 255
+              }
+            ],
+            "trace_opt": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: tx=PULL ss=L1_1 crc=INIT",
+                "clk_start": 0,
+                "clk_end": 15
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 15,
+                "clk_end": 30
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: nop",
+                "clk_start": 30,
+                "clk_end": 45
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: jpin L0 hi __t0_else_3",
+                "clk_start": 45,
+                "clk_end": 60
+              },
+              {
+                "step": 4,
+                "pc": 7,
+                "insn": "pc=7: set_x 1",
+                "clk_start": 60,
+                "clk_end": 75
+              },
+              {
+                "step": 5,
+                "pc": 8,
+                "insn": "pc=8: jnz_x __t0_dly_1",
+                "clk_start": 75,
+                "clk_end": 105
+              },
+              {
+                "step": 6,
+                "pc": 9,
+                "insn": "pc=9: jflag(5) __t0_do_1",
+                "clk_start": 105,
+                "clk_end": 120
+              },
+              {
+                "step": 7,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 120,
+                "clk_end": 135
+              },
+              {
+                "step": 8,
+                "pc": 2,
+                "insn": "pc=2: nop",
+                "clk_start": 135,
+                "clk_end": 150
+              },
+              {
+                "step": 9,
+                "pc": 3,
+                "insn": "pc=3: jpin L0 hi __t0_else_3",
+                "clk_start": 150,
+                "clk_end": 165
+              },
+              {
+                "step": 10,
+                "pc": 4,
+                "insn": "pc=4: jpin L1 hi __t0_else_6",
+                "clk_start": 165,
+                "clk_end": 180
+              },
+              {
+                "step": 11,
+                "pc": 6,
+                "insn": "pc=6: jmp __t0_endif_4 ss=L1_0",
+                "clk_start": 180,
+                "clk_end": 195
+              },
+              {
+                "step": 12,
+                "pc": 9,
+                "insn": "pc=9: jflag(5) __t0_do_1",
+                "clk_start": 195,
+                "clk_end": 210
+              },
+              {
+                "step": 13,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 210,
+                "clk_end": 225
+              },
+              {
+                "step": 14,
+                "pc": 2,
+                "insn": "pc=2: nop",
+                "clk_start": 225,
+                "clk_end": 240
+              },
+              {
+                "step": 15,
+                "pc": 3,
+                "insn": "pc=3: jpin L0 hi __t0_else_3",
+                "clk_start": 240,
+                "clk_end": 255
+              }
+            ]
+          }
+        },
+        "buggy_branch_symmetry": {
+          "verdict": "SAT",
+          "solve_ms": 129.38,
+          "arm1_pin_L0": 1,
+          "arm1_pin_L1": 0,
+          "arm2_pin_L0": 0,
+          "arm2_pin_L1": 0,
+          "arm1_bit_clks": 105,
+          "arm2_bit_clks": 90,
+          "arm1_steps": 7,
+          "arm2_steps": 6,
+          "delta_clks": -15,
+          "delta_steps": -1
+        },
+        "fixed_verdict": "UNSAT",
+        "fixed_tv": {
+          "verdict": "UNSAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "UNSAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 15,
+          "ref_bundles": 14,
+          "opt_bundles": 14,
+          "transformed": true,
+          "solve_ms": 983.26,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": null
+        },
+        "fixed_branch_symmetry": {
+          "verdict": "UNSAT",
+          "solve_ms": 177.1,
+          "detail": "All branch arms have identical bit-cell cycle period"
+        },
+        "passed": true
+      },
+      "bug2_P52_no_fold_prev_set_x": {
+        "protocol": "P52_diff_pu_5b_lsb T0 (seed 777)",
+        "fault": "no_fold_prev disabled -> SET_X 2 (`delay 4 ticks`) folds into preceding shift_out (5 steps=75 clks vs 6 steps=90 clks)",
+        "buggy_verdict": "SAT",
+        "buggy_tv": {
+          "verdict": "SAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "SAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 6,
+          "ref_bundles": 6,
+          "opt_bundles": 5,
+          "transformed": true,
+          "solve_ms": 347.56,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": {
+            "divergence_kind": "timed",
+            "divergence": {
+              "channel": "lane1",
+              "event_idx": 1,
+              "val_A": 1,
+              "val_B": 1,
+              "clk_A": 285,
+              "clk_B": 240,
+              "delta_clks": -45,
+              "reason": "timestamp_mismatch"
+            },
+            "C_ref_clks": 300,
+            "C_opt_clks": 255,
+            "delta_clks": -45,
+            "steps_ref": 14,
+            "steps_opt": 11,
+            "halted_ref": true,
+            "halted_opt": true,
+            "init_state": {
+              "out": 4,
+              "oe": 0,
+              "X": 0,
+              "Y": 0,
+              "TSR": "0xa40c",
+              "RSR": "0x0",
+              "tx_cnt": 3,
+              "rx_cnt": 0,
+              "eof": false,
+              "arb": false,
+              "tx_fifo_len": 0
+            },
+            "pin_inputs": {
+              "L0": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L1": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L2": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L3": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "trace_ref": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: tx=PULL ss=L1_1 crc=INIT",
+                "clk_start": 0,
+                "clk_end": 15
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 15,
+                "clk_end": 30
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: set_x 2",
+                "clk_start": 30,
+                "clk_end": 45
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: jnz_x __t0_dly_1",
+                "clk_start": 45,
+                "clk_end": 90
+              },
+              {
+                "step": 4,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1",
+                "clk_start": 90,
+                "clk_end": 105
+              },
+              {
+                "step": 5,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 105,
+                "clk_end": 120
+              },
+              {
+                "step": 6,
+                "pc": 2,
+                "insn": "pc=2: set_x 2",
+                "clk_start": 120,
+                "clk_end": 135
+              },
+              {
+                "step": 7,
+                "pc": 3,
+                "insn": "pc=3: jnz_x __t0_dly_1",
+                "clk_start": 135,
+                "clk_end": 180
+              },
+              {
+                "step": 8,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1",
+                "clk_start": 180,
+                "clk_end": 195
+              },
+              {
+                "step": 9,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR crc=TX",
+                "clk_start": 195,
+                "clk_end": 210
+              },
+              {
+                "step": 10,
+                "pc": 2,
+                "insn": "pc=2: set_x 2",
+                "clk_start": 210,
+                "clk_end": 225
+              },
+              {
+                "step": 11,
+                "pc": 3,
+                "insn": "pc=3: jnz_x __t0_dly_1",
+                "clk_start": 225,
+                "clk_end": 270
+              },
+              {
+                "step": 12,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1",
+                "clk_start": 270,
+                "clk_end": 285
+              },
+              {
+                "step": 13,
+                "pc": 5,
+                "insn": "pc=5: halt(0,0) ss=L1_0",
+                "clk_start": 285,
+                "clk_end": 300
+              }
+            ],
+            "trace_opt": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: tx=PULL ss=L1_1 crc=INIT",
+                "clk_start": 0,
+                "clk_end": 15
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: set_x 2 tx=TSR crc=TX",
+                "clk_start": 15,
+                "clk_end": 30
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: jnz_x __t0_dly_1",
+                "clk_start": 30,
+                "clk_end": 75
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: jflag(5) __t0_do_1",
+                "clk_start": 75,
+                "clk_end": 90
+              },
+              {
+                "step": 4,
+                "pc": 1,
+                "insn": "pc=1: set_x 2 tx=TSR crc=TX",
+                "clk_start": 90,
+                "clk_end": 105
+              },
+              {
+                "step": 5,
+                "pc": 2,
+                "insn": "pc=2: jnz_x __t0_dly_1",
+                "clk_start": 105,
+                "clk_end": 150
+              },
+              {
+                "step": 6,
+                "pc": 3,
+                "insn": "pc=3: jflag(5) __t0_do_1",
+                "clk_start": 150,
+                "clk_end": 165
+              },
+              {
+                "step": 7,
+                "pc": 1,
+                "insn": "pc=1: set_x 2 tx=TSR crc=TX",
+                "clk_start": 165,
+                "clk_end": 180
+              },
+              {
+                "step": 8,
+                "pc": 2,
+                "insn": "pc=2: jnz_x __t0_dly_1",
+                "clk_start": 180,
+                "clk_end": 225
+              },
+              {
+                "step": 9,
+                "pc": 3,
+                "insn": "pc=3: jflag(5) __t0_do_1",
+                "clk_start": 225,
+                "clk_end": 240
+              },
+              {
+                "step": 10,
+                "pc": 4,
+                "insn": "pc=4: halt(0,0) ss=L1_0",
+                "clk_start": 240,
+                "clk_end": 255
+              }
+            ]
+          }
+        },
+        "fixed_verdict": "UNSAT",
+        "fixed_tv": {
+          "verdict": "UNSAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "UNSAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 6,
+          "ref_bundles": 6,
+          "opt_bundles": 6,
+          "transformed": false,
+          "solve_ms": 164.17,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": null
+        },
+        "passed": true
+      },
+      "bug3_fold_bproto_dly_gt_0": {
+        "protocol": "fold.bproto (folded delay -> dly=1)",
+        "fault": "Old preserve_cycle_timing missing `it.bundle.dly > 0` -> 24 clks vs 28 clks divergence",
+        "old_preserve_cycle_timing": false,
+        "fixed_preserve_cycle_timing": true,
+        "buggy_verdict": "SAT",
+        "buggy_tv": {
+          "verdict": "SAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "SAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 9,
+          "ref_bundles": 8,
+          "opt_bundles": 7,
+          "transformed": true,
+          "solve_ms": 101.73,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": {
+            "divergence_kind": "timed",
+            "divergence": {
+              "channel": "lane1",
+              "event_idx": 1,
+              "val_A": 1,
+              "val_B": 1,
+              "clk_A": 24,
+              "clk_B": 20,
+              "delta_clks": -4,
+              "reason": "timestamp_mismatch"
+            },
+            "C_ref_clks": 28,
+            "C_opt_clks": 24,
+            "delta_clks": -4,
+            "steps_ref": 6,
+            "steps_opt": 5,
+            "halted_ref": true,
+            "halted_opt": true,
+            "init_state": {
+              "out": 9,
+              "oe": 9,
+              "X": 0,
+              "Y": 0,
+              "TSR": "0x0",
+              "RSR": "0x0",
+              "tx_cnt": 0,
+              "rx_cnt": 0,
+              "eof": false,
+              "arb": false,
+              "tx_fifo_len": 0
+            },
+            "pin_inputs": {
+              "L0": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L1": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L2": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L3": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "trace_ref": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: ss=L1_1 dly=1",
+                "clk_start": 0,
+                "clk_end": 8
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: jpin L2 lo __t0_else_1",
+                "clk_start": 8,
+                "clk_end": 12
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: jpin L3 lo __t0_else_4",
+                "clk_start": 12,
+                "clk_end": 16
+              },
+              {
+                "step": 3,
+                "pc": 4,
+                "insn": "pc=4: tx=C0",
+                "clk_start": 16,
+                "clk_end": 20
+              },
+              {
+                "step": 4,
+                "pc": 5,
+                "insn": "pc=5: jmp __t0_endif_2",
+                "clk_start": 20,
+                "clk_end": 24
+              },
+              {
+                "step": 5,
+                "pc": 7,
+                "insn": "pc=7: halt(0,0) ss=L1_0",
+                "clk_start": 24,
+                "clk_end": 28
+              }
+            ],
+            "trace_opt": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: ss=L1_1 dly=1",
+                "clk_start": 0,
+                "clk_end": 8
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: jpin L2 lo __t0_else_1",
+                "clk_start": 8,
+                "clk_end": 12
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: jpin L3 lo __t0_else_4",
+                "clk_start": 12,
+                "clk_end": 16
+              },
+              {
+                "step": 3,
+                "pc": 4,
+                "insn": "pc=4: jmp __t0_endif_2 tx=C0",
+                "clk_start": 16,
+                "clk_end": 20
+              },
+              {
+                "step": 4,
+                "pc": 6,
+                "insn": "pc=6: halt(0,0) ss=L1_0",
+                "clk_start": 20,
+                "clk_end": 24
+              }
+            ]
+          }
+        },
+        "fixed_verdict": "UNSAT",
+        "fixed_tv": {
+          "verdict": "UNSAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "UNSAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 9,
+          "ref_bundles": 8,
+          "opt_bundles": 8,
+          "transformed": true,
+          "solve_ms": 89.01,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": null
+        },
+        "passed": true
+      },
+      "synth4_drop_dly_ws2812b": {
+        "protocol": "ws2812b.bproto T0",
+        "fault": "Synthetic peephole drops 1 slot (`dly=7 -> dly=6`) on TX_C1 T0H/T1H pulse",
+        "buggy_verdict": "SAT",
+        "buggy_tv": {
+          "verdict": "SAT",
+          "theorem1_func_raw_vs_opt": "UNSAT",
+          "theorem2_timed_ref_vs_opt": "SAT",
+          "timed_mode": "full_cycle_exact",
+          "raw_bundles": 9,
+          "ref_bundles": 8,
+          "opt_bundles": 8,
+          "transformed": true,
+          "solve_ms": 317.17,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": {
+            "divergence_kind": "timed",
+            "divergence": {
+              "channel": "lane0",
+              "event_idx": 2,
+              "val_A": 1,
+              "val_B": 1,
+              "clk_A": 33,
+              "clk_B": 30,
+              "delta_clks": -3,
+              "reason": "timestamp_mismatch"
+            },
+            "C_ref_clks": 306,
+            "C_opt_clks": 294,
+            "delta_clks": -12,
+            "steps_ref": 16,
+            "steps_opt": 16,
+            "halted_ref": false,
+            "halted_opt": false,
+            "init_state": {
+              "out": 0,
+              "oe": 1,
+              "X": 0,
+              "Y": 0,
+              "TSR": "0x0",
+              "RSR": "0x0",
+              "tx_cnt": 0,
+              "rx_cnt": 0,
+              "eof": false,
+              "arb": false,
+              "tx_fifo_len": 0
+            },
+            "pin_inputs": {
+              "L0": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L1": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L2": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L3": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "trace_ref": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: pull_wait(0,0) tx=C0",
+                "clk_start": 0,
+                "clk_end": 9
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=7",
+                "clk_start": 9,
+                "clk_end": 33
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 33,
+                "clk_end": 57
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 57,
+                "clk_end": 81
+              },
+              {
+                "step": 4,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1 tx=C0",
+                "clk_start": 81,
+                "clk_end": 84
+              },
+              {
+                "step": 5,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=7",
+                "clk_start": 84,
+                "clk_end": 108
+              },
+              {
+                "step": 6,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 108,
+                "clk_end": 132
+              },
+              {
+                "step": 7,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 132,
+                "clk_end": 156
+              },
+              {
+                "step": 8,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1 tx=C0",
+                "clk_start": 156,
+                "clk_end": 159
+              },
+              {
+                "step": 9,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=7",
+                "clk_start": 159,
+                "clk_end": 183
+              },
+              {
+                "step": 10,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 183,
+                "clk_end": 207
+              },
+              {
+                "step": 11,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 207,
+                "clk_end": 231
+              },
+              {
+                "step": 12,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1 tx=C0",
+                "clk_start": 231,
+                "clk_end": 234
+              },
+              {
+                "step": 13,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=7",
+                "clk_start": 234,
+                "clk_end": 258
+              },
+              {
+                "step": 14,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 258,
+                "clk_end": 282
+              },
+              {
+                "step": 15,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 282,
+                "clk_end": 306
+              }
+            ],
+            "trace_opt": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: pull_wait(0,0) tx=C0",
+                "clk_start": 0,
+                "clk_end": 9
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=6",
+                "clk_start": 9,
+                "clk_end": 30
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 30,
+                "clk_end": 54
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 54,
+                "clk_end": 78
+              },
+              {
+                "step": 4,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1 tx=C0",
+                "clk_start": 78,
+                "clk_end": 81
+              },
+              {
+                "step": 5,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=6",
+                "clk_start": 81,
+                "clk_end": 102
+              },
+              {
+                "step": 6,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 102,
+                "clk_end": 126
+              },
+              {
+                "step": 7,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 126,
+                "clk_end": 150
+              },
+              {
+                "step": 8,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1 tx=C0",
+                "clk_start": 150,
+                "clk_end": 153
+              },
+              {
+                "step": 9,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=6",
+                "clk_start": 153,
+                "clk_end": 174
+              },
+              {
+                "step": 10,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 174,
+                "clk_end": 198
+              },
+              {
+                "step": 11,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 198,
+                "clk_end": 222
+              },
+              {
+                "step": 12,
+                "pc": 4,
+                "insn": "pc=4: jflag(5) __t0_do_1 tx=C0",
+                "clk_start": 222,
+                "clk_end": 225
+              },
+              {
+                "step": 13,
+                "pc": 1,
+                "insn": "pc=1: tx=C1 dly=6",
+                "clk_start": 225,
+                "clk_end": 246
+              },
+              {
+                "step": 14,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR dly=7",
+                "clk_start": 246,
+                "clk_end": 270
+              },
+              {
+                "step": 15,
+                "pc": 3,
+                "insn": "pc=3: tx=C0 dly=7",
+                "clk_start": 270,
+                "clk_end": 294
+              }
+            ]
+          }
+        },
+        "passed": true
+      },
+      "synth5_tx_slot_clobber": {
+        "protocol": "synth_tx_clobber T0",
+        "fault": "Synthetic Stage-4 cross-bundle merge ignores TX slot conflict (silently clobbers TX_C1 with TX_C0)",
+        "buggy_verdict": "SAT",
+        "buggy_tv": {
+          "verdict": "SAT",
+          "theorem1_func_raw_vs_opt": "SAT",
+          "theorem2_timed_ref_vs_opt": "N/A_UNTIMED",
+          "timed_mode": "functional_only",
+          "raw_bundles": 5,
+          "ref_bundles": 5,
+          "opt_bundles": 4,
+          "transformed": true,
+          "solve_ms": 54.59,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": {
+            "divergence_kind": "functional",
+            "divergence": {
+              "channel": "lane0",
+              "event_idx": 1,
+              "val_A": 1,
+              "val_B": 2,
+              "clk_A": 0,
+              "clk_B": 0,
+              "reason": "value_mismatch"
+            },
+            "C_ref_clks": 16,
+            "C_opt_clks": 12,
+            "delta_clks": -4,
+            "steps_ref": 4,
+            "steps_opt": 3,
+            "halted_ref": true,
+            "halted_opt": true,
+            "init_state": {
+              "out": 0,
+              "oe": 1,
+              "X": 0,
+              "Y": 0,
+              "TSR": "0x0",
+              "RSR": "0x0",
+              "tx_cnt": 0,
+              "rx_cnt": 0,
+              "eof": false,
+              "arb": false,
+              "tx_fifo_len": 0
+            },
+            "pin_inputs": {
+              "L0": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L1": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L2": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L3": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "trace_ref": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: jpin L2 hi __t0_cold_then_1 tx=PULL",
+                "clk_start": 0,
+                "clk_end": 4
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=TSR",
+                "clk_start": 4,
+                "clk_end": 8
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: tx=C0",
+                "clk_start": 8,
+                "clk_end": 12
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: halt(0,0) tx=C1",
+                "clk_start": 12,
+                "clk_end": 16
+              }
+            ],
+            "trace_opt": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: jpin L2 hi __t0_cold_then_1 tx=PULL",
+                "clk_start": 0,
+                "clk_end": 4
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: tx=C0",
+                "clk_start": 4,
+                "clk_end": 8
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: halt(0,0) tx=C1",
+                "clk_start": 8,
+                "clk_end": 12
+              }
+            ]
+          }
+        },
+        "passed": true
+      },
+      "synth6_break_flow_rpt_body_len": {
+        "protocol": "spi_mode0.bproto T0",
+        "fault": "Synthetic peephole corrupts FLOW_RPT body length (+1 bundle overrun into post-loop code)",
+        "buggy_verdict": "SAT",
+        "buggy_tv": {
+          "verdict": "SAT",
+          "theorem1_func_raw_vs_opt": "SAT",
+          "theorem2_timed_ref_vs_opt": "SKIPPED",
+          "timed_mode": "at_rate_exact",
+          "raw_bundles": 6,
+          "ref_bundles": 6,
+          "opt_bundles": 6,
+          "transformed": true,
+          "solve_ms": 2147.9,
+          "entries_checked": [
+            0
+          ],
+          "counterexample": {
+            "divergence_kind": "functional",
+            "divergence": {
+              "channel": "lane1",
+              "event_idx": 3,
+              "val_A": 2,
+              "val_B": 1,
+              "clk_A": 0,
+              "clk_B": 0,
+              "reason": "value_mismatch"
+            },
+            "C_ref_clks": 160,
+            "C_opt_clks": 192,
+            "delta_clks": 32,
+            "steps_ref": 20,
+            "steps_opt": 24,
+            "halted_ref": true,
+            "halted_opt": false,
+            "init_state": {
+              "out": 0,
+              "oe": 0,
+              "X": 0,
+              "Y": 0,
+              "TSR": "0x0",
+              "RSR": "0x0",
+              "tx_cnt": 3,
+              "rx_cnt": 0,
+              "eof": false,
+              "arb": false,
+              "tx_fifo_len": 0
+            },
+            "pin_inputs": {
+              "L0": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L1": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L2": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "L3": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "trace_ref": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: ss=L3_0",
+                "clk_start": 0,
+                "clk_end": 8
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: rpt len=2 cnt=8 tx=PULL",
+                "clk_start": 8,
+                "clk_end": 16
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 16,
+                "clk_end": 24
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 24,
+                "clk_end": 32
+              },
+              {
+                "step": 4,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 32,
+                "clk_end": 40
+              },
+              {
+                "step": 5,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 40,
+                "clk_end": 48
+              },
+              {
+                "step": 6,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 48,
+                "clk_end": 56
+              },
+              {
+                "step": 7,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 56,
+                "clk_end": 64
+              },
+              {
+                "step": 8,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 64,
+                "clk_end": 72
+              },
+              {
+                "step": 9,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 72,
+                "clk_end": 80
+              },
+              {
+                "step": 10,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 80,
+                "clk_end": 88
+              },
+              {
+                "step": 11,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 88,
+                "clk_end": 96
+              },
+              {
+                "step": 12,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 96,
+                "clk_end": 104
+              },
+              {
+                "step": 13,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 104,
+                "clk_end": 112
+              },
+              {
+                "step": 14,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 112,
+                "clk_end": 120
+              },
+              {
+                "step": 15,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 120,
+                "clk_end": 128
+              }
+            ],
+            "trace_opt": [
+              {
+                "step": 0,
+                "pc": 0,
+                "insn": "pc=0: ss=L3_0",
+                "clk_start": 0,
+                "clk_end": 8
+              },
+              {
+                "step": 1,
+                "pc": 1,
+                "insn": "pc=1: rpt len=3 cnt=8 tx=PULL",
+                "clk_start": 8,
+                "clk_end": 16
+              },
+              {
+                "step": 2,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 16,
+                "clk_end": 24
+              },
+              {
+                "step": 3,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 24,
+                "clk_end": 32
+              },
+              {
+                "step": 4,
+                "pc": 4,
+                "insn": "pc=4: jflag(4) __t0_do_1 rx=PUSH ss=L1_0",
+                "clk_start": 32,
+                "clk_end": 40
+              },
+              {
+                "step": 5,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 40,
+                "clk_end": 48
+              },
+              {
+                "step": 6,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 48,
+                "clk_end": 56
+              },
+              {
+                "step": 7,
+                "pc": 4,
+                "insn": "pc=4: jflag(4) __t0_do_1 rx=PUSH ss=L1_0",
+                "clk_start": 56,
+                "clk_end": 64
+              },
+              {
+                "step": 8,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 64,
+                "clk_end": 72
+              },
+              {
+                "step": 9,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 72,
+                "clk_end": 80
+              },
+              {
+                "step": 10,
+                "pc": 4,
+                "insn": "pc=4: jflag(4) __t0_do_1 rx=PUSH ss=L1_0",
+                "clk_start": 80,
+                "clk_end": 88
+              },
+              {
+                "step": 11,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 88,
+                "clk_end": 96
+              },
+              {
+                "step": 12,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 96,
+                "clk_end": 104
+              },
+              {
+                "step": 13,
+                "pc": 4,
+                "insn": "pc=4: jflag(4) __t0_do_1 rx=PUSH ss=L1_0",
+                "clk_start": 104,
+                "clk_end": 112
+              },
+              {
+                "step": 14,
+                "pc": 2,
+                "insn": "pc=2: tx=TSR ss=L1_0",
+                "clk_start": 112,
+                "clk_end": 120
+              },
+              {
+                "step": 15,
+                "pc": 3,
+                "insn": "pc=3: rx=SAMP_L2 ss=L1_1",
+                "clk_start": 120,
+                "clk_end": 128
+              }
+            ]
+          }
+        },
+        "passed": true
+      }
+    }
+  },
+  "full_corpus": {
+    "total_programs": 224,
+    "total_threads": 382,
+    "total_peephole_transformed_threads": 172,
+    "total_unsat_proved": 382,
+    "total_timed_exact_unsat": 375,
+    "total_func_only_unsat": 7,
+    "total_failures": 0,
+    "total_z3_solve_ms": 707778.9,
+    "avg_z3_solve_ms_per_thread": 1852.82,
+    "max_z3_solve_ms": 11245.47,
+    "slowest_thread": "fuzz_compiler_ood_150/ood2_90046:T0(t0)",
+    "workers": 4,
+    "suites": {
+      "examples": {
+        "programs": 10,
+        "threads": 18,
+        "peephole_transformed_threads": 3,
+        "unsat_proved": 18,
+        "timed_unsat_proved": 15,
+        "failures": 0,
+        "z3_solve_ms": 19141.2,
+        "wall_ms": 5951.4
+      },
+      "test_compiler_rtl": {
+        "programs": 4,
+        "threads": 4,
+        "peephole_transformed_threads": 2,
+        "unsat_proved": 4,
+        "timed_unsat_proved": 0,
+        "failures": 0,
+        "z3_solve_ms": 6634.3,
+        "wall_ms": 6040.7
+      },
+      "fuzz_compiler_ood_150": {
+        "programs": 150,
+        "threads": 276,
+        "peephole_transformed_threads": 156,
+        "unsat_proved": 276,
+        "timed_unsat_proved": 276,
+        "failures": 0,
+        "z3_solve_ms": 588673.9,
+        "wall_ms": 150593.6
+      },
+      "proto_space_seed777_60": {
+        "programs": 60,
+        "threads": 84,
+        "peephole_transformed_threads": 11,
+        "unsat_proved": 84,
+        "timed_unsat_proved": 84,
+        "failures": 0,
+        "z3_solve_ms": 93329.5,
+        "wall_ms": 25299.6
+      }
+    },
+    "failures": []
+  }
+}

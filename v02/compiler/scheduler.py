@@ -960,6 +960,16 @@ def _generate_synthesized_wheel_candidates(
         _add([0, 1, 0, 2], 40)
         _add([0, 0, 0, 0], 45)
 
+    # Padded uniform zero-bubble wheels of length L in 5..8 using idle thread IDs
+    # (e.g. [0,1,2,3,2] gives d_min=d_max=5 for active threads [0,1], hitting exact
+    # 50 clks/bit = 1,200,000 bps with 0.00% error and 10x oversampling at 60 MHz).
+    if n_threads < 4:
+        idle_tids = [t for t in range(4) if t not in active_tids]
+        for L in range(5, 9):
+            pad_needed = L - n_threads
+            padded = list(active_tids) + [idle_tids[k % len(idle_tids)] for k in range(pad_needed)]
+            _add(padded, 15 + L)
+
     return candidates
 
 
@@ -1051,6 +1061,7 @@ def solve_tdm_wheel(
         step_clks: Dict[int, int] = {}
         infeasible = 0
         step_infeasible = 0
+        rate_err_gt_2pct = 0
         total_err_ns = 0.0
 
         # Check explicit min_share / max_gap against wheel_override too (raises TimingError via Pass 4 or here)
@@ -1097,7 +1108,10 @@ def solve_tdm_wheel(
                         target_step0 = clock_hz / (os_hz * M)
                         divs[tid] = max(0, int(round(target_step0 / d)) - 1)
                     eff_bit_clks = d * (divs[tid] + 1) * M + (os_branch_extra if divs[tid] > 0 else 0)
-                    matched_bit_clks_by_hz.append((os_hz, eff_bit_clks))
+                    os_target_clks = clock_hz / os_hz
+                    # Only lock peer TX threads to this oversampled period when within +/-2% of target
+                    if abs(eff_bit_clks - os_target_clks) <= os_target_clks * 0.02 + 1e-6:
+                        matched_bit_clks_by_hz.append((os_hz, eff_bit_clks))
 
         # Pass B: solve remaining threads from `at_rate` / explicit durations
         for tid in active_tids:
@@ -1185,6 +1199,7 @@ def solve_tdm_wheel(
                         min_b * eff_sc > actual_bit_clks + 1e-6
                         or (divs[tid] == 0 and actual_bit_clks > target_clks + 1e-6)
                         or (actual_bit_clks > target_clks * 1.02 + 1e-6)
+                        or (actual_bit_clks < target_clks * 0.98 - 1e-6)
                     ):
                         infeasible += 1
                     total_err_ns += err_clks * (1e9 / clock_hz)
@@ -1218,6 +1233,8 @@ def solve_tdm_wheel(
                         err_clks = abs(padded_clks - target_clks)
                     else:
                         err_clks = abs(worst_span - target_clks)
+                    if err_clks > target_clks * 0.02 + 1e-6:
+                        rate_err_gt_2pct += 1
                     total_err_ns += err_clks * (1e9 / clock_hz)
 
             for dur_ns in exp_durs:
@@ -1228,18 +1245,19 @@ def solve_tdm_wheel(
 
         # Rank: hard feasibility first, then wheel tier:
         #   0 = canonical symmetric zero-bubble uniform (all active threads equal d_min==d_max>=3, e.g. [0,1,2,3]/[0,1,2])
-        #   1 = asymmetric zero-bubble zero-jitter (d_min>=3, jitter=0, e.g. [0,2,3,1,2,3])
+        #   1 = asymmetric zero-bubble zero-jitter (d_min>=3, jitter=0, e.g. [0,2,3,1,2,3], or accurate L=5..8 padded)
         #   2 = fast/asymmetric d_min>=2
-        #   3 = turbo d_min==1
+        #   3 = turbo d_min==1 (or coarse L>4 idle-padded wheels with >2% rate error)
         # then soft step_rate quantization overshoot, timing error (quantized to 1e-6 ns), and preference penalty.
         min_dm_all = min(d_mins.values())
         max_jit_all = max(d_maxs[t] - d_mins[t] for t in active_tids)
         all_equal_spacing = len(set(d_maxs.values())) == 1
+        is_idle_padded = len(wheel) > 4 and any(t not in active_tids for t in wheel)
         if min_dm_all >= 3 and max_jit_all == 0 and all_equal_spacing and len(wheel) <= 4:
             wheel_tier = 0
-        elif min_dm_all >= 3 and max_jit_all == 0:
+        elif min_dm_all >= 3 and max_jit_all == 0 and not (is_idle_padded and rate_err_gt_2pct > 0):
             wheel_tier = 1
-        elif min_dm_all >= 2:
+        elif min_dm_all >= 2 and not (is_idle_padded and rate_err_gt_2pct > 0):
             wheel_tier = 2
         else:
             wheel_tier = 3

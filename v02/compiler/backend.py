@@ -513,6 +513,7 @@ def compile_protocol(
     bitrate_override: Optional[float] = None,
     clock_override: Optional[float] = None,
     wheel_override: Optional[List[int]] = None,
+    strict_rate_tol_pct: Optional[float] = None,
 ) -> CompiledProtocol:
     """Compile `.bproto` protocol source through all 5 passes into a verified `CompiledProtocol`."""
     # Frontend: Lex & Parse -> AST
@@ -546,7 +547,7 @@ def compile_protocol(
         scheduled[tid] = schedule_thread(tir, wheel_sol, ast.clock_hz, ast.bitrate_hz)
 
     # Pass 4: Exact delay-slot scheduling & static timing / safety / resource verification
-    timing_reports = verify_protocol(pir, scheduled)
+    timing_reports = verify_protocol(pir, scheduled, strict_rate_tol_pct=strict_rate_tol_pct)
 
     # Backend: Resolve labels & emit unified 32-bit VLIW image + CSRs
     compiled_threads: Dict[int, CompiledThread] = {}
@@ -687,6 +688,7 @@ def compile_file(
     bitrate_override: Optional[float] = None,
     clock_override: Optional[float] = None,
     wheel_override: Optional[List[int]] = None,
+    strict_rate_tol_pct: Optional[float] = None,
 ) -> CompiledProtocol:
     """Read and compile a `.bproto` file from disk."""
     with open(path, "r", encoding="utf-8") as f:
@@ -697,4 +699,5 @@ def compile_file(
         bitrate_override=bitrate_override,
         clock_override=clock_override,
         wheel_override=wheel_override,
+        strict_rate_tol_pct=strict_rate_tol_pct,
     )

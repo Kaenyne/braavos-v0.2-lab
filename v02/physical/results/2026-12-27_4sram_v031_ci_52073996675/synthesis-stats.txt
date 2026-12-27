@@ -1,0 +1,50 @@
+187. Printing statistics.
+
+=== tt_um_lucasew0_braavos_v02 ===
+
+        +----------Local Count, excluding submodules.
+        |        +-Local Area, excluding submodules.
+        |        | 
+    31143        - wires
+    31178        - wire bits
+     4340        - public wires
+     4375        - public wire bits
+        8        - ports
+       43        - port bits
+    31099 4.58E+05 cells
+        4        -   RM_IHPSG13_1P_512x16_c2_bm_bist
+      290 3.68E+03   sg13cmos5l_a21o_1
+     3360 3.05E+04   sg13cmos5l_a21oi_1
+      610 8.85E+03   sg13cmos5l_a221oi_1
+     2264 2.46E+04   sg13cmos5l_a22oi_1
+      419  3.8E+03   sg13cmos5l_and2_1
+      104 1.32E+03   sg13cmos5l_and3_1
+       24  348.365   sg13cmos5l_and4_1
+       24  174.182   sg13cmos5l_buf_1
+     4209 2.06E+05   sg13cmos5l_dfrbpq_1
+     1492 8.12E+03   sg13cmos5l_inv_1
+      592 1.07E+04   sg13cmos5l_mux2_1
+      374 1.43E+04   sg13cmos5l_mux4_1
+     2839 2.06E+04   sg13cmos5l_nand2_1
+      482 4.37E+03   sg13cmos5l_nand2b_1
+      639  5.8E+03   sg13cmos5l_nand3_1
+       63   800.15   sg13cmos5l_nand3b_1
+      227 2.47E+03   sg13cmos5l_nand4_1
+     2224 1.61E+04   sg13cmos5l_nor2_1
+      506 4.59E+03   sg13cmos5l_nor2b_1
+      628  5.7E+03   sg13cmos5l_nor3_1
+      192 2.09E+03   sg13cmos5l_nor4_1
+     4068 3.69E+04   sg13cmos5l_o21ai_1
+      231  2.1E+03   sg13cmos5l_or2_1
+       59  749.347   sg13cmos5l_or3_1
+       21  304.819   sg13cmos5l_or4_1
+     4277  3.1E+04   sg13cmos5l_tiehi
+      184 1.34E+03   sg13cmos5l_tielo
+      427  6197.99   sg13cmos5l_xnor2_1
+      266 3.86E+03   sg13cmos5l_xor2_1
+
+   Area for cell type \RM_IHPSG13_1P_512x16_c2_bm_bist is unknown!
+
+   Chip area for module '\tt_um_lucasew0_braavos_v02': 457585.934400
+     of which used for sequential elements: 206193.859200 (45.06%)
+
