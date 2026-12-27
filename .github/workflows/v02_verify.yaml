@@ -28,7 +28,7 @@ jobs:
       - name: Install Python test dependencies
         shell: bash
         run: |
-          pip install -r test/requirements.txt pytest
+          pip install -r test/requirements.txt pytest z3-solver
 
       - name: Strict RTL lint (Verilator -Wall & Icarus -Wall)
         shell: bash

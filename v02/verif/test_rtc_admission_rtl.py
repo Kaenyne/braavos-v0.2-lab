@@ -828,51 +828,51 @@ async def test_02_exact_rtc_frontier_cliff_probes(dut):
     )
 
     # -------------------------------------------------------------------------
-    # Pair 7: SRAM #4 Offload Escape Proof (BE ST + DMA0 P=2 + DMA1 P=2)
-    #   Admit : DMA1 moved to SRAM #4 (`sram_sel=1`, uncontended -> B_max=1!) -> 0 drops!
-    #   Reject: DMA1 kept on SRAM #3 (`sram_sel=0`, 133.3% overloaded!) -> drops!
+    # Pair 7: SRAM #4 Offload Escape Proof (BE ST 33.3% + DMA0 P=4 25% + DMA1 P=2 50%)
+    #   Admit : DMA1 moved to SRAM #4 (`sram_sel=1`, additive worst-case safe: DMA0>=33.3%>=25%, DMA1>=75%>=50%) -> 0 drops!
+    #   Reject: DMA1 kept on SRAM #3 (`sram_sel=0`, 108.3% overloaded!) -> drops!
     # -------------------------------------------------------------------------
     await _record(
         "P7_ADMIT", "sram4_offload_escape",
         RTC.Sram3WorkloadProfile(
-            name="P7_ADMIT: BE_ST(33.3%)+DMA0(50%,SRAM#3)+DMA1(50%,SRAM#4 offload!)",
-            horizon_clks=256,
+            name="P7_ADMIT: BE_ST(33.3%)+DMA0(25%,SRAM#3)+DMA1(50%,SRAM#4 offload!)",
+            horizon_clks=512,
             byte_engine=RTC.ByteEngineProfile.st_contender(),
             flows=(
                 RTC.ThreadFlowSpec(
-                    tid=0, name="t0_dma0_sram3", direction="rx", word_bits=1, word_period_clks=2.0,
-                    total_words=64, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
+                    tid=0, name="t0_dma0_sram3", direction="rx", word_bits=2, word_period_clks=4.0,
+                    total_words=48, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
                 ),
                 RTC.ThreadFlowSpec(
                     tid=1, name="t1_dma1_sram4", direction="rx", word_bits=1, word_period_clks=2.0,
-                    total_words=64, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=1,
+                    total_words=96, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=1,
                 ),
             ),
         ),
         await _run_sram3_dma_probe(
-            dut, wheel=[0, 1], t0_words=64, t0_rx_bits=1, t1_words=64, t1_rx_bits=1,
+            dut, wheel=[0, 1], t0_words=48, t0_rx_bits=2, t1_words=96, t1_rx_bits=1,
             t1_sram_sel=1, be_kind="st",
         ),
     )
     await _record(
         "P7_REJECT", "sram4_offload_escape",
         RTC.Sram3WorkloadProfile(
-            name="P7_REJECT: BE_ST(33.3%)+DMA0(50%,SRAM#3)+DMA1(50%,SRAM#3 = 133.3%!)",
-            horizon_clks=256,
+            name="P7_REJECT: BE_ST(33.3%)+DMA0(25%,SRAM#3)+DMA1(50%,SRAM#3 = 108.3%!)",
+            horizon_clks=512,
             byte_engine=RTC.ByteEngineProfile.st_contender(),
             flows=(
                 RTC.ThreadFlowSpec(
-                    tid=0, name="t0_dma0_sram3", direction="rx", word_bits=1, word_period_clks=2.0,
-                    total_words=64, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
+                    tid=0, name="t0_dma0_sram3", direction="rx", word_bits=2, word_period_clks=4.0,
+                    total_words=48, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
                 ),
                 RTC.ThreadFlowSpec(
                     tid=1, name="t1_dma1_sram3", direction="rx", word_bits=1, word_period_clks=2.0,
-                    total_words=64, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=0,
+                    total_words=96, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=0,
                 ),
             ),
         ),
         await _run_sram3_dma_probe(
-            dut, wheel=[0, 1], t0_words=64, t0_rx_bits=1, t1_words=64, t1_rx_bits=1,
+            dut, wheel=[0, 1], t0_words=48, t0_rx_bits=2, t1_words=96, t1_rx_bits=1,
             t1_sram_sel=0, be_kind="st",
         ),
     )
@@ -968,14 +968,19 @@ async def test_03_showcase_certificates_and_live_eth_dma0(dut):
             assert RTC.analyze_compiled_protocol(
                 comp, host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2)
             ).admitted is False
-            # Adding DMA0 on T1 RX frees Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
+            # Adding one-shot DMA0 (len=64) on T1 RX for a bounded <=64w frame frees Host SPI for T0 TX -> ADMITTED!
             comp_dma = copy.deepcopy(comp)
             comp_dma.dmas = [
                 {"channel": 0, "name": "eth_rx_dma", "ctrl": (1 << 0) | (1 << 2) | (1 << 3), "base": 0, "length": 64}
             ]
+            assert RTC.analyze_compiled_protocol(
+                comp_dma,
+                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+            ).admitted is False
             rep = RTC.analyze_compiled_protocol(
                 comp_dma,
                 host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+                rx_burst_words=64,
             )
         elif bproto == "uart_fd.bproto":
             assert RTC.analyze_compiled_protocol(comp).admitted is False

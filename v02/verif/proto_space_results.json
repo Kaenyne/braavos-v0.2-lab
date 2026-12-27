@@ -76,20 +76,20 @@
   "summary": {
     "seeds_count": 5,
     "interior_total": 300,
-    "interior_compile_pass": 300,
-    "interior_rtl_pass": 300,
-    "empirical_coverage_rate_pct": 100.0,
+    "interior_compile_pass": 299,
+    "interior_rtl_pass": 299,
+    "empirical_coverage_rate_pct": 99.67,
     "boundary_total": 10,
     "boundary_rejected_correctly": 9,
     "boundary_frontier_match": 9,
-    "frontier_prediction_accuracy_pct": 99.68,
+    "frontier_prediction_accuracy_pct": 99.35,
     "concurrent_pairs_total": 25,
     "concurrent_pairs_compile_pass": 25,
     "concurrent_pairs_rtl_pass": 25,
-    "compile_elapsed_s": 1.19,
-    "rtl_elapsed_s": 422.43,
-    "total_elapsed_s": 423.69,
-    "avg_vliw_words_interior": 20.99,
+    "compile_elapsed_s": 1.23,
+    "rtl_elapsed_s": 353.48,
+    "total_elapsed_s": 354.79,
+    "avg_vliw_words_interior": 21.01,
     "max_vliw_words_interior": 71
   },
   "per_seed_summaries": [
@@ -106,29 +106,29 @@
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.27,
-      "rtl_elapsed_s": 66.06,
-      "total_elapsed_s": 66.33,
+      "compile_elapsed_s": 0.29,
+      "rtl_elapsed_s": 67.19,
+      "total_elapsed_s": 67.49,
       "avg_vliw_words_interior": 21.47,
       "max_vliw_words_interior": 54
     },
     {
       "seed": 777,
       "interior_total": 60,
-      "interior_compile_pass": 60,
-      "interior_rtl_pass": 60,
-      "empirical_coverage_rate_pct": 100.0,
+      "interior_compile_pass": 59,
+      "interior_rtl_pass": 59,
+      "empirical_coverage_rate_pct": 98.33,
       "boundary_total": 10,
       "boundary_rejected_correctly": 9,
       "boundary_frontier_match": 9,
-      "frontier_prediction_accuracy_pct": 98.57,
+      "frontier_prediction_accuracy_pct": 97.14,
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.16,
-      "rtl_elapsed_s": 68.39,
-      "total_elapsed_s": 68.55,
-      "avg_vliw_words_interior": 21.12,
+      "compile_elapsed_s": 0.22,
+      "rtl_elapsed_s": 71.78,
+      "total_elapsed_s": 72.0,
+      "avg_vliw_words_interior": 21.15,
       "max_vliw_words_interior": 57
     },
     {
@@ -144,9 +144,9 @@
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.21,
-      "rtl_elapsed_s": 85.83,
-      "total_elapsed_s": 86.03,
+      "compile_elapsed_s": 0.23,
+      "rtl_elapsed_s": 74.13,
+      "total_elapsed_s": 74.37,
       "avg_vliw_words_interior": 22.37,
       "max_vliw_words_interior": 54
     },
@@ -163,10 +163,10 @@
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.37,
-      "rtl_elapsed_s": 97.52,
-      "total_elapsed_s": 97.89,
-      "avg_vliw_words_interior": 22.18,
+      "compile_elapsed_s": 0.26,
+      "rtl_elapsed_s": 69.27,
+      "total_elapsed_s": 69.53,
+      "avg_vliw_words_interior": 22.22,
       "max_vliw_words_interior": 71
     },
     {
@@ -182,9 +182,9 @@
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.18,
-      "rtl_elapsed_s": 104.63,
-      "total_elapsed_s": 104.81,
+      "compile_elapsed_s": 0.23,
+      "rtl_elapsed_s": 71.11,
+      "total_elapsed_s": 71.34,
       "avg_vliw_words_interior": 17.83,
       "max_vliw_words_interior": 52
     }
@@ -198,8 +198,8 @@
       },
       "nrz_async": {
         "total": 45,
-        "compile_pass": 45,
-        "rtl_pass": 45
+        "compile_pass": 44,
+        "rtl_pass": 44
       },
       "manchester_thomas": {
         "total": 40,
@@ -260,8 +260,8 @@
       },
       "6": {
         "total": 36,
-        "compile_pass": 36,
-        "rtl_pass": 36
+        "compile_pass": 35,
+        "rtl_pass": 35
       },
       "9": {
         "total": 32,
@@ -282,8 +282,8 @@
       },
       "push_pull": {
         "total": 114,
-        "compile_pass": 114,
-        "rtl_pass": 114
+        "compile_pass": 113,
+        "rtl_pass": 113
       }
     },
     "by_frame_check": {
@@ -319,8 +319,8 @@
       },
       "parity_even": {
         "total": 39,
-        "compile_pass": 39,
-        "rtl_pass": 39
+        "compile_pass": 38,
+        "rtl_pass": 38
       }
     }
   },
@@ -13016,66 +13016,19 @@
         "max_spacing_d": 4,
         "wheel_jitter_ns": 0.0
       },
-      "compile_ok": true,
-      "compile_error_class": null,
-      "compile_error": null,
-      "vliw_words_total": 19,
-      "vliw_words_per_thread": {
-        "0": 9,
-        "1": 10
-      },
-      "micro_ops_total": 19,
-      "packing_ratio": 1.0,
-      "wheel": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "thread_divs": {
-        "0": 69,
-        "1": 6
-      },
-      "timing_reports": [
-        {
-          "thread": "async_tx",
-          "achieved_cycles": 280,
-          "achieved_hz": 214285.71,
-          "error_ns": -161.919,
-          "error_pct": -3.3533
-        },
-        {
-          "thread": "async_rx",
-          "achieved_cycles": 280,
-          "achieved_hz": 214285.71,
-          "error_ns": -161.919,
-          "error_pct": -3.3533
-        }
-      ],
-      "rtl_executed": true,
-      "rtl_pass": true,
-      "rtl_details": {
-        "proto_id": "P37_nrz__pu_6b_msb",
-        "passed": true,
-        "wire": {
-          "decoded_tx": [
-            60,
-            23
-          ],
-          "od_violations": 0,
-          "contention_cycles": 0,
-          "peer_clock_offset_pct": 0.508,
-          "clks_per_bit": 280
-        },
-        "post": {
-          "rx_words": [
-            31,
-            49
-          ],
-          "crc0_tx": "0x0",
-          "crc1_rx": "0x0"
-        }
-      },
+      "compile_ok": false,
+      "compile_error_class": "TimingError",
+      "compile_error": "P37_nrz__pu_6b_msb.bproto:38:17: [timing] thread 'async_rx': at_rate 207100 bps two-sided exact-rate tolerance (+/-2.00%) violated: target is 289.72 cycles (207100.0 Hz), but emitted schedule runs at 280 cycles (214285.7 Hz, error -3.35%)\n                  at_rate 207100 bps {\n                  ^",
+      "vliw_words_total": 0,
+      "vliw_words_per_thread": {},
+      "micro_ops_total": 0,
+      "packing_ratio": 0.0,
+      "wheel": null,
+      "thread_divs": {},
+      "timing_reports": [],
+      "rtl_executed": false,
+      "rtl_pass": false,
+      "rtl_details": null,
       "seed": 777
     },
     {
@@ -14247,39 +14200,40 @@
       "wheel": [
         0,
         1,
+        0,
         2
       ],
       "thread_divs": {
-        "0": 9
+        "0": 14
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 240,
-          "achieved_hz": 250000.0,
-          "error_ns": -161.465,
-          "error_pct": -3.88
+          "achieved_cycles": 252,
+          "achieved_hz": 238095.24,
+          "error_ns": 38.535,
+          "error_pct": 0.926
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 240,
-          "achieved_hz": 250000.0,
-          "error_ns": -161.465,
-          "error_pct": -3.88
+          "achieved_cycles": 252,
+          "achieved_hz": 238095.24,
+          "error_ns": 38.535,
+          "error_pct": 0.926
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 240,
-          "achieved_hz": 250000.0,
-          "error_ns": -161.465,
-          "error_pct": -3.88
+          "achieved_cycles": 252,
+          "achieved_hz": 238095.24,
+          "error_ns": 38.535,
+          "error_pct": 0.926
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 240,
-          "achieved_hz": 250000.0,
-          "error_ns": -161.465,
-          "error_pct": -3.88
+          "achieved_cycles": 252,
+          "achieved_hz": 238095.24,
+          "error_ns": 38.535,
+          "error_pct": 0.926
         }
       ],
       "rtl_executed": true,
@@ -14295,7 +14249,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": 0.939,
-          "clks_per_bit": 240
+          "clks_per_bit": 252
         },
         "post": {
           "rx_words": [
@@ -15999,28 +15953,26 @@
       "packing_ratio": 1.0,
       "wheel": [
         0,
-        1,
-        2,
-        3
+        1
       ],
       "thread_divs": {
-        "0": 71,
-        "1": 8
+        "0": 149,
+        "1": 17
       },
       "timing_reports": [
         {
           "thread": "async_tx",
-          "achieved_cycles": 288,
-          "achieved_hz": 208333.33,
-          "error_ns": -128.536,
-          "error_pct": -2.608
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": 71.464,
+          "error_pct": 1.45
         },
         {
           "thread": "async_rx",
-          "achieved_cycles": 288,
-          "achieved_hz": 208333.33,
-          "error_ns": -128.536,
-          "error_pct": -2.608
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": 71.464,
+          "error_pct": 1.45
         }
       ],
       "rtl_executed": true,
@@ -16036,7 +15988,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.849,
-          "clks_per_bit": 288
+          "clks_per_bit": 300
         },
         "post": {
           "rx_words": [
@@ -21878,39 +21830,40 @@
       "wheel": [
         0,
         1,
+        0,
         2
       ],
       "thread_divs": {
-        "0": 9
+        "0": 14
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -211.047,
-          "error_pct": -4.05
+          "achieved_cycles": 316,
+          "achieved_hz": 189873.42,
+          "error_ns": 55.619,
+          "error_pct": 1.0673
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -211.047,
-          "error_pct": -4.05
+          "achieved_cycles": 316,
+          "achieved_hz": 189873.42,
+          "error_ns": 55.619,
+          "error_pct": 1.0673
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -211.047,
-          "error_pct": -4.05
+          "achieved_cycles": 316,
+          "achieved_hz": 189873.42,
+          "error_ns": 55.619,
+          "error_pct": 1.0673
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -211.047,
-          "error_pct": -4.05
+          "achieved_cycles": 316,
+          "achieved_hz": 189873.42,
+          "error_ns": 55.619,
+          "error_pct": 1.0673
         }
       ],
       "rtl_executed": true,
@@ -21926,7 +21879,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.772,
-          "clks_per_bit": 300
+          "clks_per_bit": 316
         },
         "post": {
           "rx_words": [
@@ -25399,12 +25352,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 11,
+      "vliw_words_total": 12,
       "vliw_words_per_thread": {
-        "0": 11
+        "0": 12
       },
       "micro_ops_total": 14,
-      "packing_ratio": 1.273,
+      "packing_ratio": 1.167,
       "wheel": [
         0,
         1,
@@ -26897,41 +26850,41 @@
       "packing_ratio": 0.634,
       "wheel": [
         0,
+        1,
         0,
-        0,
-        0
+        2
       ],
       "thread_divs": {
-        "0": 36
+        "0": 17
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 302,
-          "achieved_hz": 198675.5,
-          "error_ns": -63.507,
-          "error_pct": -1.246
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -96.84,
+          "error_pct": -1.9
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 302,
-          "achieved_hz": 198675.5,
-          "error_ns": -63.507,
-          "error_pct": -1.246
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -96.84,
+          "error_pct": -1.9
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 302,
-          "achieved_hz": 198675.5,
-          "error_ns": -63.507,
-          "error_pct": -1.246
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -96.84,
+          "error_pct": -1.9
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 302,
-          "achieved_hz": 198675.5,
-          "error_ns": -63.507,
-          "error_pct": -1.246
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -96.84,
+          "error_pct": -1.9
         }
       ],
       "rtl_executed": true,
@@ -26947,7 +26900,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": 0.705,
-          "clks_per_bit": 302
+          "clks_per_bit": 300
         },
         "post": {
           "rx_words": [
@@ -27348,40 +27301,41 @@
       "packing_ratio": 0.593,
       "wheel": [
         0,
-        1,
-        2
+        0,
+        0,
+        0
       ],
       "thread_divs": {
-        "0": 9
+        "0": 29
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -144.033,
-          "error_pct": -2.8
+          "achieved_cycles": 308,
+          "achieved_hz": 194805.19,
+          "error_ns": -10.7,
+          "error_pct": -0.208
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -144.033,
-          "error_pct": -2.8
+          "achieved_cycles": 308,
+          "achieved_hz": 194805.19,
+          "error_ns": -10.7,
+          "error_pct": -0.208
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -144.033,
-          "error_pct": -2.8
+          "achieved_cycles": 308,
+          "achieved_hz": 194805.19,
+          "error_ns": -10.7,
+          "error_pct": -0.208
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 300,
-          "achieved_hz": 200000.0,
-          "error_ns": -144.033,
-          "error_pct": -2.8
+          "achieved_cycles": 308,
+          "achieved_hz": 194805.19,
+          "error_ns": -10.7,
+          "error_pct": -0.208
         }
       ],
       "rtl_executed": true,
@@ -27397,7 +27351,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.969,
-          "clks_per_bit": 300
+          "clks_per_bit": 308
         },
         "post": {
           "rx_words": [
@@ -28033,26 +27987,27 @@
         0,
         1,
         2,
-        3
+        3,
+        2
       ],
       "thread_divs": {
-        "0": 5,
-        "1": 5
+        "0": 4,
+        "1": 4
       },
       "timing_reports": [
         {
           "thread": "diff_tx",
-          "achieved_cycles": 48,
-          "achieved_hz": 1250000.0,
-          "error_ns": -42.46,
-          "error_pct": -5.04
+          "achieved_cycles": 50,
+          "achieved_hz": 1200000.0,
+          "error_ns": -9.127,
+          "error_pct": -1.0833
         },
         {
           "thread": "diff_rx",
-          "achieved_cycles": 48,
-          "achieved_hz": 1250000.0,
-          "error_ns": -42.46,
-          "error_pct": -5.04
+          "achieved_cycles": 50,
+          "achieved_hz": 1200000.0,
+          "error_ns": -9.127,
+          "error_pct": -1.0833
         }
       ],
       "rtl_executed": true,
@@ -28067,7 +28022,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 48,
+          "clks_per_bit": 50,
           "complementary_verified": true
         },
         "post": {
@@ -29528,20 +29483,20 @@
       "packing_ratio": 1.2,
       "wheel": [
         0,
+        1,
         0,
-        0,
-        0
+        2
       ],
       "thread_divs": {
-        "0": 25
+        "0": 11
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 53,
-          "achieved_hz": 1132075.47,
-          "error_ns": 3.052,
-          "error_pct": 0.3467
+          "achieved_cycles": 50,
+          "achieved_hz": 1200000.0,
+          "error_ns": -46.948,
+          "error_pct": -5.3333
         }
       ],
       "rtl_executed": true,
@@ -29557,8 +29512,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 53,
-          "d_le_2_branch_extra_clks": 1
+          "clks_per_bit": 50,
+          "d_le_2_branch_extra_clks": 2
         },
         "post": {
           "crc0_tx": "0x1"
@@ -31596,12 +31551,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 22,
+      "vliw_words_total": 23,
       "vliw_words_per_thread": {
-        "0": 22
+        "0": 23
       },
       "micro_ops_total": 20,
-      "packing_ratio": 0.909,
+      "packing_ratio": 0.87,
       "wheel": [
         0,
         1,
@@ -33903,41 +33858,42 @@
       "packing_ratio": 0.6,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3,
+        1
       ],
       "thread_divs": {
-        "0": 33
+        "0": 6
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 348,
-          "achieved_hz": 172413.79,
-          "error_ns": -78.895,
-          "error_pct": -1.342
+          "achieved_cycles": 350,
+          "achieved_hz": 171428.57,
+          "error_ns": -45.561,
+          "error_pct": -0.775
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 348,
-          "achieved_hz": 172413.79,
-          "error_ns": -78.895,
-          "error_pct": -1.342
+          "achieved_cycles": 350,
+          "achieved_hz": 171428.57,
+          "error_ns": -45.561,
+          "error_pct": -0.775
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 348,
-          "achieved_hz": 172413.79,
-          "error_ns": -78.895,
-          "error_pct": -1.342
+          "achieved_cycles": 350,
+          "achieved_hz": 171428.57,
+          "error_ns": -45.561,
+          "error_pct": -0.775
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 348,
-          "achieved_hz": 172413.79,
-          "error_ns": -78.895,
-          "error_pct": -1.342
+          "achieved_cycles": 350,
+          "achieved_hz": 171428.57,
+          "error_ns": -45.561,
+          "error_pct": -0.775
         }
       ],
       "rtl_executed": true,
@@ -33953,7 +33909,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.613,
-          "clks_per_bit": 348
+          "clks_per_bit": 350
         },
         "post": {
           "rx_words": [
@@ -34499,26 +34455,27 @@
         0,
         1,
         2,
-        3
+        3,
+        2
       ],
       "thread_divs": {
-        "0": 5,
+        "0": 4,
         "1": 0
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 48,
-          "achieved_hz": 1250000.0,
-          "error_ns": -38.926,
-          "error_pct": -4.64
+          "achieved_cycles": 50,
+          "achieved_hz": 1200000.0,
+          "error_ns": -5.593,
+          "error_pct": -0.6667
         },
         {
           "thread": "manch_rx",
-          "achieved_cycles": 48,
-          "achieved_hz": 1250000.0,
-          "error_ns": -38.927,
-          "error_pct": -4.6401
+          "achieved_cycles": 50,
+          "achieved_hz": 1200000.0,
+          "error_ns": -5.594,
+          "error_pct": -0.6668
         }
       ],
       "rtl_executed": true,
@@ -34533,7 +34490,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 48,
+          "clks_per_bit": 50,
           "d_le_2_branch_extra_clks": 0
         },
         "post": {
@@ -41529,7 +41486,9 @@
       "wheel": [
         0,
         1,
+        3,
         2,
+        1,
         3
       ],
       "num_threads": 4,
@@ -41546,7 +41505,7 @@
             ],
             "od_violations": 0,
             "contention_cycles": 0,
-            "clks_per_bit": 32,
+            "clks_per_bit": 36,
             "d_le_2_branch_extra_clks": 0
           },
           "post": {
@@ -41567,8 +41526,8 @@
             ],
             "od_violations": 0,
             "contention_cycles": 0,
-            "clks_per_bit": 96,
-            "se0_eop_clks": 112,
+            "clks_per_bit": 108,
+            "se0_eop_clks": 126,
             "complementary_verified": true
           },
           "post": {}
@@ -41870,8 +41829,7 @@
       "wheel": [
         0,
         1,
-        2,
-        3
+        2
       ],
       "num_threads": 2,
       "rtl_executed": true,
@@ -41890,7 +41848,7 @@
             "contention_cycles": 0,
             "bit_stuff_k": 5,
             "bit_stuff_verified": true,
-            "clks_per_bit": 56
+            "clks_per_bit": 63
           },
           "post": {}
         },
@@ -41902,7 +41860,7 @@
             ],
             "od_violations": 0,
             "contention_cycles": 0,
-            "clks_per_bit": 376,
+            "clks_per_bit": 372,
             "d_le_2_branch_extra_clks": 0
           },
           "post": {
@@ -42238,7 +42196,7 @@
       "seed": 777
     },
     {
-      "pair_id": "PAIR05_pwm_plus_nrzi",
+      "pair_id": "PAIR05_pwm_plus_manc",
       "proto_a": {
         "proto_id": "P07_pwm_pu_7b_lsb",
         "line_coding": "pwm",
@@ -42267,30 +42225,30 @@
         "oversample": null
       },
       "proto_b": {
-        "proto_id": "P31_nrzi_op_7b_lsb",
-        "line_coding": "nrzi",
-        "word_width": 7,
-        "bit_order": "lsb",
-        "frame_check": "crc16",
+        "proto_id": "P43_manc_op_8b_msb",
+        "line_coding": "manchester_thomas",
+        "word_width": 8,
+        "bit_order": "msb",
+        "frame_check": "crc8",
         "crc_params": {
-          "width": 16,
-          "poly": "0x8005",
-          "init": "0x0",
-          "reflect": true
+          "width": 8,
+          "poly": "0x9B",
+          "init": "0xFF",
+          "reflect": false
         },
         "bus_mode": "open_drain",
         "framing": {
-          "preamble_bits": 0,
-          "sync_pattern": 0,
-          "bit_stuff_k": 5,
+          "preamble_bits": 8,
+          "sync_pattern": 137,
+          "bit_stuff_k": null,
           "idle_polarity": 1,
           "pwm_duty0_pct": 25,
-          "pwm_duty1_pct": 75,
+          "pwm_duty1_pct": 60,
           "diff_coding": "manchester",
-          "clock_offset_pct": -0.783
+          "clock_offset_pct": 0.88
         },
-        "bitrate_bps": 952381,
-        "num_words": 3,
+        "bitrate_bps": 160000,
+        "num_words": 2,
         "oversample": null
       },
       "schedulability": {
@@ -42303,14 +42261,14 @@
         ],
         "wheel_len": 4,
         "min_spacing_d": 4,
-        "max_feasible_bps": 2142857.1,
-        "utilization_pct": 44.44,
-        "estimated_bundles_per_bit": 7,
+        "max_feasible_bps": 3750000.0,
+        "utilization_pct": 4.94,
+        "estimated_bundles_per_bit": 3,
         "estimated_threads": 2,
-        "estimated_sram_words": 44,
-        "estimated_crcs": 1,
+        "estimated_sram_words": 52,
+        "estimated_crcs": 2,
         "limiting_constraint": "none",
-        "reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=44.4%)",
+        "reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=4.9%)",
         "per_thread_details": [
           {
             "tid": 0,
@@ -42333,22 +42291,22 @@
           },
           {
             "tid": 1,
-            "name": "B_nrzi_tx",
+            "name": "B_manch_tx",
             "wheel_spacing_d": 4,
             "d_min": 4,
             "d_max": 4,
             "wheel_gaps": [
               4
             ],
-            "bundles_per_bit": 7,
+            "bundles_per_bit": 2,
             "oversample": null,
-            "predicted_div": 1,
-            "predicted_clks_per_bit": 56,
-            "edge_max_ns": 133.33,
+            "predicted_div": 46,
+            "predicted_clks_per_bit": 376,
+            "edge_max_ns": 3133.33,
             "wheel_jitter_ns": 0.0,
-            "max_feasible_bps": 2142857.1,
-            "utilization_pct": 44.44,
-            "predicted_err_pct": -11.111
+            "max_feasible_bps": 7500000.0,
+            "utilization_pct": 2.13,
+            "predicted_err_pct": 0.267
           }
         ],
         "max_spacing_d": 4,
@@ -42357,7 +42315,7 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 47,
+      "vliw_words_total": 53,
       "wheel": [
         0,
         1,
@@ -42368,7 +42326,7 @@
       "rtl_executed": true,
       "rtl_pass": true,
       "rtl_details": {
-        "pair_id": "PAIR05_pwm_plus_nrzi",
+        "pair_id": "PAIR05_pwm_plus_manc",
         "passed": true,
         "proto_a": {
           "wire": {
@@ -42397,17 +42355,17 @@
         "proto_b": {
           "wire": {
             "decoded_tx": [
-              112,
-              105,
-              121
+              220,
+              87
             ],
             "od_violations": 0,
             "contention_cycles": 0,
-            "bit_stuff_k": 5,
-            "bit_stuff_verified": true,
-            "clks_per_bit": 56
+            "clks_per_bit": 376,
+            "d_le_2_branch_extra_clks": 0
           },
-          "post": {}
+          "post": {
+            "crc1_tx": "0x5A"
+          }
         }
       },
       "seed": 777
@@ -42873,8 +42831,7 @@
       "vliw_words_total": 64,
       "wheel": [
         0,
-        1,
-        2
+        1
       ],
       "num_threads": 2,
       "rtl_executed": true,
@@ -42891,7 +42848,7 @@
             "od_violations": 0,
             "contention_cycles": 0,
             "peer_clock_offset_pct": -0.772,
-            "clks_per_bit": 300
+            "clks_per_bit": 316
           },
           "post": {
             "rx_words": [
@@ -42912,7 +42869,7 @@
             "contention_cycles": 0,
             "bit_stuff_k": 4,
             "bit_stuff_verified": true,
-            "clks_per_bit": 75
+            "clks_per_bit": 84
           },
           "post": {}
         }
@@ -43960,6 +43917,8 @@
       "wheel": [
         0,
         1,
+        3,
+        0,
         2,
         3
       ],
@@ -43979,7 +43938,7 @@
             "contention_cycles": 0,
             "bit_stuff_k": 4,
             "bit_stuff_verified": true,
-            "clks_per_bit": 200
+            "clks_per_bit": 195
           },
           "post": {
             "rx_words": [
@@ -44943,11 +44902,13 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 49,
+      "vliw_words_total": 45,
       "wheel": [
         0,
         1,
         2,
+        0,
+        1,
         3
       ],
       "num_threads": 4,
@@ -44965,8 +44926,8 @@
             ],
             "od_violations": 0,
             "contention_cycles": 0,
-            "clks_per_bit": 96,
-            "se0_eop_clks": 112,
+            "clks_per_bit": 90,
+            "se0_eop_clks": 105,
             "complementary_verified": true
           },
           "post": {
@@ -45005,7 +44966,7 @@
       "seed": 303
     },
     {
-      "pair_id": "PAIR05_pwm_plus_manc",
+      "pair_id": "PAIR05_pwm_plus_diff",
       "proto_a": {
         "proto_id": "P10_pwm_pu_7b_msb",
         "line_coding": "pwm",
@@ -45034,29 +44995,29 @@
         "oversample": null
       },
       "proto_b": {
-        "proto_id": "P01_manc_op_6b_msb",
-        "line_coding": "manchester_thomas",
-        "word_width": 6,
-        "bit_order": "msb",
+        "proto_id": "P42_diff_pu_9b_lsb",
+        "line_coding": "differential",
+        "word_width": 9,
+        "bit_order": "lsb",
         "frame_check": "crc5",
         "crc_params": {
           "width": 5,
-          "poly": "0x5",
+          "poly": "0x9",
           "init": "0x1F",
-          "reflect": false
+          "reflect": true
         },
-        "bus_mode": "open_drain",
+        "bus_mode": "push_pull",
         "framing": {
           "preamble_bits": 0,
           "sync_pattern": 0,
           "bit_stuff_k": null,
-          "idle_polarity": 1,
+          "idle_polarity": 0,
           "pwm_duty0_pct": 25,
           "pwm_duty1_pct": 60,
-          "diff_coding": "manchester",
-          "clock_offset_pct": -0.966
+          "diff_coding": "nrz",
+          "clock_offset_pct": 0.0
         },
-        "bitrate_bps": 1666667,
+        "bitrate_bps": 666667,
         "num_words": 3,
         "oversample": null
       },
@@ -45070,14 +45031,14 @@
         ],
         "wheel_len": 4,
         "min_spacing_d": 4,
-        "max_feasible_bps": 3750000.0,
-        "utilization_pct": 22.22,
-        "estimated_bundles_per_bit": 3,
-        "estimated_threads": 2,
-        "estimated_sram_words": 27,
+        "max_feasible_bps": 2500000.0,
+        "utilization_pct": 26.67,
+        "estimated_bundles_per_bit": 6,
+        "estimated_threads": 3,
+        "estimated_sram_words": 45,
         "estimated_crcs": 2,
         "limiting_constraint": "none",
-        "reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=22.2%)",
+        "reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=26.7%)",
         "per_thread_details": [
           {
             "tid": 0,
@@ -45100,22 +45061,41 @@
           },
           {
             "tid": 1,
-            "name": "B_manch_tx",
+            "name": "B_diff_nrz_ser",
             "wheel_spacing_d": 4,
             "d_min": 4,
             "d_max": 4,
             "wheel_gaps": [
               4
             ],
-            "bundles_per_bit": 2,
+            "bundles_per_bit": 6,
             "oversample": null,
             "predicted_div": 3,
-            "predicted_clks_per_bit": 32,
+            "predicted_clks_per_bit": 96,
             "edge_max_ns": 266.67,
             "wheel_jitter_ns": 0.0,
-            "max_feasible_bps": 7500000.0,
-            "utilization_pct": 22.22,
-            "predicted_err_pct": -11.111
+            "max_feasible_bps": 2500000.0,
+            "utilization_pct": 26.67,
+            "predicted_err_pct": 6.667
+          },
+          {
+            "tid": 2,
+            "name": "B_diff_nrz_drv",
+            "wheel_spacing_d": 4,
+            "d_min": 4,
+            "d_max": 4,
+            "wheel_gaps": [
+              4
+            ],
+            "bundles_per_bit": 6,
+            "oversample": null,
+            "predicted_div": 3,
+            "predicted_clks_per_bit": 96,
+            "edge_max_ns": 266.67,
+            "wheel_jitter_ns": 0.0,
+            "max_feasible_bps": 2500000.0,
+            "utilization_pct": 26.67,
+            "predicted_err_pct": 6.667
           }
         ],
         "max_spacing_d": 4,
@@ -45124,18 +45104,19 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 22,
+      "vliw_words_total": 37,
       "wheel": [
         0,
         1,
         2,
+        3,
         3
       ],
-      "num_threads": 2,
+      "num_threads": 3,
       "rtl_executed": true,
       "rtl_pass": true,
       "rtl_details": {
-        "pair_id": "PAIR05_pwm_plus_manc",
+        "pair_id": "PAIR05_pwm_plus_diff",
         "passed": true,
         "proto_a": {
           "wire": {
@@ -45147,14 +45128,14 @@
             "contention_cycles": 0,
             "clks_per_bit": 380,
             "pulse_widths_clks": [
-              252,
-              124,
-              252,
-              252,
-              124,
-              124,
-              252,
-              124
+              250,
+              125,
+              255,
+              255,
+              125,
+              125,
+              255,
+              125
             ]
           },
           "post": {
@@ -45164,17 +45145,18 @@
         "proto_b": {
           "wire": {
             "decoded_tx": [
-              1,
-              7,
-              21
+              171,
+              460,
+              433
             ],
             "od_violations": 0,
             "contention_cycles": 0,
-            "clks_per_bit": 32,
-            "d_le_2_branch_extra_clks": 0
+            "clks_per_bit": 90,
+            "se0_eop_clks": 105,
+            "complementary_verified": true
           },
           "post": {
-            "crc1_tx": "0x9"
+            "crc1_tx": "0xB"
           }
         }
       },

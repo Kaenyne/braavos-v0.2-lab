@@ -13,7 +13,7 @@
     8108,
     8109
   ],
-  "workers": 3,
+  "workers": 8,
   "summary": {
     "unseen_protocols_total": 504,
     "unseen_protocols_compile_pass": 504,
@@ -28,9 +28,9 @@
     "sharp_boundary_exact_limit_pass": "14/14",
     "sharp_boundary_plus1_reject_pass": "14/14",
     "sharp_boundary_tightness_pct": 100.0,
-    "compile_elapsed_s": 2.03,
-    "rtl_elapsed_s": 450.41,
-    "total_elapsed_s": 452.44,
+    "compile_elapsed_s": 1.56,
+    "rtl_elapsed_s": 186.7,
+    "total_elapsed_s": 188.26,
     "avg_vliw_words": 20.95,
     "max_vliw_words": 73
   },
@@ -1081,7 +1081,7 @@
         4
       ],
       "num_threads": 2,
-      "vliw_words_total": 33,
+      "vliw_words_total": 34,
       "wheel": [
         0,
         1,
@@ -1215,6 +1215,8 @@
       "wheel": [
         0,
         1,
+        2,
+        3,
         2,
         3
       ],
@@ -2254,12 +2256,11 @@
         3
       ],
       "num_threads": 3,
-      "vliw_words_total": 133,
+      "vliw_words_total": 135,
       "wheel": [
         0,
         1,
-        2,
-        3
+        2
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -2402,7 +2403,7 @@
         2
       ],
       "num_threads": 3,
-      "vliw_words_total": 45,
+      "vliw_words_total": 46,
       "wheel": [
         0,
         1,
@@ -2630,12 +2631,14 @@
         4
       ],
       "num_threads": 4,
-      "vliw_words_total": 86,
+      "vliw_words_total": 89,
       "wheel": [
         0,
         1,
         2,
-        3
+        0,
+        3,
+        2
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -2674,6 +2677,8 @@
       "vliw_words_total": 85,
       "wheel": [
         0,
+        2,
+        3,
         1,
         2,
         3
@@ -2753,11 +2758,13 @@
         3
       ],
       "num_threads": 4,
-      "vliw_words_total": 98,
+      "vliw_words_total": 112,
       "wheel": [
         0,
         1,
+        3,
         2,
+        1,
         3
       ],
       "schedulable_predicted": true,
@@ -2981,7 +2988,7 @@
       ],
       "rtl_executed": true,
       "rtl_pass": false,
-      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [63, 19] != [33, 27]\nassert [63, 19] == [33, 27]"
+      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [63, 10] != [33, 27]\nassert [63, 10] == [33, 27]"
     },
     {
       "proto_id": "S8103_P23_pwm_ha_16b_msb",

@@ -168,8 +168,8 @@ def audit_rtc_front_door() -> Dict[str, Any]:
                     {body}
                     halt;
                 }}
-                dma d0 [ch=0] {{ thread = target; dir = {d_kw}; sram = be; base = 0; len = 4; trigger = immediate; }}
-                dma d1 [ch=1] {{ thread = target; dir = {d_kw}; sram = la; base = 0; len = 4; trigger = immediate; }}
+                dma d0 [ch=0] {{ thread = target; dir = {d_kw}; sram = be; base = 0; len = 8; trigger = immediate; }}
+                dma d1 [ch=1] {{ thread = target; dir = {d_kw}; sram = la; base = 0; len = 8; trigger = immediate; }}
             }}
             """
             checks += 1
@@ -181,7 +181,7 @@ def audit_rtc_front_door() -> Dict[str, Any]:
 
             # Single DMA compiles cleanly, then inject duplicate DMA + conflicting BE into extractor
             one_src = dup_src.replace(
-                f"dma d1 [ch=1] {{ thread = target; dir = {d_kw}; sram = la; base = 0; len = 4; trigger = immediate; }}",
+                f"dma d1 [ch=1] {{ thread = target; dir = {d_kw}; sram = la; base = 0; len = 8; trigger = immediate; }}",
                 "",
             )
             comp_one = compile_protocol(one_src, wheel_override=[0, 1, 2, 3])
@@ -192,7 +192,7 @@ def audit_rtc_front_door() -> Dict[str, Any]:
             # Hand-injected duplicate DMA on same (tid, dir)
             comp_dup = copy.deepcopy(comp_one)
             ctrl_val = (1 << 0) | (ctrl_dir << 2) | (tid << 3) | (1 << 5)
-            comp_dup.dmas.append({"channel": 1, "name": "d1_inj", "ctrl": ctrl_val, "base": 0, "length": 4})
+            comp_dup.dmas.append({"channel": 1, "name": "d1_inj", "ctrl": ctrl_val, "base": 0, "length": 8})
             checks += 1
             if RTC.analyze_compiled_protocol(comp_dup).admitted:
                 failures.append(f"2A extractor masked duplicate DMA on T{tid} {direction}")
@@ -319,6 +319,74 @@ def audit_rtc_front_door() -> Dict[str, Any]:
     )
     if RTC.evaluate_rtc_admission(prof_be_over).admitted:
         failures.append("2D shared Byte-Engine falsely admitted 2.40 Mw/s > 1.714 Mw/s")
+
+    # 2E. Short one-shot DMA descriptor matrix (demand vs len) on BOTH RX and TX!
+    for direction, d_kw, pin_decl, auto_kw, op_stmt in (
+        ("rx", "rx_to_sram", "p: uio[0] input;", "autopush=true", "shift_in p;"),
+        ("tx", "sram_to_tx", "p: uio[0] push_pull init=0;", "autopull=true", "shift_out p;"),
+    ):
+        for demand, dlen, expect_ok in ((4, 4, True), (5, 4, False), (8, 4, False), (9, 4, False), (32, 4, False), (32, 32, True)):
+            src = f"""
+            protocol ShortDma_{direction}_{demand}_{dlen} {{
+                clock 60 MHz;
+                pins {{ {pin_decl} }}
+                thread t [mode={direction}, bits=1, order=lsb, {auto_kw}, div=15] {{
+                    repeat {demand} {{ {op_stmt} }}
+                    halt;
+                }}
+                dma d0 [ch=0] {{ thread = t; dir = {d_kw}; sram = be; base = 0; len = {dlen}; trigger = immediate; }}
+            }}
+            """
+            checks += 1
+            rep = RTC.analyze_compiled_protocol(compile_protocol(src, wheel_override=[0, 1, 2, 3]))
+            if rep.admitted != expect_ok:
+                failures.append(
+                    f"2E ShortDma {direction} demand={demand} len={dlen}: expected {expect_ok}, got {rep.admitted}"
+                )
+
+    # 2F. Long leading pause before burst (> 4096 DFS steps) must fail closed on BOTH RX and TX!
+    for direction, pin_decl, auto_kw, op_stmt in (
+        ("rx", "p: uio[0] input;", "autopush=true", "shift_in p;"),
+        ("tx", "p: uio[0] push_pull init=0;", "autopull=true", "shift_out p;"),
+    ):
+        pause_src = f"""
+        protocol LongPause_{direction} {{
+            clock 60 MHz;
+            pins {{ {pin_decl} }}
+            thread t [mode={direction}, bits=1, order=lsb, {auto_kw}] {{
+                repeat 120 {{
+                    delay 1000 ticks;
+                }}
+                repeat 32 {{ {op_stmt} }}
+                halt;
+            }}
+        }}
+        """
+        checks += 1
+        rep = RTC.analyze_compiled_protocol(compile_protocol(pause_src))
+        if rep.admitted:
+            failures.append(f"2F LongPause_{direction} bypassed DFS cutoff and falsely admitted 32w unbacked burst!")
+
+    # 2G. Non-overlapping split-bank contention (P7 + Host 448w) MUST REJECT under rtl_rr!
+    checks += 1
+    prof_p7_host = RTC.Sram3WorkloadProfile(
+        name="p7_plus_host_448w",
+        horizon_clks=1024,
+        host=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        byte_engine=RTC.ByteEngineProfile.st_contender(),
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="t0_dma0_sram3", direction="rx", word_bits=1, word_period_clks=2.0,
+                total_words=448, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="t1_dma1_sram4", direction="rx", word_bits=1, word_period_clks=2.0,
+                total_words=448, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=1,
+            ),
+        ),
+    )
+    if RTC.evaluate_rtc_admission(prof_p7_host).admitted:
+        failures.append("2G P7+Host split-bank non-overlapping contention falsely admitted!")
 
     return {"passed": len(failures) == 0, "checks": checks, "failures": failures}
 

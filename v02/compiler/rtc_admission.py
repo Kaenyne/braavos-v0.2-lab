@@ -587,6 +587,7 @@ class ThreadFlowSpec:
     prefill_words: int = 0                  # Initial TX FIFO prefill Q_0 (0..4)
     startup_delay_clks: int = 0             # Extra hold-off before service begins (e.g., crossbar kick delay)
     min_word_spacing_clks: Optional[float] = None
+    max_service_words: Optional[int] = None  # One-shot service cap (e.g. non-wrapping DMA descriptor length)
 
     def effective_word_period_clks(self, clock_hz: float) -> float:
         if self.word_period_clks is not None:
@@ -641,7 +642,7 @@ class Sram3WorkloadProfile:
     crc_claims: Tuple[CrcClaim, ...] = ()
     la_sram4_burst_clks: int = 0            # Optional LA RLE write burst blocking SRAM #4
     la_sram4_period_clks: Optional[int] = None
-    dma_arb_mode: str = "strict_priority"   # "strict_priority" (Host>BE>DMA0>DMA1) or "rtl_rr"
+    dma_arb_mode: str = "rtl_rr"            # "rtl_rr" (exact v0.3.3 RTL) or "strict_priority" (DMA0>DMA1)
 
 
 # =============================================================================
@@ -969,62 +970,51 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         else zero_curve(H, label="alpha_DMA1_SRAM4")
     )
 
-    # 4. Exact DMA CH0 and CH1 SRAM #3 & SRAM #4 service curves
+    # 4. Exact DMA CH0 and CH1 SRAM #3 & SRAM #4 service curves (additive bank + Ext2 port contention)
+    # In `ext2_thread_xbar_dma.v`, DMA CH0 and CH1 share a single `sram_req` command port even when
+    # targeting different banks (CH0 -> SRAM #3, CH1 -> SRAM #4). Because SRAM #3 blocking (Host + BE)
+    # and peer DMA Ext2 port cycles can occur on disjoint clocks, peer port demand (`alpha_dma*_all`)
+    # must be applied directly to each bank's residual pool (`beta_dma_sram*_pool`), never via `min`.
+    has_dma0 = bool(dma0_sram3_curves or dma0_sram4_curves)
+    has_dma1 = bool(dma1_sram3_curves or dma1_sram4_curves)
+    alpha_dma0_all = add_curves(alpha_dma0_sram3, alpha_dma0_sram4, label="alpha_DMA0_all")
+    alpha_dma1_all = add_curves(alpha_dma1_sram3, alpha_dma1_sram4, label="alpha_DMA1_all")
+
     if profile.dma_arb_mode == "rtl_rr":
-        # Exact RTL 1:1 round-robin on SRAM port (when both target same SRAM)
         beta_dma0_sram3_cyc = (
-            rr_two_channel_service_curve(beta_dma_sram3_pool, alpha_dma1_sram3, is_ch0=True, label="beta_DMA0_SRAM3")
-            if dma1_sram3_curves
+            rr_two_channel_service_curve(beta_dma_sram3_pool, alpha_dma1_all, is_ch0=True, label="beta_DMA0_SRAM3")
+            if has_dma1
             else beta_dma_sram3_pool
         )
         beta_dma1_sram3_cyc = (
-            rr_two_channel_service_curve(beta_dma_sram3_pool, alpha_dma0_sram3, is_ch0=False, label="beta_DMA1_SRAM3")
-            if dma0_sram3_curves
+            rr_two_channel_service_curve(beta_dma_sram3_pool, alpha_dma0_all, is_ch0=False, label="beta_DMA1_SRAM3")
+            if has_dma0
             else beta_dma_sram3_pool
         )
         beta_dma0_sram4_cyc = (
-            rr_two_channel_service_curve(beta_dma_sram4_pool, alpha_dma1_sram4, is_ch0=True, label="beta_DMA0_SRAM4")
-            if dma1_sram4_curves
+            rr_two_channel_service_curve(beta_dma_sram4_pool, alpha_dma1_all, is_ch0=True, label="beta_DMA0_SRAM4")
+            if has_dma1
             else beta_dma_sram4_pool
         )
         beta_dma1_sram4_cyc = (
-            rr_two_channel_service_curve(beta_dma_sram4_pool, alpha_dma0_sram4, is_ch0=False, label="beta_DMA1_SRAM4")
-            if dma0_sram4_curves
+            rr_two_channel_service_curve(beta_dma_sram4_pool, alpha_dma0_all, is_ch0=False, label="beta_DMA1_SRAM4")
+            if has_dma0
             else beta_dma_sram4_pool
         )
     else:
         # Strict-priority residual service hierarchy: Host > BE > DMA0 > DMA1
         beta_dma0_sram3_cyc = beta_dma_sram3_pool
-        beta_dma1_sram3_cyc = leftover_service_curve(beta_dma_sram3_pool, alpha_dma0_sram3, label="beta_DMA1_SRAM3")
+        beta_dma1_sram3_cyc = (
+            leftover_service_curve(beta_dma_sram3_pool, alpha_dma0_all, label="beta_DMA1_SRAM3")
+            if has_dma0
+            else beta_dma_sram3_pool
+        )
         beta_dma0_sram4_cyc = beta_dma_sram4_pool
-        beta_dma1_sram4_cyc = leftover_service_curve(beta_dma_sram4_pool, alpha_dma0_sram4, label="beta_DMA1_SRAM4")
-
-    # 4b. Shared Ext2 DMA Request Port Bound (1 transfer/clk combined across DMA0 + DMA1)
-    # In `ext2_thread_xbar_dma.v`, DMA CH0 and CH1 share a single `sram_req` command port even
-    # when targeting different banks (CH0 -> SRAM #3, CH1 -> SRAM #4). Consequently, combined
-    # DMA0 + DMA1 demand can never exceed 1 transfer/clk regardless of bank split.
-    has_dma0 = bool(dma0_sram3_curves or dma0_sram4_curves)
-    has_dma1 = bool(dma1_sram3_curves or dma1_sram4_curves)
-    if has_dma0 and has_dma1:
-        alpha_dma0_all = add_curves(alpha_dma0_sram3, alpha_dma0_sram4, label="alpha_DMA0_all")
-        alpha_dma1_all = add_curves(alpha_dma1_sram3, alpha_dma1_sram4, label="alpha_DMA1_all")
-        beta_ext2_port = linear_curve(H, rate=1, label="beta_Ext2_DMA_port")
-        if profile.dma_arb_mode == "rtl_rr":
-            beta_dma0_port = rr_two_channel_service_curve(
-                beta_ext2_port, alpha_dma1_all, is_ch0=True, label="beta_DMA0_port"
-            )
-            beta_dma1_port = rr_two_channel_service_curve(
-                beta_ext2_port, alpha_dma0_all, is_ch0=False, label="beta_DMA1_port"
-            )
-        else:
-            beta_dma0_port = beta_ext2_port
-            beta_dma1_port = leftover_service_curve(
-                beta_ext2_port, alpha_dma0_all, label="beta_DMA1_port"
-            )
-        beta_dma0_sram3_cyc = min_curves(beta_dma0_sram3_cyc, beta_dma0_port, label="beta_DMA0_SRAM3")
-        beta_dma1_sram3_cyc = min_curves(beta_dma1_sram3_cyc, beta_dma1_port, label="beta_DMA1_SRAM3")
-        beta_dma0_sram4_cyc = min_curves(beta_dma0_sram4_cyc, beta_dma0_port, label="beta_DMA0_SRAM4")
-        beta_dma1_sram4_cyc = min_curves(beta_dma1_sram4_cyc, beta_dma1_port, label="beta_DMA1_SRAM4")
+        beta_dma1_sram4_cyc = (
+            leftover_service_curve(beta_dma_sram4_pool, alpha_dma0_all, label="beta_DMA1_SRAM4")
+            if has_dma0
+            else beta_dma_sram4_pool
+        )
 
     # 5. Evaluate each thread flow against its exact service curve and FIFO limit
     flow_results: List[FlowAdmissionResult] = []
@@ -1099,6 +1089,16 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         else:
             raise ValueError(f"Unknown service_agent '{fl.service_agent}' on flow '{fl.name}'")
 
+        # Capture active-window service rate before optional one-shot descriptor length cap
+        uncapped_srv_rate = beta_words.asymptotic_rate
+        if fl.max_service_words is not None:
+            cap = max(0, int(fl.max_service_words))
+            beta_words = DiscreteCurve(
+                values=tuple(min(v, cap) for v in beta_words.values),
+                asymptotic_rate=0.0,
+                label=f"{beta_words.label}_cap{cap}",
+            )
+
         b_max, b_t_star = backlog_bound(alpha, beta_words)
         if fl.service_agent in ("prefill_only", "none"):
             d_max, d_t_star = 0, 0
@@ -1109,6 +1109,10 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         srv_rate = beta_words.asymptotic_rate
         # Active-window arrival rate (words/clock) even for finite transfers
         active_arr_rate = 1.0 / period_clks if period_clks > 0.0 else arr_rate
+        # One-shot service capacity check (e.g. non-wrapping DMA descriptor shorter than thread demand)
+        descriptor_short = (fl.max_service_words is not None) and (
+            fl.total_words is None or fl.total_words > fl.max_service_words
+        )
         # Finite transfers are always asymptotically stable; infinite streams need arr <= srv
         stable = (fl.total_words is not None) or (arr_rate <= srv_rate + 1e-12)
         # Fail-closed horizon truncation guard: never admit an accumulating finite transfer
@@ -1116,7 +1120,7 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         horizon_truncated = (
             fl.total_words is not None
             and alpha[H] < fl.total_words
-            and active_arr_rate > srv_rate + 1e-12
+            and active_arr_rate > uncapped_srv_rate + 1e-12
         )
 
         if fl.direction == "rx":
@@ -1131,15 +1135,30 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             safe_thresh = fl.prefill_words if fl.service_agent in ("prefill_only", "none") else max(fl.prefill_words, FIFO_SAFE_BACKLOG)
             naive_thresh = max(safe_thresh, FIFO_NAIVE_BACKLOG)
 
-        admitted_flow = (b_max <= safe_thresh) and stable and (not horizon_truncated)
-        naive_false_admit = (not admitted_flow) and stable and (not horizon_truncated) and (b_max <= naive_thresh) and (fl.direction == "rx")
+        admitted_flow = (b_max <= safe_thresh) and stable and (not horizon_truncated) and (not descriptor_short)
+        naive_false_admit = (
+            (not admitted_flow)
+            and stable
+            and (not horizon_truncated)
+            and (not descriptor_short)
+            and (b_max <= naive_thresh)
+            and (fl.direction == "rx")
+        )
 
         if admitted_flow:
             reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words)"
+        elif descriptor_short:
+            demand_desc = "unbounded" if fl.total_words is None else f"{fl.total_words} words"
+            reason = (
+                f"REJECT: one-shot {fl.service_agent} descriptor length ({fl.max_service_words} words) "
+                f"is shorter than {fl.direction.upper()} thread demand ({demand_desc}); "
+                f"increase DMA len, enable wrap, or bound burst <= {fl.max_service_words}"
+            )
+            violations.append(f"T{fl.tid} ({fl.name}): {reason}")
         elif horizon_truncated:
             reason = (
                 f"REJECT: evaluation horizon H={H} clks covers only {alpha[H]}/{fl.total_words} words "
-                f"of accumulating transfer (arr={active_arr_rate * mcps:.3f} > srv={srv_rate * mcps:.3f} Mw/s); "
+                f"of accumulating transfer (arr={active_arr_rate * mcps:.3f} > srv={uncapped_srv_rate * mcps:.3f} Mw/s); "
                 f"increase horizon_clks for a complete-transfer certificate"
             )
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
@@ -1160,6 +1179,11 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             reason = f"REJECT: B_max={b_max} > safe limit {safe_thresh} @ t={b_t_star}{extra}"
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
 
+        reported_srv_rate = (
+            uncapped_srv_rate
+            if (fl.max_service_words is not None and fl.total_words is not None and not descriptor_short)
+            else srv_rate
+        )
         flow_results.append(
             FlowAdmissionResult(
                 tid=fl.tid,
@@ -1177,8 +1201,8 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                 d_max_ns=(d_max * clk_ns) if d_max is not None else None,
                 d_max_t_star=d_t_star,
                 arrival_rate_mwps=active_arr_rate * mcps,
-                service_rate_mwps=srv_rate * mcps,
-                stable=stable,
+                service_rate_mwps=reported_srv_rate * mcps,
+                stable=stable and (not descriptor_short),
                 admitted=admitted_flow,
                 reason=reason,
             )
@@ -1284,14 +1308,14 @@ def _estimate_thread_rx_words(
     rx_bits: int,
     autopush: bool,
     start_pc: int = 0,
-    max_steps: int = 4096,
+    max_steps: int = 16384,
 ) -> Optional[int]:
     """Statically estimate worst-case RX FIFO word pushes for one compiled VLIW thread.
 
     Returns:
       - `0`    if the thread never pushes or (with `autopush=True`) samples RX bits,
       - `int`  exact/upper-bound finite RX word count for bounded programs (`repeat N`, straight-line),
-      - `None` if an unbounded loop produces RX words indefinitely (requires DMA, BE, or Host reader).
+      - `None` if an unbounded loop produces RX words indefinitely or DFS budget is exhausted (fail-closed).
     """
     n = len(words32)
     if n == 0:
@@ -1333,8 +1357,9 @@ def _estimate_thread_rx_words(
             if words > max_words:
                 max_words = words
             if steps_used >= max_steps:
-                if words > FIFO_DEPTH or (autopush and rx_progress > FIFO_DEPTH * rx_w):
-                    unbounded = True
+                # Fail closed whenever DFS exploration truncates before exhausting the thread CFG
+                # (e.g. a long leading delay loop preceding an unvisited RX burst).
+                unbounded = True
                 return
             steps_used += 1
 
@@ -1433,14 +1458,14 @@ def _estimate_thread_tx_words(
     tx_bits: int,
     autopull: bool,
     start_pc: int = 0,
-    max_steps: int = 4096,
+    max_steps: int = 16384,
 ) -> Optional[int]:
     """Statically estimate worst-case TX FIFO word pulls for one compiled VLIW thread.
 
     Returns:
       - `0`    if the thread never pulls or (with `autopull=True`) shifts TX bits,
       - `int`  exact/upper-bound finite TX word count for bounded programs,
-      - `None` if an unbounded loop consumes TX words indefinitely (requires DMA, BE, or Host feeder).
+      - `None` if an unbounded loop consumes TX words indefinitely or DFS budget is exhausted (fail-closed).
     """
     n = len(words32)
     if n == 0:
@@ -1479,8 +1504,9 @@ def _estimate_thread_tx_words(
             if words > max_words:
                 max_words = words
             if steps_used >= max_steps:
-                if words > FIFO_DEPTH or (autopull and tx_progress > FIFO_DEPTH * tx_w):
-                    unbounded = True
+                # Fail closed whenever DFS exploration truncates before exhausting the thread CFG
+                # (e.g. a long leading delay loop preceding an unvisited TX burst).
+                unbounded = True
                 return
             steps_used += 1
 
@@ -1580,7 +1606,7 @@ def analyze_compiled_protocol(
     horizon_clks: int = 2048,
     host_profile: Optional[HostSpiTrafficProfile] = None,
     be_profile: Optional[ByteEngineProfile] = None,
-    dma_arb_mode: str = "strict_priority",
+    dma_arb_mode: str = "rtl_rr",
     extra_flows: Sequence[ThreadFlowSpec] = (),
     rx_burst_words: Optional[int] = None,
     tx_burst_words: Optional[int] = None,
@@ -1592,11 +1618,12 @@ def analyze_compiled_protocol(
       - Per-thread word width `W` from `T_SHIFT` (`[3:0]+1` TX, `[7:4]+1` RX)
       - Per-thread achieved bitrates from `comp.timing_reports` (fallback: `step_clks`)
       - ALL autonomous DMA CH0/CH1 descriptors from `comp.dmas` (preserving duplicate claims so
-        same-FIFO ownership conflicts are never masked)
+        same-FIFO ownership conflicts are never masked, and capping one-shot service at `len`)
       - Independent Byte-Engine consumer/producer bindings (never masked by DMA `if/elif`)
       - Hardware CRC0/CRC1 unit claims from `comp.crcs` (`cfg[6]`, `cfg[8:7]`, `cfg[9]`)
       - Static RX & TX word production/consumption counts (`_estimate_thread_rx_words` /
-        `_estimate_thread_tx_words`) so unbacked bursts `> 4` words and unbounded loops fail closed
+        `_estimate_thread_tx_words`) so unbacked bursts `> 4` words, short one-shot DMA
+        descriptors (`demand > len`), and unbounded loops fail closed
       - Optional Host SPI and Byte-Engine contention overlays from `sram3_profile` or kwargs
     """
     clock_hz = float(getattr(comp, "clock_hz", DEFAULT_CLOCK_HZ))
@@ -1624,6 +1651,7 @@ def analyze_compiled_protocol(
         d_dir = "rx" if ((ctrl >> 2) & 1) else "tx"
         d_tid = (ctrl >> 3) & 0x3
         d_sram = (ctrl >> 5) & 1
+        d_wrap = bool((ctrl >> 6) & 1)
         d_len = int(dm.get("length", 64))
         if d_len == 0:
             d_len = 512
@@ -1631,6 +1659,7 @@ def analyze_compiled_protocol(
             {
                 "channel": ch,
                 "sram_sel": d_sram,
+                "wrap": d_wrap,
                 "length": d_len,
                 "name": str(dm.get("name", f"dma{ch}")),
             }
@@ -1675,6 +1704,7 @@ def analyze_compiled_protocol(
 
         # --- RX flows: emit EVERY active master independently so ownership conflicts are caught ---
         rx_dmas = dma_by_key.get((tid, "rx"), [])
+        eff_rx_demand = rx_burst_words if rx_burst_words is not None else est_rx_words
         for dm in rx_dmas:
             flows.append(
                 ThreadFlowSpec(
@@ -1683,11 +1713,12 @@ def analyze_compiled_protocol(
                     direction="rx",
                     word_bits=rx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=dm["length"],
+                    total_words=eff_rx_demand,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent=f"dma{dm['channel']}",
                     sram_sel=dm["sram_sel"],
+                    max_service_words=None if dm["wrap"] else dm["length"],
                 )
             )
         be_claims_rx = (
@@ -1704,7 +1735,7 @@ def analyze_compiled_protocol(
                     direction="rx",
                     word_bits=rx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=rx_burst_words if rx_burst_words is not None else est_rx_words,
+                    total_words=eff_rx_demand,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent="be",
@@ -1715,7 +1746,6 @@ def analyze_compiled_protocol(
             # Unbound RX producer (autopush or explicit RX_PUSH):
             # If Host SPI is active, check against shared Host SPI drain rate; otherwise model exact
             # no-reader accumulation (admits finite bursts <= 4 words, rejects > 4 or unbounded!).
-            eff_total = rx_burst_words if rx_burst_words is not None else est_rx_words
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
@@ -1723,7 +1753,7 @@ def analyze_compiled_protocol(
                     direction="rx",
                     word_bits=rx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=eff_total,
+                    total_words=eff_rx_demand,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent="host" if eff_host.active else "none",
@@ -1733,6 +1763,7 @@ def analyze_compiled_protocol(
 
         # --- TX flows: emit EVERY active master independently so ownership conflicts are caught ---
         tx_dmas = dma_by_key.get((tid, "tx"), [])
+        eff_tx_demand = tx_burst_words if tx_burst_words is not None else est_tx_words
         for dm in tx_dmas:
             flows.append(
                 ThreadFlowSpec(
@@ -1741,12 +1772,13 @@ def analyze_compiled_protocol(
                     direction="tx",
                     word_bits=tx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=dm["length"],
+                    total_words=eff_tx_demand,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent=f"dma{dm['channel']}",
                     sram_sel=dm["sram_sel"],
                     prefill_words=FIFO_SAFE_BACKLOG,
+                    max_service_words=None if dm["wrap"] else dm["length"],
                 )
             )
         be_claims_tx = (
@@ -1763,7 +1795,7 @@ def analyze_compiled_protocol(
                     direction="tx",
                     word_bits=tx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=tx_burst_words if tx_burst_words is not None else est_tx_words,
+                    total_words=eff_tx_demand,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent="be",
@@ -1774,7 +1806,6 @@ def analyze_compiled_protocol(
         if not tx_dmas and not be_claims_tx and (est_tx_words is None or est_tx_words > 0):
             # Unbound TX consumer: admit finite prefill <= 4 words without feeder;
             # reject > 4 words or unbounded TX loops unless Host SPI (or explicit tx_burst_words <= 4) backs it.
-            eff_tx_total = tx_burst_words if tx_burst_words is not None else est_tx_words
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
@@ -1782,7 +1813,7 @@ def analyze_compiled_protocol(
                     direction="tx",
                     word_bits=tx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=eff_tx_total,
+                    total_words=eff_tx_demand,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent="host" if eff_host.active else "prefill_only",
@@ -1875,7 +1906,7 @@ def build_showcase_profiles() -> Dict[str, Sram3WorkloadProfile]:
                     wheel_d_min=4, wheel_d_max=4, service_agent="prefill_only", sram_sel=0,
                 ),
             ),
-            dma_arb_mode="strict_priority",
+            dma_arb_mode="rtl_rr",
         ),
         # 2. DMX512 Dual-Channel Autonomous DMA (TEST 2):
         #    250.0 kbaud 8N2 = 11 bits * 240 clks/bit = 2,640 clks/slot
@@ -1898,7 +1929,7 @@ def build_showcase_profiles() -> Dict[str, Sram3WorkloadProfile]:
                     wheel_d_min=4, wheel_d_max=4, service_agent="dma1", sram_sel=1,
                 ),
             ),
-            dma_arb_mode="strict_priority",
+            dma_arb_mode="rtl_rr",
         ),
         # 3. 8b/10b 5.00 Mbps On-Chip Byte-Engine Decoder (TEST 10):
         #    10-bit symbols @ 5.00 Mbps = 120 clks/symbol; Byte-Engine decodes via SRAM #3 LUTs
@@ -1925,7 +1956,7 @@ def build_showcase_profiles() -> Dict[str, Sram3WorkloadProfile]:
                     wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
                 ),
             ),
-            dma_arb_mode="strict_priority",
+            dma_arb_mode="rtl_rr",
         ),
         # 4. 10BASE-T Ethernet Full-Duplex + DMA0 RX + Dual CRC0/CRC1 (with Host SPI polling!):
         #    10.00 Mbps on 3-slot wheel [0, 1, 2] (d_min=d_max=3), 16-bit words = 96 clks/word
@@ -1952,7 +1983,7 @@ def build_showcase_profiles() -> Dict[str, Sram3WorkloadProfile]:
                 CrcClaim(crc_idx=0, tid=0, direction="tx", name="IEEE802.3_TX_CRC32"),
                 CrcClaim(crc_idx=1, tid=1, direction="rx", name="IEEE802.3_RX_CRC32"),
             ),
-            dma_arb_mode="strict_priority",
+            dma_arb_mode="rtl_rr",
         ),
     }
 

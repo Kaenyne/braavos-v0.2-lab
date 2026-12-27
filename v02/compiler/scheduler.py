@@ -208,12 +208,16 @@ def _is_comb_forwarded(u: MicroOp, v: MicroOp) -> bool:
 
 def build_dep_graph(
     ops: List[MicroOp],
-    prior_driven_lanes: Optional[Set[int]] = None,
+    prior_may_be_hiz: Optional[Set[int]] = None,
+    prior_staged_out: Optional[Set[int]] = None,
+    prior_hiz_with_staged: Optional[Set[int]] = None,
 ) -> DepGraph:
     """Construct the exact hardware dependence DAG for a straight-line MicroOp block."""
     n = len(ops)
     uid_to_idx = {op.uid: i for i, op in enumerate(ops)}
-    prior_lanes = prior_driven_lanes or set()
+    init_hiz = set(prior_may_be_hiz) if prior_may_be_hiz else set()
+    init_staged = set(prior_staged_out) if prior_staged_out else set()
+    init_hiz_staged = set(prior_hiz_with_staged) if prior_hiz_with_staged else set()
     edges: List[DepEdge] = []
     pinned: Dict[int, int] = {}
 
@@ -222,6 +226,29 @@ def build_dep_graph(
             pinned[j] = uid_to_idx[vj.pin_same_cycle_with]
 
     wait_leaders: Set[int] = {leader for idx, leader in pinned.items() if _is_stalling_wait_op(ops[idx])}
+
+    # Precompute exact per-instruction `hiz_with_staged` lane sets right BEFORE each op index `i`
+    # so `enable_oe k; drive k=v` only inserts lat=1 when lane `k` is simultaneously Hi-Z AND holds
+    # a previously staged output value (BUG-8E-06 / BUG-W13C-02), NOT on already-driven loops or
+    # reset `init=hiz` differential Manchester loops (`eth_10baset_fd.bproto`).
+    hiz_staged_before: List[Set[int]] = []
+    cur_hiz = set(init_hiz)
+    cur_staged = set(init_staged)
+    cur_hiz_staged = set(init_hiz_staged)
+    for op in ops:
+        hiz_staged_before.append(set(cur_hiz_staged))
+        out_l = _pin_lanes_in(op.writes, "PIN_OUT:")
+        oe_l = _pin_lanes_in(op.writes, "PIN_OE:")
+        if out_l:
+            cur_staged.update(out_l)
+            cur_hiz_staged.update(out_l & cur_hiz)
+        if op.op in _OE_DISABLE_OPS or op.op == "TX_IDLE_DIFF":
+            dis_l = oe_l if oe_l else ({0, 1} if op.op == "TX_IDLE_DIFF" else set())
+            cur_hiz.update(dis_l)
+            cur_hiz_staged.update(dis_l & cur_staged)
+        elif oe_l:
+            cur_hiz.difference_update(oe_l)
+            cur_hiz_staged.difference_update(oe_l)
 
     for i in range(n):
         ui = ops[i]
@@ -292,17 +319,14 @@ def build_dep_graph(
                 # OE change on lane k followed by drive/shift on lane k:
                 # - Disabling OE followed by drive must wait 1 cycle so Hi-Z takes effect first.
                 # - Enabling OE followed by drive uses hardware OE->TX comb forwarding (lat=0),
-                #   EXCEPT when an earlier PIN_OUT:k write (in this block OR an earlier block)
-                #   staged a value while Hi-Z (BUG-8E-06 / BUG-W13C-02).
+                #   EXCEPT when lane k is simultaneously Hi-Z AND already has a staged PIN_OUT value
+                #   (so enabling OE exposes that staged level for 1 cycle before the next drive!).
                 shared_lanes = ui_oe_lanes & vj_out_lanes
-                has_prior_pin_out = bool(shared_lanes & prior_lanes) or any(
-                    bool(_pin_lanes_in(ops[m].writes, "PIN_OUT:") & shared_lanes)
-                    for m in range(i)
-                )
+                exposes_staged = bool(shared_lanes & hiz_staged_before[i])
                 if ui.op in _OE_DISABLE_OPS:
                     lat = 1
                     reason = "hiz_before_pin_out"
-                elif has_prior_pin_out:
+                elif exposes_staged:
                     lat = 1
                     reason = "oe_drv_exposes_staged_out"
                 else:
@@ -330,13 +354,20 @@ def build_dep_graph(
 
 def pack_block_dag(
     ops: List[MicroOp],
-    prior_driven_lanes: Optional[Set[int]] = None,
+    prior_may_be_hiz: Optional[Set[int]] = None,
+    prior_staged_out: Optional[Set[int]] = None,
+    prior_hiz_with_staged: Optional[Set[int]] = None,
 ) -> Tuple[List[VliwBundle], DepGraph]:
     """Pack a straight-line list of `MicroOp`s into minimal conflict-free `VliwBundle`s using its DAG."""
     if not ops:
         return [], DepGraph(ops=[], edges=[], pinned_groups={})
 
-    dag = build_dep_graph(ops, prior_driven_lanes=prior_driven_lanes)
+    dag = build_dep_graph(
+        ops,
+        prior_may_be_hiz=prior_may_be_hiz,
+        prior_staged_out=prior_staged_out,
+        prior_hiz_with_staged=prior_hiz_with_staged,
+    )
     n = len(ops)
     preds: List[List[Tuple[int, int]]] = [[] for _ in range(n)]
     for e in dag.edges:
@@ -2059,14 +2090,53 @@ def schedule_thread(
         return f"__t{tid}_{prefix}_{lbl_counter[0]}"
 
     stats = {"rpt": 0, "reg": 0, "edges": 0}
-    # Lanes that have been explicitly driven (or initialized non-hiz) in earlier basic blocks
-    # so cross-block `tristate ... ; <block boundary> ; enable_oe k; drive k=v;` enforces lat=1
-    # while `init=hiz` blocks like `eth_10baset_fd.bproto` keep lat=0 (BUG-W13C-02).
-    prior_driven_lanes: Set[int] = {
+    # Precompute lanes disabled by OE-disable / TX_IDLE_DIFF inside each loop (back-edge target label -> disabled lanes)
+    # so loop-carried `tristate -> back-edge -> enable_oe; drive` preserves lat=1 while already-driven
+    # differential Manchester loops (where OE is enabled before loop and never disabled inside) pack at lat=0!
+    label_pos: Dict[str, int] = {}
+    for idx_n, nd in enumerate(tir.nodes):
+        if isinstance(nd, LabelNode):
+            label_pos[nd.name] = idx_n
+
+    def _collect_node_hiz_and_out(node_list: Sequence[IRNode]) -> Tuple[Set[int], Set[int]]:
+        hiz_s: Set[int] = set()
+        out_s: Set[int] = set()
+        for sn in node_list:
+            if isinstance(sn, OpBlockNode):
+                for mop in sn.ops:
+                    out_s.update(_pin_lanes_in(mop.writes, "PIN_OUT:"))
+                    if mop.op in _OE_DISABLE_OPS or mop.op == "TX_IDLE_DIFF":
+                        oe_l = _pin_lanes_in(mop.writes, "PIN_OE:")
+                        hiz_s.update(oe_l if oe_l else ({0, 1} if mop.op == "TX_IDLE_DIFF" else set()))
+            elif isinstance(sn, RepeatNode):
+                sh, so = _collect_node_hiz_and_out(sn.body)
+                hiz_s.update(sh)
+                out_s.update(so)
+        return hiz_s, out_s
+
+    backedge_hiz_at_label: Dict[str, Set[int]] = {}
+    backedge_out_at_label: Dict[str, Set[int]] = {}
+    for idx_n, nd in enumerate(tir.nodes):
+        if isinstance(nd, OpBlockNode):
+            for mop in nd.ops:
+                if mop.is_branch and isinstance(mop.imm, str) and mop.imm in label_pos:
+                    tpos = label_pos[mop.imm]
+                    if tpos <= idx_n:
+                        lh, lo = _collect_node_hiz_and_out(tir.nodes[tpos : idx_n + 1])
+                        backedge_hiz_at_label.setdefault(mop.imm, set()).update(lh)
+                        backedge_out_at_label.setdefault(mop.imm, set()).update(lo)
+
+    cur_may_be_hiz: Set[int] = {
+        lane
+        for lane, p in tir.lanes.lane_to_pin.items()
+        if lane in tir.lanes.output_lanes and p.init == "hiz"
+    }
+    cur_staged_out: Set[int] = {
         lane
         for lane, p in tir.lanes.lane_to_pin.items()
         if lane in tir.lanes.output_lanes and p.init in ("0", "1")
     }
+    cur_hiz_with_staged: Set[int] = set()
 
     def _get_last_bundle(items: List[ScheduledItem]) -> Optional[VliwBundle]:
         for it in reversed(items):
@@ -2083,6 +2153,12 @@ def schedule_thread(
 
         for nd in nodes:
             if isinstance(nd, LabelNode):
+                if nd.name in backedge_hiz_at_label or nd.name in backedge_out_at_label:
+                    lh = backedge_hiz_at_label.get(nd.name, set())
+                    lo = backedge_out_at_label.get(nd.name, set())
+                    cur_may_be_hiz.update(lh)
+                    cur_staged_out.update(lo)
+                    cur_hiz_with_staged.update(lh & cur_staged_out)
                 out.append(ScheduledItem("label", label=nd.name, is_trap=nd.is_trap))
 
             elif isinstance(nd, RateMarkerNode):
@@ -2094,9 +2170,25 @@ def schedule_thread(
                 )
 
             elif isinstance(nd, OpBlockNode):
-                packed, dag = pack_block_dag(nd.ops, prior_driven_lanes=prior_driven_lanes)
+                packed, dag = pack_block_dag(
+                    nd.ops,
+                    prior_may_be_hiz=cur_may_be_hiz,
+                    prior_staged_out=cur_staged_out,
+                    prior_hiz_with_staged=cur_hiz_with_staged,
+                )
                 for mop in nd.ops:
-                    prior_driven_lanes.update(_pin_lanes_in(mop.writes, "PIN_OUT:"))
+                    out_l = _pin_lanes_in(mop.writes, "PIN_OUT:")
+                    oe_l = _pin_lanes_in(mop.writes, "PIN_OE:")
+                    if out_l:
+                        cur_staged_out.update(out_l)
+                        cur_hiz_with_staged.update(out_l & cur_may_be_hiz)
+                    if mop.op in _OE_DISABLE_OPS or mop.op == "TX_IDLE_DIFF":
+                        dis_l = oe_l if oe_l else ({0, 1} if mop.op == "TX_IDLE_DIFF" else set())
+                        cur_may_be_hiz.update(dis_l)
+                        cur_hiz_with_staged.update(dis_l & cur_staged_out)
+                    elif oe_l:
+                        cur_may_be_hiz.difference_update(oe_l)
+                        cur_hiz_with_staged.difference_update(oe_l)
                 stats["edges"] += len(dag.edges)
                 free_regs = [r for r in ("X", "Y") if r not in live_regs]
 
@@ -2112,6 +2204,12 @@ def schedule_thread(
                         out.append(ScheduledItem("bundle", bundle=b))
 
             elif isinstance(nd, RepeatNode):
+                # If a repeat body disables OE on a lane, on iteration 2+ that lane may be Hi-Z with staged output
+                rh, ro = _collect_node_hiz_and_out(nd.body)
+                if nd.count is None or nd.count > 1:
+                    cur_may_be_hiz.update(rh)
+                    cur_staged_out.update(ro)
+                    cur_hiz_with_staged.update(rh & cur_staged_out)
                 # Dynamic `repeat <counter> { ... }` lowers directly to hardware FLOW_RPT(body_len, 0) using X!
                 if nd.dynamic_counter is not None:
                     if in_rpt_ancestor:
@@ -2155,18 +2253,31 @@ def schedule_thread(
                 if nd.rate_region_id is not None:
                     rinfo = tir.rate_regions[nd.rate_region_id]
                     target_clks = _rate_target_clks(rinfo.rate_qty)
-                    # Check dry-run body size (without polluting stats)
+                    # Check dry-run body size (without polluting stats or OE state)
                     saved_stats = dict(stats)
+                    saved_hiz = set(cur_may_be_hiz)
+                    saved_staged = set(cur_staged_out)
+                    saved_hiz_staged = set(cur_hiz_with_staged)
                     dry_body = _schedule_nodes(nd.body, live_regs | {"Y"}, in_rpt_ancestor=False)
                     stats.update(saved_stats)
+                    cur_may_be_hiz.clear()
+                    cur_may_be_hiz.update(saved_hiz)
+                    cur_staged_out.clear()
+                    cur_staged_out.update(saved_staged)
+                    cur_hiz_with_staged.clear()
+                    cur_hiz_with_staged.update(saved_hiz_staged)
                     dry_b = _items_bundle_count(dry_body)
                     if div > 0 and target_clks > dry_b * step_clks + 0.5 * step_clks:
-                        target_steps = int(round(target_clks / step_clks))
+                        near_steps = int(round(target_clks / step_clks))
+                        if near_steps * step_clks <= target_clks * 1.02 + 1e-6:
+                            target_steps = near_steps
+                        else:
+                            target_steps = int(math.floor(target_clks / step_clks + 1e-9))
                         if target_steps - dry_b >= 3:
                             needs_rate_pad_loop = True
                             rate_pad_steps = target_steps
                         elif target_steps - dry_b >= 1:
-                            # BUG-W13C-05: 1-2 step gap on div>0 needs direct NOP padding
+                            # BUG-W13C-05: 1-2 step gap on div>0 needs direct NOP padding (never overshooting >2%!)
                             small_div_pad_nops = target_steps - dry_b
 
                 def _has_dynamic_repeat(sub_nodes: List[IRNode]) -> bool:

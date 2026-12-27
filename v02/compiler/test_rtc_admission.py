@@ -199,27 +199,29 @@ def test_4_master_sram3_host_tips_the_scale():
     )
     assert rep_on.admitted is False
     assert rep_on.sram3_bus.total_util_pct > 101.0
-    assert rep_on.flows[1].admitted is False
+    assert any(not f.admitted for f in rep_on.flows)
 
 
 def test_sram4_offload_escapes_sram3_congestion():
-    # BE ST (33.3%) + DMA0 P=2 (50%) + DMA1 P=2 (50%) = 133.3% on SRAM #3 -> REJECTED
-    # Moving DMA1 to SRAM #4 (sram_sel=1) -> SRAM #3 is 83.3%, SRAM #4 is 50% -> ADMITTED!
-    def _make(dma1_sram: int) -> RTC.RtcAdmissionReport:
+    # BE ST (33.3%) + DMA0 P=4 (25%, SRAM#3) + DMA1 P=2 (50%, SRAM#3) = 108.3% on SRAM #3 -> REJECTED
+    # Moving DMA1 to SRAM #4 (sram_sel=1) isolates DMA1 from SRAM #3 while keeping additive
+    # worst-case contention safe (DMA0 >= 33.3% >= 25%, DMA1 >= 75% >= 50%) -> ADMITTED even with Host ON!
+    def _make(dma1_sram: int, host_on: bool = False) -> RTC.RtcAdmissionReport:
         return RTC.evaluate_rtc_admission(
             RTC.Sram3WorkloadProfile(
-                name=f"sram_sel_{dma1_sram}",
-                horizon_clks=256,
+                name=f"sram_sel_{dma1_sram}_host_{int(host_on)}",
+                horizon_clks=512,
+                host=RTC.HostSpiTrafficProfile(active=host_on, spi_half_clks=2),
                 byte_engine=RTC.ByteEngineProfile.st_contender(),
                 flows=(
                     RTC.ThreadFlowSpec(
                         tid=0, name="dma0_rx", direction="rx",
-                        word_bits=1, word_period_clks=2.0, total_words=32,
+                        word_bits=2, word_period_clks=4.0, total_words=32,
                         wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
                     ),
                     RTC.ThreadFlowSpec(
                         tid=1, name="dma1_rx", direction="rx",
-                        word_bits=1, word_period_clks=2.0, total_words=32,
+                        word_bits=1, word_period_clks=2.0, total_words=64,
                         wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=dma1_sram,
                     ),
                 ),
@@ -227,9 +229,36 @@ def test_sram4_offload_escapes_sram3_congestion():
         )
 
     assert _make(0).admitted is False
-    rep_s4 = _make(1)
-    assert rep_s4.admitted is True
-    assert rep_s4.flows[1].b_max == 1
+    rep_s4 = _make(1, host_on=False)
+    assert rep_s4.admitted is True, rep_s4.format_report()
+    assert rep_s4.flows[1].b_max <= 2
+    rep_s4_host = _make(1, host_on=True)
+    assert rep_s4_host.admitted is True, rep_s4_host.format_report()
+
+
+def test_p7_plus_host_non_overlapping_split_bank_contention_rejected():
+    # Regression: BE ST (33.3%) + Host SPI (1.56%) + DMA0 P=2 (50%, SRAM#3) + DMA1 P=2 (50%, SRAM#4)
+    # Because SRAM #3 blocking (Host+BE) and DMA1 Ext2 port cycles can fall on disjoint clocks,
+    # worst-case additive contention leaves DMA0 only 32.55% (< 50%) under rtl_rr -> MUST REJECT!
+    prof = RTC.Sram3WorkloadProfile(
+        name="p7_plus_host_448w",
+        horizon_clks=1024,
+        host=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        byte_engine=RTC.ByteEngineProfile.st_contender(),
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="t0_dma0_sram3", direction="rx", word_bits=1, word_period_clks=2.0,
+                total_words=448, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="t1_dma1_sram4", direction="rx", word_bits=1, word_period_clks=2.0,
+                total_words=448, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=1,
+            ),
+        ),
+    )
+    rep = RTC.evaluate_rtc_admission(prof)
+    assert rep.admitted is False, rep.format_report()
+    assert rep.flows[0].admitted is False
 
 
 def test_rtl_rr_mode_vs_strict_priority_mode():
@@ -383,19 +412,42 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     assert rep_fd_host.crc_mutex.units_used == 2
     assert rep_fd_host.crc_mutex.admitted is True
 
-    # Adding DMA0 on T1 RX (sram3) frees Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
+    # Adding one-shot DMA0 (len=64, wrap=0) on T1 RX:
+    # - Unbounded loop without rx_burst_words (or >64w burst) MUST reject (one-shot descriptor cap!)
+    # - Bounded 64-word frame (or wrap=1 ring DMA) frees Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
     import copy
     comp_dma = copy.deepcopy(comp)
     comp_dma.dmas = [
         {"channel": 0, "name": "eth_rx_dma", "ctrl": (1 << 0) | (1 << 2) | (1 << 3), "base": 0, "length": 64}
     ]
+    rep_unbounded_oneshot = RTC.analyze_compiled_protocol(
+        comp_dma,
+        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+    )
+    assert rep_unbounded_oneshot.admitted is False, rep_unbounded_oneshot.format_report()
+    rep_over_65 = RTC.analyze_compiled_protocol(
+        comp_dma,
+        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        rx_burst_words=65,
+    )
+    assert rep_over_65.admitted is False, rep_over_65.format_report()
     rep_dma_host = RTC.analyze_compiled_protocol(
         comp_dma,
         host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        rx_burst_words=64,
     )
     assert rep_dma_host.admitted is True, rep_dma_host.format_report()
     assert rep_dma_host.crc_mutex.units_used == 2
     assert rep_dma_host.crc_mutex.admitted is True
+
+    # Circular wrap=1 DMA ring also admits unbounded streaming RX!
+    comp_wrap = copy.deepcopy(comp_dma)
+    comp_wrap.dmas[0]["ctrl"] |= (1 << 6)
+    rep_wrap = RTC.analyze_compiled_protocol(
+        comp_wrap,
+        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+    )
+    assert rep_wrap.admitted is True, rep_wrap.format_report()
 
 
 def test_extractor_preserves_dma_and_be_ownership_conflicts():
@@ -414,8 +466,8 @@ def test_extractor_preserves_dma_and_be_ownership_conflicts():
             repeat 8 { shift_in rx; }
             halt;
         }
-        dma a [ch=0] { thread = t; dir = rx_to_sram; sram = be; base = 0; len = 4; trigger = immediate; }
-        dma b [ch=1] { thread = t; dir = rx_to_sram; sram = la; base = 0; len = 4; trigger = immediate; }
+        dma a [ch=0] { thread = t; dir = rx_to_sram; sram = be; base = 0; len = 8; trigger = immediate; }
+        dma b [ch=1] { thread = t; dir = rx_to_sram; sram = la; base = 0; len = 8; trigger = immediate; }
     }
     """
     with pytest.raises(ResourceError, match="exclusive FIFO ownership"):
@@ -431,7 +483,7 @@ def test_extractor_preserves_dma_and_be_ownership_conflicts():
             repeat 8 { shift_in rx; }
             halt;
         }
-        dma a [ch=0] { thread = t; dir = rx_to_sram; sram = be; base = 0; len = 4; trigger = immediate; }
+        dma a [ch=0] { thread = t; dir = rx_to_sram; sram = be; base = 0; len = 8; trigger = immediate; }
     }
     """
     comp_ok = compile_protocol(one_dma_src, wheel_override=[0, 1, 2, 3])
@@ -439,7 +491,7 @@ def test_extractor_preserves_dma_and_be_ownership_conflicts():
 
     comp_dup = copy.deepcopy(comp_ok)
     comp_dup.dmas.append(
-        {"channel": 1, "name": "b", "ctrl": 0x0025, "base": 0, "length": 4}
+        {"channel": 1, "name": "b", "ctrl": 0x0025, "base": 0, "length": 8}
     )
     rep_dup = RTC.analyze_compiled_protocol(comp_dup)
     assert rep_dup.admitted is False, rep_dup.format_report()
@@ -699,5 +751,110 @@ def test_smt_timed_tv_preserves_unknown_verdict(monkeypatch):
     assert res["verdict"] == "UNKNOWN"
     assert res["k_steps_bound"] == 24
     assert res["counterexample"] is None
+
+
+def test_short_oneshot_dma_descriptor_rejected_rx_and_tx():
+    """One-shot DMA descriptor shorter than thread transfer demand must reject on BOTH RX and TX."""
+    from v02.compiler import compile_protocol
+
+    for direction, d_kw, pin_decl, auto_kw, op_stmt in (
+        ("rx", "rx_to_sram", "p: uio[0] input;", "autopush=true", "shift_in p;"),
+        ("tx", "sram_to_tx", "p: uio[0] push_pull init=0;", "autopull=true", "shift_out p;"),
+    ):
+        for demand, dlen, expect_ok in ((4, 4, True), (5, 4, False), (8, 4, False), (9, 4, False), (32, 4, False), (32, 32, True)):
+            src = f"""
+            protocol ShortDma_{direction}_{demand}_{dlen} {{
+                clock 60 MHz;
+                pins {{ {pin_decl} }}
+                thread t [mode={direction}, bits=1, order=lsb, {auto_kw}, div=15] {{
+                    repeat {demand} {{ {op_stmt} }}
+                    halt;
+                }}
+                dma d0 [ch=0] {{ thread = t; dir = {d_kw}; sram = be; base = 0; len = {dlen}; trigger = immediate; }}
+            }}
+            """
+            comp = compile_protocol(src, wheel_override=[0, 1, 2, 3])
+            rep = RTC.analyze_compiled_protocol(comp)
+            assert rep.admitted is expect_ok, (
+                f"{direction} demand={demand} len={dlen} expected {expect_ok}:\n{rep.format_report()}"
+            )
+
+
+def test_long_leading_pause_fails_closed_rx_and_tx():
+    """A long leading pause exhausting DFS steps before a 32-word burst must fail closed (never admit)."""
+    from v02.compiler import compile_protocol
+
+    for direction, pin_decl, auto_kw, op_stmt in (
+        ("rx", "p: uio[0] input;", "autopush=true", "shift_in p;"),
+        ("tx", "p: uio[0] push_pull init=0;", "autopull=true", "shift_out p;"),
+    ):
+        src = f"""
+        protocol LongPause_{direction} {{
+            clock 60 MHz;
+            pins {{ {pin_decl} }}
+            thread t [mode={direction}, bits=1, order=lsb, {auto_kw}] {{
+                repeat 120 {{
+                    delay 1000 ticks;
+                }}
+                repeat 32 {{ {op_stmt} }}
+                halt;
+            }}
+        }}
+        """
+        comp = compile_protocol(src)
+        rep = RTC.analyze_compiled_protocol(comp)
+        assert rep.admitted is False, f"LongPause_{direction} falsely admitted:\n{rep.format_report()}"
+
+
+def test_two_wire_manchester_and_div_rate_pad_regressions():
+    """Verify two-wire Manchester senders pack at 2 bundles/bit without false OE stall and div>0 rate pad stays <=2%."""
+    from v02.compiler import compile_protocol
+
+    # Two-wire differential Manchester sender with init=0/1 (already driven before loop -> no Hi-Z glitch hazard)
+    manch_src = """
+    protocol TwoWireManchReg {
+        clock 60 MHz;
+        bitrate 10 Mbps;
+        pins {
+            dp: uio[0] push_pull init=0;
+            dn: uio[1] push_pull init=1;
+        }
+        thread tx [mode=tx, bits=12, order=msb, autopull=true] {
+            pull;
+            repeat 12 {
+                at_rate 10 Mbps {
+                    enable_oe dp, dn;
+                    shift_out_manchester dp, dn;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    comp_m = compile_protocol(manch_src)
+    assert comp_m.timing_reports and abs(comp_m.timing_reports[0].error_pct) <= 2.0 + 1e-6
+
+    # div>0 rate padding must not round up past +2% budget (S8108_P21 regression: 1.11 Mbps, 5b NRZ)
+    nrz_src = """
+    protocol DivPadGuardReg {
+        clock 60 MHz;
+        bitrate 1.11 Mbps;
+        pins {
+            dout: uio[0] push_pull init=0;
+        }
+        thread tx [mode=tx, bits=5, order=lsb, autopull=true] {
+            pull;
+            repeat 5 {
+                at_rate 1.11 Mbps {
+                    shift_out dout;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    comp_n = compile_protocol(nrz_src)
+    assert comp_n.timing_reports and comp_n.timing_reports[0].error_pct <= 2.0 + 1e-6
+
 
 
