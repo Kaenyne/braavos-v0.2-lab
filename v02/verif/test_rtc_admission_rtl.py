@@ -957,18 +957,34 @@ async def test_03_showcase_certificates_and_live_eth_dma0(dut):
     _ALL_RESULTS["proof3_showcase_certificates"] = showcase_certs
 
     # 2. Drop-in `analyze_compiled_protocol` across real compiled `.bproto` specs
+    import copy
     compiled_certs: Dict[str, Any] = {}
     ex_dir = _REPO_ROOT / "v02" / "compiler" / "examples"
     for bproto in ("eth_10baset_fd.bproto", "xbar_dma_bridge.bproto", "uart_fd.bproto", "asym_4thr_wheel.bproto"):
         comp = compile_file(str(ex_dir / bproto))
-        needs_host = bproto in ("eth_10baset_fd.bproto", "uart_fd.bproto")
-        if needs_host:
-            rep_no_reader = RTC.analyze_compiled_protocol(comp)
-            assert rep_no_reader.admitted is False, f"{bproto} with no reader should be rejected!"
-        rep = RTC.analyze_compiled_protocol(
-            comp,
-            host_profile=RTC.HostSpiTrafficProfile(active=needs_host, spi_half_clks=2),
-        )
+        if bproto == "eth_10baset_fd.bproto":
+            assert RTC.analyze_compiled_protocol(comp).admitted is False
+            # Shared Host SPI alone (0.938 Mw/s) cannot sustain 1.250 Mw/s full-duplex 10BASE-T
+            assert RTC.analyze_compiled_protocol(
+                comp, host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2)
+            ).admitted is False
+            # Adding DMA0 on T1 RX frees Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
+            comp_dma = copy.deepcopy(comp)
+            comp_dma.dmas = [
+                {"channel": 0, "name": "eth_rx_dma", "ctrl": (1 << 0) | (1 << 2) | (1 << 3), "base": 0, "length": 64}
+            ]
+            rep = RTC.analyze_compiled_protocol(
+                comp_dma,
+                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+            )
+        elif bproto == "uart_fd.bproto":
+            assert RTC.analyze_compiled_protocol(comp).admitted is False
+            rep = RTC.analyze_compiled_protocol(
+                comp,
+                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+            )
+        else:
+            rep = RTC.analyze_compiled_protocol(comp)
         assert rep.admitted is True, f"Compiled {bproto} failed RTC:\n{rep.format_report()}"
         compiled_certs[bproto] = rep.to_dict()
     _ALL_RESULTS["proof3_compiled_protocols"] = compiled_certs

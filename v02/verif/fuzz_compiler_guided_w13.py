@@ -2206,9 +2206,14 @@ if os.environ.get("W13_COCOTB_RUN") == "1":
                                 timing_notes.append(f"{pname}:exact_vliw_deltas={rtl_dts[:6]}")
 
                 # 2b. Verify AST-declared timed `pulse` width on live RTL! (Catches Bug #1 double-steal LIVE on silicon!)
+                # In S2B (`pulse dout=1 for pulse_ns; if sel0 { drive aux=1; [break;] } else { drive aux=0; } drive dout=0;`),
+                # the `if/else` body executes 1 intervening statement (`drive aux=...`, 1 slot = wheel_period)
+                # at exact `exp_pulse_clks` before `drive dout=0;`, so `dout` high width is `exp_pulse_clks + wheel_period`.
                 if item["params"].get("include_pulse_branch") and "dout" in traces:
                     pulse_ns = item["params"]["pulse_ns"]
-                    exp_pulse_clks = round(pulse_ns * 60e6 / 1e9 / cp.threads[0].wheel_period) * cp.threads[0].wheel_period
+                    wd0 = cp.threads[0].wheel_period
+                    exp_pulse_clks = round(pulse_ns * 60e6 / 1e9 / wd0) * wd0
+                    exp_dout_hi_clks = exp_pulse_clks + wd0
                     rtl_edges = _extract_edges(traces["dout"])
                     high_widths = [
                         rtl_edges[k + 1][0] - rtl_edges[k][0]
@@ -2217,15 +2222,15 @@ if os.environ.get("W13_COCOTB_RUN") == "1":
                     ]
                     if high_widths:
                         for w_clk in high_widths:
-                            if w_clk != exp_pulse_clks:
+                            if w_clk != exp_dout_hi_clks:
                                 timing_bug_detected = {
                                     "case_id": item["case_id"],
                                     "family": item["family"],
                                     "kind": "live_rtl_pulse_width_mismatch",
                                     "declared_pulse_ns": pulse_ns,
-                                    "expected_pulse_clks": exp_pulse_clks,
+                                    "expected_pulse_clks": exp_dout_hi_clks,
                                     "measured_rtl_pulse_clks": high_widths,
-                                    "delta_clks": w_clk - exp_pulse_clks,
+                                    "delta_clks": w_clk - exp_dout_hi_clks,
                                 }
                                 break
 
@@ -2662,10 +2667,10 @@ def main() -> int:
     if not args.skip_rtl:
         print(f"\n[Surface 1 + Surface 3 Live RTL] Launching iverilog + cocotb via Makefile "
               f"({len(rtl12_list)} wire-period + {len(rtl30_list)} differential programs)...")
-        work_dir = args.out.parent
+        work_dir = args.out.resolve().parent
         work_dir.mkdir(parents=True, exist_ok=True)
-        manifest_path = work_dir / "rtl_manifest.json"
-        rtl_out_path = work_dir / "rtl_results_raw.json"
+        manifest_path = Path("/tmp/w13_guided_rtl_manifest.json")
+        rtl_out_path = Path("/tmp/w13_guided_rtl_results_raw.json")
         manifest = {
             "surface1_rtl12": rtl12_list,
             "surface3_rtl30": [
@@ -2690,10 +2695,26 @@ def main() -> int:
         env["W13_COCOTB_RUN"] = "1"
         env["W13_RTL_MANIFEST"] = str(manifest_path)
         env["W13_RTL_OUT"] = str(rtl_out_path)
-        env["SIM_BUILD"] = str(work_dir / "sim_build")
+        env["PYTHONPATH"] = os.pathsep.join(
+            [
+                str(REPO_ROOT / "v02" / "verif"),
+                str(REPO_ROOT / "v02" / "compiler"),
+                str(REPO_ROOT / "v02" / "sw"),
+                str(REPO_ROOT / "v02" / "spec"),
+                str(REPO_ROOT / "sw"),
+                str(REPO_ROOT),
+                env.get("PYTHONPATH", ""),
+            ]
+        )
 
         proc = subprocess.run(
-            ["make", "-C", str(work_dir), f"REPO_ROOT={REPO_ROOT}", f"SIM_BUILD={work_dir / 'sim_build'}"],
+            [
+                "make",
+                "-C",
+                str(REPO_ROOT / "v02" / "test"),
+                "COCOTB_TEST_MODULES=fuzz_compiler_guided_w13",
+                "WAVES=0",
+            ],
             env=env,
             text=True,
             capture_output=True,

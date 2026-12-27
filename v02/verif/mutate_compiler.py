@@ -258,8 +258,8 @@ MUTANTS: List[CompilerMutant] = [
         compiler_pass="timing_verifier",
         file="timing_verifier.py",
         description="Off-by-one slack in at_rate exact/oversampling budget check (allows +1 slot / +10% overshoot)",
-        find="            budget_exceeded = (\n                (div == 0 and overshoot_clks > 1e-6)\n                or (overshoot_clks > 1e-6 and overshoot_pct > 2.0 + 1e-6)\n            )",
-        replace="            budget_exceeded = (\n                (div == 0 and overshoot_clks > wheel_d + 1e-6)\n                or (overshoot_clks > 1e-6 and overshoot_pct > 10.0)\n            )",
+        find="            budget_exceeded = (\n                (not sym_baud_mode and div == 0 and overshoot_clks > 1e-6)\n                or (overshoot_clks > 1e-6 and overshoot_pct > max_over_pct + 1e-6)\n            )",
+        replace="            budget_exceeded = (\n                (not sym_baud_mode and div == 0 and overshoot_clks > wheel_d + 1e-6)\n                or (overshoot_clks > 1e-6 and overshoot_pct > 10.0)\n            )",
         rtl_filter="adv_a_00",
     ),
     CompilerMutant(

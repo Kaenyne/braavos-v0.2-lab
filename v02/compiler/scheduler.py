@@ -1205,11 +1205,11 @@ def solve_tdm_wheel(
                     os_branch_extra = (M - 2) * d if (d_min < 3 and divs[tid] > 0 and M >= 4) else 0
                     actual_bit_clks = eff_sc * M + os_branch_extra
                     err_clks = abs(actual_bit_clks - target_clks)
+                    os_tol = 2.0 if strict_rate_tol_pct is None else min(2.0, strict_rate_tol_pct)
                     if (
                         min_b * eff_sc > actual_bit_clks + 1e-6
-                        or (divs[tid] == 0 and actual_bit_clks > target_clks + 1e-6)
-                        or (actual_bit_clks > target_clks * 1.02 + 1e-6)
-                        or (actual_bit_clks < target_clks * 0.98 - 1e-6)
+                        or (actual_bit_clks > target_clks * (1.0 + os_tol / 100.0) + 1e-6)
+                        or (actual_bit_clks < target_clks * (1.0 - os_tol / 100.0) - 1e-6)
                     ):
                         infeasible += 1
                     total_err_ns += err_clks * (1e9 / clock_hz)
@@ -1224,20 +1224,43 @@ def solve_tdm_wheel(
                     est_slots = min_b * (divs[tid] + 1) + branch_pen_slots
                     actual_clks = est_slots * d_avg
                     worst_span = max(actual_clks, float(_worst_slots_cycles_local(gaps, est_slots)))
-                    # Allow small baud rounding (<= 2%) on div>0, reject hard budget overshoot
-                    if (divs[tid] == 0 and worst_span > target_clks + 1e-6) or (
+                    sym_baud_tol: Optional[float] = strict_rate_tol_pct
+                    if tir.decl.oversample is not None:
+                        sym_baud_tol = 2.0 if sym_baud_tol is None else min(sym_baud_tol, 2.0)
+                    # Hard-deadline regions (no oversample & no explicit strict_rate_tol_pct) forbid
+                    # any div==0 overshoot; symmetric baud-rate regions allow +/- sym_baud_tol%.
+                    if sym_baud_tol is not None:
+                        if worst_span > target_clks * (1.0 + sym_baud_tol / 100.0) + 1e-6:
+                            infeasible += 1
+                    elif (divs[tid] == 0 and worst_span > target_clks + 1e-6) or (
                         worst_span > target_clks * 1.02 + 1e-6
                     ):
                         infeasible += 1
-                    if divs[tid] == 0 and worst_span <= target_clks + 1e-6:
-                        # Pass 3/4 automatically pads div==0 at_rate regions using hardware `dly`
-                        # to the largest feasible slot multiple <= target_clks; score post-pad accuracy
-                        # instead of unpadded `min_b * d` (which falsely rewarded larger `d`!).
+                    if divs[tid] == 0 and (
+                        worst_span <= target_clks + 1e-6
+                        or (sym_baud_tol is not None and worst_span <= target_clks * (1.0 + sym_baud_tol / 100.0) + 1e-6)
+                    ):
+                        # Pass 3/4 automatically pads div==0 at_rate regions using hardware `dly`.
+                        # In symmetric baud mode, pick the nearest slot multiple within tolerance;
+                        # in hard-deadline mode, floor to the largest multiple <= target_clks.
                         if d_min == d_max:
-                            padded_clks = max(worst_span, math.floor(target_clks / d + 1e-9) * d)
+                            if sym_baud_tol is not None:
+                                near_k = max(est_slots, int(round(target_clks / d)))
+                                near_clks = float(near_k * d)
+                                if abs(near_clks - target_clks) <= target_clks * (sym_baud_tol / 100.0) + 1e-6:
+                                    padded_clks = near_clks
+                                else:
+                                    padded_clks = max(worst_span, math.floor(target_clks / d + 1e-9) * d)
+                            else:
+                                padded_clks = max(worst_span, math.floor(target_clks / d + 1e-9) * d)
                         else:
                             k_pad = est_slots
-                            while _worst_slots_cycles_local(gaps, k_pad + 1) <= target_clks + 1e-6:
+                            max_pad_clks = (
+                                target_clks * (1.0 + sym_baud_tol / 100.0) + 1e-6
+                                if sym_baud_tol is not None
+                                else target_clks + 1e-6
+                            )
+                            while _worst_slots_cycles_local(gaps, k_pad + 1) <= max_pad_clks:
                                 k_pad += 1
                             padded_clks = float(_worst_slots_cycles_local(gaps, k_pad))
                         err_clks = abs(padded_clks - target_clks)

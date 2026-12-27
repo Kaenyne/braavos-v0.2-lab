@@ -1973,6 +1973,7 @@ def _compile_dmas(
             used_chs.add(dd.channel)
 
     compiled: List[CompiledDma] = []
+    fifo_owners: Dict[Tuple[int, str], Tuple[int, str]] = {}
     for dd in ast.dmas:
         if dd.channel is not None:
             ch = dd.channel
@@ -1986,6 +1987,16 @@ def _compile_dmas(
         if not (1 <= dd.length <= 512):
             raise ResourceError(f"dma '{dd.name}' len {dd.length} out of range [1, 512]", dd.loc, source)
         tid = thread_ids[dd.thread]
+        dir_key = "tx" if dd.direction == "sram_to_tx" else "rx"
+        if (tid, dir_key) in fifo_owners:
+            prev_ch, prev_name = fifo_owners[(tid, dir_key)]
+            raise ResourceError(
+                f"dma '{dd.name}' (ch={ch}) conflicts with dma '{prev_name}' (ch={prev_ch}) on "
+                f"T{tid}({dd.thread}) {dir_key.upper()} FIFO — hardware requires exclusive FIFO ownership",
+                dd.loc,
+                source,
+            )
+        fifo_owners[(tid, dir_key)] = (ch, dd.name)
         dir_bit = 0 if dd.direction == "sram_to_tx" else 1
         sram_bit = 0 if dd.sram == "be" else 1
         ctrl = (
@@ -2028,11 +2039,20 @@ def _compile_glitch_filter(
     thresh = [2] * 13
     parts: List[str] = []
 
+    seen_pins: Dict[int, str] = {}
     for gf in ast.glitch_filters:
         for ent in gf.entries:
             if ent.pin not in pins:
                 raise SemanticError(f"glitch_filter references undefined pin '{ent.pin}'", ent.loc, source)
             idx = pin_13_idx(pins[ent.pin], "glitch_filter", source)
+            if idx in seen_pins:
+                raise SemanticError(
+                    f"duplicate glitch_filter configuration for pin '{ent.pin}' "
+                    f"(conflicts with earlier entry for '{seen_pins[idx]}')",
+                    ent.loc,
+                    source,
+                )
+            seen_pins[idx] = ent.pin
             if ent.bypass and (ent.maj3 or ent.deglitch):
                 raise SemanticError(
                     f"glitch_filter pin '{ent.pin}' cannot combine bypass with maj3/deglitch",

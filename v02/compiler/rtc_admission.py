@@ -1030,6 +1030,11 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     flow_results: List[FlowAdmissionResult] = []
     violations: List[str] = []
 
+    # Precompute Host SPI & Byte-Engine shared word-service pools for multi-flow sharing
+    host_cpw = max(1, 32 * profile.host.spi_half_clks)
+    host_flow_indices = [i for i, f in enumerate(profile.flows) if f.service_agent == "host"]
+    be_flow_indices = [i for i, f in enumerate(profile.flows) if f.service_agent == "be"]
+
     for idx, fl in enumerate(profile.flows):
         alpha = flow_alphas[idx]
         period_clks = fl.effective_word_period_clks(f_clk)
@@ -1068,14 +1073,27 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                 first_service_clks=profile.byte_engine.first_service_clks,
                 label=f"beta_T{fl.tid}_be",
             )
+            peer_be = [flow_alphas[j] for j in be_flow_indices if j != idx]
+            if peer_be:
+                beta_words = leftover_service_curve(
+                    beta_words,
+                    add_curves(*peer_be, label="alpha_BE_peers"),
+                    label=f"beta_T{fl.tid}_be_shared",
+                )
         elif fl.service_agent == "host":
-            host_cpw = max(1, 32 * profile.host.spi_half_clks)
             beta_words = scale_service_to_words(
                 beta_host_sram3,
                 host_cpw,
                 startup_clks=FIFO_PUSH_VISIBILITY_CLKS + fl.startup_delay_clks,
                 label=f"beta_T{fl.tid}_host",
             )
+            peer_host = [flow_alphas[j] for j in host_flow_indices if j != idx]
+            if peer_host:
+                beta_words = leftover_service_curve(
+                    beta_words,
+                    add_curves(*peer_host, label="alpha_Host_peers"),
+                    label=f"beta_T{fl.tid}_host_shared",
+                )
         elif fl.service_agent in ("prefill_only", "none"):
             beta_words = zero_curve(H, label=f"beta_T{fl.tid}_none")
         else:
@@ -1093,6 +1111,13 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         active_arr_rate = 1.0 / period_clks if period_clks > 0.0 else arr_rate
         # Finite transfers are always asymptotically stable; infinite streams need arr <= srv
         stable = (fl.total_words is not None) or (arr_rate <= srv_rate + 1e-12)
+        # Fail-closed horizon truncation guard: never admit an accumulating finite transfer
+        # whose arrival curve was cut off before `total_words` arrived within horizon `H`.
+        horizon_truncated = (
+            fl.total_words is not None
+            and alpha[H] < fl.total_words
+            and active_arr_rate > srv_rate + 1e-12
+        )
 
         if fl.direction == "rx":
             safe_thresh = FIFO_SAFE_BACKLOG  # 3 (exact braavos_fifo.v full && pop drop at 4!)
@@ -1106,11 +1131,18 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             safe_thresh = fl.prefill_words if fl.service_agent in ("prefill_only", "none") else max(fl.prefill_words, FIFO_SAFE_BACKLOG)
             naive_thresh = max(safe_thresh, FIFO_NAIVE_BACKLOG)
 
-        admitted_flow = (b_max <= safe_thresh) and stable
-        naive_false_admit = (not admitted_flow) and stable and (b_max <= naive_thresh) and (fl.direction == "rx")
+        admitted_flow = (b_max <= safe_thresh) and stable and (not horizon_truncated)
+        naive_false_admit = (not admitted_flow) and stable and (not horizon_truncated) and (b_max <= naive_thresh) and (fl.direction == "rx")
 
         if admitted_flow:
             reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words)"
+        elif horizon_truncated:
+            reason = (
+                f"REJECT: evaluation horizon H={H} clks covers only {alpha[H]}/{fl.total_words} words "
+                f"of accumulating transfer (arr={active_arr_rate * mcps:.3f} > srv={srv_rate * mcps:.3f} Mw/s); "
+                f"increase horizon_clks for a complete-transfer certificate"
+            )
+            violations.append(f"T{fl.tid} ({fl.name}): {reason}")
         elif not stable and fl.service_agent in ("none", "prefill_only"):
             reason = (
                 f"REJECT: unbounded {fl.direction.upper()} stream with no configured reader/feeder "
@@ -1396,6 +1428,151 @@ def _estimate_thread_rx_words(
     return None if unbounded else max_words
 
 
+def _estimate_thread_tx_words(
+    words32: Sequence[int],
+    tx_bits: int,
+    autopull: bool,
+    start_pc: int = 0,
+    max_steps: int = 4096,
+) -> Optional[int]:
+    """Statically estimate worst-case TX FIFO word pulls for one compiled VLIW thread.
+
+    Returns:
+      - `0`    if the thread never pulls or (with `autopull=True`) shifts TX bits,
+      - `int`  exact/upper-bound finite TX word count for bounded programs,
+      - `None` if an unbounded loop consumes TX words indefinitely (requires DMA, BE, or Host feeder).
+    """
+    n = len(words32)
+    if n == 0:
+        return 0
+
+    has_tx_op = False
+    for w in words32:
+        tx_op = (int(w) >> 28) & 0xF
+        flow_op = (int(w) >> 13) & 0xF
+        if tx_op == 0xC or flow_op == 0xB or (autopull and tx_op in (0x1, 0x3, 0x5)):
+            has_tx_op = True
+            break
+    if not has_tx_op:
+        return 0
+
+    tx_w = max(1, int(tx_bits))
+    steps_used = 0
+    max_words = 0
+    unbounded = False
+
+    def _dfs(
+        pc: int,
+        x_reg: int,
+        y_reg: int,
+        rpt_act: bool,
+        rpt_start: int,
+        rpt_end: int,
+        rpt_rem: int,
+        tx_cnt: int,
+        words: int,
+        tx_progress: int,
+        path_progress: Dict[Tuple[int, int, int, bool, int, int, int], int],
+    ) -> None:
+        nonlocal steps_used, max_words, unbounded
+        while not unbounded and 0 <= pc < n:
+            if words > max_words:
+                max_words = words
+            if steps_used >= max_steps:
+                if words > FIFO_DEPTH or (autopull and tx_progress > FIFO_DEPTH * tx_w):
+                    unbounded = True
+                return
+            steps_used += 1
+
+            ctrl_key = (pc, x_reg, y_reg, rpt_act, rpt_start, rpt_end, rpt_rem)
+            if ctrl_key in path_progress:
+                if tx_progress > path_progress[ctrl_key]:
+                    unbounded = True
+                return
+            path_progress[ctrl_key] = tx_progress
+
+            w = int(words32[pc])
+            tx_op = (w >> 28) & 0xF
+            flow_op = (w >> 13) & 0xF
+            imm = w & 0x3FF
+
+            # Explicit TX_PULL or FLOW_PULL_WAIT consumes 1 word from TX FIFO
+            if tx_op == 0xC or flow_op == 0xB:
+                words += 1
+                tx_progress += tx_w
+                tx_cnt = tx_w
+            elif tx_op in (0x1, 0x3, 0x5):  # TX_TSR / TX_TSR_INV / TX_DIFF_SHIFT
+                if autopull:
+                    if tx_cnt <= 0:
+                        words += 1
+                        tx_cnt = tx_w
+                    tx_cnt -= 1
+                    tx_progress += 1
+                elif tx_cnt > 0:
+                    tx_cnt -= 1
+
+            if words > max_words:
+                max_words = words
+
+            def _seq_next() -> Tuple[int, bool, int]:
+                if rpt_act and pc == rpt_end:
+                    if rpt_rem > 0:
+                        return rpt_start, True, rpt_rem - 1
+                    return pc + 1, False, 0
+                return pc + 1, rpt_act, rpt_rem
+
+            if flow_op == 0xC:  # FLOW_HALT
+                return
+            elif flow_op == 0x1:  # FLOW_JMP
+                pc = imm & 0x7F
+                rpt_act = False
+                rpt_rem = 0
+            elif flow_op == 0x2:  # FLOW_JNZ_X
+                if x_reg != 0:
+                    x_reg = (x_reg - 1) & 0xFFFF
+                    pc = imm & 0x7F
+                    rpt_act = False
+                    rpt_rem = 0
+                else:
+                    pc, rpt_act, rpt_rem = _seq_next()
+            elif flow_op == 0x3:  # FLOW_JNZ_Y
+                if y_reg != 0:
+                    y_reg = (y_reg - 1) & 0xFFFF
+                    pc = imm & 0x7F
+                    rpt_act = False
+                    rpt_rem = 0
+                else:
+                    pc, rpt_act, rpt_rem = _seq_next()
+            elif flow_op in (0x4, 0x5):  # FLOW_JPIN / FLOW_JFLAG
+                tgt = imm & 0x7F
+                nxt_pc, nxt_ra, nxt_rr = _seq_next()
+                _dfs(tgt, x_reg, y_reg, False, 0, 0, 0, tx_cnt, words, tx_progress, dict(path_progress))
+                if unbounded:
+                    return
+                pc, rpt_act, rpt_rem = nxt_pc, nxt_ra, nxt_rr
+            elif flow_op == 0x6:  # FLOW_RPT
+                blen_m1 = (imm >> 7) & 0x7
+                cnt = imm & 0x7F
+                if cnt == 0:
+                    cnt = x_reg & 0x7F
+                rpt_start = pc + 1
+                rpt_end = pc + 1 + blen_m1
+                rpt_rem = (cnt - 1) if cnt > 1 else 0
+                rpt_act = cnt > 0
+                pc = pc + 1
+            elif flow_op == 0x8:  # FLOW_SET_X
+                x_reg = imm
+                pc, rpt_act, rpt_rem = _seq_next()
+            elif flow_op == 0x9:  # FLOW_SET_Y
+                y_reg = imm
+                pc, rpt_act, rpt_rem = _seq_next()
+            else:
+                pc, rpt_act, rpt_rem = _seq_next()
+
+    _dfs(int(start_pc) % n, 0, 0, False, 0, 0, 0, 0, 0, 0, {})
+    return None if unbounded else max_words
+
+
 def analyze_compiled_protocol(
     comp: Any,
     sram3_profile: Optional[Sram3WorkloadProfile] = None,
@@ -1406,6 +1583,7 @@ def analyze_compiled_protocol(
     dma_arb_mode: str = "strict_priority",
     extra_flows: Sequence[ThreadFlowSpec] = (),
     rx_burst_words: Optional[int] = None,
+    tx_burst_words: Optional[int] = None,
 ) -> RtcAdmissionReport:
     """Drop-in RTC admission verifier for any `CompiledProtocol` from `v02/compiler/`.
 
@@ -1413,10 +1591,12 @@ def analyze_compiled_protocol(
       - Exact TDM wheel circular gap jitter `(d_min, d_max)` per thread
       - Per-thread word width `W` from `T_SHIFT` (`[3:0]+1` TX, `[7:4]+1` RX)
       - Per-thread achieved bitrates from `comp.timing_reports` (fallback: `step_clks`)
-      - Autonomous DMA CH0/CH1 configurations from `comp.dmas` (`dir`, `tid`, `sram_sel`, `len`)
+      - ALL autonomous DMA CH0/CH1 descriptors from `comp.dmas` (preserving duplicate claims so
+        same-FIFO ownership conflicts are never masked)
+      - Independent Byte-Engine consumer/producer bindings (never masked by DMA `if/elif`)
       - Hardware CRC0/CRC1 unit claims from `comp.crcs` (`cfg[6]`, `cfg[8:7]`, `cfg[9]`)
-      - Static RX word production count (`_estimate_thread_rx_words`) so unread finite RX bursts
-        `> 4` words and unbounded RX loops with no DMA/BE/Host drainer are rejected soundly
+      - Static RX & TX word production/consumption counts (`_estimate_thread_rx_words` /
+        `_estimate_thread_tx_words`) so unbacked bursts `> 4` words and unbounded loops fail closed
       - Optional Host SPI and Byte-Engine contention overlays from `sram3_profile` or kwargs
     """
     clock_hz = float(getattr(comp, "clock_hz", DEFAULT_CLOCK_HZ))
@@ -1435,8 +1615,8 @@ def analyze_compiled_protocol(
         if hz > 0.0:
             tid_bitrate[tid] = max(tid_bitrate.get(tid, 0.0), hz)
 
-    # Map (tid, dir) -> DMA entry
-    dma_by_key: Dict[Tuple[int, str], Dict[str, Any]] = {}
+    # Map (tid, dir) -> LIST of ALL DMA entries (never overwrite conflicting channels!)
+    dma_by_key: Dict[Tuple[int, str], List[Dict[str, Any]]] = {}
     for dm in dmas:
         ctrl_raw = dm.get("ctrl", 0)
         ctrl = int(ctrl_raw, 0) if isinstance(ctrl_raw, str) else int(ctrl_raw)
@@ -1447,12 +1627,14 @@ def analyze_compiled_protocol(
         d_len = int(dm.get("length", 64))
         if d_len == 0:
             d_len = 512
-        dma_by_key[(d_tid, d_dir)] = {
-            "channel": ch,
-            "sram_sel": d_sram,
-            "length": d_len,
-            "name": str(dm.get("name", f"dma{ch}")),
-        }
+        dma_by_key.setdefault((d_tid, d_dir), []).append(
+            {
+                "channel": ch,
+                "sram_sel": d_sram,
+                "length": d_len,
+                "name": str(dm.get("name", f"dma{ch}")),
+            }
+        )
 
     # Resolve Host SPI & Byte-Engine profiles
     eff_host = (
@@ -1468,7 +1650,7 @@ def analyze_compiled_protocol(
     eff_arb = sram3_profile.dma_arb_mode if sram3_profile is not None else dma_arb_mode
     eff_horizon = sram3_profile.horizon_clks if sram3_profile is not None else horizon_clks
 
-    # Build ThreadFlowSpec list from compiled threads + DMA bindings
+    # Build ThreadFlowSpec list from compiled threads + ALL DMA & BE bindings (no silent masking!)
     flows: List[ThreadFlowSpec] = []
     for tid, tb in sorted(threads.items()):
         d_min, d_max = _wheel_gaps_for_tid(wheel, tid)
@@ -1482,6 +1664,7 @@ def analyze_compiled_protocol(
         words32 = getattr(tb, "words32", ())
         start_pc = int(getattr(tb, "start_pc", 0))
         est_rx_words = _estimate_thread_rx_words(words32, rx_bits, autopush, start_pc=start_pc)
+        est_tx_words = _estimate_thread_tx_words(words32, tx_bits, autopull, start_pc=start_pc)
 
         # Determine bit period in clocks
         if tid in tid_bitrate and tid_bitrate[tid] > 0.0:
@@ -1490,13 +1673,13 @@ def analyze_compiled_protocol(
             # Conservative estimate from thread step_clks
             bit_hz = clock_hz / float(step_clks)
 
-        # Check RX flow (if DMA bound, BE servicing RX, or thread produces RX words)
-        if (tid, "rx") in dma_by_key:
-            dm = dma_by_key[(tid, "rx")]
+        # --- RX flows: emit EVERY active master independently so ownership conflicts are caught ---
+        rx_dmas = dma_by_key.get((tid, "rx"), [])
+        for dm in rx_dmas:
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
-                    name=f"{role}_rx",
+                    name=f"{role}_rx_{dm['name']}",
                     direction="rx",
                     word_bits=rx_bits,
                     bitrate_hz=bit_hz,
@@ -1507,11 +1690,17 @@ def analyze_compiled_protocol(
                     sram_sel=dm["sram_sel"],
                 )
             )
-        elif eff_be.active and eff_be.mode == "fifo_consumer" and eff_be.serviced_tid == tid:
+        be_claims_rx = (
+            eff_be.active
+            and eff_be.mode == "fifo_consumer"
+            and eff_be.serviced_tid == tid
+            and eff_be.serviced_dir == "rx"
+        )
+        if be_claims_rx:
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
-                    name=f"{role}_rx",
+                    name=f"{role}_rx_be",
                     direction="rx",
                     word_bits=rx_bits,
                     bitrate_hz=bit_hz,
@@ -1522,9 +1711,9 @@ def analyze_compiled_protocol(
                     sram_sel=0,
                 )
             )
-        elif est_rx_words is None or est_rx_words > 0:
+        if not rx_dmas and not be_claims_rx and (est_rx_words is None or est_rx_words > 0):
             # Unbound RX producer (autopush or explicit RX_PUSH):
-            # If Host SPI is active, check against Host SPI drain rate; otherwise model exact
+            # If Host SPI is active, check against shared Host SPI drain rate; otherwise model exact
             # no-reader accumulation (admits finite bursts <= 4 words, rejects > 4 or unbounded!).
             eff_total = rx_burst_words if rx_burst_words is not None else est_rx_words
             flows.append(
@@ -1542,13 +1731,13 @@ def analyze_compiled_protocol(
                 )
             )
 
-        # Check TX flow (if DMA bound, BE feeding TX, or autopull enabled)
-        if (tid, "tx") in dma_by_key:
-            dm = dma_by_key[(tid, "tx")]
+        # --- TX flows: emit EVERY active master independently so ownership conflicts are caught ---
+        tx_dmas = dma_by_key.get((tid, "tx"), [])
+        for dm in tx_dmas:
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
-                    name=f"{role}_tx",
+                    name=f"{role}_tx_{dm['name']}",
                     direction="tx",
                     word_bits=tx_bits,
                     bitrate_hz=bit_hz,
@@ -1560,14 +1749,21 @@ def analyze_compiled_protocol(
                     prefill_words=FIFO_SAFE_BACKLOG,
                 )
             )
-        elif eff_be.active and eff_be.mode == "fifo_producer" and eff_be.serviced_tid == tid:
+        be_claims_tx = (
+            eff_be.active
+            and eff_be.mode == "fifo_producer"
+            and eff_be.serviced_tid == tid
+            and eff_be.serviced_dir == "tx"
+        )
+        if be_claims_tx:
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
-                    name=f"{role}_tx",
+                    name=f"{role}_tx_be",
                     direction="tx",
                     word_bits=tx_bits,
                     bitrate_hz=bit_hz,
+                    total_words=tx_burst_words if tx_burst_words is not None else est_tx_words,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
                     service_agent="be",
@@ -1575,7 +1771,10 @@ def analyze_compiled_protocol(
                     prefill_words=FIFO_SAFE_BACKLOG,
                 )
             )
-        elif autopull:
+        if not tx_dmas and not be_claims_tx and (est_tx_words is None or est_tx_words > 0):
+            # Unbound TX consumer: admit finite prefill <= 4 words without feeder;
+            # reject > 4 words or unbounded TX loops unless Host SPI (or explicit tx_burst_words <= 4) backs it.
+            eff_tx_total = tx_burst_words if tx_burst_words is not None else est_tx_words
             flows.append(
                 ThreadFlowSpec(
                     tid=tid,
@@ -1583,10 +1782,10 @@ def analyze_compiled_protocol(
                     direction="tx",
                     word_bits=tx_bits,
                     bitrate_hz=bit_hz,
-                    total_words=FIFO_DEPTH,
+                    total_words=eff_tx_total,
                     wheel_d_min=d_min,
                     wheel_d_max=d_max,
-                    service_agent="prefill_only",
+                    service_agent="host" if eff_host.active else "prefill_only",
                     sram_sel=0,
                     prefill_words=FIFO_DEPTH,
                 )

@@ -1,6 +1,6 @@
 {
   "campaign": "BRAAVOS v0.3.2 Guided Adversarial Compiler Fuzzer + Alive2 Z3 SMT Timed TV + Live RTL",
-  "total_wall_seconds": 141.08,
+  "total_wall_seconds": 74.66,
   "surface1_exact_baud_sweep": {
     "total_programs": 60,
     "compiled_ok": 32,
@@ -148,7 +148,7 @@
       }
     ],
     "rtl_wire_period_selected_count": 12,
-    "static_wall_s": 0.598,
+    "static_wall_s": 0.242,
     "cases": [
       {
         "case_id": "S1A_uart_fd_115200",
@@ -1765,9 +1765,9 @@
     "timed_exact_unsat_threads": 140,
     "sat_threads": 0,
     "z3_k_steps": 24,
-    "total_z3_solve_ms": 320424.67,
-    "max_z3_solve_ms": 10836.81,
-    "wall_s": 83.089,
+    "total_z3_solve_ms": 149709.98,
+    "max_z3_solve_ms": 3796.08,
+    "wall_s": 38.971,
     "by_family": {
       "S2A_at_rate_diamonds": {
         "programs": 18,
@@ -1828,50 +1828,10 @@
   },
   "surface3_live_rtl_30_hardest": {
     "total": 30,
-    "passed": 27,
-    "failed": 3,
+    "passed": 30,
+    "failed": 0,
     "functional_passed": 30,
-    "timing_bugs_caught_live_rtl": [
-      {
-        "case_id": "S2B_130031",
-        "family": "S2B_nested_while_repeat_break",
-        "kind": "live_rtl_pulse_width_mismatch",
-        "declared_pulse_ns": 400,
-        "expected_pulse_clks": 24,
-        "measured_rtl_pulse_clks": [
-          28,
-          28
-        ],
-        "delta_clks": 4
-      },
-      {
-        "case_id": "S2B_130025",
-        "family": "S2B_nested_while_repeat_break",
-        "kind": "live_rtl_pulse_width_mismatch",
-        "declared_pulse_ns": 267,
-        "expected_pulse_clks": 16,
-        "measured_rtl_pulse_clks": [
-          20,
-          20,
-          20,
-          20
-        ],
-        "delta_clks": 4
-      },
-      {
-        "case_id": "S2B_130034",
-        "family": "S2B_nested_while_repeat_break",
-        "kind": "live_rtl_pulse_width_mismatch",
-        "declared_pulse_ns": 267,
-        "expected_pulse_clks": 16,
-        "measured_rtl_pulse_clks": [
-          20,
-          20,
-          20
-        ],
-        "delta_clks": 4
-      }
-    ],
+    "timing_bugs_caught_live_rtl": [],
     "cases": [
       {
         "case_id": "S2A_130018",
@@ -1958,20 +1918,8 @@
           3
         ],
         "functional_passed": true,
-        "timing_passed": false,
-        "passed": false,
-        "timing_bug": {
-          "case_id": "S2B_130031",
-          "family": "S2B_nested_while_repeat_break",
-          "kind": "live_rtl_pulse_width_mismatch",
-          "declared_pulse_ns": 400,
-          "expected_pulse_clks": 24,
-          "measured_rtl_pulse_clks": [
-            28,
-            28
-          ],
-          "delta_clks": 4
-        },
+        "timing_passed": true,
+        "passed": true,
         "timing_notes": [
           "dout:exact_vliw_deltas=[28, 8, 28]"
         ]
@@ -1986,22 +1934,8 @@
           3
         ],
         "functional_passed": true,
-        "timing_passed": false,
-        "passed": false,
-        "timing_bug": {
-          "case_id": "S2B_130025",
-          "family": "S2B_nested_while_repeat_break",
-          "kind": "live_rtl_pulse_width_mismatch",
-          "declared_pulse_ns": 267,
-          "expected_pulse_clks": 16,
-          "measured_rtl_pulse_clks": [
-            20,
-            20,
-            20,
-            20
-          ],
-          "delta_clks": 4
-        },
+        "timing_passed": true,
+        "passed": true,
         "timing_notes": [
           "dout:exact_vliw_deltas=[20, 8, 20, 8, 20, 8]"
         ]
@@ -2049,21 +1983,8 @@
           3
         ],
         "functional_passed": true,
-        "timing_passed": false,
-        "passed": false,
-        "timing_bug": {
-          "case_id": "S2B_130034",
-          "family": "S2B_nested_while_repeat_break",
-          "kind": "live_rtl_pulse_width_mismatch",
-          "declared_pulse_ns": 267,
-          "expected_pulse_clks": 16,
-          "measured_rtl_pulse_clks": [
-            20,
-            20,
-            20
-          ],
-          "delta_clks": 4
-        },
+        "timing_passed": true,
+        "passed": true,
         "timing_notes": [
           "dout:exact_vliw_deltas=[20, 8, 20, 8, 20]"
         ]
@@ -2387,18 +2308,10 @@
   },
   "surface4_L5_to_L8_wheel_mutations": {
     "total_checks": 26,
-    "passed": 25,
-    "failed_or_anomalies": 1,
-    "wall_s": 0.064,
-    "anomalies": [
-      {
-        "case_id": "S4_auto_L7_uart_857k143_round_edge",
-        "passed": false,
-        "bitrate": 857143,
-        "error": "<input>:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 70.00 cycles (857143.0 Hz), but emitted schedule runs at 60 cycles (1000000.0 Hz, error -14.29%)\n                  at_rate bitrate {\n                  ^",
-        "anomaly": "unexpected_TimingError"
-      }
-    ],
+    "passed": 26,
+    "failed_or_anomalies": 0,
+    "wall_s": 0.053,
+    "anomalies": [],
     "checks": [
       {
         "case_id": "S4_L5_div0_override",
@@ -2560,10 +2473,19 @@
       },
       {
         "case_id": "S4_auto_L7_uart_857k143_round_edge",
-        "passed": false,
-        "bitrate": 857143,
-        "error": "<input>:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 70.00 cycles (857143.0 Hz), but emitted schedule runs at 60 cycles (1000000.0 Hz, error -14.29%)\n                  at_rate bitrate {\n                  ^",
-        "anomaly": "unexpected_TimingError"
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2
+        ],
+        "len": 7,
+        "indep_clks": 70,
+        "err_pct": 0.0
       },
       {
         "case_id": "S4_auto_L8_uart_750k_or_L4",

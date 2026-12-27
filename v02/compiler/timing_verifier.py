@@ -371,9 +371,26 @@ def verify_and_finalize_thread(
                 sub, wheel_d, div, d_min=d_min
             )
 
-            # Pad under-budget regions when div == 0 (using `dly` / `nop`, never rounding above target_cycles)
+            eff_two_sided_tol: Optional[float] = strict_rate_tol_pct
+            if tir.decl.oversample is not None:
+                os_tol = 2.0 if eff_two_sided_tol is None else min(eff_two_sided_tol, 2.0)
+                eff_two_sided_tol = os_tol
+            sym_baud_mode = eff_two_sided_tol is not None
+
+            # Pad under-budget regions when div == 0 (using `dly` / `nop`).
+            # Hard-deadline regions never pad above target_cycles; symmetric baud-rate regions
+            # round to the nearest slot multiple if it stays within +/- eff_two_sided_tol%.
             if div == 0 and d_min == d_max and actual_cycles < target_cycles - 0.5 * wheel_d:
-                desired_slots = int(math.floor(target_cycles / wheel_d + 1e-9))
+                if sym_baud_mode:
+                    assert eff_two_sided_tol is not None
+                    near_slots = int(round(target_cycles / wheel_d))
+                    near_clks = float(near_slots * wheel_d)
+                    if abs(near_clks - target_cycles) <= target_cycles * (eff_two_sided_tol / 100.0) + 1e-6:
+                        desired_slots = near_slots
+                    else:
+                        desired_slots = int(math.floor(target_cycles / wheel_d + 1e-9))
+                else:
+                    desired_slots = int(math.floor(target_cycles / wheel_d + 1e-9))
                 actual_slots = actual_cycles // wheel_d
                 rem_slots = desired_slots - actual_slots
                 dly_flush_slots = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
@@ -457,9 +474,10 @@ def verify_and_finalize_thread(
             # Dual-Bound Check 1: Average / nominal worst-case CFG path budget
             overshoot_clks = actual_cycles - target_cycles
             overshoot_pct = (overshoot_clks / target_cycles) * 100.0 if target_cycles > 0 else 0.0
+            max_over_pct = eff_two_sided_tol if eff_two_sided_tol is not None else 2.0
             budget_exceeded = (
-                (div == 0 and overshoot_clks > 1e-6)
-                or (overshoot_clks > 1e-6 and overshoot_pct > 2.0 + 1e-6)
+                (not sym_baud_mode and div == 0 and overshoot_clks > 1e-6)
+                or (overshoot_clks > 1e-6 and overshoot_pct > max_over_pct + 1e-6)
             )
             if budget_exceeded:
                 overshoot_ns = overshoot_clks * clk_ns
@@ -482,8 +500,8 @@ def verify_and_finalize_thread(
             edge_overshoot = edge_max_clks - target_cycles
             edge_overshoot_pct = (edge_overshoot / target_cycles) * 100.0 if target_cycles > 0 else 0.0
             edge_violated = (
-                (div == 0 and edge_overshoot > 1e-6)
-                or (edge_overshoot > 1e-6 and edge_overshoot_pct > 2.0)
+                (not sym_baud_mode and div == 0 and edge_overshoot > 1e-6)
+                or (edge_overshoot > 1e-6 and edge_overshoot_pct > max_over_pct + 1e-6)
             )
             if edge_violated:
                 raise TimingError(
@@ -500,8 +518,8 @@ def verify_and_finalize_thread(
             span_violated = (
                 (d_max > d_min)
                 and (
-                    (div == 0 and span_overshoot > 1e-6)
-                    or (span_overshoot > 1e-6 and span_overshoot_pct > 2.0)
+                    (not sym_baud_mode and div == 0 and span_overshoot > 1e-6)
+                    or (span_overshoot > 1e-6 and span_overshoot_pct > max_over_pct + 1e-6)
                 )
             )
             if span_violated:
@@ -525,10 +543,6 @@ def verify_and_finalize_thread(
 
             # Dual-Bound Check 3: Two-sided exact-rate verification for async/oversampled
             # threads (always +/-2% on oversample) or explicit strict_rate_tol_pct callers.
-            eff_two_sided_tol: Optional[float] = strict_rate_tol_pct
-            if tir.decl.oversample is not None:
-                os_tol = 2.0 if eff_two_sided_tol is None else min(eff_two_sided_tol, 2.0)
-                eff_two_sided_tol = os_tol
             two_sided_ok = abs(err_pct) <= (eff_two_sided_tol if eff_two_sided_tol is not None else 2.0) + 1e-6
             if eff_two_sided_tol is not None and abs(err_pct) > eff_two_sided_tol + 1e-6:
                 raise TimingError(

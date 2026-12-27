@@ -90,6 +90,11 @@ jobs:
           python -m cocotb_tools.check_results results.xml
           make hft_real WAVES=0
           python -m cocotb_tools.check_results results.xml
+          make ouch_itch WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          PYTHONPATH="$PWD/../verif:$PWD/../compiler:$PWD/../sw:$PWD/../spec:$PWD/../../sw:$PWD/../.." \
+            make COCOTB_TEST_MODULES=test_rtc_admission_rtl WAVES=0
+          python -m cocotb_tools.check_results results.xml
           make interop WAVES=0
           python -m cocotb_tools.check_results sim_build/interop_rtl/results.xml
           cd ../compiler
@@ -97,15 +102,17 @@ jobs:
           make WAVES=0
           python -m cocotb_tools.check_results results.xml
 
-      - name: Run Python unit, compiler & physical floorplan/PDN tests
+      - name: Run Python unit, compiler, RTC & physical floorplan/PDN tests
         shell: bash
         run: |
           pytest -v \
             v02/sw/test_v02_asm.py \
             v02/sw/test_rp2350_loader.py \
             v02/compiler/test_compiler_unit.py \
+            v02/compiler/test_rtc_admission.py \
             v02/physical/test_pdn_v02.py \
             v02/physical/test_parse_librelane_summary.py
+          python3 v02/verif/redteam_software_audit.py --skip-smt --out /tmp/ci_redteam_audit.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
 

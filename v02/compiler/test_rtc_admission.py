@@ -320,7 +320,7 @@ def test_crc_mutex_checks():
 @pytest.mark.parametrize(
     "bproto_name,reader_mode",
     [
-        ("eth_10baset_fd.bproto", "host"),
+        ("eth_10baset_fd.bproto", "fd_exceeds_host"),
         ("xbar_dma_bridge.bproto", "self_dma"),
         ("uart_fd.bproto", "host"),
         ("asym_4thr_wheel.bproto", "none"),
@@ -332,11 +332,11 @@ def test_analyze_compiled_protocol_real_examples(bproto_name: str, reader_mode: 
     if not ex_path.exists():
         pytest.skip(f"Example not found: {ex_path}")
     comp = compile_file(str(ex_path))
-    if reader_mode in ("host", "too_fast_for_host"):
-        # Without any DMA, BE, or Host reader attached, an unbounded streaming RX loop MUST be rejected!
+    if reader_mode in ("host", "too_fast_for_host", "fd_exceeds_host"):
+        # Without any DMA, BE, or Host reader attached, an unbounded streaming RX/TX loop MUST be rejected!
         rep_unbacked = RTC.analyze_compiled_protocol(comp)
         assert rep_unbacked.admitted is False, (
-            f"Unbacked streaming RX {bproto_name} must be rejected without a reader:\n{rep_unbacked.format_report()}"
+            f"Unbacked streaming {bproto_name} must be rejected without a reader:\n{rep_unbacked.format_report()}"
         )
         rep_host = RTC.analyze_compiled_protocol(
             comp,
@@ -346,6 +346,16 @@ def test_analyze_compiled_protocol_real_examples(bproto_name: str, reader_mode: 
             # dpll_eth_rx arrives at 1.250 Mw/s > Host SPI 0.938 Mw/s -> MUST reject Host, admit finite <=4w burst!
             assert rep_host.admitted is False, rep_host.format_report()
             rep = RTC.analyze_compiled_protocol(comp, rx_burst_words=4)
+        elif reader_mode == "fd_exceeds_host":
+            # Full-duplex 10BASE-T TX+RX = 0.625+0.625 = 1.250 Mw/s > shared Host SPI 0.938 Mw/s -> REJECT!
+            assert rep_host.admitted is False, rep_host.format_report()
+            # With finite 4w TX burst + Host draining RX (0.625 <= 0.938 Mw/s) -> ADMIT!
+            rep = RTC.analyze_compiled_protocol(
+                comp,
+                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+                tx_burst_words=4,
+                rx_burst_words=4,
+            )
         else:
             rep = rep_host
     else:
@@ -364,13 +374,150 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     if not ex_path.exists():
         pytest.skip(f"Example not found: {ex_path}")
     comp = compile_file(str(ex_path))
-    rep = RTC.analyze_compiled_protocol(
+    # Shared Host SPI alone (0.938 Mw/s) cannot sustain 1.250 Mw/s full-duplex 10BASE-T TX+RX
+    rep_fd_host = RTC.analyze_compiled_protocol(
         comp,
         host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
     )
-    assert rep.admitted is True
-    assert rep.crc_mutex.units_used == 2
-    assert rep.crc_mutex.admitted is True
+    assert rep_fd_host.admitted is False
+    assert rep_fd_host.crc_mutex.units_used == 2
+    assert rep_fd_host.crc_mutex.admitted is True
+
+    # Adding DMA0 on T1 RX (sram3) frees Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
+    import copy
+    comp_dma = copy.deepcopy(comp)
+    comp_dma.dmas = [
+        {"channel": 0, "name": "eth_rx_dma", "ctrl": (1 << 0) | (1 << 2) | (1 << 3), "base": 0, "length": 64}
+    ]
+    rep_dma_host = RTC.analyze_compiled_protocol(
+        comp_dma,
+        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+    )
+    assert rep_dma_host.admitted is True, rep_dma_host.format_report()
+    assert rep_dma_host.crc_mutex.units_used == 2
+    assert rep_dma_host.crc_mutex.admitted is True
+
+
+def test_extractor_preserves_dma_and_be_ownership_conflicts():
+    """End-to-end ownership check: ir.py rejects duplicate DMA on same FIFO, and analyze_compiled_protocol
+    also catches both duplicate DMA descriptors (e.g. hand-built JSON) and DMA + BE on the same FIFO."""
+    import copy
+    from v02.compiler import compile_protocol
+    from v02.compiler.errors import ResourceError
+
+    # 1. Compile-time ResourceError when two DMA declarations claim the same (tid, dir) FIFO
+    dup_dma_src = """
+    protocol DupDmaOwn {
+        clock 60 MHz;
+        pins { rx: uio[0] input; }
+        thread t [mode=rx, bits=1, order=lsb, autopush=true, div=31] {
+            repeat 8 { shift_in rx; }
+            halt;
+        }
+        dma a [ch=0] { thread = t; dir = rx_to_sram; sram = be; base = 0; len = 4; trigger = immediate; }
+        dma b [ch=1] { thread = t; dir = rx_to_sram; sram = la; base = 0; len = 4; trigger = immediate; }
+    }
+    """
+    with pytest.raises(ResourceError, match="exclusive FIFO ownership"):
+        compile_protocol(dup_dma_src, wheel_override=[0, 1, 2, 3])
+
+    # 2. Extractor-level defense-in-depth: even on a manually crafted CompiledProtocol with 2 DMAs
+    #    on the same (tid, dir), analyze_compiled_protocol must preserve BOTH and reject!
+    one_dma_src = """
+    protocol OneDmaOwn {
+        clock 60 MHz;
+        pins { rx: uio[0] input; }
+        thread t [mode=rx, bits=1, order=lsb, autopush=true, div=31] {
+            repeat 8 { shift_in rx; }
+            halt;
+        }
+        dma a [ch=0] { thread = t; dir = rx_to_sram; sram = be; base = 0; len = 4; trigger = immediate; }
+    }
+    """
+    comp_ok = compile_protocol(one_dma_src, wheel_override=[0, 1, 2, 3])
+    assert RTC.analyze_compiled_protocol(comp_ok).admitted is True
+
+    comp_dup = copy.deepcopy(comp_ok)
+    comp_dup.dmas.append(
+        {"channel": 1, "name": "b", "ctrl": 0x0025, "base": 0, "length": 4}
+    )
+    rep_dup = RTC.analyze_compiled_protocol(comp_dup)
+    assert rep_dup.admitted is False, rep_dup.format_report()
+    assert any("FIFO ownership conflict" in v for v in rep_dup.violations)
+
+    # 3. Extractor-level DMA + ByteEngine consumer conflict on the same T0 RX FIFO must NOT be masked!
+    rep_dma_be = RTC.analyze_compiled_protocol(
+        comp_ok,
+        be_profile=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=35),
+    )
+    assert rep_dma_be.admitted is False, rep_dma_be.format_report()
+    assert any("FIFO ownership conflict" in v for v in rep_dma_be.violations)
+
+
+def test_horizon_truncation_fails_closed():
+    """A tiny horizon H=3 or H=4 must never falsely admit an accumulating 32-word no-service burst."""
+    for H in (3, 4, 5, 32, 256):
+        prof = RTC.Sram3WorkloadProfile(
+            name=f"trunc_32w_H{H}",
+            horizon_clks=H,
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="t0_rx", direction="rx",
+                    word_bits=1, word_period_clks=1.0, total_words=32,
+                    wheel_d_min=1, wheel_d_max=1, service_agent="none", sram_sel=0,
+                ),
+            ),
+        )
+        rep = RTC.evaluate_rtc_admission(prof)
+        assert rep.admitted is False, f"32w unread burst must reject at H={H}:\n{rep.format_report()}"
+
+    # Positive control: 4-word unread burst fits completely within H=4 -> ADMITTED!
+    prof_4w = RTC.Sram3WorkloadProfile(
+        name="fit_4w_H4",
+        horizon_clks=4,
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="t0_rx", direction="rx",
+                word_bits=1, word_period_clks=1.0, total_words=4,
+                wheel_d_min=1, wheel_d_max=1, service_agent="none", sram_sel=0,
+            ),
+        ),
+    )
+    assert RTC.evaluate_rtc_admission(prof_4w).admitted is True
+
+
+def test_analyze_compiled_protocol_no_feeder_tx_burst_cliff():
+    """Finite unbacked TX bursts admit <=4 words (prefill) and reject >4 words (5, 32) without hardcoding 4."""
+    from v02.compiler import compile_protocol
+
+    for n_words, expect_admit in ((3, True), (4, True), (5, False), (32, False)):
+        src = f"""
+        protocol FiniteUnbackedTx{n_words} {{
+            clock 60 MHz;
+            pins {{ dout: uio[0] push_pull init=0; }}
+            thread tx_only [mode=tx, bits=8, order=msb, autopull=true] {{
+                repeat {n_words} {{
+                    repeat 8 {{ shift_out dout; }}
+                }}
+                halt;
+            }}
+        }}
+        """
+        comp = compile_protocol(src)
+        rep = RTC.analyze_compiled_protocol(comp)
+        assert rep.admitted is expect_admit, (
+            f"Unbacked {n_words}-word TX expected admitted={expect_admit}, got {rep.admitted}:\n{rep.format_report()}"
+        )
+        assert rep.flows[0].b_max == n_words
+
+
+def test_uart_857143_rounding_boundary_smooth():
+    """Symmetric strict_rate_tol_pct=2.0 must not have an artificial rounding cliff at 857,143 Hz (69.999988 clks)."""
+    ex_path = _DEFAULT_REPO / "v02" / "compiler" / "examples" / "uart_fd.bproto"
+    for baud in (857140, 857141, 857142, 857143, 857144, 857145, 1_200_000, 1_500_000):
+        comp = compile_file(str(ex_path), bitrate_override=baud, strict_rate_tol_pct=2.0)
+        for tr in comp.timing_reports:
+            assert abs(tr.error_pct) <= 2.0 + 1e-6, f"baud={baud} exceeded 2%: {tr}"
 
 
 def test_split_bank_shared_ext2_dma_port_bound():
