@@ -1111,6 +1111,25 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     if not crc_report.admitted:
         violations.extend(crc_report.conflicts)
 
+    # 6b. Per-FIFO (tid, direction) exclusive-ownership contract check:
+    # `braavos_v02_barrel_core.v` muxes Host/BE CSR TX push / RX pop with DMA TX push / RX pop
+    # onto a single `eff_tx_push` / `eff_rx_pop` port per thread, so concurrent active agents
+    # (e.g. Host SPI + DMA, or DMA0 + DMA1) must never share the same `(tid, direction)` FIFO.
+    fifo_owners: Dict[Tuple[int, str], List[ThreadFlowSpec]] = {}
+    for fl in profile.flows:
+        if fl.service_agent in ("none", "prefill_only"):
+            continue
+        fifo_owners.setdefault((fl.tid, fl.direction), []).append(fl)
+    fifo_ownership_ok = True
+    for (tid, direction), owners in sorted(fifo_owners.items()):
+        if len(owners) > 1:
+            agents = ", ".join(f"{o.service_agent}('{o.name}')" for o in owners)
+            fifo_ownership_ok = False
+            violations.append(
+                f"FIFO ownership conflict on T{tid} {direction.upper()}: concurrent active masters "
+                f"[{agents}] violate exclusive (tid, dir) FIFO ownership contract"
+            )
+
     # 7. Compute active-window SRAM #3 bus utilization across all 4 masters
     def _eff_rate(c: DiscreteCurve) -> float:
         if c.asymptotic_rate > 0.0:
@@ -1147,6 +1166,7 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     overall_admitted = (len(violations) == 0)
     naive_admitted = (
         crc_report.admitted
+        and fifo_ownership_ok
         and all((f.stable and f.b_max <= f.naive_threshold) for f in flow_results)
     )
 

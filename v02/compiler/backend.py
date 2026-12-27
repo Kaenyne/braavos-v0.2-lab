@@ -539,7 +539,11 @@ def compile_protocol(
     pir: ProtocolIR = lower_protocol(ast, frontend_syn, pins, thread_ids, source)
 
     # Pass 2: Solve optimal TDM schedule wheel & per-thread dividers
-    wheel_sol: WheelSolution = solve_tdm_wheel(pir, wheel_override=wheel_override)
+    wheel_sol: WheelSolution = solve_tdm_wheel(
+        pir,
+        wheel_override=wheel_override,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+    )
 
     # Pass 3: DAG VLIW bundle packing + duration lowering + RPT vs X/Y repeat lowering
     scheduled: Dict[int, ScheduledThread] = {}

@@ -61,6 +61,7 @@ class VliwBundle:
     no_fold_prev: bool = False                   # True if bundle is a counted delay/pulse step that must not fold into prev
     rate_regions: Tuple[int, ...] = ()           # Active enclosing `at_rate` region IDs
     in_rpt_body: bool = False                    # True if bundle belongs to a hardware FLOW_RPT body
+    branch_slot_absorbed: bool = False           # One-shot guard for timed-pulse trailing branch dly-=1 (BUG-W13C-01)
     loc: Optional[SourceLoc] = None
 
     def is_slot_free(self, slot: str) -> bool:
@@ -205,10 +206,14 @@ def _is_comb_forwarded(u: MicroOp, v: MicroOp) -> bool:
     return False
 
 
-def build_dep_graph(ops: List[MicroOp]) -> DepGraph:
+def build_dep_graph(
+    ops: List[MicroOp],
+    prior_driven_lanes: Optional[Set[int]] = None,
+) -> DepGraph:
     """Construct the exact hardware dependence DAG for a straight-line MicroOp block."""
     n = len(ops)
     uid_to_idx = {op.uid: i for i, op in enumerate(ops)}
+    prior_lanes = prior_driven_lanes or set()
     edges: List[DepEdge] = []
     pinned: Dict[int, int] = {}
 
@@ -287,11 +292,10 @@ def build_dep_graph(ops: List[MicroOp]) -> DepGraph:
                 # OE change on lane k followed by drive/shift on lane k:
                 # - Disabling OE followed by drive must wait 1 cycle so Hi-Z takes effect first.
                 # - Enabling OE followed by drive uses hardware OE->TX comb forwarding (lat=0),
-                #   EXCEPT when an earlier PIN_OUT:k write preceded OE_DRV (BUG-8E-06: staging a
-                #   value while Hi-Z, then enabling OE must expose the staged level for 1 cycle
-                #   before a subsequent PIN_OUT:k overwrites it!).
+                #   EXCEPT when an earlier PIN_OUT:k write (in this block OR an earlier block)
+                #   staged a value while Hi-Z (BUG-8E-06 / BUG-W13C-02).
                 shared_lanes = ui_oe_lanes & vj_out_lanes
-                has_prior_pin_out = any(
+                has_prior_pin_out = bool(shared_lanes & prior_lanes) or any(
                     bool(_pin_lanes_in(ops[m].writes, "PIN_OUT:") & shared_lanes)
                     for m in range(i)
                 )
@@ -324,12 +328,15 @@ def build_dep_graph(ops: List[MicroOp]) -> DepGraph:
     return DepGraph(ops=ops, edges=edges, pinned_groups=pinned)
 
 
-def pack_block_dag(ops: List[MicroOp]) -> Tuple[List[VliwBundle], DepGraph]:
+def pack_block_dag(
+    ops: List[MicroOp],
+    prior_driven_lanes: Optional[Set[int]] = None,
+) -> Tuple[List[VliwBundle], DepGraph]:
     """Pack a straight-line list of `MicroOp`s into minimal conflict-free `VliwBundle`s using its DAG."""
     if not ops:
         return [], DepGraph(ops=[], edges=[], pinned_groups={})
 
-    dag = build_dep_graph(ops)
+    dag = build_dep_graph(ops, prior_driven_lanes=prior_driven_lanes)
     n = len(ops)
     preds: List[List[Tuple[int, int]]] = [[] for _ in range(n)]
     for e in dag.edges:
@@ -976,6 +983,7 @@ def _generate_synthesized_wheel_candidates(
 def solve_tdm_wheel(
     pir: ProtocolIR,
     wheel_override: Optional[List[int]] = None,
+    strict_rate_tol_pct: Optional[float] = None,
 ) -> WheelSolution:
     """Automatically solve for optimal TDM schedule wheel (L <= 8) and per-thread `T_DIV`."""
     clock_hz = pir.ast.clock_hz
@@ -1171,6 +1179,8 @@ def solve_tdm_wheel(
                 if d_max > d_min and (divs[tid] + 1) % len(gaps) != 0:
                     # Non-constant per-step cycle duration on a jittered wheel
                     step_infeasible += 1
+                if abs(eff_sc - target_step) > target_step * 0.02 + 1e-6:
+                    rate_err_gt_2pct += 1
                 total_err_ns += abs(eff_sc - target_step) * (1e9 / clock_hz)
 
             # Score timing accuracy & feasibility on this wheel (including d_min flush and d_max edge bound)
@@ -1235,6 +1245,8 @@ def solve_tdm_wheel(
                         err_clks = abs(worst_span - target_clks)
                     if err_clks > target_clks * 0.02 + 1e-6:
                         rate_err_gt_2pct += 1
+                    if strict_rate_tol_pct is not None and err_clks > target_clks * (strict_rate_tol_pct / 100.0) + 1e-6:
+                        infeasible += 1
                     total_err_ns += err_clks * (1e9 / clock_hz)
 
             for dur_ns in exp_durs:
@@ -1244,23 +1256,26 @@ def solve_tdm_wheel(
                 total_err_ns += abs(q_clks - dur_clks) * (1e9 / clock_hz)
 
         # Rank: hard feasibility first, then wheel tier:
-        #   0 = canonical symmetric zero-bubble uniform (all active threads equal d_min==d_max>=3, e.g. [0,1,2,3]/[0,1,2])
-        #   1 = asymmetric zero-bubble zero-jitter (d_min>=3, jitter=0, e.g. [0,2,3,1,2,3], or accurate L=5..8 padded)
-        #   2 = fast/asymmetric d_min>=2
-        #   3 = turbo d_min==1 (or coarse L>4 idle-padded wheels with >2% rate error)
+        #   0 = canonical symmetric zero-bubble uniform (d_min==d_max>=3, L<=4, accurate <=2%)
+        #   1 = exact zero-bubble zero-jitter (d_min>=3, jitter=0, accurate <=2%, e.g. L=5..8 exact)
+        #   2 = canonical symmetric zero-bubble uniform with >2% quantization (still beats jittered/bubble wheels!)
+        #   3 = fast/asymmetric d_min>=2 (excluding coarse L>4 idle-padded)
+        #   4 = turbo d_min==1 (or coarse L>4 idle-padded wheels with >2% rate error)
         # then soft step_rate quantization overshoot, timing error (quantized to 1e-6 ns), and preference penalty.
         min_dm_all = min(d_mins.values())
         max_jit_all = max(d_maxs[t] - d_mins[t] for t in active_tids)
         all_equal_spacing = len(set(d_maxs.values())) == 1
         is_idle_padded = len(wheel) > 4 and any(t not in active_tids for t in wheel)
-        if min_dm_all >= 3 and max_jit_all == 0 and all_equal_spacing and len(wheel) <= 4:
+        if min_dm_all >= 3 and max_jit_all == 0 and all_equal_spacing and len(wheel) <= 4 and rate_err_gt_2pct == 0:
             wheel_tier = 0
-        elif min_dm_all >= 3 and max_jit_all == 0 and not (is_idle_padded and rate_err_gt_2pct > 0):
+        elif min_dm_all >= 3 and max_jit_all == 0 and rate_err_gt_2pct == 0:
             wheel_tier = 1
-        elif min_dm_all >= 2 and not (is_idle_padded and rate_err_gt_2pct > 0):
+        elif min_dm_all >= 3 and max_jit_all == 0 and all_equal_spacing and len(wheel) <= 4:
             wheel_tier = 2
-        else:
+        elif min_dm_all >= 2 and not (is_idle_padded and rate_err_gt_2pct > 0):
             wheel_tier = 3
+        else:
+            wheel_tier = 4
         key = (infeasible, wheel_tier, step_infeasible, round(total_err_ns, 6), pref_pen)
         rationale = (
             f"wheel={wheel} selected (infeasible={infeasible}, "
@@ -1396,6 +1411,7 @@ def _expand_timed_bundle(
     bit_clks: Optional[float],
     free_regs: List[str],
     lbl_gen,
+    d_min: int = 3,
 ) -> Tuple[List[ScheduledItem], bool]:
     """Expand a `DELAY` or timed `pulse`/`shift_out ... for dur` bundle into exact hardware bundles.
 
@@ -1404,6 +1420,19 @@ def _expand_timed_bundle(
     assert b.duration is not None
     step_clks = wheel_d * (1 + div)
     target_clks = _resolve_duration_clks(b.duration, clock_hz, wheel_d, step_clks, bit_clks)
+    dly_flush_slots = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
+
+    def _emit_flush_aware_slots(rem_slots: int, *, hold_tx: str = "TX_NOP", hold_ss: str = "SS_NONE", is_pure: bool = False) -> List[ScheduledItem]:
+        seq: List[ScheduledItem] = []
+        while rem_slots > 0:
+            if rem_slots <= 1 + dly_flush_slots:
+                seq.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=0, is_pure_delay=is_pure, loc=b.loc)))
+                rem_slots -= 1
+            else:
+                dv = min(7, rem_slots - 1 - dly_flush_slots)
+                seq.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=dv, is_pure_delay=is_pure, loc=b.loc)))
+                rem_slots -= 1 + dv + dly_flush_slots
+        return seq
 
     # Pure `delay <dur>`
     if b.is_pure_delay:
@@ -1411,36 +1440,32 @@ def _expand_timed_bundle(
             slots = max(0, int(round(target_clks / wheel_d)))
             if slots == 0:
                 return [], False
-            # Fold into preceding bundle's `dly` field if 1..7 slots and safe!
+            # Fold into preceding bundle's `dly` field if safe (honoring d_min < 3 ex_dly_flush, BUG-W13C-06)
             if (
                 prev_bundle is not None
-                and prev_bundle.dly + slots <= 7
                 and not prev_bundle.is_branch()
                 and not prev_bundle.is_wait()
             ):
-                prev_bundle.dly += slots
-                return [], True
+                if prev_bundle.dly == 0:
+                    add_dly = slots - dly_flush_slots
+                    if 1 <= add_dly <= 7:
+                        prev_bundle.dly += add_dly
+                        return [], True
+                elif prev_bundle.dly + slots <= 7:
+                    prev_bundle.dly += slots
+                    return [], True
             if slots <= 24:
-                out: List[ScheduledItem] = []
-                rem = slots
-                while rem > 0:
-                    take = min(rem, 8)
-                    out.append(
-                        ScheduledItem("bundle", bundle=VliwBundle(dly=take - 1, is_pure_delay=True, loc=b.loc))
-                    )
-                    rem -= take
-                return out, False
+                return _emit_flush_aware_slots(slots, is_pure=True), False
             # Large delay on div=0: 8-slot (`dly=7`) countdown loop + remainder (BUG-9A-03: never clobber live X/Y!)
             if not free_regs:
                 raise ResourceError("no free counter register (X/Y) available for long delay", b.loc)
             reg = free_regs[0]
-            iters = slots // 8
-            rem = slots % 8
+            slot_per_iter = 8 + dly_flush_slots
+            iters = slots // slot_per_iter
+            rem = slots % slot_per_iter
             out = _make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
             if rem > 0:
-                out.append(
-                    ScheduledItem("bundle", bundle=VliwBundle(dly=rem - 1, is_pure_delay=True, loc=b.loc))
-                )
+                out.extend(_emit_flush_aware_slots(rem, is_pure=True))
             return out, False
         else:
             steps = max(0, int(round(target_clks / step_clks)))
@@ -1462,52 +1487,63 @@ def _expand_timed_bundle(
 
     if div == 0:
         slots = max(1, int(round(target_clks / wheel_d)))
-        if slots <= 8:
+        max_single = 8 + dly_flush_slots
+        if slots == 1:
             nb = VliwBundle(
                 tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc,
-                flow=b.flow, dly=slots - 1, imm=b.imm, imm_hi=b.imm_hi,
+                flow=b.flow, dly=0, imm=b.imm, imm_hi=b.imm_hi,
+                ops=list(b.ops), loc=b.loc,
+            )
+            return [ScheduledItem("bundle", bundle=nb)], False
+        if slots <= max_single and slots > 1 + dly_flush_slots:
+            nb = VliwBundle(
+                tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc,
+                flow=b.flow, dly=slots - 1 - dly_flush_slots, imm=b.imm, imm_hi=b.imm_hi,
                 ops=list(b.ops), loc=b.loc,
             )
             return [ScheduledItem("bundle", bundle=nb)], False
         if slots <= 24:
+            if slots <= 1 + dly_flush_slots:
+                first_dly = 0
+                first_used = 1
+            else:
+                first_dly = min(7, slots - 1 - dly_flush_slots)
+                first_used = 1 + first_dly + dly_flush_slots
             out = [
                 ScheduledItem(
                     "bundle",
                     bundle=VliwBundle(
                         tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc,
-                        flow=b.flow, dly=7, imm=b.imm, imm_hi=b.imm_hi,
+                        flow=b.flow, dly=first_dly, imm=b.imm, imm_hi=b.imm_hi,
                         ops=list(b.ops), loc=b.loc,
                     ),
                 )
             ]
-            rem = slots - 8
-            while rem > 0:
-                take = min(rem, 8)
-                out.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=take - 1, loc=b.loc)))
-                rem -= take
+            out.extend(_emit_flush_aware_slots(slots - first_used, hold_tx=hold_tx, hold_ss=hold_ss))
             return out, False
         # Large timed pulse (> 24 slots, e.g. WS2812B 55.2 us reset): 8-slot loop!
         if not free_regs:
             raise ResourceError("no free counter register (X/Y) available for long pulse", b.loc)
         reg = free_regs[0]
+        slot_per_iter = 8 + dly_flush_slots
         if is_shift:
-            # Shift once (8 slots), then hold remainder
+            # Shift once (8 + flush slots), then hold remainder
             out = [ScheduledItem("bundle", bundle=VliwBundle(tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc, dly=7, ops=list(b.ops), loc=b.loc))]
-            rem_slots = slots - 8
-            iters = rem_slots // 8
-            rem = rem_slots % 8
+            rem_slots = slots - slot_per_iter
+            iters = rem_slots // slot_per_iter
+            rem = rem_slots % slot_per_iter
             if iters >= 2:
                 out.extend(_make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc))
             elif iters == 1:
                 out.append(ScheduledItem("bundle", bundle=VliwBundle(dly=7, loc=b.loc)))
             if rem > 0:
-                out.append(ScheduledItem("bundle", bundle=VliwBundle(dly=rem - 1, loc=b.loc)))
+                out.extend(_emit_flush_aware_slots(rem))
             return out, False
-        iters = slots // 8
-        rem = slots % 8
+        iters = slots // slot_per_iter
+        rem = slots % slot_per_iter
         out = _make_counter_delay(iters, reg, lbl_gen, hold_tx=hold_tx, hold_ss=hold_ss, dly_per_iter=7, loc=b.loc)
         if rem > 0:
-            out.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=rem - 1, loc=b.loc)))
+            out.extend(_emit_flush_aware_slots(rem, hold_tx=hold_tx, hold_ss=hold_ss))
         return out, False
     else:
         steps = max(1, int(round(target_clks / step_clks)))
@@ -1744,6 +1780,7 @@ def _peephole_merge_adjacent(
     div: int = 0,
     wheel_d: int = 4,
     allow_cross_slot: bool = False,
+    d_min: Optional[int] = None,
 ) -> List[ScheduledItem]:
     """Merge safe adjacent bundles created across duration/repeat/control-flow boundaries.
 
@@ -1802,14 +1839,16 @@ def _peephole_merge_adjacent(
                     )
                     if (
                         div == 0
-                        and wheel_d >= 3
+                        and (wheel_d if d_min is None else d_min) >= 3
                         and cur.bundle.flow == "FLOW_NEXT"
                         and cur.bundle.dly >= 1
+                        and not cur.bundle.branch_slot_absorbed
                         and is_timed_pulse
                         and _is_pure_trailing_branch(nxt.bundle)
                         and nxt.bundle.is_branch()
                     ):
                         cur.bundle.dly -= 1
+                        cur.bundle.branch_slot_absorbed = True
                         out.append(cur)
                         out.append(nxt)
                         i += 2
@@ -1827,6 +1866,7 @@ def _peephole_optimize_items(
     div: int,
     wheel_d: int,
     preserve_cycle_timing: bool = False,
+    d_min: Optional[int] = None,
 ) -> List[ScheduledItem]:
     """4-stage cross-bundle peephole optimizer preserving exact cycle & semantic behavior.
 
@@ -1944,6 +1984,7 @@ def _peephole_optimize_items(
             div=div,
             wheel_d=wheel_d,
             allow_cross_slot=(not preserve_cycle_timing),
+            d_min=d_min,
         )
         if len(cur_items) == prev_len:
             break
@@ -1995,6 +2036,14 @@ def schedule_thread(
         return f"__t{tid}_{prefix}_{lbl_counter[0]}"
 
     stats = {"rpt": 0, "reg": 0, "edges": 0}
+    # Lanes that have been explicitly driven (or initialized non-hiz) in earlier basic blocks
+    # so cross-block `tristate ... ; <block boundary> ; enable_oe k; drive k=v;` enforces lat=1
+    # while `init=hiz` blocks like `eth_10baset_fd.bproto` keep lat=0 (BUG-W13C-02).
+    prior_driven_lanes: Set[int] = {
+        lane
+        for lane, p in tir.lanes.lane_to_pin.items()
+        if lane in tir.lanes.output_lanes and p.init in ("0", "1")
+    }
 
     def _get_last_bundle(items: List[ScheduledItem]) -> Optional[VliwBundle]:
         for it in reversed(items):
@@ -2022,7 +2071,9 @@ def schedule_thread(
                 )
 
             elif isinstance(nd, OpBlockNode):
-                packed, dag = pack_block_dag(nd.ops)
+                packed, dag = pack_block_dag(nd.ops, prior_driven_lanes=prior_driven_lanes)
+                for mop in nd.ops:
+                    prior_driven_lanes.update(_pin_lanes_in(mop.writes, "PIN_OUT:"))
                 stats["edges"] += len(dag.edges)
                 free_regs = [r for r in ("X", "Y") if r not in live_regs]
 
@@ -2030,7 +2081,7 @@ def schedule_thread(
                     if b.duration is not None:
                         prev_b = _get_last_bundle(out)
                         expanded, folded = _expand_timed_bundle(
-                            b, prev_b, clock_hz, wheel_d, div, bit_clks, free_regs, lbl_gen
+                            b, prev_b, clock_hz, wheel_d, div, bit_clks, free_regs, lbl_gen, d_min=d_min
                         )
                         if not folded:
                             out.extend(expanded)
@@ -2074,9 +2125,10 @@ def schedule_thread(
                     stats["rpt"] += 1
                     continue
 
-                # Check if inner body requires a rate-padding loop (e.g. uart_rx `at_rate` with div > 0)
+                # Check if inner body requires a rate-padding loop or 1-2 NOP steps (e.g. uart_rx / oversample=4 with div > 0)
                 needs_rate_pad_loop = False
                 rate_pad_steps = 0
+                small_div_pad_nops = 0
                 if nd.rate_region_id is not None:
                     rinfo = tir.rate_regions[nd.rate_region_id]
                     target_clks = _rate_target_clks(rinfo.rate_qty)
@@ -2090,6 +2142,9 @@ def schedule_thread(
                         if target_steps - dry_b >= 3:
                             needs_rate_pad_loop = True
                             rate_pad_steps = target_steps
+                        elif target_steps - dry_b >= 1:
+                            # BUG-W13C-05: 1-2 step gap on div>0 needs direct NOP padding
+                            small_div_pad_nops = target_steps - dry_b
 
                 def _has_dynamic_repeat(sub_nodes: List[IRNode]) -> bool:
                     for sn in sub_nodes:
@@ -2113,12 +2168,25 @@ def schedule_thread(
                 if can_try_rpt:
                     saved_stats = dict(stats)
                     cand_body = _schedule_nodes(nd.body, live_regs, in_rpt_ancestor=True)
-                    cand_body = _peephole_merge_adjacent(cand_body, div=div, wheel_d=wheel_d)
+                    cand_body = _peephole_merge_adjacent(cand_body, div=div, wheel_d=wheel_d, d_min=d_min)
                     b_cnt = _items_bundle_count(cand_body)
                     if 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
-                        # Also check if div == 0 rate padding fits inside <=8 branch-free bundles
+                        # Also check if div == 0 or small div > 0 rate padding fits inside <=8 branch-free bundles
                         rpt_pad_fits = True
-                        if nd.rate_region_id is not None and div == 0:
+                        if nd.rate_region_id is not None and small_div_pad_nops > 0:
+                            if b_cnt + small_div_pad_nops <= 8:
+                                insert_pos = len(cand_body)
+                                for k in range(len(cand_body) - 1, -1, -1):
+                                    if cand_body[k].kind == "rate_end":
+                                        insert_pos = k
+                                        break
+                                for _ in range(small_div_pad_nops):
+                                    cand_body.insert(insert_pos, ScheduledItem("bundle", bundle=VliwBundle(loc=nd.loc)))
+                                    insert_pos += 1
+                                b_cnt = _items_bundle_count(cand_body)
+                            else:
+                                rpt_pad_fits = False
+                        elif nd.rate_region_id is not None and div == 0:
                             rinfo = tir.rate_regions[nd.rate_region_id]
                             t_clks = _rate_target_clks(rinfo.rate_qty)
                             dly_flush_slots = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
@@ -2127,7 +2195,13 @@ def schedule_thread(
                                 for it in cand_body
                                 if it.kind == "bundle" and it.bundle
                             )
-                            tgt_slots = int(math.floor(t_clks / wheel_d + 1e-9))
+                            if d_min == d_max:
+                                tgt_slots = int(math.floor(t_clks / wheel_d + 1e-9))
+                            else:
+                                # BUG-W13C-04: exact circular worst-case slot count on non-uniform wheels
+                                tgt_slots = cur_slots
+                                while _worst_slots_cycles_local(wheel_gaps, tgt_slots + 1) <= t_clks + 1e-6:
+                                    tgt_slots += 1
                             rem_slots = tgt_slots - cur_slots
                             if rem_slots > 0:
                                 # Plan flush-aware padding bundles (honoring d_min < 3 ex_dly_flush, BUG-8E-03)
@@ -2246,6 +2320,17 @@ def schedule_thread(
                                 for offset, pit in enumerate(pad_seq):
                                     body_items.insert(insert_pos + offset, pit)
 
+                    elif small_div_pad_nops >= 2:
+                        # X/Y loop jnz_reg already consumes 1 step; add remaining NOP(s) before rate_end
+                        insert_pos = len(body_items)
+                        for k in range(len(body_items) - 1, -1, -1):
+                            if body_items[k].kind == "rate_end":
+                                insert_pos = k
+                                break
+                        for _ in range(small_div_pad_nops - 1):
+                            body_items.insert(insert_pos, ScheduledItem("bundle", bundle=VliwBundle(loc=nd.loc)))
+                            insert_pos += 1
+
                     # Emit `set_reg (count - 1)` — pack into preceding bundle if FLOW free & not a delay/branch
                     prev_b = _get_last_bundle(out)
                     if prev_b is not None and prev_b.flow == "FLOW_NEXT" and prev_b.dly == 0 and not prev_b.is_pure_delay:
@@ -2288,6 +2373,7 @@ def schedule_thread(
         div=div,
         wheel_d=wheel_d,
         preserve_cycle_timing=preserve_cycle_timing,
+        d_min=d_min,
     )
     after_cnt = _items_bundle_count(merged_items)
 

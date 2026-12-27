@@ -381,3 +381,38 @@ def test_all_four_showcase_workloads_admitted():
         if key == "eth_10baset_fd_dma0_rx":
             assert rep.crc_mutex.units_used == 2
             assert rep.crc_mutex.admitted is True
+
+
+def test_fifo_exclusive_ownership_mutex_rejects_same_fifo_overlap():
+    """Concurrent active masters (e.g. Host SPI + DMA0) on the same (tid, dir) FIFO must be rejected statically."""
+    for direction in ("tx", "rx"):
+        prof = RTC.Sram3WorkloadProfile(
+            name=f"fifo_conflict_{direction}",
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name=f"dma0_{direction}", direction=direction,
+                    word_period_clks=64.0, service_agent="dma0", sram_sel=0,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=0, name=f"host_{direction}", direction=direction,
+                    word_period_clks=64.0, service_agent="host", sram_sel=0,
+                ),
+            ),
+            horizon_clks=256,
+        )
+        rep = RTC.evaluate_rtc_admission(prof)
+        assert rep.admitted is False
+        assert any("FIFO ownership conflict" in v for v in rep.violations)
+
+    # Disjoint FIFOs (T0 TX via DMA0, T0 RX via Host) remain cleanly admitted
+    prof_ok = RTC.Sram3WorkloadProfile(
+        name="fifo_disjoint_ok",
+        flows=(
+            RTC.ThreadFlowSpec(tid=0, name="dma0_tx", direction="tx", word_period_clks=64.0, service_agent="dma0", sram_sel=0),
+            RTC.ThreadFlowSpec(tid=0, name="host_rx", direction="rx", word_period_clks=64.0, service_agent="host", sram_sel=0),
+        ),
+        horizon_clks=256,
+    )
+    rep_ok = RTC.evaluate_rtc_admission(prof_ok)
+    assert rep_ok.admitted is True
+

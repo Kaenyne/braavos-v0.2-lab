@@ -514,6 +514,10 @@ def verify_and_finalize_thread(
                     pir.source,
                 )
 
+            # BUG-W13C-04: on non-uniform wheels, floor wheel_d under-reports achieved cycles;
+            # use exact circular worst-case span for reported rate & two-sided accuracy check.
+            if d_max > d_min and max_slots > 0:
+                actual_cycles = worst_span_clks
             achieved_ns = actual_cycles * clk_ns
             achieved_hz = clock_hz / actual_cycles if actual_cycles > 0 else 0.0
             err_ns = achieved_ns - target_ns

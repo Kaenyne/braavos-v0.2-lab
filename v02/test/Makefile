@@ -83,7 +83,7 @@ COCOTB_TEST_MODULES ?= test_v02
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
 
-.PHONY: protocols novel dpll_ext chaos paired_dpll hft_real interop gl_randinit
+.PHONY: protocols novel dpll_ext chaos paired_dpll hft_real ouch_itch interop gl_randinit
 protocols:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_protocols
 
@@ -101,6 +101,10 @@ paired_dpll:
 
 hft_real:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_hft_real_protos
+
+ouch_itch:
+	PYTHONPATH="$(REPO_ROOT)/v02/compiler:$(REPO_ROOT)/v02:$(REPO_ROOT)/v02/sw:$(REPO_ROOT)/v02/spec:$$PYTHONPATH" \
+		$(MAKE) COCOTB_TEST_MODULES=test_v02_ouch_itch_hft
 
 interop:
 	env -u SIM_BUILD -u COCOTB_RESULTS_FILE -u RESULTS_XML $(MAKE) -f Makefile.interop WAVES=$(WAVES)

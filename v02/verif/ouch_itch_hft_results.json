@@ -1,0 +1,167 @@
+{
+  "suite": "BRAAVOS v0.3.2 NASDAQ ITCH 5.0 & OUCH 5.0 Live-RTL HFT Verification",
+  "dut": "tt_um_lucasew0_braavos_v02",
+  "clock_hz": 60000000.0,
+  "clock_period_ns": 16.6667,
+  "tests": {
+    "test_01_itch50_full_binary_stream_tcam_dma_ts": {
+      "status": "PASS",
+      "bitrate_mbps": 10.0,
+      "frames_total": 16,
+      "itch_types_verified": [
+        "A",
+        "D",
+        "E",
+        "P",
+        "X"
+      ],
+      "sram3_dma_words_captured": 322,
+      "sram3_dma_bytes_captured": 644,
+      "hw_crc0_residue_matches": 16,
+      "hw_crc0_expected_residue": "0xDEBB20E3",
+      "tcam_target_hits": 6,
+      "tcam_false_positives": 0,
+      "tcam_false_negatives": 0,
+      "ext2_xbar_t1_events": 6,
+      "tcap_resolution_ns": 16.667,
+      "tcap_max_jitter_clks": 0,
+      "tcap_max_jitter_ns": 0.0,
+      "la_rle_words_captured": 512
+    },
+    "test_02_itch_to_ouch_tick_to_trade_autonomous_reflex": {
+      "status": "PASS",
+      "repetitions": 8,
+      "tcam_reflex_clks": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "tcam_reflex_min_ns": 50.0,
+      "tcam_reflex_max_ns": 50.0,
+      "tcam_reflex_jitter_ns": 0.0,
+      "ext2_xbar_handoff_clks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "ext2_xbar_handoff_ns": 16.67,
+      "ouch_wire_launch_clks": [
+        13,
+        12,
+        12,
+        13,
+        13,
+        12,
+        12,
+        13
+      ],
+      "ouch_wire_launch_min_clks": 12,
+      "ouch_wire_launch_max_clks": 13,
+      "ouch_wire_launch_min_ns": 200.0,
+      "ouch_wire_launch_max_ns": 216.67,
+      "ouch_wire_launch_jitter_clks": 1,
+      "ouch_wire_launch_jitter_ns": 16.67,
+      "ouch_tx_bitrate_mbps": 10.0,
+      "ouch_frames_verified": 8,
+      "hw_crc1_residue_all_match": true
+    },
+    "test_03_ouch50_order_lifecycle_full_duplex_cancel_replace": {
+      "status": "PASS",
+      "tx_messages": 6,
+      "rx_messages": 6,
+      "total_full_duplex_messages": 12,
+      "tx_words_sram3_dma0": 114,
+      "rx_words_sram4_dma1": 134,
+      "per_direction_bitrate_mbps": 10.0,
+      "aggregate_full_duplex_mbps": 20.0,
+      "simultaneous_overlap_clks": 11615,
+      "bus_contention_cycles": 0,
+      "hw_crc0_tx_hex": "0xC401A47D",
+      "hw_crc1_rx_hex": "0xD485A47A",
+      "dual_crc_match": true
+    },
+    "test_04_adversarial_risk_killswitch_50ns_and_cancel_burst": {
+      "status": "PASS",
+      "part_a_hardwire_kill": {
+        "tx_quiesce_clks": 3,
+        "tx_quiesce_ns": 50.0,
+        "all_4_engines_halted_clks": 10,
+        "all_4_engines_halted_ns": 166.67,
+        "rogue_edges_leaked_after_kill": 0
+      },
+      "part_b_inband_fatfinger_cancel": {
+        "safe_order_passed": true,
+        "rogue_bits_emitted_before_halt": 88,
+        "rogue_trailing_bytes_leaked": 0,
+        "ext2_t0_to_t2_wake_clks": 1,
+        "tcam_trap_to_cancel_x_launch_clks": 8,
+        "tcam_trap_to_cancel_x_launch_ns": 133.33,
+        "cancel_x_user_ref": "0x5001",
+        "cancel_x_hw_crc1_match": true
+      }
+    },
+    "test_05_hft_microburst_backpressure_and_rtc_admission": {
+      "status": "PASS",
+      "rtc_admitted_certificate": {
+        "admitted": true,
+        "max_b_max": 1,
+        "safe_threshold": 3,
+        "max_d_max_clks": 3,
+        "sram3_total_util_pct": 2.865,
+        "crc_mutex_admitted": true
+      },
+      "rtl_admitted_live": {
+        "itch_rx_words": 64,
+        "ouch_tx_words": 32,
+        "host_spi_sram3_reads": 32,
+        "peak_rx_fifo_level": 1,
+        "rx_fifo_overflows": 0,
+        "bit_exact_and_dual_crc_match": true
+      },
+      "rtc_oversubscribed_certificate": {
+        "admitted": false,
+        "max_b_max": 13,
+        "safe_threshold": 3
+      },
+      "rtl_oversubscribed_live": {
+        "rx_fifo_full_seen": true,
+        "rx_fifo_dropped_words": 12,
+        "core_wedged": false,
+        "post_cliff_recovery_bit_exact": true,
+        "post_cliff_recovery_crc_match": true
+      }
+    },
+    "test_06_malformed_bitflip_truncated_ouch_itch_recovery": {
+      "status": "PASS",
+      "ext3_fuzzer_shots_fired": 1,
+      "ext3_trig_log": "0x001",
+      "event1_ext3_bitflip_bits_corrupted": 1,
+      "event1_hw_crc1_caught": true,
+      "event1_hw_crc1_hex": "0xA80A1E34",
+      "event2_truncated_words": 5,
+      "event2_hw_crc1_caught": true,
+      "event3_noise_spurious_words": 0,
+      "event3_bogus_sof_hw_crc1_caught": true,
+      "event4_recovery_itch_e_bit_exact": true,
+      "event4_recovery_hw_crc1_match": true,
+      "event5_recovery_ouch_o_bit_exact": true,
+      "event5_recovery_hw_crc1_match": true,
+      "dma1_total_words_no_wedge": 81
+    }
+  },
+  "summary": {
+    "tests_recorded": 6,
+    "tests_passed": 6,
+    "all_passed": true
+  }
+}

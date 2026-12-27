@@ -1,0 +1,5252 @@
+{
+  "suite": "wave13_deep_multi_subsystem_chaos",
+  "clock_hz": 60000000.0,
+  "classes": {
+    "class_a_drifting_dpll_envelope": {
+      "config": {
+        "mode": "differential_manchester",
+        "window": 0,
+        "kp_shift": 1,
+        "ki_shift": 1,
+        "ki_en": 1,
+        "payload_bits": 64,
+        "drift_range_pct": "\u00b10.5% .. \u00b12.0%"
+      },
+      "band_summary": {
+        "10.0_to_14.5_Mbps": {
+          "total": 25,
+          "passed": 25,
+          "locked": 25,
+          "ovf_count": 0,
+          "early_cnt_sum": 837,
+          "late_cnt_sum": 763,
+          "trim_min": -80,
+          "trim_max": 84,
+          "max_passing_mbps": 14.411,
+          "min_failing_mbps": null,
+          "pass_rate_pct": 100.0
+        },
+        "14.5_to_20.0_Mbps": {
+          "total": 25,
+          "passed": 22,
+          "locked": 25,
+          "ovf_count": 0,
+          "early_cnt_sum": 739,
+          "late_cnt_sum": 863,
+          "trim_min": -112,
+          "trim_max": 100,
+          "max_passing_mbps": 19.81,
+          "min_failing_mbps": 19.281,
+          "pass_rate_pct": 88.0
+        },
+        "20.1_to_30.0_Mbps": {
+          "total": 10,
+          "passed": 2,
+          "locked": 10,
+          "ovf_count": 0,
+          "early_cnt_sum": 212,
+          "late_cnt_sum": 264,
+          "trim_min": -56,
+          "trim_max": 50,
+          "max_passing_mbps": 24.5,
+          "min_failing_mbps": 20.1,
+          "pass_rate_pct": 20.0
+        }
+      },
+      "seeds": [
+        {
+          "seed": 130100,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 10.126,
+          "drift_pct": 0.8788,
+          "phi0": 0.6447,
+          "cfg_step": 11060,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 26,
+          "late_cnt": 38,
+          "freq_trim": 24,
+          "exp_words": [
+            "0xA31C",
+            "0x6FED",
+            "0x7041",
+            "0x8C72"
+          ],
+          "got_words": [
+            "0xA31C",
+            "0x6FED",
+            "0x7041",
+            "0x8C72"
+          ]
+        },
+        {
+          "seed": 130101,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 10.358,
+          "drift_pct": -1.8524,
+          "phi0": 0.6002,
+          "cfg_step": 11314,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 52,
+          "late_cnt": 12,
+          "freq_trim": -80,
+          "exp_words": [
+            "0x035D",
+            "0x5331",
+            "0xA359",
+            "0xDACC"
+          ],
+          "got_words": [
+            "0x035D",
+            "0x5331",
+            "0xA359",
+            "0xDACC"
+          ]
+        },
+        {
+          "seed": 130102,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 10.48,
+          "drift_pct": 0.7372,
+          "phi0": 0.4842,
+          "cfg_step": 11447,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 24,
+          "late_cnt": 40,
+          "freq_trim": 32,
+          "exp_words": [
+            "0x4A46",
+            "0x443C",
+            "0x8EF5",
+            "0x547D"
+          ],
+          "got_words": [
+            "0x4A46",
+            "0x443C",
+            "0x8EF5",
+            "0x547D"
+          ]
+        },
+        {
+          "seed": 130103,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 10.561,
+          "drift_pct": -0.7825,
+          "phi0": 0.3141,
+          "cfg_step": 11535,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 43,
+          "late_cnt": 21,
+          "freq_trim": -44,
+          "exp_words": [
+            "0xB105",
+            "0xF0C3",
+            "0xBE4A",
+            "0x33F9"
+          ],
+          "got_words": [
+            "0xB105",
+            "0xF0C3",
+            "0xBE4A",
+            "0x33F9"
+          ]
+        },
+        {
+          "seed": 130104,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 10.723,
+          "drift_pct": -1.0912,
+          "phi0": 0.7139,
+          "cfg_step": 11712,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 42,
+          "late_cnt": 22,
+          "freq_trim": -40,
+          "exp_words": [
+            "0x27D4",
+            "0x8314",
+            "0xD406",
+            "0xC9FE"
+          ],
+          "got_words": [
+            "0x27D4",
+            "0x8314",
+            "0xD406",
+            "0xC9FE"
+          ]
+        },
+        {
+          "seed": 130105,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 10.932,
+          "drift_pct": -1.8972,
+          "phi0": 0.3055,
+          "cfg_step": 11941,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 49,
+          "late_cnt": 15,
+          "freq_trim": -68,
+          "exp_words": [
+            "0x89FB",
+            "0x645B",
+            "0x5EEB",
+            "0x585B"
+          ],
+          "got_words": [
+            "0x89FB",
+            "0x645B",
+            "0x5EEB",
+            "0x585B"
+          ]
+        },
+        {
+          "seed": 130106,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 11.182,
+          "drift_pct": -0.612,
+          "phi0": 0.984,
+          "cfg_step": 12214,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 40,
+          "late_cnt": 24,
+          "freq_trim": -32,
+          "exp_words": [
+            "0xE062",
+            "0x8E91",
+            "0xFB55",
+            "0x82C1"
+          ],
+          "got_words": [
+            "0xE062",
+            "0x8E91",
+            "0xFB55",
+            "0x82C1"
+          ]
+        },
+        {
+          "seed": 130107,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 11.386,
+          "drift_pct": -1.3302,
+          "phi0": 0.3756,
+          "cfg_step": 12437,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 44,
+          "late_cnt": 20,
+          "freq_trim": -48,
+          "exp_words": [
+            "0x0316",
+            "0x9FD9",
+            "0x2863",
+            "0x1953"
+          ],
+          "got_words": [
+            "0x0316",
+            "0x9FD9",
+            "0x2863",
+            "0x1953"
+          ]
+        },
+        {
+          "seed": 130108,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 11.589,
+          "drift_pct": -0.5777,
+          "phi0": 0.5318,
+          "cfg_step": 12658,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 36,
+          "late_cnt": 28,
+          "freq_trim": -16,
+          "exp_words": [
+            "0xBBC1",
+            "0x2428",
+            "0x4785",
+            "0xD926"
+          ],
+          "got_words": [
+            "0xBBC1",
+            "0x2428",
+            "0x4785",
+            "0xD926"
+          ]
+        },
+        {
+          "seed": 130109,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 11.62,
+          "drift_pct": 1.3712,
+          "phi0": 0.8115,
+          "cfg_step": 12692,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 17,
+          "late_cnt": 47,
+          "freq_trim": 60,
+          "exp_words": [
+            "0xA918",
+            "0xEB08",
+            "0xE71A",
+            "0x8030"
+          ],
+          "got_words": [
+            "0xA918",
+            "0xEB08",
+            "0xE71A",
+            "0x8030"
+          ]
+        },
+        {
+          "seed": 130110,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 11.92,
+          "drift_pct": 0.6321,
+          "phi0": 0.8711,
+          "cfg_step": 13020,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 11,
+          "late_cnt": 53,
+          "freq_trim": 84,
+          "exp_words": [
+            "0x7598",
+            "0x319E",
+            "0xD561",
+            "0xD442"
+          ],
+          "got_words": [
+            "0x7598",
+            "0x319E",
+            "0xD561",
+            "0xD442"
+          ]
+        },
+        {
+          "seed": 130111,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 12.099,
+          "drift_pct": 0.7276,
+          "phi0": 0.2846,
+          "cfg_step": 13215,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 30,
+          "late_cnt": 34,
+          "freq_trim": 8,
+          "exp_words": [
+            "0x2B43",
+            "0xB4B4",
+            "0x8468",
+            "0xE9AA"
+          ],
+          "got_words": [
+            "0x2B43",
+            "0xB4B4",
+            "0x8468",
+            "0xE9AA"
+          ]
+        },
+        {
+          "seed": 130112,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 12.316,
+          "drift_pct": 1.915,
+          "phi0": 0.5151,
+          "cfg_step": 13452,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 15,
+          "late_cnt": 49,
+          "freq_trim": 68,
+          "exp_words": [
+            "0x3E38",
+            "0x1782",
+            "0x653C",
+            "0xD988"
+          ],
+          "got_words": [
+            "0x3E38",
+            "0x1782",
+            "0x653C",
+            "0xD988"
+          ]
+        },
+        {
+          "seed": 130113,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 12.458,
+          "drift_pct": 1.4213,
+          "phi0": 0.6995,
+          "cfg_step": 13607,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 17,
+          "late_cnt": 47,
+          "freq_trim": 60,
+          "exp_words": [
+            "0xDD0A",
+            "0x711F",
+            "0x9187",
+            "0xDB6D"
+          ],
+          "got_words": [
+            "0xDD0A",
+            "0x711F",
+            "0x9187",
+            "0xDB6D"
+          ]
+        },
+        {
+          "seed": 130114,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 12.643,
+          "drift_pct": 1.0283,
+          "phi0": 0.5719,
+          "cfg_step": 13810,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 25,
+          "late_cnt": 39,
+          "freq_trim": 28,
+          "exp_words": [
+            "0xFADD",
+            "0xCB09",
+            "0x80CD",
+            "0xD391"
+          ],
+          "got_words": [
+            "0xFADD",
+            "0xCB09",
+            "0x80CD",
+            "0xD391"
+          ]
+        },
+        {
+          "seed": 130115,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 12.707,
+          "drift_pct": 1.5368,
+          "phi0": 0.7203,
+          "cfg_step": 13879,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 21,
+          "late_cnt": 43,
+          "freq_trim": 44,
+          "exp_words": [
+            "0x487E",
+            "0x5C2B",
+            "0x89BF",
+            "0x4A8F"
+          ],
+          "got_words": [
+            "0x487E",
+            "0x5C2B",
+            "0x89BF",
+            "0x4A8F"
+          ]
+        },
+        {
+          "seed": 130116,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 12.958,
+          "drift_pct": -1.9818,
+          "phi0": 0.7086,
+          "cfg_step": 14154,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 46,
+          "late_cnt": 18,
+          "freq_trim": -56,
+          "exp_words": [
+            "0x4CFD",
+            "0x13DB",
+            "0x6813",
+            "0xAE75"
+          ],
+          "got_words": [
+            "0x4CFD",
+            "0x13DB",
+            "0x6813",
+            "0xAE75"
+          ]
+        },
+        {
+          "seed": 130117,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 13.125,
+          "drift_pct": -1.1213,
+          "phi0": 0.9999,
+          "cfg_step": 14336,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 40,
+          "late_cnt": 24,
+          "freq_trim": -32,
+          "exp_words": [
+            "0xC7DF",
+            "0x547A",
+            "0xD3E6",
+            "0xFF36"
+          ],
+          "got_words": [
+            "0xC7DF",
+            "0x547A",
+            "0xD3E6",
+            "0xFF36"
+          ]
+        },
+        {
+          "seed": 130118,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 13.313,
+          "drift_pct": -0.8588,
+          "phi0": 0.5395,
+          "cfg_step": 14541,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 39,
+          "late_cnt": 25,
+          "freq_trim": -28,
+          "exp_words": [
+            "0x469D",
+            "0xBFA1",
+            "0xCF28",
+            "0x41A5"
+          ],
+          "got_words": [
+            "0x469D",
+            "0xBFA1",
+            "0xCF28",
+            "0x41A5"
+          ]
+        },
+        {
+          "seed": 130119,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 13.539,
+          "drift_pct": 0.7736,
+          "phi0": 0.9208,
+          "cfg_step": 14788,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 27,
+          "late_cnt": 37,
+          "freq_trim": 20,
+          "exp_words": [
+            "0x18C8",
+            "0x8B03",
+            "0x9735",
+            "0xB279"
+          ],
+          "got_words": [
+            "0x18C8",
+            "0x8B03",
+            "0x9735",
+            "0xB279"
+          ]
+        },
+        {
+          "seed": 130120,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 13.691,
+          "drift_pct": -1.4175,
+          "phi0": 0.4682,
+          "cfg_step": 14954,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 45,
+          "late_cnt": 19,
+          "freq_trim": -52,
+          "exp_words": [
+            "0x2DFC",
+            "0x8153",
+            "0x1372",
+            "0x2208"
+          ],
+          "got_words": [
+            "0x2DFC",
+            "0x8153",
+            "0x1372",
+            "0x2208"
+          ]
+        },
+        {
+          "seed": 130121,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 13.896,
+          "drift_pct": -0.6421,
+          "phi0": 0.0237,
+          "cfg_step": 15178,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 38,
+          "late_cnt": 26,
+          "freq_trim": -24,
+          "exp_words": [
+            "0x9AC5",
+            "0x6388",
+            "0x431D",
+            "0xD404"
+          ],
+          "got_words": [
+            "0x9AC5",
+            "0x6388",
+            "0x431D",
+            "0xD404"
+          ]
+        },
+        {
+          "seed": 130122,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 14.108,
+          "drift_pct": -1.9492,
+          "phi0": 0.9194,
+          "cfg_step": 15410,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 45,
+          "late_cnt": 19,
+          "freq_trim": -52,
+          "exp_words": [
+            "0xAFB3",
+            "0x8117",
+            "0x4FFC",
+            "0x7C26"
+          ],
+          "got_words": [
+            "0xAFB3",
+            "0x8117",
+            "0x4FFC",
+            "0x7C26"
+          ]
+        },
+        {
+          "seed": 130123,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 14.228,
+          "drift_pct": 0.8642,
+          "phi0": 0.5608,
+          "cfg_step": 15541,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 23,
+          "late_cnt": 41,
+          "freq_trim": 36,
+          "exp_words": [
+            "0x5EB5",
+            "0x17D0",
+            "0xD585",
+            "0x007F"
+          ],
+          "got_words": [
+            "0x5EB5",
+            "0x17D0",
+            "0xD585",
+            "0x007F"
+          ]
+        },
+        {
+          "seed": 130124,
+          "band": "10.0_to_14.5_Mbps",
+          "rate_mbps": 14.411,
+          "drift_pct": -1.3836,
+          "phi0": 0.5609,
+          "cfg_step": 15741,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 42,
+          "late_cnt": 22,
+          "freq_trim": -40,
+          "exp_words": [
+            "0xB727",
+            "0x60F7",
+            "0xE2E8",
+            "0xDC0F"
+          ],
+          "got_words": [
+            "0xB727",
+            "0x60F7",
+            "0xE2E8",
+            "0xDC0F"
+          ]
+        },
+        {
+          "seed": 130200,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 14.719,
+          "drift_pct": 0.9161,
+          "phi0": 0.9207,
+          "cfg_step": 16077,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 15,
+          "late_cnt": 49,
+          "freq_trim": 68,
+          "exp_words": [
+            "0x4411",
+            "0x50A4",
+            "0xBE19",
+            "0x0B0E"
+          ],
+          "got_words": [
+            "0x4411",
+            "0x50A4",
+            "0xBE19",
+            "0x0B0E"
+          ]
+        },
+        {
+          "seed": 130201,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 14.757,
+          "drift_pct": -1.982,
+          "phi0": 0.7055,
+          "cfg_step": 16119,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 48,
+          "late_cnt": 16,
+          "freq_trim": -64,
+          "exp_words": [
+            "0x97B3",
+            "0x98E3",
+            "0x8442",
+            "0x8F73"
+          ],
+          "got_words": [
+            "0x97B3",
+            "0x98E3",
+            "0x8442",
+            "0x8F73"
+          ]
+        },
+        {
+          "seed": 130202,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 15.142,
+          "drift_pct": 0.8079,
+          "phi0": 0.4287,
+          "cfg_step": 16539,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 36,
+          "late_cnt": 28,
+          "freq_trim": -16,
+          "exp_words": [
+            "0x5698",
+            "0x8DCC",
+            "0x2B09",
+            "0x12BE"
+          ],
+          "got_words": [
+            "0x5698",
+            "0x8DCC",
+            "0x2B09",
+            "0x12BE"
+          ]
+        },
+        {
+          "seed": 130203,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 15.353,
+          "drift_pct": -1.9544,
+          "phi0": 0.8418,
+          "cfg_step": 16770,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 60,
+          "late_cnt": 4,
+          "freq_trim": -112,
+          "exp_words": [
+            "0x1317",
+            "0x348C",
+            "0x0434",
+            "0x7DDA"
+          ],
+          "got_words": [
+            "0x1317",
+            "0x348C",
+            "0x0434",
+            "0x7DDA"
+          ]
+        },
+        {
+          "seed": 130204,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 15.404,
+          "drift_pct": 0.6689,
+          "phi0": 0.0929,
+          "cfg_step": 16825,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 30,
+          "late_cnt": 34,
+          "freq_trim": 8,
+          "exp_words": [
+            "0xC8AB",
+            "0xFBBB",
+            "0x7106",
+            "0xDECA"
+          ],
+          "got_words": [
+            "0xC8AB",
+            "0xFBBB",
+            "0x7106",
+            "0xDECA"
+          ]
+        },
+        {
+          "seed": 130205,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 15.664,
+          "drift_pct": 0.7287,
+          "phi0": 0.4449,
+          "cfg_step": 17109,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 27,
+          "late_cnt": 37,
+          "freq_trim": 20,
+          "exp_words": [
+            "0x9737",
+            "0xF572",
+            "0xFB6C",
+            "0x7815"
+          ],
+          "got_words": [
+            "0x9737",
+            "0xF572",
+            "0xFB6C",
+            "0x7815"
+          ]
+        },
+        {
+          "seed": 130206,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 15.865,
+          "drift_pct": -0.687,
+          "phi0": 0.5214,
+          "cfg_step": 17329,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 40,
+          "late_cnt": 24,
+          "freq_trim": -32,
+          "exp_words": [
+            "0xE182",
+            "0xC2A3",
+            "0x3DCB",
+            "0xD39A"
+          ],
+          "got_words": [
+            "0xE182",
+            "0xC2A3",
+            "0x3DCB",
+            "0xD39A"
+          ]
+        },
+        {
+          "seed": 130207,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 16.157,
+          "drift_pct": 1.4904,
+          "phi0": 0.3045,
+          "cfg_step": 17648,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 20,
+          "late_cnt": 44,
+          "freq_trim": 48,
+          "exp_words": [
+            "0x9CA2",
+            "0x5B39",
+            "0x308C",
+            "0x9DD1"
+          ],
+          "got_words": [
+            "0x9CA2",
+            "0x5B39",
+            "0x308C",
+            "0x9DD1"
+          ]
+        },
+        {
+          "seed": 130208,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 16.276,
+          "drift_pct": -0.8811,
+          "phi0": 0.334,
+          "cfg_step": 17778,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 44,
+          "late_cnt": 20,
+          "freq_trim": -48,
+          "exp_words": [
+            "0x248E",
+            "0xB844",
+            "0xD458",
+            "0xD4C3"
+          ],
+          "got_words": [
+            "0x248E",
+            "0xB844",
+            "0xD458",
+            "0xD4C3"
+          ]
+        },
+        {
+          "seed": 130209,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 16.659,
+          "drift_pct": 1.9931,
+          "phi0": 0.5929,
+          "cfg_step": 18196,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 15,
+          "late_cnt": 49,
+          "freq_trim": 68,
+          "exp_words": [
+            "0x4C65",
+            "0xA428",
+            "0x794F",
+            "0x9368"
+          ],
+          "got_words": [
+            "0x4C65",
+            "0xA428",
+            "0x794F",
+            "0x9368"
+          ]
+        },
+        {
+          "seed": 130210,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 16.768,
+          "drift_pct": 0.8982,
+          "phi0": 0.4852,
+          "cfg_step": 18315,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 31,
+          "late_cnt": 33,
+          "freq_trim": 4,
+          "exp_words": [
+            "0x82BC",
+            "0xC5DD",
+            "0x0B54",
+            "0x2880"
+          ],
+          "got_words": [
+            "0x82BC",
+            "0xC5DD",
+            "0x0B54",
+            "0x2880"
+          ]
+        },
+        {
+          "seed": 130211,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 17.135,
+          "drift_pct": 1.5448,
+          "phi0": 0.7709,
+          "cfg_step": 18716,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 23,
+          "late_cnt": 41,
+          "freq_trim": 36,
+          "exp_words": [
+            "0x0CB6",
+            "0xFAAC",
+            "0xF56B",
+            "0x9F1F"
+          ],
+          "got_words": [
+            "0x0CB6",
+            "0xFAAC",
+            "0xF56B",
+            "0x9F1F"
+          ]
+        },
+        {
+          "seed": 130212,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 17.295,
+          "drift_pct": 0.86,
+          "phi0": 0.5214,
+          "cfg_step": 18891,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 28,
+          "late_cnt": 36,
+          "freq_trim": 16,
+          "exp_words": [
+            "0x4C72",
+            "0xCA4E",
+            "0x6A00",
+            "0x6684"
+          ],
+          "got_words": [
+            "0x4C72",
+            "0xCA4E",
+            "0x6A00",
+            "0x6684"
+          ]
+        },
+        {
+          "seed": 130213,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 17.433,
+          "drift_pct": 0.5123,
+          "phi0": 0.6413,
+          "cfg_step": 19041,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 28,
+          "late_cnt": 36,
+          "freq_trim": 16,
+          "exp_words": [
+            "0xFCDD",
+            "0x3538",
+            "0xC5F6",
+            "0x6DE7"
+          ],
+          "got_words": [
+            "0xFCDD",
+            "0x3538",
+            "0xC5F6",
+            "0x6DE7"
+          ]
+        },
+        {
+          "seed": 130214,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 17.643,
+          "drift_pct": -1.7419,
+          "phi0": 0.5325,
+          "cfg_step": 19271,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 47,
+          "late_cnt": 17,
+          "freq_trim": -60,
+          "exp_words": [
+            "0xFC0C",
+            "0xD568",
+            "0x6770",
+            "0x929B"
+          ],
+          "got_words": [
+            "0xFC0C",
+            "0xD568",
+            "0x6770",
+            "0x929B"
+          ]
+        },
+        {
+          "seed": 130215,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 18.015,
+          "drift_pct": 0.6958,
+          "phi0": 0.9463,
+          "cfg_step": 19677,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 22,
+          "late_cnt": 42,
+          "freq_trim": 40,
+          "exp_words": [
+            "0xE84C",
+            "0xF948",
+            "0xBECE",
+            "0x5A35"
+          ],
+          "got_words": [
+            "0xE84C",
+            "0xF948",
+            "0xBECE",
+            "0x5A35"
+          ]
+        },
+        {
+          "seed": 130216,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 18.034,
+          "drift_pct": -1.3824,
+          "phi0": 0.5616,
+          "cfg_step": 19698,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 44,
+          "late_cnt": 20,
+          "freq_trim": -48,
+          "exp_words": [
+            "0x6327",
+            "0x5CAD",
+            "0x9E04",
+            "0xBF11"
+          ],
+          "got_words": [
+            "0x6327",
+            "0x5CAD",
+            "0x9E04",
+            "0xBF11"
+          ]
+        },
+        {
+          "seed": 130217,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 18.372,
+          "drift_pct": -1.5106,
+          "phi0": 0.0539,
+          "cfg_step": 20067,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 39,
+          "late_cnt": 25,
+          "freq_trim": -28,
+          "exp_words": [
+            "0x36EF",
+            "0xB2A1",
+            "0xD817",
+            "0x575F"
+          ],
+          "got_words": [
+            "0x36EF",
+            "0xB2A1",
+            "0xD817",
+            "0x575F"
+          ]
+        },
+        {
+          "seed": 130218,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 18.634,
+          "drift_pct": 0.8749,
+          "phi0": 0.5248,
+          "cfg_step": 20353,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 26,
+          "late_cnt": 38,
+          "freq_trim": 24,
+          "exp_words": [
+            "0xF1B6",
+            "0x5D97",
+            "0x45E7",
+            "0x8360"
+          ],
+          "got_words": [
+            "0xF1B6",
+            "0x5D97",
+            "0x45E7",
+            "0x8360"
+          ]
+        },
+        {
+          "seed": 130219,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 18.805,
+          "drift_pct": -0.5858,
+          "phi0": 0.8104,
+          "cfg_step": 20540,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 31,
+          "late_cnt": 33,
+          "freq_trim": 4,
+          "exp_words": [
+            "0x6AC3",
+            "0xB157",
+            "0x8DA9",
+            "0x6B59"
+          ],
+          "got_words": [
+            "0x6AC3",
+            "0xB157",
+            "0x8DA9",
+            "0x6B59"
+          ]
+        },
+        {
+          "seed": 130220,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 19.067,
+          "drift_pct": -1.4872,
+          "phi0": 0.1384,
+          "cfg_step": 20826,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 35,
+          "late_cnt": 29,
+          "freq_trim": -12,
+          "exp_words": [
+            "0x4BC8",
+            "0x7763",
+            "0x2376",
+            "0x221C"
+          ],
+          "got_words": [
+            "0x4BC8",
+            "0x7763",
+            "0x2376",
+            "0x221C"
+          ]
+        },
+        {
+          "seed": 130221,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 19.281,
+          "drift_pct": 1.6231,
+          "phi0": 0.8676,
+          "cfg_step": 21060,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 63,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 65,
+          "early_cnt": 18,
+          "late_cnt": 47,
+          "freq_trim": 58,
+          "exp_words": [
+            "0xB945",
+            "0xCFCF",
+            "0xF08C",
+            "0x5596"
+          ],
+          "got_words": [
+            "0xB945",
+            "0xCFCD",
+            "0xF08C",
+            "0x5596"
+          ]
+        },
+        {
+          "seed": 130222,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 19.439,
+          "drift_pct": 1.5633,
+          "phi0": 0.404,
+          "cfg_step": 21233,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 62,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 66,
+          "early_cnt": 15,
+          "late_cnt": 51,
+          "freq_trim": 72,
+          "exp_words": [
+            "0xE08C",
+            "0x5B54",
+            "0x35FB",
+            "0xCA5A"
+          ],
+          "got_words": [
+            "0x808C",
+            "0x5B54",
+            "0x35FB",
+            "0xCA5A"
+          ]
+        },
+        {
+          "seed": 130223,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 19.593,
+          "drift_pct": 1.5979,
+          "phi0": 0.9689,
+          "cfg_step": 21401,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 63,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 63,
+          "early_cnt": 10,
+          "late_cnt": 53,
+          "freq_trim": 86,
+          "exp_words": [
+            "0x0388",
+            "0xAB35",
+            "0xC980",
+            "0x5F0D"
+          ],
+          "got_words": [
+            "0x0388",
+            "0xAB35",
+            "0xC9C0",
+            "0x5F0D"
+          ]
+        },
+        {
+          "seed": 130224,
+          "band": "14.5_to_20.0_Mbps",
+          "rate_mbps": 19.81,
+          "drift_pct": 0.5621,
+          "phi0": 0.46,
+          "cfg_step": 21638,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 7,
+          "late_cnt": 57,
+          "freq_trim": 100,
+          "exp_words": [
+            "0x4CDC",
+            "0xB295",
+            "0xBEC9",
+            "0x39FD"
+          ],
+          "got_words": [
+            "0x4CDC",
+            "0xB295",
+            "0xBEC9",
+            "0x39FD"
+          ]
+        },
+        {
+          "seed": 130300,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 20.1,
+          "drift_pct": -1.2186,
+          "phi0": 0.3629,
+          "cfg_step": 21955,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 23,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 25,
+          "early_cnt": 12,
+          "late_cnt": 13,
+          "freq_trim": 2,
+          "exp_words": [
+            "0xCFEC",
+            "0xC181",
+            "0x69EC",
+            "0xBC0D"
+          ],
+          "got_words": [
+            "0x302C",
+            "0xBE7E",
+            "0xD3D9",
+            "0x781A"
+          ]
+        },
+        {
+          "seed": 130301,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 21.2,
+          "drift_pct": 0.6093,
+          "phi0": 0.7372,
+          "cfg_step": 23156,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 30,
+          "late_cnt": 34,
+          "freq_trim": 8,
+          "exp_words": [
+            "0x72C8",
+            "0x7D31",
+            "0xA20E",
+            "0xE20D"
+          ],
+          "got_words": [
+            "0x72C8",
+            "0x7D31",
+            "0xA20E",
+            "0xE20D"
+          ]
+        },
+        {
+          "seed": 130302,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 22.3,
+          "drift_pct": -1.5778,
+          "phi0": 0.7832,
+          "cfg_step": 24358,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 61,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 46,
+          "late_cnt": 18,
+          "freq_trim": -56,
+          "exp_words": [
+            "0xBF10",
+            "0xFA76",
+            "0xBE99",
+            "0x1349"
+          ],
+          "got_words": [
+            "0xBF10",
+            "0xFA76",
+            "0xBE99",
+            "0x036B"
+          ]
+        },
+        {
+          "seed": 130303,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 23.4,
+          "drift_pct": 1.5805,
+          "phi0": 0.9649,
+          "cfg_step": 25559,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 59,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 61,
+          "early_cnt": 27,
+          "late_cnt": 34,
+          "freq_trim": 14,
+          "exp_words": [
+            "0x7911",
+            "0x1C18",
+            "0x51B1",
+            "0xA764"
+          ],
+          "got_words": [
+            "0x7914",
+            "0x1C18",
+            "0x5331",
+            "0xA664"
+          ]
+        },
+        {
+          "seed": 130304,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 24.5,
+          "drift_pct": -1.9054,
+          "phi0": 0.4607,
+          "cfg_step": 26761,
+          "passed": true,
+          "words_done": 4,
+          "matched_bits": 64,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 64,
+          "early_cnt": 31,
+          "late_cnt": 33,
+          "freq_trim": 4,
+          "exp_words": [
+            "0x1A5D",
+            "0x9C7A",
+            "0x9916",
+            "0x8085"
+          ],
+          "got_words": [
+            "0x1A5D",
+            "0x9C7A",
+            "0x9916",
+            "0x8085"
+          ]
+        },
+        {
+          "seed": 130305,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 25.6,
+          "drift_pct": 1.6936,
+          "phi0": 0.5385,
+          "cfg_step": 27962,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 62,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 55,
+          "early_cnt": 16,
+          "late_cnt": 39,
+          "freq_trim": 46,
+          "exp_words": [
+            "0x0024",
+            "0x645E",
+            "0x213C",
+            "0x8E9E"
+          ],
+          "got_words": [
+            "0x0024",
+            "0x645E",
+            "0x293C",
+            "0x8EBE"
+          ]
+        },
+        {
+          "seed": 130306,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 26.7,
+          "drift_pct": -0.8387,
+          "phi0": 0.9494,
+          "cfg_step": 29164,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 16,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 38,
+          "early_cnt": 21,
+          "late_cnt": 17,
+          "freq_trim": -8,
+          "exp_words": [
+            "0xAA3C",
+            "0x6591",
+            "0xAFCF",
+            "0x29D7"
+          ],
+          "got_words": [
+            "0x310F",
+            "0xB808",
+            "0x5212",
+            "0xD628"
+          ]
+        },
+        {
+          "seed": 130307,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 27.8,
+          "drift_pct": 0.6695,
+          "phi0": 0.0442,
+          "cfg_step": 30365,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 57,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 58,
+          "early_cnt": 18,
+          "late_cnt": 40,
+          "freq_trim": 44,
+          "exp_words": [
+            "0x5AD3",
+            "0xCAB7",
+            "0x4131",
+            "0xD70E"
+          ],
+          "got_words": [
+            "0x5AD3",
+            "0xC297",
+            "0x4335",
+            "0x978F"
+          ]
+        },
+        {
+          "seed": 130308,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 28.9,
+          "drift_pct": 1.275,
+          "phi0": 0.2198,
+          "cfg_step": 31567,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 36,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 47,
+          "early_cnt": 11,
+          "late_cnt": 36,
+          "freq_trim": 50,
+          "exp_words": [
+            "0xA5FC",
+            "0xB0C2",
+            "0xA96D",
+            "0x569B"
+          ],
+          "got_words": [
+            "0xA5FC",
+            "0xCF3D",
+            "0xA69D",
+            "0x499B"
+          ]
+        },
+        {
+          "seed": 130309,
+          "band": "20.1_to_30.0_Mbps",
+          "rate_mbps": 30.0,
+          "drift_pct": -0.525,
+          "phi0": 0.5125,
+          "cfg_step": 32768,
+          "passed": false,
+          "words_done": 4,
+          "matched_bits": 46,
+          "total_bits": 64,
+          "locked": true,
+          "eof": true,
+          "ovf": false,
+          "edge_cnt": 57,
+          "early_cnt": 0,
+          "late_cnt": 0,
+          "freq_trim": 0,
+          "exp_words": [
+            "0xA503",
+            "0x7616",
+            "0x1F4C",
+            "0x0467"
+          ],
+          "got_words": [
+            "0xA503",
+            "0x7616",
+            "0xDF4C",
+            "0xFB98"
+          ]
+        }
+      ]
+    },
+    "class_d_dynamic_tdiv_wheel_pair_lockstep": {
+      "total_seeds": 20,
+      "tdiv_checks_passed": 20,
+      "clean_runs_passed": 10,
+      "clean_runs_total": 10,
+      "fault_runs_detected": 10,
+      "fault_runs_total": 10,
+      "probe_wheel_lengths_covered": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "pair_wheel_lengths_covered": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "seeds": [
+        {
+          "seed": 133000,
+          "mode": "clean_equal",
+          "probe_wheel_len": 1,
+          "tdiv_pair": [
+            1,
+            5
+          ],
+          "tdiv_spans": [
+            30,
+            90
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1
+          ],
+          "pair_wheel_len": 2,
+          "pair_div": 0,
+          "pair_window": 16,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0xE82C",
+          "second_word": "0xE82C",
+          "passed": true
+        },
+        {
+          "seed": 133001,
+          "mode": "clean_equal",
+          "probe_wheel_len": 2,
+          "tdiv_pair": [
+            0,
+            4
+          ],
+          "tdiv_spans": [
+            30,
+            150
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2
+          ],
+          "pair_wheel_len": 3,
+          "pair_div": 1,
+          "pair_window": 24,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0xA547",
+          "second_word": "0xA547",
+          "passed": true
+        },
+        {
+          "seed": 133002,
+          "mode": "clean_equal",
+          "probe_wheel_len": 3,
+          "tdiv_pair": [
+            0,
+            4
+          ],
+          "tdiv_spans": [
+            45,
+            225
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "pair_wheel_len": 4,
+          "pair_div": 3,
+          "pair_window": 64,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0x9524",
+          "second_word": "0x9524",
+          "passed": true
+        },
+        {
+          "seed": 133003,
+          "mode": "clean_equal",
+          "probe_wheel_len": 4,
+          "tdiv_pair": [
+            0,
+            3
+          ],
+          "tdiv_spans": [
+            60,
+            240
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            null
+          ],
+          "pair_wheel_len": 5,
+          "pair_div": 2,
+          "pair_window": 60,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0x4695",
+          "second_word": "0x4695",
+          "passed": true
+        },
+        {
+          "seed": 133004,
+          "mode": "clean_equal",
+          "probe_wheel_len": 5,
+          "tdiv_pair": [
+            0,
+            2
+          ],
+          "tdiv_spans": [
+            38,
+            112
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            null,
+            null
+          ],
+          "pair_wheel_len": 6,
+          "pair_div": 3,
+          "pair_window": 96,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0xCEE3",
+          "second_word": "0xCEE3",
+          "passed": true
+        },
+        {
+          "seed": 133005,
+          "mode": "clean_equal",
+          "probe_wheel_len": 6,
+          "tdiv_pair": [
+            2,
+            7
+          ],
+          "tdiv_spans": [
+            134,
+            360
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            0,
+            1,
+            null
+          ],
+          "pair_wheel_len": 7,
+          "pair_div": 1,
+          "pair_window": 56,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0x61D0",
+          "second_word": "0x61D0",
+          "passed": true
+        },
+        {
+          "seed": 133006,
+          "mode": "clean_equal",
+          "probe_wheel_len": 7,
+          "tdiv_pair": [
+            2,
+            5
+          ],
+          "tdiv_spans": [
+            159,
+            315
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            0,
+            1,
+            2,
+            null
+          ],
+          "pair_wheel_len": 8,
+          "pair_div": 1,
+          "pair_window": 64,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0x71A1",
+          "second_word": "0x71A1",
+          "passed": true
+        },
+        {
+          "seed": 133007,
+          "mode": "clean_equal",
+          "probe_wheel_len": 8,
+          "tdiv_pair": [
+            0,
+            3
+          ],
+          "tdiv_spans": [
+            62,
+            240
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            null,
+            2,
+            3
+          ],
+          "pair_wheel_len": 5,
+          "pair_div": 1,
+          "pair_window": 40,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0xDBD3",
+          "second_word": "0xDBD3",
+          "passed": true
+        },
+        {
+          "seed": 133008,
+          "mode": "clean_equal",
+          "probe_wheel_len": 1,
+          "tdiv_pair": [
+            1,
+            3
+          ],
+          "tdiv_spans": [
+            30,
+            60
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            null,
+            1,
+            2,
+            3,
+            null
+          ],
+          "pair_wheel_len": 6,
+          "pair_div": 3,
+          "pair_window": 96,
+          "fault_injected": null,
+          "pair_status": "0x0104",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0xFFD8",
+          "second_word": "0xFFD8",
+          "passed": true
+        },
+        {
+          "seed": 133009,
+          "mode": "clean_equal",
+          "probe_wheel_len": 2,
+          "tdiv_pair": [
+            2,
+            4
+          ],
+          "tdiv_spans": [
+            90,
+            150
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            null,
+            3,
+            null,
+            2
+          ],
+          "pair_wheel_len": 7,
+          "pair_div": 3,
+          "pair_window": 112,
+          "fault_injected": null,
+          "pair_status": "0x0004",
+          "fault_code": 0,
+          "pair_count": 4,
+          "first_word": "0xA0A3",
+          "second_word": "0xA0A3",
+          "passed": true
+        },
+        {
+          "seed": 133010,
+          "mode": "fault_injected",
+          "probe_wheel_len": 3,
+          "tdiv_pair": [
+            1,
+            3
+          ],
+          "tdiv_spans": [
+            90,
+            180
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1
+          ],
+          "pair_wheel_len": 2,
+          "pair_div": 0,
+          "pair_window": 16,
+          "fault_injected": {
+            "word_idx": 1,
+            "bit": 0,
+            "tid": 1
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 1,
+          "first_word": "0xDA77",
+          "second_word": "0xDA76",
+          "passed": true
+        },
+        {
+          "seed": 133011,
+          "mode": "fault_injected",
+          "probe_wheel_len": 4,
+          "tdiv_pair": [
+            1,
+            4
+          ],
+          "tdiv_spans": [
+            120,
+            300
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2
+          ],
+          "pair_wheel_len": 3,
+          "pair_div": 3,
+          "pair_window": 48,
+          "fault_injected": {
+            "word_idx": 0,
+            "bit": 9,
+            "tid": 1
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 0,
+          "first_word": "0xCE2E",
+          "second_word": "0xCC2E",
+          "passed": true
+        },
+        {
+          "seed": 133012,
+          "mode": "fault_injected",
+          "probe_wheel_len": 5,
+          "tdiv_pair": [
+            0,
+            3
+          ],
+          "tdiv_spans": [
+            38,
+            150
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "pair_wheel_len": 4,
+          "pair_div": 2,
+          "pair_window": 48,
+          "fault_injected": {
+            "word_idx": 2,
+            "bit": 13,
+            "tid": 0
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 2,
+          "first_word": "0xFD73",
+          "second_word": "0xDD73",
+          "passed": true
+        },
+        {
+          "seed": 133013,
+          "mode": "fault_injected",
+          "probe_wheel_len": 6,
+          "tdiv_pair": [
+            2,
+            4
+          ],
+          "tdiv_spans": [
+            134,
+            224
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            null
+          ],
+          "pair_wheel_len": 5,
+          "pair_div": 3,
+          "pair_window": 80,
+          "fault_injected": {
+            "word_idx": 1,
+            "bit": 1,
+            "tid": 1
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 1,
+          "first_word": "0x6BA5",
+          "second_word": "0x6BA7",
+          "passed": true
+        },
+        {
+          "seed": 133014,
+          "mode": "fault_injected",
+          "probe_wheel_len": 7,
+          "tdiv_pair": [
+            1,
+            5
+          ],
+          "tdiv_spans": [
+            105,
+            315
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            null,
+            null
+          ],
+          "pair_wheel_len": 6,
+          "pair_div": 1,
+          "pair_window": 48,
+          "fault_injected": {
+            "word_idx": 2,
+            "bit": 1,
+            "tid": 1
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 2,
+          "first_word": "0xE7D4",
+          "second_word": "0xE7D6",
+          "passed": true
+        },
+        {
+          "seed": 133015,
+          "mode": "fault_injected",
+          "probe_wheel_len": 8,
+          "tdiv_pair": [
+            0,
+            4
+          ],
+          "tdiv_spans": [
+            62,
+            298
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            0,
+            1,
+            null
+          ],
+          "pair_wheel_len": 7,
+          "pair_div": 0,
+          "pair_window": 28,
+          "fault_injected": {
+            "word_idx": 2,
+            "bit": 14,
+            "tid": 0
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 2,
+          "first_word": "0xDA63",
+          "second_word": "0x9A63",
+          "passed": true
+        },
+        {
+          "seed": 133016,
+          "mode": "fault_injected",
+          "probe_wheel_len": 1,
+          "tdiv_pair": [
+            0,
+            2
+          ],
+          "tdiv_spans": [
+            15,
+            45
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            3,
+            0,
+            1,
+            2,
+            null
+          ],
+          "pair_wheel_len": 8,
+          "pair_div": 3,
+          "pair_window": 128,
+          "fault_injected": {
+            "word_idx": 3,
+            "bit": 8,
+            "tid": 1
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 3,
+          "first_word": "0x2267",
+          "second_word": "0x2367",
+          "passed": true
+        },
+        {
+          "seed": 133017,
+          "mode": "fault_injected",
+          "probe_wheel_len": 2,
+          "tdiv_pair": [
+            1,
+            5
+          ],
+          "tdiv_spans": [
+            60,
+            180
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            null,
+            2,
+            3
+          ],
+          "pair_wheel_len": 5,
+          "pair_div": 3,
+          "pair_window": 80,
+          "fault_injected": {
+            "word_idx": 2,
+            "bit": 8,
+            "tid": 0
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 2,
+          "first_word": "0xCCE7",
+          "second_word": "0xCDE7",
+          "passed": true
+        },
+        {
+          "seed": 133018,
+          "mode": "fault_injected",
+          "probe_wheel_len": 3,
+          "tdiv_pair": [
+            2,
+            6
+          ],
+          "tdiv_spans": [
+            135,
+            315
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            null,
+            1,
+            2,
+            3,
+            null
+          ],
+          "pair_wheel_len": 6,
+          "pair_div": 0,
+          "pair_window": 24,
+          "fault_injected": {
+            "word_idx": 3,
+            "bit": 10,
+            "tid": 1
+          },
+          "pair_status": "0x0105",
+          "fault_code": 1,
+          "pair_count": 3,
+          "first_word": "0xC2FB",
+          "second_word": "0xC6FB",
+          "passed": true
+        },
+        {
+          "seed": 133019,
+          "mode": "fault_injected",
+          "probe_wheel_len": 4,
+          "tdiv_pair": [
+            0,
+            2
+          ],
+          "tdiv_spans": [
+            60,
+            180
+          ],
+          "tdiv_ok": true,
+          "pair_wheel": [
+            0,
+            1,
+            2,
+            null,
+            3,
+            null,
+            2
+          ],
+          "pair_wheel_len": 7,
+          "pair_div": 1,
+          "pair_window": 56,
+          "fault_injected": {
+            "word_idx": 2,
+            "bit": 13,
+            "tid": 1
+          },
+          "pair_status": "0x0005",
+          "fault_code": 1,
+          "pair_count": 2,
+          "first_word": "0xF83B",
+          "second_word": "0xD83B",
+          "passed": true
+        }
+      ]
+    },
+    "class_b_hot_restart_trap_rpt_chaos": {
+      "total_seeds": 40,
+      "passed_seeds": 40,
+      "total_hot_restarts": 176,
+      "total_traps_verified": 51,
+      "total_stop_start_cycles": 20,
+      "open_drain_monitor": {
+        "count": 0,
+        "first_detail": null,
+        "cycles_checked": 2568103
+      },
+      "seeds": [
+        {
+          "seed": 131000,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            13,
+            18,
+            20
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA035",
+              "rx_exp": "0xA035",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA153",
+              "rx_exp": "0xA153",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA222",
+              "rx_exp": "0xA222",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA325",
+              "rx_exp": "0xA325",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131001,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            27,
+            1
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA044",
+              "rx_exp": "0xA044",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA153",
+              "rx_exp": "0xA153",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA255",
+              "rx_exp": "0xA255",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131002,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            6,
+            11,
+            13
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA043",
+              "rx_exp": "0xA043",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA133",
+              "rx_exp": "0xA133",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA233",
+              "rx_exp": "0xA233",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131003,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            16,
+            15,
+            19
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA042",
+              "rx_exp": "0xA042",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131004,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            14,
+            2,
+            13,
+            8
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA042",
+              "rx_exp": "0xA042",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA145",
+              "rx_exp": "0xA145",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA235",
+              "rx_exp": "0xA235",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA342",
+              "rx_exp": "0xA342",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131005,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            9,
+            28,
+            10,
+            14
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA035",
+              "rx_exp": "0xA035",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA124",
+              "rx_exp": "0xA124",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA225",
+              "rx_exp": "0xA225",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA354",
+              "rx_exp": "0xA354",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131006,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            3,
+            15,
+            5
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA035",
+              "rx_exp": "0xA035",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA155",
+              "rx_exp": "0xA155",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA225",
+              "rx_exp": "0xA225",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131007,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            9,
+            17,
+            12,
+            21
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA033",
+              "rx_exp": "0xA033",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA132",
+              "rx_exp": "0xA132",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA223",
+              "rx_exp": "0xA223",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131008,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            22,
+            4
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA025",
+              "rx_exp": "0xA025",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131009,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            24,
+            8,
+            22,
+            16
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            1,
+            2,
+            3
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA042",
+              "rx_exp": "0xA042",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA143",
+              "rx_exp": "0xA143",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA225",
+              "rx_exp": "0xA225",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA355",
+              "rx_exp": "0xA355",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131010,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            17,
+            13
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA044",
+              "rx_exp": "0xA044",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA133",
+              "rx_exp": "0xA133",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA335",
+              "rx_exp": "0xA335",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131011,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            24,
+            11
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA034",
+              "rx_exp": "0xA034",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA142",
+              "rx_exp": "0xA142",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA222",
+              "rx_exp": "0xA222",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131012,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            13,
+            6,
+            20
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA023",
+              "rx_exp": "0xA023",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA134",
+              "rx_exp": "0xA134",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131013,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            21,
+            6,
+            13
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA033",
+              "rx_exp": "0xA033",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131014,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            10,
+            5,
+            11
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA035",
+              "rx_exp": "0xA035",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA154",
+              "rx_exp": "0xA154",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA334",
+              "rx_exp": "0xA334",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131015,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            3,
+            2,
+            17
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA034",
+              "rx_exp": "0xA034",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA132",
+              "rx_exp": "0xA132",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA225",
+              "rx_exp": "0xA225",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA324",
+              "rx_exp": "0xA324",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131016,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            8,
+            15,
+            20,
+            21
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA033",
+              "rx_exp": "0xA033",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA154",
+              "rx_exp": "0xA154",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA243",
+              "rx_exp": "0xA243",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131017,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            14,
+            18,
+            19,
+            21
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA053",
+              "rx_exp": "0xA053",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA132",
+              "rx_exp": "0xA132",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131018,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            28,
+            9
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1D06",
+              "rx_got": "0xA054",
+              "rx_exp": "0xA054",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131019,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            11,
+            20
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA054",
+              "rx_exp": "0xA054",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA142",
+              "rx_exp": "0xA142",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA225",
+              "rx_exp": "0xA225",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA333",
+              "rx_exp": "0xA333",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131020,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            19,
+            1
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA025",
+              "rx_exp": "0xA025",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA145",
+              "rx_exp": "0xA145",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA224",
+              "rx_exp": "0xA224",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA332",
+              "rx_exp": "0xA332",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131021,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            13,
+            1,
+            3
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA045",
+              "rx_exp": "0xA045",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA145",
+              "rx_exp": "0xA145",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA222",
+              "rx_exp": "0xA222",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131022,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            12,
+            15
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA043",
+              "rx_exp": "0xA043",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA143",
+              "rx_exp": "0xA143",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA242",
+              "rx_exp": "0xA242",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131023,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            4,
+            25,
+            4
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA032",
+              "rx_exp": "0xA032",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131024,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            22,
+            1
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA032",
+              "rx_exp": "0xA032",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA145",
+              "rx_exp": "0xA145",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA244",
+              "rx_exp": "0xA244",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA335",
+              "rx_exp": "0xA335",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131025,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            6,
+            2,
+            9,
+            17
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA024",
+              "rx_exp": "0xA024",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA123",
+              "rx_exp": "0xA123",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA232",
+              "rx_exp": "0xA232",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA332",
+              "rx_exp": "0xA332",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131026,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            16,
+            24,
+            24,
+            22
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA054",
+              "rx_exp": "0xA054",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA133",
+              "rx_exp": "0xA133",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131027,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            16,
+            9,
+            14
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA042",
+              "rx_exp": "0xA042",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA155",
+              "rx_exp": "0xA155",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA243",
+              "rx_exp": "0xA243",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131028,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            18,
+            27,
+            28,
+            9
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA055",
+              "rx_exp": "0xA055",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131029,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            20,
+            20
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            1,
+            2,
+            3
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA054",
+              "rx_exp": "0xA054",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA152",
+              "rx_exp": "0xA152",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA232",
+              "rx_exp": "0xA232",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA324",
+              "rx_exp": "0xA324",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131030,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            13,
+            3
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA053",
+              "rx_exp": "0xA053",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA123",
+              "rx_exp": "0xA123",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA234",
+              "rx_exp": "0xA234",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA343",
+              "rx_exp": "0xA343",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131031,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            16,
+            9,
+            12
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA042",
+              "rx_exp": "0xA042",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA142",
+              "rx_exp": "0xA142",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA253",
+              "rx_exp": "0xA253",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131032,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            10,
+            3
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA034",
+              "rx_exp": "0xA034",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA155",
+              "rx_exp": "0xA155",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA245",
+              "rx_exp": "0xA245",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131033,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            22,
+            6,
+            8
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA045",
+              "rx_exp": "0xA045",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131034,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            6,
+            3,
+            25,
+            17
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA023",
+              "rx_exp": "0xA023",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA155",
+              "rx_exp": "0xA155",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA233",
+              "rx_exp": "0xA233",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA345",
+              "rx_exp": "0xA345",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131035,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "hot_phases": [
+            13,
+            13
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            1,
+            2,
+            3
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA054",
+              "rx_exp": "0xA054",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA153",
+              "rx_exp": "0xA153",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA323",
+              "rx_exp": "0xA323",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        },
+        {
+          "seed": 131036,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "hot_phases": [
+            10,
+            3
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA033",
+              "rx_exp": "0xA033",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA134",
+              "rx_exp": "0xA134",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131037,
+          "wheel": [
+            0,
+            1,
+            0,
+            2
+          ],
+          "hot_phases": [
+            5,
+            3,
+            28,
+            9
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA023",
+              "rx_exp": "0xA023",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA123",
+              "rx_exp": "0xA123",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA244",
+              "rx_exp": "0xA244",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            }
+          }
+        },
+        {
+          "seed": 131038,
+          "wheel": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "hot_phases": [
+            17,
+            18,
+            12
+          ],
+          "did_stop_start": true,
+          "trap_tids": [],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1D06",
+              "rx_got": "0xA053",
+              "rx_exp": "0xA053",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            }
+          }
+        },
+        {
+          "seed": 131039,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "hot_phases": [
+            25,
+            22
+          ],
+          "did_stop_start": false,
+          "trap_tids": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "trap_ok": true,
+          "post_ok": true,
+          "passed": true,
+          "threads": {
+            "T0": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA035",
+              "rx_exp": "0xA035",
+              "extra_rx": false,
+              "x": 48,
+              "y": 64
+            },
+            "T1": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA142",
+              "rx_exp": "0xA142",
+              "extra_rx": false,
+              "x": 49,
+              "y": 65
+            },
+            "T2": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA252",
+              "rx_exp": "0xA252",
+              "extra_rx": false,
+              "x": 50,
+              "y": 66
+            },
+            "T3": {
+              "ok": true,
+              "ctrl": "0x1C06",
+              "rx_got": "0xA352",
+              "rx_exp": "0xA352",
+              "extra_rx": false,
+              "x": 51,
+              "y": 67
+            }
+          }
+        }
+      ]
+    },
+    "class_c_four_master_concurrent_chaos": {
+      "total_seeds": 30,
+      "passed_seeds": 30,
+      "seeds": [
+        {
+          "seed": 132000,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132001,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132002,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132003,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132004,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132005,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132006,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132007,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132008,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132009,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132010,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132011,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132012,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132013,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132014,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132015,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132016,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132017,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132018,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132019,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132020,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132021,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132022,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132023,
+          "dir0": "RX0->SRAM3",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132024,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132025,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132026,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132027,
+          "dir0": "RX0->SRAM3",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132028,
+          "dir0": "SRAM3->TX0",
+          "dir1": "RX1->SRAM4",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        },
+        {
+          "seed": 132029,
+          "dir0": "SRAM3->TX0",
+          "dir1": "SRAM4->TX1",
+          "passed": true,
+          "checks": {
+            "all_done": true,
+            "csr_id_ok": true,
+            "be_dst_ok": true,
+            "be_csum_ok": true,
+            "host_sram3_scratch_ok": true,
+            "host_sram4_scratch_ok": true,
+            "dma0_sram3_ok": true,
+            "dma1_sram4_ok": true,
+            "crc0_ok": true,
+            "crc1_ok": true,
+            "t2_rx_ok": true,
+            "t3_rx_ok": true,
+            "code_sram12_ok": true
+          }
+        }
+      ]
+    }
+  }
+}

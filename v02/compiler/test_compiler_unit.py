@@ -2310,3 +2310,155 @@ def test_uart_fd_1200k_exact_rate_auto_wheel_and_two_sided_guard():
         compile_protocol(src_fast, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0)
 
 
+def test_regression_w13c_01_timed_pulse_no_double_steal():
+    """BUG-W13C-01: multi-iteration peephole must never decrement timed-pulse dly more than once."""
+    src = """
+    protocol W13C_01_PulseNoDoubleSteal {
+        clock 60 MHz;
+        pins {
+            dout: uio[0] push_pull init=0;
+            aux:  uio[1] push_pull init=0;
+            sel0: ui[0] input;
+        }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            pull;
+            counter outer [Y] = 2;
+            while dec_nz(outer) {
+                pulse dout=1 for 400 ns;
+                if pin_high sel0 {
+                    drive aux=1;
+                    break;
+                    drive aux=0;
+                } else {
+                    drive aux=0;
+                }
+                drive dout=0;
+            }
+            drive aux=0;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    # 400 ns = 24 clks = 6 slots on [0,1,2,3]: 5 slots (dly=4) + 1 trailing branch slot = 6 slots (NOT dly=3!)
+    dly_lines = [ln for ln in comp.threads[0].disassembly if "dly=" in ln]
+    assert any("dly=4" in ln for ln in dly_lines), f"Expected dly=4 (20+4=24 clks), got {dly_lines}"
+
+
+def test_regression_w13c_02_cross_block_enable_oe_exposes_staged_out():
+    """BUG-W13C-02: enable_oe followed by drive in a later basic block must keep lat=1 when lane was driven before."""
+    src = """
+    protocol W13C_02_CrossBlockOE {
+        clock 60 MHz;
+        pins {
+            io_pp: uio[0] push_pull init=hiz;
+            sel: ui[0] input;
+        }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            drive io_pp=0;
+            enable_oe io_pp;
+            tristate io_pp;
+            if pin_high sel {
+                enable_oe io_pp;
+                drive io_pp=1;
+            }
+            tristate io_pp;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    # Inside the `if` branch, `oe=L0_DRV` and `tx=C1` must NOT be packed into the same bundle
+    for ln in comp.threads[0].disassembly:
+        assert not ("tx=C1" in ln and "oe=L0_DRV" in ln), f"Packed enable_oe+drive across blocks: {ln}"
+
+
+def test_regression_w13c_03_exact_L5_for_12mbps_and_step_rate():
+    """BUG-W13C-03: exact L=5 uniform wheel beats coarse L<=4 for 12 Mbps (5 clks) and step_rate=12 MHz."""
+    src_12m = """
+    protocol W13C_03_12M {
+        clock 60 MHz;
+        pins { p0: uio[0] push_pull init=0; p1: uio[1] push_pull init=0; p2: uio[2] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, autopull] { pull; repeat 8 { at_rate 12 Mbps { shift_out p0; } } halt; }
+        thread t1 [mode=tx, bits=8, order=msb, autopull] { pull; repeat 8 { at_rate 12 Mbps { shift_out p1; } } halt; }
+        thread t2 [mode=tx, bits=8, order=msb, autopull] { pull; repeat 8 { at_rate 12 Mbps { shift_out p2; } } halt; }
+    }
+    """
+    comp = compile_protocol(src_12m, strict_rate_tol_pct=2.0)
+    assert len(comp.wheel) == 5
+    for tr in comp.timing_reports:
+        assert tr.achieved_cycles == 5 and abs(tr.error_pct) < 1e-6
+
+    src_sr = """
+    protocol W13C_03_SR12M {
+        clock 60 MHz;
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, step_rate=12 MHz] { drive p0=1; drive p0=0; halt; }
+    }
+    """
+    comp_sr = compile_protocol(src_sr)
+    assert len(comp_sr.wheel) == 5 and comp_sr.threads[0].step_clks == 5
+
+
+def test_regression_w13c_04_05_06_nonuniform_divpad_and_dmin_flush():
+    """BUG-W13C-04 (non-uniform [0,1,0,2,3]), BUG-W13C-05 (div>0 2-step NOP pad), BUG-W13C-06 (d_min<3 flush)."""
+    # BUG-W13C-04: 4 slots on [0,1,0,2,3] (tid=0 gaps=[2,3]) = exact 10 clks (6.00 MHz, 0.00% err)
+    src_nu = """
+    protocol W13C_04_NonUnif {
+        clock 60 MHz;
+        wheel [0, 1, 0, 2, 3];
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, autopull, div=0] {
+            pull;
+            repeat 8 { at_rate 6 MHz { shift_out p0; } }
+            halt;
+        }
+    }
+    """
+    comp_nu = compile_protocol(src_nu, strict_rate_tol_pct=2.0)
+    assert comp_nu.timing_reports[0].achieved_cycles == 10
+    assert abs(comp_nu.timing_reports[0].error_pct) < 1e-6
+
+    # BUG-W13C-05: div>0 repeat with 2-bundle body & target_steps=4 pads 2 NOPs -> 60 clks (0.00% err)
+    src_os4 = """
+    protocol W13C_05_DivPad2 {
+        clock 60 MHz;
+        bitrate 1 Mbps;
+        pins { rx: uio[0] input; dbg: uio[1] push_pull init=0; }
+        thread t0 [mode=rx, bits=8, order=lsb, autopush, oversample=4] {
+            loop {
+                wait_low rx;
+                repeat 8 {
+                    at_rate bitrate {
+                        drive dbg=1;
+                        shift_in rx;
+                        drive dbg=0;
+                    }
+                }
+                wait_high rx;
+            }
+        }
+    }
+    """
+    comp_os4 = compile_protocol(src_os4, strict_rate_tol_pct=2.0)
+    assert comp_os4.timing_reports[0].achieved_cycles == 60
+
+    # BUG-W13C-06: uart_fd @ 3 Mbps on [0,1] (d_min=2) emits exact 13 slots for `delay 13 ticks`
+    uart_path = os.path.join(os.path.dirname(__file__), "examples", "uart_fd.bproto")
+    comp_3m = compile_file(uart_path, bitrate_override=3_000_000, strict_rate_tol_pct=2.0)
+    assert comp_3m.wheel == [0, 1]
+    # Check RX `delay 13 ticks` between `wait PIN_0 0` and `rpt`: each dly>0 incurs +1 flush slot on d_min=2!
+    dis = comp_3m.threads[1].disassembly
+    wait_idx = next(i for i, l in enumerate(dis) if "wait PIN_0 0" in l)
+    rpt_idx = next(i for i, l in enumerate(dis) if "rpt " in l)
+    delay_slots = 0
+    for l in dis[wait_idx + 1 : rpt_idx]:
+        if "dly=" in l:
+            dv = int(l.split("dly=")[1].split()[0])
+            delay_slots += 1 + dv + (1 if dv > 0 else 0)
+        else:
+            delay_slots += 1
+    assert delay_slots == 13, f"Expected exact 13 slots on d_min=2, got {delay_slots}: {dis[wait_idx:rpt_idx+1]}"
+
+
+

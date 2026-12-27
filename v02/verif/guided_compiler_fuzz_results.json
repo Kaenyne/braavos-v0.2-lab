@@ -1,0 +1,2737 @@
+{
+  "campaign": "BRAAVOS v0.3.2 Guided Adversarial Compiler Fuzzer + Alive2 Z3 SMT Timed TV + Live RTL",
+  "total_wall_seconds": 141.08,
+  "surface1_exact_baud_sweep": {
+    "total_programs": 60,
+    "compiled_ok": 32,
+    "rejected_timing_error": 28,
+    "indep_vliw_verified_pass": 32,
+    "indep_vliw_verified_fail": 0,
+    "silent_offrate_bugs": [],
+    "false_reject_suboptimal_wheel_bugs": [],
+    "forced_wheel_neg_total": 12,
+    "forced_wheel_neg_clean_timing_error": 12,
+    "forced_wheel_neg_unexpected_compile": 0,
+    "forced_wheel_neg_records": [
+      {
+        "case_id": "NEG_01_uart_460k8_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_01_uart_460k8_L4.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 130.21 cycles (460800.0 Hz), but emitted schedule runs at 120 cycles (500000.0 Hz, error -7.84%)"
+      },
+      {
+        "case_id": "NEG_02_uart_921k6_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_02_uart_921k6_L4.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 65.10 cycles (1085.1 ns), but scheduled path requires 80 cycles (1333.3 ns) \u2014 overshoot of +14.90 cycles (+248.3 ns, +22.9%)"
+      },
+      {
+        "case_id": "NEG_03_uart_1M2_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_03_uart_1M2_L4.bproto:17:21: [timing] thread 'uart_tx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 50.00 cycles (1200000.0 Hz), but emitted schedule runs at 48 cycles (1250000.0 Hz, error -4.00%)"
+      },
+      {
+        "case_id": "NEG_04_uart_1M25_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_04_uart_1M25_L4.bproto:31:17: [timing] thread 'uart_rx': oversample=10 tick grid (4 clks/tick, 40 clks/bit, -16.67%) violates +/-2.00% tolerance for target 48.00 clks/bit (1250000.0 Hz)"
+      },
+      {
+        "case_id": "NEG_05_uart_1M8_L3",
+        "forced_wheel": [
+          0,
+          1,
+          2
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_05_uart_1M8_L3.bproto:31:17: [timing] thread 'uart_rx': oversample=10 tick grid (3 clks/tick, 30 clks/bit, -10.00%) violates +/-2.00% tolerance for target 33.33 clks/bit (1800000.0 Hz)"
+      },
+      {
+        "case_id": "NEG_06_uart_2M4_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_06_uart_2M4_L4.bproto:17:21: [timing] thread 'uart_tx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 25.00 cycles (2400000.0 Hz), but emitted schedule runs at 24 cycles (2500000.0 Hz, error -4.00%)"
+      },
+      {
+        "case_id": "NEG_07_uart_2M4_L5",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_07_uart_2M4_L5.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 25.00 cycles (416.7 ns), but scheduled path requires 50 cycles (833.3 ns) \u2014 overshoot of +25.00 cycles (+416.7 ns, +100.0%)"
+      },
+      {
+        "case_id": "NEG_08_noos2_2M4_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_08_noos2_2M4_L4.bproto:11:24: [timing] thread 't0': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 25.00 cycles (2400000.0 Hz), but emitted schedule runs at 24 cycles (2500000.0 Hz, error -4.00%)"
+      },
+      {
+        "case_id": "NEG_09_noos2_7M5_L5",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_09_noos2_7M5_L5.bproto:11:24: [timing] thread 't0': at_rate bitrate budget is 8.00 cycles (133.3 ns), but scheduled path requires 10 cycles (166.7 ns) \u2014 overshoot of +2.00 cycles (+33.3 ns, +25.0%)"
+      },
+      {
+        "case_id": "NEG_10_noos3_12M_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_10_noos3_12M_L4.bproto:12:24: [timing] thread 't0': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 5.00 cycles (12000000.0 Hz), but emitted schedule runs at 4 cycles (15000000.0 Hz, error -20.00%)"
+      },
+      {
+        "case_id": "NEG_11_os8_1M8_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_11_os8_1M8_L4.bproto:12:24: [timing] thread 'tx_thr': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 33.33 cycles (1800000.0 Hz), but emitted schedule runs at 32 cycles (1875000.0 Hz, error -4.00%)"
+      },
+      {
+        "case_id": "NEG_12_os16_1M0_L4",
+        "forced_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "NEG_12_os16_1M0_L4.bproto:20:24: [timing] thread 'rx_thr': at_rate bitrate budget is 60.00 cycles (1000.0 ns), but scheduled path requires 64 cycles (1066.7 ns) \u2014 overshoot of +4.00 cycles (+66.7 ns, +6.7%)"
+      }
+    ],
+    "rtl_wire_period_selected_count": 12,
+    "static_wall_s": 0.598,
+    "cases": [
+      {
+        "case_id": "S1A_uart_fd_115200",
+        "batch": "uart_fd",
+        "bitrate": 115200,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 129,
+            "claimed_cycles": 520,
+            "indep_vliw_cycles": 520.0,
+            "indep_err_pct": -0.16
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 12,
+            "claimed_cycles": 520,
+            "indep_vliw_cycles": 520.0,
+            "indep_err_pct": -0.16
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_230400",
+        "batch": "uart_fd",
+        "bitrate": 230400,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 127,
+            "claimed_cycles": 256,
+            "indep_vliw_cycles": 256.0,
+            "indep_err_pct": -1.696
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 11,
+            "claimed_cycles": 256,
+            "indep_vliw_cycles": 256.0,
+            "indep_err_pct": -1.696
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_460800",
+        "batch": "uart_fd",
+        "bitrate": 460800,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_460800.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 130.21 cycles (460800.0 Hz), but emitted schedule runs at 120 cycles (500000.0 Hz, error -7.84%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_750000",
+        "batch": "uart_fd",
+        "bitrate": 750000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 19,
+            "claimed_cycles": 80,
+            "indep_vliw_cycles": 80.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 1,
+            "claimed_cycles": 80,
+            "indep_vliw_cycles": 80.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_921600",
+        "batch": "uart_fd",
+        "bitrate": 921600,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_921600.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 65.10 cycles (921600.0 Hz), but emitted schedule runs at 60 cycles (1000000.0 Hz, error -7.84%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_1000000",
+        "batch": "uart_fd",
+        "bitrate": 1000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 19,
+            "claimed_cycles": 60,
+            "indep_vliw_cycles": 60.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 1,
+            "claimed_cycles": 60,
+            "indep_vliw_cycles": 60.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_1200000",
+        "batch": "uart_fd",
+        "bitrate": 1200000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 9,
+            "claimed_cycles": 50,
+            "indep_vliw_cycles": 50.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 0,
+            "claimed_cycles": 50,
+            "indep_vliw_cycles": 50.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_1250000",
+        "batch": "uart_fd",
+        "bitrate": 1250000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_1250000.bproto:31:17: [timing] thread 'uart_rx': oversample=10 tick grid (4 clks/tick, 40 clks/bit, -16.67%) violates +/-2.00% tolerance for target 48.00 clks/bit (1250000.0 Hz)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_1500000",
+        "batch": "uart_fd",
+        "bitrate": 1500000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 9,
+            "claimed_cycles": 40,
+            "indep_vliw_cycles": 40.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 0,
+            "claimed_cycles": 40,
+            "indep_vliw_cycles": 40.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_1800000",
+        "batch": "uart_fd",
+        "bitrate": 1800000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_1800000.bproto:31:17: [timing] thread 'uart_rx': oversample=10 tick grid (3 clks/tick, 30 clks/bit, -10.00%) violates +/-2.00% tolerance for target 33.33 clks/bit (1800000.0 Hz)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_2000000",
+        "batch": "uart_fd",
+        "bitrate": 2000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 9,
+            "claimed_cycles": 30,
+            "indep_vliw_cycles": 30.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 0,
+            "claimed_cycles": 30,
+            "indep_vliw_cycles": 30.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_2400000",
+        "batch": "uart_fd",
+        "bitrate": 2400000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_2400000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 25.00 cycles (416.7 ns), but scheduled path requires 50 cycles (833.3 ns) \u2014 overshoot of +25.00 cycles (+416.7 ns, +100.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_3000000",
+        "batch": "uart_fd",
+        "bitrate": 3000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "uart_tx",
+            "div": 9,
+            "claimed_cycles": 20,
+            "indep_vliw_cycles": 20.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "uart_rx",
+            "div": 0,
+            "claimed_cycles": 20,
+            "indep_vliw_cycles": 20.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1A_uart_fd_4000000",
+        "batch": "uart_fd",
+        "bitrate": 4000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_4000000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 15.00 cycles (250.0 ns), but scheduled path requires 30 cycles (500.0 ns) \u2014 overshoot of +15.00 cycles (+250.0 ns, +100.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_5000000",
+        "batch": "uart_fd",
+        "bitrate": 5000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_5000000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 12.00 cycles (200.0 ns), but scheduled path requires 30 cycles (500.0 ns) \u2014 overshoot of +18.00 cycles (+300.0 ns, +150.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_6000000",
+        "batch": "uart_fd",
+        "bitrate": 6000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_6000000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 10.00 cycles (166.7 ns), but scheduled path requires 50 cycles (833.3 ns) \u2014 overshoot of +40.00 cycles (+666.7 ns, +400.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_7500000",
+        "batch": "uart_fd",
+        "bitrate": 7500000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_7500000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 8.00 cycles (133.3 ns), but scheduled path requires 40 cycles (666.7 ns) \u2014 overshoot of +32.00 cycles (+533.3 ns, +400.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_10000000",
+        "batch": "uart_fd",
+        "bitrate": 10000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_10000000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 6.00 cycles (100.0 ns), but scheduled path requires 30 cycles (500.0 ns) \u2014 overshoot of +24.00 cycles (+400.0 ns, +400.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_12000000",
+        "batch": "uart_fd",
+        "bitrate": 12000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_12000000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 5.00 cycles (83.3 ns), but scheduled path requires 50 cycles (833.3 ns) \u2014 overshoot of +45.00 cycles (+750.0 ns, +900.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1A_uart_fd_15000000",
+        "batch": "uart_fd",
+        "bitrate": 15000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1A_uart_fd_15000000.bproto:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 4.00 cycles (66.7 ns), but scheduled path requires 40 cycles (666.7 ns) \u2014 overshoot of +36.00 cycles (+600.0 ns, +900.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_1T_M4_115200",
+        "batch": "synth_oversampled",
+        "bitrate": 115200,
+        "n_threads": 1,
+        "oversample": 4,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "rx_only",
+            "div": 42,
+            "claimed_cycles": 516,
+            "indep_vliw_cycles": 516.0,
+            "indep_err_pct": -0.928
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1B_os_2T_M8_230400",
+        "batch": "synth_oversampled",
+        "bitrate": 230400,
+        "n_threads": 2,
+        "oversample": 8,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "tx_thr",
+            "div": 87,
+            "claimed_cycles": 264,
+            "indep_vliw_cycles": 264.0,
+            "indep_err_pct": 1.376
+          },
+          {
+            "tid": 1,
+            "thread": "rx_thr",
+            "div": 10,
+            "claimed_cycles": 264,
+            "indep_vliw_cycles": 264.0,
+            "indep_err_pct": 1.376
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1B_os_3T_M10_460800",
+        "batch": "synth_oversampled",
+        "bitrate": 460800,
+        "n_threads": 3,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_3T_M10_460800.bproto:21:24: [timing] thread 'rx_thr': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 130.21 cycles (460800.0 Hz), but emitted schedule runs at 120 cycles (500000.0 Hz, error -7.84%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_4T_M12_750000",
+        "batch": "synth_oversampled",
+        "bitrate": 750000,
+        "n_threads": 4,
+        "oversample": 12,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_4T_M12_750000.bproto:22:24: [timing] thread 'rx_thr': worst-case circular wheel span exceeds at_rate bitrate deadline (85 > 80.00 cycles; d_max = 3, d_min = 2, gaps = [2, 3], wheel jitter J_wheel = 16.7 ns)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_1T_M16_921600",
+        "batch": "synth_oversampled",
+        "bitrate": 921600,
+        "n_threads": 1,
+        "oversample": 16,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "rx_only",
+            "div": 0,
+            "claimed_cycles": 64,
+            "indep_vliw_cycles": 64.0,
+            "indep_err_pct": -1.696
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1B_os_2T_M4_1000000",
+        "batch": "synth_oversampled",
+        "bitrate": 1000000,
+        "n_threads": 2,
+        "oversample": 4,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "tx_thr",
+            "div": 19,
+            "claimed_cycles": 60,
+            "indep_vliw_cycles": 60.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "rx_thr",
+            "div": 4,
+            "claimed_cycles": 60,
+            "indep_vliw_cycles": 60.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1B_os_3T_M8_1200000",
+        "batch": "synth_oversampled",
+        "bitrate": 1200000,
+        "n_threads": 3,
+        "oversample": 8,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_3T_M8_1200000.bproto:21:24: [timing] thread 'rx_thr': worst-case circular wheel span exceeds at_rate bitrate deadline (52 > 50.00 cycles; d_max = 3, d_min = 2, gaps = [2, 2, 3], wheel jitter J_wheel = 16.7 ns)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_4T_M10_1250000",
+        "batch": "synth_oversampled",
+        "bitrate": 1250000,
+        "n_threads": 4,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_4T_M10_1250000.bproto:22:24: [timing] thread 'rx_thr': oversample=10 tick grid (4 clks/tick, 40 clks/bit, -16.67%) violates +/-2.00% tolerance for target 48.00 clks/bit (1250000.0 Hz)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_1T_M12_1500000",
+        "batch": "synth_oversampled",
+        "bitrate": 1500000,
+        "n_threads": 1,
+        "oversample": 12,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_1T_M12_1500000.bproto:12:24: [timing] thread 'rx_only': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 40.00 cycles (1500000.0 Hz), but emitted schedule runs at 39 cycles (1538461.5 Hz, error -2.50%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_2T_M16_1800000",
+        "batch": "synth_oversampled",
+        "bitrate": 1800000,
+        "n_threads": 2,
+        "oversample": 16,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_2T_M16_1800000.bproto:20:24: [timing] thread 'rx_thr': at_rate bitrate budget is 33.33 cycles (555.6 ns), but scheduled path requires 48 cycles (800.0 ns) \u2014 overshoot of +14.67 cycles (+244.4 ns, +44.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_3T_M4_2000000",
+        "batch": "synth_oversampled",
+        "bitrate": 2000000,
+        "n_threads": 3,
+        "oversample": 4,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_3T_M4_2000000.bproto:21:24: [timing] thread 'rx_thr': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 30.00 cycles (2000000.0 Hz), but emitted schedule runs at 24 cycles (2500000.0 Hz, error -20.00%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_4T_M8_2400000",
+        "batch": "synth_oversampled",
+        "bitrate": 2400000,
+        "n_threads": 4,
+        "oversample": 8,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_4T_M8_2400000.bproto:22:24: [timing] thread 'rx_thr': at_rate bitrate budget is 25.00 cycles (416.7 ns), but scheduled path requires 40 cycles (666.7 ns) \u2014 overshoot of +15.00 cycles (+250.0 ns, +60.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_1T_M10_3000000",
+        "batch": "synth_oversampled",
+        "bitrate": 3000000,
+        "n_threads": 1,
+        "oversample": 10,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "rx_only",
+            "div": 0,
+            "claimed_cycles": 20,
+            "indep_vliw_cycles": 20.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1B_os_2T_M12_4000000",
+        "batch": "synth_oversampled",
+        "bitrate": 4000000,
+        "n_threads": 2,
+        "oversample": 12,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_2T_M12_4000000.bproto:20:24: [timing] thread 'rx_thr': at_rate bitrate budget is 15.00 cycles (250.0 ns), but scheduled path requires 36 cycles (600.0 ns) \u2014 overshoot of +21.00 cycles (+350.0 ns, +140.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_3T_M16_5000000",
+        "batch": "synth_oversampled",
+        "bitrate": 5000000,
+        "n_threads": 3,
+        "oversample": 16,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_3T_M16_5000000.bproto:21:24: [timing] thread 'rx_thr': at_rate bitrate budget is 12.00 cycles (200.0 ns), but scheduled path requires 48 cycles (800.0 ns) \u2014 overshoot of +36.00 cycles (+600.0 ns, +300.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_4T_M4_6000000",
+        "batch": "synth_oversampled",
+        "bitrate": 6000000,
+        "n_threads": 4,
+        "oversample": 4,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_4T_M4_6000000.bproto:22:24: [timing] thread 'rx_thr': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 10.00 cycles (6000000.0 Hz), but emitted schedule runs at 8 cycles (7500000.0 Hz, error -20.00%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_1T_M8_7500000",
+        "batch": "synth_oversampled",
+        "bitrate": 7500000,
+        "n_threads": 1,
+        "oversample": 8,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "rx_only",
+            "div": 0,
+            "claimed_cycles": 8,
+            "indep_vliw_cycles": 8.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1B_os_2T_M10_10000000",
+        "batch": "synth_oversampled",
+        "bitrate": 10000000,
+        "n_threads": 2,
+        "oversample": 10,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_2T_M10_10000000.bproto:20:24: [timing] thread 'rx_thr': at_rate bitrate budget is 6.00 cycles (100.0 ns), but scheduled path requires 30 cycles (500.0 ns) \u2014 overshoot of +24.00 cycles (+400.0 ns, +400.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_3T_M12_12000000",
+        "batch": "synth_oversampled",
+        "bitrate": 12000000,
+        "n_threads": 3,
+        "oversample": 12,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_3T_M12_12000000.bproto:21:24: [timing] thread 'rx_thr': at_rate bitrate budget is 5.00 cycles (83.3 ns), but scheduled path requires 60 cycles (1000.0 ns) \u2014 overshoot of +55.00 cycles (+916.7 ns, +1100.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1B_os_4T_M16_15000000",
+        "batch": "synth_oversampled",
+        "bitrate": 15000000,
+        "n_threads": 4,
+        "oversample": 16,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1B_os_4T_M16_15000000.bproto:22:24: [timing] thread 'rx_thr': at_rate bitrate budget is 4.00 cycles (66.7 ns), but scheduled path requires 64 cycles (1066.7 ns) \u2014 overshoot of +60.00 cycles (+1000.0 ns, +1500.0%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1C_noos_1T_115200",
+        "batch": "synth_non_oversampled",
+        "bitrate": 115200,
+        "n_threads": 1,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 129,
+            "claimed_cycles": 520,
+            "indep_vliw_cycles": 520.0,
+            "indep_err_pct": -0.16
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_2T_230400",
+        "batch": "synth_non_oversampled",
+        "bitrate": 230400,
+        "n_threads": 2,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 64,
+            "claimed_cycles": 260,
+            "indep_vliw_cycles": 260.0,
+            "indep_err_pct": -0.16
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 64,
+            "claimed_cycles": 260,
+            "indep_vliw_cycles": 260.0,
+            "indep_err_pct": -0.16
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_3T_460800",
+        "batch": "synth_non_oversampled",
+        "bitrate": 460800,
+        "n_threads": 3,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 42,
+            "claimed_cycles": 129,
+            "indep_vliw_cycles": 129.0,
+            "indep_err_pct": -0.928
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 42,
+            "claimed_cycles": 129,
+            "indep_vliw_cycles": 129.0,
+            "indep_err_pct": -0.928
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 42,
+            "claimed_cycles": 129,
+            "indep_vliw_cycles": 129.0,
+            "indep_err_pct": -0.928
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_4T_750000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 750000,
+        "n_threads": 4,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 19,
+            "claimed_cycles": 80,
+            "indep_vliw_cycles": 80.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 19,
+            "claimed_cycles": 80,
+            "indep_vliw_cycles": 80.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 19,
+            "claimed_cycles": 80,
+            "indep_vliw_cycles": 80.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 3,
+            "thread": "t3",
+            "div": 19,
+            "claimed_cycles": 80,
+            "indep_vliw_cycles": 80.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_1T_921600",
+        "batch": "synth_non_oversampled",
+        "bitrate": 921600,
+        "n_threads": 1,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 21,
+            "claimed_cycles": 66,
+            "indep_vliw_cycles": 66.0,
+            "indep_err_pct": 1.376
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_2T_1000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 1000000,
+        "n_threads": 2,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 14,
+            "claimed_cycles": 60,
+            "indep_vliw_cycles": 60.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 14,
+            "claimed_cycles": 60,
+            "indep_vliw_cycles": 60.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_3T_1200000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 1200000,
+        "n_threads": 3,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 16,
+            "claimed_cycles": 51,
+            "indep_vliw_cycles": 51.0,
+            "indep_err_pct": 2.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 16,
+            "claimed_cycles": 51,
+            "indep_vliw_cycles": 51.0,
+            "indep_err_pct": 2.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 16,
+            "claimed_cycles": 51,
+            "indep_vliw_cycles": 51.0,
+            "indep_err_pct": 2.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_4T_1250000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 1250000,
+        "n_threads": 4,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 11,
+            "claimed_cycles": 48,
+            "indep_vliw_cycles": 48.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 11,
+            "claimed_cycles": 48,
+            "indep_vliw_cycles": 48.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 11,
+            "claimed_cycles": 48,
+            "indep_vliw_cycles": 48.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 3,
+            "thread": "t3",
+            "div": 11,
+            "claimed_cycles": 48,
+            "indep_vliw_cycles": 48.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_1T_1500000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 1500000,
+        "n_threads": 1,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 9,
+            "claimed_cycles": 40,
+            "indep_vliw_cycles": 40.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_2T_1800000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 1800000,
+        "n_threads": 2,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 10,
+            "claimed_cycles": 33,
+            "indep_vliw_cycles": 33.0,
+            "indep_err_pct": -1.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 10,
+            "claimed_cycles": 33,
+            "indep_vliw_cycles": 33.0,
+            "indep_err_pct": -1.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_3T_2000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 2000000,
+        "n_threads": 3,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 9,
+            "claimed_cycles": 30,
+            "indep_vliw_cycles": 30.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 9,
+            "claimed_cycles": 30,
+            "indep_vliw_cycles": 30.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 9,
+            "claimed_cycles": 30,
+            "indep_vliw_cycles": 30.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_4T_2400000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 2400000,
+        "n_threads": 4,
+        "oversample": null,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1C_noos_4T_2400000.bproto:31:24: [timing] thread 't3': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 25.00 cycles (2400000.0 Hz), but emitted schedule runs at 20 cycles (3000000.0 Hz, error -20.00%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1C_noos_1T_3000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 3000000,
+        "n_threads": 1,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 4,
+            "claimed_cycles": 20,
+            "indep_vliw_cycles": 20.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_2T_4000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 4000000,
+        "n_threads": 2,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 4,
+            "claimed_cycles": 15,
+            "indep_vliw_cycles": 15.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 4,
+            "claimed_cycles": 15,
+            "indep_vliw_cycles": 15.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_3T_5000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 5000000,
+        "n_threads": 3,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 2,
+            "claimed_cycles": 12,
+            "indep_vliw_cycles": 12.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 2,
+            "claimed_cycles": 12,
+            "indep_vliw_cycles": 12.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 2,
+            "claimed_cycles": 12,
+            "indep_vliw_cycles": 12.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_4T_6000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 6000000,
+        "n_threads": 4,
+        "oversample": null,
+        "status": "REJECTED_TIMING_ERROR",
+        "error": "S1C_noos_4T_6000000.bproto:31:24: [timing] thread 't3': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 10.00 cycles (6000000.0 Hz), but emitted schedule runs at 8 cycles (7500000.0 Hz, error -20.00%)",
+        "theoretical_uniform_wheel_feasible": null
+      },
+      {
+        "case_id": "S1C_noos_1T_7500000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 7500000,
+        "n_threads": 1,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 1,
+            "claimed_cycles": 8,
+            "indep_vliw_cycles": 8.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_2T_10000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 10000000,
+        "n_threads": 2,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 1,
+            "claimed_cycles": 6,
+            "indep_vliw_cycles": 6.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 1,
+            "claimed_cycles": 6,
+            "indep_vliw_cycles": 6.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_3T_12000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 12000000,
+        "n_threads": 3,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 0,
+            "claimed_cycles": 5,
+            "indep_vliw_cycles": 5.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 0,
+            "claimed_cycles": 5,
+            "indep_vliw_cycles": 5.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 0,
+            "claimed_cycles": 5,
+            "indep_vliw_cycles": 5.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      },
+      {
+        "case_id": "S1C_noos_4T_15000000",
+        "batch": "synth_non_oversampled",
+        "bitrate": 15000000,
+        "n_threads": 4,
+        "oversample": null,
+        "status": "COMPILED",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": [
+          {
+            "tid": 0,
+            "thread": "t0",
+            "div": 0,
+            "claimed_cycles": 4,
+            "indep_vliw_cycles": 4.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 1,
+            "thread": "t1",
+            "div": 0,
+            "claimed_cycles": 4,
+            "indep_vliw_cycles": 4.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 2,
+            "thread": "t2",
+            "div": 0,
+            "claimed_cycles": 4,
+            "indep_vliw_cycles": 4.0,
+            "indep_err_pct": 0.0
+          },
+          {
+            "tid": 3,
+            "thread": "t3",
+            "div": 0,
+            "claimed_cycles": 4,
+            "indep_vliw_cycles": 4.0,
+            "indep_err_pct": 0.0
+          }
+        ],
+        "indep_vliw_verified": true
+      }
+    ],
+    "live_rtl_12case_wire_period": {
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "cases": [
+        {
+          "case_id": "S1A_uart_fd_115200",
+          "bitrate": 115200,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "claimed_cycles": 520,
+          "measured_rtl_intervals": [
+            520,
+            520,
+            520,
+            520,
+            520,
+            520,
+            520
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_230400",
+          "bitrate": 230400,
+          "wheel": [
+            0,
+            1
+          ],
+          "claimed_cycles": 256,
+          "measured_rtl_intervals": [
+            256,
+            256,
+            256,
+            256,
+            256,
+            256,
+            256
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_750000",
+          "bitrate": 750000,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "claimed_cycles": 80,
+          "measured_rtl_intervals": [
+            80,
+            80,
+            80,
+            80,
+            80,
+            80,
+            80
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_1000000",
+          "bitrate": 1000000,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "claimed_cycles": 60,
+          "measured_rtl_intervals": [
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_1200000",
+          "bitrate": 1200000,
+          "wheel": [
+            0,
+            1,
+            2,
+            3,
+            2
+          ],
+          "claimed_cycles": 50,
+          "measured_rtl_intervals": [
+            50,
+            50,
+            50,
+            50,
+            50,
+            50,
+            50
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_1500000",
+          "bitrate": 1500000,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "claimed_cycles": 40,
+          "measured_rtl_intervals": [
+            40,
+            40,
+            40,
+            40,
+            40,
+            40,
+            40
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_2000000",
+          "bitrate": 2000000,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "claimed_cycles": 30,
+          "measured_rtl_intervals": [
+            30,
+            30,
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1A_uart_fd_3000000",
+          "bitrate": 3000000,
+          "wheel": [
+            0,
+            1
+          ],
+          "claimed_cycles": 20,
+          "measured_rtl_intervals": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1B_os_2T_M8_230400",
+          "bitrate": 230400,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "claimed_cycles": 264,
+          "measured_rtl_intervals": [
+            264,
+            264,
+            264,
+            264,
+            264,
+            264,
+            264
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1B_os_2T_M4_1000000",
+          "bitrate": 1000000,
+          "wheel": [
+            0,
+            1,
+            2
+          ],
+          "claimed_cycles": 60,
+          "measured_rtl_intervals": [
+            60,
+            60,
+            60,
+            60,
+            60,
+            60,
+            60
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1C_noos_1T_115200",
+          "bitrate": 115200,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "claimed_cycles": 520,
+          "measured_rtl_intervals": [
+            520,
+            520,
+            520,
+            520,
+            520,
+            520,
+            520
+          ],
+          "delta_clks": 0,
+          "passed": true
+        },
+        {
+          "case_id": "S1C_noos_2T_230400",
+          "bitrate": 230400,
+          "wheel": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "claimed_cycles": 260,
+          "measured_rtl_intervals": [
+            260,
+            260,
+            260,
+            260,
+            260,
+            260,
+            260
+          ],
+          "delta_clks": 0,
+          "passed": true
+        }
+      ]
+    }
+  },
+  "surface2_guided_peephole_z3_smt_tv": {
+    "total_programs": 100,
+    "compiled_ok": 100,
+    "compile_errors_count": 0,
+    "compile_errors": [],
+    "total_threads": 145,
+    "transformed_threads": 54,
+    "unsat_threads": 145,
+    "timed_exact_unsat_threads": 140,
+    "sat_threads": 0,
+    "z3_k_steps": 24,
+    "total_z3_solve_ms": 320424.67,
+    "max_z3_solve_ms": 10836.81,
+    "wall_s": 83.089,
+    "by_family": {
+      "S2A_at_rate_diamonds": {
+        "programs": 18,
+        "compiled_ok": 18,
+        "threads": 18,
+        "transformed_threads": 18,
+        "unsat_threads": 18,
+        "timed_unsat_threads": 18,
+        "sat_threads": 0
+      },
+      "S2B_nested_while_repeat_break": {
+        "programs": 18,
+        "compiled_ok": 18,
+        "threads": 18,
+        "transformed_threads": 18,
+        "unsat_threads": 18,
+        "timed_unsat_threads": 18,
+        "sat_threads": 0
+      },
+      "S2C_dmin_lt3_wheels": {
+        "programs": 18,
+        "compiled_ok": 18,
+        "threads": 24,
+        "transformed_threads": 18,
+        "unsat_threads": 24,
+        "timed_unsat_threads": 24,
+        "sat_threads": 0
+      },
+      "S2D_padded_L5_to_L8_wheels": {
+        "programs": 16,
+        "compiled_ok": 16,
+        "threads": 40,
+        "transformed_threads": 0,
+        "unsat_threads": 40,
+        "timed_unsat_threads": 40,
+        "sat_threads": 0
+      },
+      "S2E_dynamic_oe_open_drain": {
+        "programs": 15,
+        "compiled_ok": 15,
+        "threads": 15,
+        "transformed_threads": 0,
+        "unsat_threads": 15,
+        "timed_unsat_threads": 15,
+        "sat_threads": 0
+      },
+      "S2F_dual_crc_periph_combo": {
+        "programs": 15,
+        "compiled_ok": 15,
+        "threads": 30,
+        "transformed_threads": 0,
+        "unsat_threads": 30,
+        "timed_unsat_threads": 25,
+        "sat_threads": 0
+      }
+    },
+    "sat_counterexamples": []
+  },
+  "surface3_live_rtl_30_hardest": {
+    "total": 30,
+    "passed": 27,
+    "failed": 3,
+    "functional_passed": 30,
+    "timing_bugs_caught_live_rtl": [
+      {
+        "case_id": "S2B_130031",
+        "family": "S2B_nested_while_repeat_break",
+        "kind": "live_rtl_pulse_width_mismatch",
+        "declared_pulse_ns": 400,
+        "expected_pulse_clks": 24,
+        "measured_rtl_pulse_clks": [
+          28,
+          28
+        ],
+        "delta_clks": 4
+      },
+      {
+        "case_id": "S2B_130025",
+        "family": "S2B_nested_while_repeat_break",
+        "kind": "live_rtl_pulse_width_mismatch",
+        "declared_pulse_ns": 267,
+        "expected_pulse_clks": 16,
+        "measured_rtl_pulse_clks": [
+          20,
+          20,
+          20,
+          20
+        ],
+        "delta_clks": 4
+      },
+      {
+        "case_id": "S2B_130034",
+        "family": "S2B_nested_while_repeat_break",
+        "kind": "live_rtl_pulse_width_mismatch",
+        "declared_pulse_ns": 267,
+        "expected_pulse_clks": 16,
+        "measured_rtl_pulse_clks": [
+          20,
+          20,
+          20
+        ],
+        "delta_clks": 4
+      }
+    ],
+    "cases": [
+      {
+        "case_id": "S2A_130018",
+        "family": "S2A_at_rate_diamonds",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2A_130017",
+        "family": "S2A_at_rate_diamonds",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          1,
+          2,
+          3,
+          1
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2A_130016",
+        "family": "S2A_at_rate_diamonds",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          1
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2A_130015",
+        "family": "S2A_at_rate_diamonds",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2A_130014",
+        "family": "S2A_at_rate_diamonds",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2B_130031",
+        "family": "S2B_nested_while_repeat_break",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": false,
+        "passed": false,
+        "timing_bug": {
+          "case_id": "S2B_130031",
+          "family": "S2B_nested_while_repeat_break",
+          "kind": "live_rtl_pulse_width_mismatch",
+          "declared_pulse_ns": 400,
+          "expected_pulse_clks": 24,
+          "measured_rtl_pulse_clks": [
+            28,
+            28
+          ],
+          "delta_clks": 4
+        },
+        "timing_notes": [
+          "dout:exact_vliw_deltas=[28, 8, 28]"
+        ]
+      },
+      {
+        "case_id": "S2B_130025",
+        "family": "S2B_nested_while_repeat_break",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": false,
+        "passed": false,
+        "timing_bug": {
+          "case_id": "S2B_130025",
+          "family": "S2B_nested_while_repeat_break",
+          "kind": "live_rtl_pulse_width_mismatch",
+          "declared_pulse_ns": 267,
+          "expected_pulse_clks": 16,
+          "measured_rtl_pulse_clks": [
+            20,
+            20,
+            20,
+            20
+          ],
+          "delta_clks": 4
+        },
+        "timing_notes": [
+          "dout:exact_vliw_deltas=[20, 8, 20, 8, 20, 8]"
+        ]
+      },
+      {
+        "case_id": "S2B_130019",
+        "family": "S2B_nested_while_repeat_break",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "aux:exact_vliw_deltas=[4]"
+        ]
+      },
+      {
+        "case_id": "S2B_130036",
+        "family": "S2B_nested_while_repeat_break",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "dout:exact_vliw_deltas=[36, 48, 24, 60, 24, 60]",
+          "aux:exact_vliw_deltas=[12, 12, 12, 48, 12, 12]"
+        ]
+      },
+      {
+        "case_id": "S2B_130034",
+        "family": "S2B_nested_while_repeat_break",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": false,
+        "passed": false,
+        "timing_bug": {
+          "case_id": "S2B_130034",
+          "family": "S2B_nested_while_repeat_break",
+          "kind": "live_rtl_pulse_width_mismatch",
+          "declared_pulse_ns": 267,
+          "expected_pulse_clks": 16,
+          "measured_rtl_pulse_clks": [
+            20,
+            20,
+            20
+          ],
+          "delta_clks": 4
+        },
+        "timing_notes": [
+          "dout:exact_vliw_deltas=[20, 8, 20, 8, 20]"
+        ]
+      },
+      {
+        "case_id": "S2C_130054",
+        "family": "S2C_dmin_lt3_wheels",
+        "wheel": [
+          0,
+          1
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2C_130053",
+        "family": "S2C_dmin_lt3_wheels",
+        "wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "p0:exact_vliw_deltas=[14, 16, 14, 16, 14]",
+          "d_min_lt3_first_hi=14_vs_nominal_delay=8"
+        ]
+      },
+      {
+        "case_id": "S2C_130052",
+        "family": "S2C_dmin_lt3_wheels",
+        "wheel": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "p0:exact_vliw_deltas=[25, 46, 25, 46, 25]"
+        ]
+      },
+      {
+        "case_id": "S2C_130051",
+        "family": "S2C_dmin_lt3_wheels",
+        "wheel": [
+          0,
+          1
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "d_min_lt3_first_hi=14_vs_nominal_delay=6"
+        ]
+      },
+      {
+        "case_id": "S2C_130050",
+        "family": "S2C_dmin_lt3_wheels",
+        "wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "p0:exact_vliw_deltas=[28, 26, 28, 26, 28, 26]",
+          "p1:exact_vliw_deltas=[246]"
+        ]
+      },
+      {
+        "case_id": "S2D_130070",
+        "family": "S2D_padded_L5_to_L8_wheels",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2D_130069",
+        "family": "S2D_padded_L5_to_L8_wheels",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          3,
+          3,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2D_130068",
+        "family": "S2D_padded_L5_to_L8_wheels",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          3,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2D_130067",
+        "family": "S2D_padded_L5_to_L8_wheels",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2D_130066",
+        "family": "S2D_padded_L5_to_L8_wheels",
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2E_130085",
+        "family": "S2E_dynamic_oe_open_drain",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "io_pp:exact_vliw_deltas=[40, 8, 20, 12]",
+          "io_aux:exact_vliw_deltas=[4, 4, 4, 4, 4, 4]"
+        ]
+      },
+      {
+        "case_id": "S2E_130084",
+        "family": "S2E_dynamic_oe_open_drain",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "io_pp:exact_vliw_deltas=[16, 16, 20, 12]",
+          "io_aux:exact_vliw_deltas=[4, 4, 16, 4]"
+        ]
+      },
+      {
+        "case_id": "S2E_130083",
+        "family": "S2E_dynamic_oe_open_drain",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "io_pp:exact_vliw_deltas=[32, 20, 4, 8]",
+          "io_aux:exact_vliw_deltas=[4, 4, 4, 16, 4]"
+        ]
+      },
+      {
+        "case_id": "S2E_130082",
+        "family": "S2E_dynamic_oe_open_drain",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "io_pp:exact_vliw_deltas=[20, 32, 88, 12]",
+          "io_aux:exact_vliw_deltas=[4, 4, 4, 4, 4, 4]"
+        ]
+      },
+      {
+        "case_id": "S2E_130081",
+        "family": "S2E_dynamic_oe_open_drain",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": [
+          "io_pp:exact_vliw_deltas=[16, 16, 52, 12]",
+          "io_aux:exact_vliw_deltas=[4, 4, 4, 20, 4, 4]"
+        ]
+      },
+      {
+        "case_id": "S2F_130098",
+        "family": "S2F_dual_crc_periph_combo",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2F_130095",
+        "family": "S2F_dual_crc_periph_combo",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2F_130092",
+        "family": "S2F_dual_crc_periph_combo",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2F_130089",
+        "family": "S2F_dual_crc_periph_combo",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      },
+      {
+        "case_id": "S2F_130086",
+        "family": "S2F_dual_crc_periph_combo",
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "functional_passed": true,
+        "timing_passed": true,
+        "passed": true,
+        "timing_notes": []
+      }
+    ]
+  },
+  "surface4_L5_to_L8_wheel_mutations": {
+    "total_checks": 26,
+    "passed": 25,
+    "failed_or_anomalies": 1,
+    "wall_s": 0.064,
+    "anomalies": [
+      {
+        "case_id": "S4_auto_L7_uart_857k143_round_edge",
+        "passed": false,
+        "bitrate": 857143,
+        "error": "<input>:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 70.00 cycles (857143.0 Hz), but emitted schedule runs at 60 cycles (1000000.0 Hz, error -14.29%)\n                  at_rate bitrate {\n                  ^",
+        "anomaly": "unexpected_TimingError"
+      }
+    ],
+    "checks": [
+      {
+        "case_id": "S4_L5_div0_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "exp_clks": 15,
+        "got_vliw_clks": 15
+      },
+      {
+        "case_id": "S4_L5_div2_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "exp_clks": 15,
+        "got_vliw_clks": 15
+      },
+      {
+        "case_id": "S4_L6_div0_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3
+        ],
+        "exp_clks": 18,
+        "got_vliw_clks": 18
+      },
+      {
+        "case_id": "S4_L6_div2_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3
+        ],
+        "exp_clks": 18,
+        "got_vliw_clks": 18
+      },
+      {
+        "case_id": "S4_L7_div0_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2
+        ],
+        "exp_clks": 21,
+        "got_vliw_clks": 21
+      },
+      {
+        "case_id": "S4_L7_div2_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2
+        ],
+        "exp_clks": 21,
+        "got_vliw_clks": 21
+      },
+      {
+        "case_id": "S4_L8_div0_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "exp_clks": 24,
+        "got_vliw_clks": 24
+      },
+      {
+        "case_id": "S4_L8_div2_override",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "exp_clks": 24,
+        "got_vliw_clks": 24
+      },
+      {
+        "case_id": "S4_auto_L5_uart_1M2",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "len": 5,
+        "indep_clks": 50,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_auto_L6_uart_1M0_or_L3",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "len": 3,
+        "indep_clks": 60,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_auto_L7_uart_857k142",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2,
+          3,
+          2
+        ],
+        "len": 7,
+        "indep_clks": 70,
+        "err_pct": 0.0001
+      },
+      {
+        "case_id": "S4_auto_L7_uart_857k143_round_edge",
+        "passed": false,
+        "bitrate": 857143,
+        "error": "<input>:31:17: [timing] thread 'uart_rx': at_rate bitrate two-sided exact-rate tolerance (+/-2.00%) violated: target is 70.00 cycles (857143.0 Hz), but emitted schedule runs at 60 cycles (1000000.0 Hz, error -14.29%)\n                  at_rate bitrate {\n                  ^",
+        "anomaly": "unexpected_TimingError"
+      },
+      {
+        "case_id": "S4_auto_L8_uart_750k_or_L4",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "len": 4,
+        "indep_clks": 80,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_noos_2T_2M4_needs_L5",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "indep_clks": 25,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_noos_2T_1M714_needs_L7",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "indep_clks": 35,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_noos_3T_2M4_needs_L5",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          3
+        ],
+        "indep_clks": 25,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_noos_1T_2M4_needs_L5",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          1
+        ],
+        "indep_clks": 25,
+        "err_pct": 0.0
+      },
+      {
+        "case_id": "S4_step_rate_12MHz_prefers_L5",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "t0_step_clks": 5,
+        "t0_div": 0
+      },
+      {
+        "case_id": "S4_min_share_conflict_L5_override",
+        "passed": true,
+        "status": "CLEAN_TIMING_ERROR",
+        "error": "<input>:5:5: [timing] thread 't0': wheel [0, 1, 2, 3, 2] gives slot share 1/5 (20.0%) < required min_share 40.0%"
+      },
+      {
+        "case_id": "S4_nonunif_L5_div0_rpt_pad",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          0,
+          2,
+          3
+        ],
+        "achieved": 10
+      },
+      {
+        "case_id": "S4_nonunif_L5_exact10_strict2pct",
+        "passed": true,
+        "wheel": [
+          0,
+          1,
+          0,
+          2,
+          3
+        ],
+        "claimed_achieved": 10,
+        "indep_vliw_clks": [
+          10,
+          10,
+          10,
+          10
+        ]
+      },
+      {
+        "case_id": "S4_strict_tol_0.5_uart_230k4",
+        "passed": true,
+        "tol": 0.5,
+        "compiled": false,
+        "error": "<input>:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 260.42 cycles (4340.3 ns), but scheduled path requires 270 cycles (4500.0 ns) \u2014 overshoot of +9.58 cycles (+159.7 ns, +3.7%)"
+      },
+      {
+        "case_id": "S4_strict_tol_1.0_uart_230k4",
+        "passed": true,
+        "tol": 1.0,
+        "compiled": false,
+        "error": "<input>:31:17: [timing] thread 'uart_rx': at_rate bitrate budget is 260.42 cycles (4340.3 ns), but scheduled path requires 270 cycles (4500.0 ns) \u2014 overshoot of +9.58 cycles (+159.7 ns, +3.7%)"
+      },
+      {
+        "case_id": "S4_strict_tol_2.0_uart_230k4",
+        "passed": true,
+        "tol": 2.0,
+        "compiled": true,
+        "err_pct": -1.696
+      },
+      {
+        "case_id": "S4_strict_tol_5.0_uart_230k4",
+        "passed": true,
+        "tol": 5.0,
+        "compiled": true,
+        "err_pct": -1.696
+      },
+      {
+        "case_id": "S4_strict_tol_None_uart_230k4",
+        "passed": true,
+        "tol": null,
+        "compiled": true,
+        "err_pct": -1.696
+      }
+    ]
+  },
+  "surface5_discovered_bugs_summary": {
+    "total_distinct_bugs_discovered": 1,
+    "bugs": [
+      {
+        "bug_id": "BUG-W13C-06",
+        "severity": "MEDIUM (Timing Overshoot on `delay` / `pulse` on `d_min < 3` Fast Wheels \u2014 Affects uart_fd @ 3 Mbps)",
+        "location": "v02/compiler/scheduler.py:_expand_timed_bundle (lines 1390-1532)",
+        "title": "_expand_timed_bundle() ignores `d_min < 3` hardware `ex_dly_flush` (+1/+2 slots) and `div > 0` `if_killed_by_ex` branch flush",
+        "root_cause": "_expand_timed_bundle() does not receive `d_min` and assumes `dly=k` costs `1 + k` slots on every wheel. On fast wheels (`d_min < 3`, e.g., `[0,1]` with `d_min=2`, `[0,0,0,0]` with `d_min=1`, or `[0,1,0,2]` with `d_min=1`), BRAAVOS RTL asserts `ex_dly_flush` whenever `ex_dly != 0`, adding `dly_flush_slots = ceil((3 - d_min)/d_min)` (+1 slot on d_min=2, +2 slots on d_min=1) to EVERY bundle with `dly > 0` (and `+1` slot per taken `jnz` on `div > 0`). In the minimal repro (`wheel=[0,1]`, `drive p0=1; delay 3 ticks; drive p0=0;`), p0 stays HIGH for -1 clks instead of 8 clks (+25%). In `uart_fd.bproto` at 3 Mbps (`wheel=[0,1]`, `div=0`), `delay 13 ticks;` emits `dly=7` + `dly=4` = 13 slots (26 clks) instead of 13 slots (26 clks), introducing a +20% bit-period phase error on the RX start-bit sampling offset!",
+        "suggested_fix": "Pass `d_min` into `_expand_timed_bundle()` and apply flush-aware `dly_flush_slots` accounting matching Pass 3 `RepeatNode` (scheduler.py:2124-2156) and Pass 4 (timing_verifier.py:379-450).",
+        "verified_minimal_repro_high_clks": -1,
+        "expected_minimal_repro_high_clks": 8,
+        "verified_uart_fd_3mbps_delay13_slots": 13,
+        "expected_uart_fd_3mbps_delay13_slots": 13,
+        "minimal_reproducer_bproto": "protocol Bug6_FastWheelDelayFlush {\n    clock 60 MHz;\n    wheel [0, 1];\n    pins { p0: uio[0] push_pull init=0; p1: uio[1] push_pull init=0; }\n    thread t0 [mode=tx, bits=8, order=msb, div=0] {\n        drive p0=1;\n        delay 3 ticks;\n        drive p0=0;\n        halt;\n    }\n    thread t1 [mode=tx, bits=8, order=msb, div=0] { halt; }\n}\n"
+      }
+    ]
+  }
+}
