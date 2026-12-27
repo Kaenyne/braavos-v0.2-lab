@@ -990,3 +990,83 @@ async def test_05_ext3_tcam_auto_fuzzer_and_rle_la(dut):
         f"TEST 5 Ext 3 PASS: CAN TCAM->12-cyc BITFLIP + RLE LA ({la_wptr} words), "
         f"I2C TCAM->ST_WAIT_SYNC->50-cyc SCL_STRETCH (0 high glitches) + RLE LA ({la_wptr_b} words)"
     )
+
+
+@cocotb.test()
+async def test_06_dpll_highspeed_manchester_20m_30m(dut):
+    """Verify 90-deg rotated-MSB Manchester DPLL sample crossing at 20 Mbps and 30 Mbps."""
+    # Stream 64-bit (4-word) differential Manchester frames at:
+    #   - 20.00 Mbps (3 clks/bit, step=21845)
+    #   - 30.00 Mbps (2 clks/bit, step=32768)
+    # Using native Manchester DPLL0 (cfg_manchester=1, diff_en=1, start=CARRIER) +
+    # Turbo wheel [0,0,0,0] + 1-instruction FLOW_RPT 1-clk/bit drain.
+    exp_words = [0xA53C, 0x1234, 0xCAFE, 0x55AA]
+    tx_bits = [(w >> (15 - i)) & 1 for w in exp_words for i in range(16)]
+
+    for rate_mbps, step, half_clks_pair in (
+        (20.0, 21845, (1, 2)),  # 3 clks/bit -> 20.00 Mbps
+        (30.0, 32768, (1, 1)),  # 2 clks/bit -> 30.00 Mbps
+    ):
+        host = await reset_dut(dut)
+        await host.set_wheel([0, 0, 0, 0])
+
+        # Hold differential RX pins (uio[4]=RD+, uio[5]=RD-) idle (0, 0)
+        dut.uio_ext_oe.value = (1 << 4) | (1 << 5)
+        dut.uio_ext_val.value = 0
+
+        # Thread 0 drains 4x16-bit words from DPLL0 at 1 clk/bit via FLOW_RPT
+        rx_prog = assemble("""
+        word_loop:
+            rpt 1, 16
+            wait_dpll 0, 1 rx=SAMP_L0
+            jflag NOT_EOF word_loop
+            halt
+        """)
+        await host.load_program(0, rx_prog)
+        # 16-bit MSB-first autopush (rx_bits=15 -> 16 bits, lsb=0, autopush=1)
+        await host.write(D.thr_csr(0, D.T_SHIFT), (15 << 4) | (1 << 10))
+        await host.write(D.thr_csr(0, D.T_LANEIN0), D.LANE_DPLL0_BIT)
+        await host.write(D.thr_csr(0, D.T_PC_CFG), 0)
+        await host.write(D.thr_csr(0, D.T_DIV), 0)
+
+        # Configure DPLL0: en=1, manchester=1, diff_en=1, start=CARRIER(3), kp_shift=3 (gentle), ki_en=0
+        await host.write(D.dpll_csr(0, 1), step)
+        await host.write(D.dpll_csr(0, 2), (4 << 0) | (5 << 4) | (4 << 8))
+        dpll_ctrl = (1 << 0) | (1 << 1) | (1 << 2) | (D.DPLL_START_CARRIER << 3) | (3 << 5)
+        await host.write(D.dpll_csr(0, 0), dpll_ctrl)
+
+        # Launch Thread 0
+        await host.write(D.csr_addr(D.G_CTRL), 1 << 0)
+        await ClockCycles(dut.clk, 8)
+
+        # Drive 64-bit IEEE differential Manchester stream (bit b -> first_half=~b, second_half=b)
+        h0, h1 = half_clks_pair
+        for b in tx_bits:
+            first_half = 1 - b
+            second_half = b
+            dut.uio_ext_val.value = (first_half << 4) | ((1 - first_half) << 5)
+            await ClockCycles(dut.clk, h0)
+            dut.uio_ext_val.value = (second_half << 4) | ((1 - second_half) << 5)
+            await ClockCycles(dut.clk, h1)
+
+        # Carrier drop -> idle (0, 0) triggers hardware DPLL EOF cleanly
+        dut.uio_ext_val.value = 0
+        await ClockCycles(dut.clk, 20)
+
+        st = await host.read(D.dpll_csr(0, 4))
+        ovf = (st >> 3) & 1
+        eof = (st >> 2) & 1
+        assert ovf == 0, f"{rate_mbps} Mbps Manchester DPLL overflowed (STAT=0x{st:04X})"
+        assert eof == 1, f"{rate_mbps} Mbps Manchester DPLL did not detect carrier-drop EOF (STAT=0x{st:04X})"
+
+        got_words = [await host.read(D.thr_csr(0, D.T_RXDATA)) for _ in range(len(exp_words))]
+        assert got_words == exp_words, (
+            f"{rate_mbps} Mbps Manchester mismatch: got {[hex(w) for w in got_words]}, "
+            f"exp {[hex(w) for w in exp_words]}, STAT=0x{st:04X}"
+        )
+        dut._log.info(
+            f"TEST 6 High-Speed Manchester DPLL PASS @ {rate_mbps:.1f} Mbps "
+            f"(step={step}, 64b bit-exact {[hex(w) for w in got_words]}, STAT=0x{st:04X})"
+        )
+
+

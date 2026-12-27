@@ -1,33 +1,37 @@
-# Tiny Tapeout project information
+# Tiny Tapeout project information — BRAAVOS v0.2 Hybrid (ttihp27a, IHP SG13CMOS5L)
 project:
-  title:        "BRAAVOS"      # Project title
-  author:       "Piyush, Aryan, Aanandii, Ayush, Manish, Lucas"      # Your name
-  discord:      "bulbapiyush"      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Dual-plane reprogrammable protocol emulator: 4 bit-engines + CRC/FIFO mid-plane + 16-bit byte-engine"      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     60000000       # Clock frequency in Hz (or 0 if not applicable)
+  title:        "BRAAVOS v0.2"
+  author:       "Piyush, Aryan, Aanandii, Ayush, Manish, Lucas"
+  discord:      "bulbapiyush"
+  description:  "4-thread barrel VLIW protocol emulator + 60 MHz Pin-CLC/TCAM reflex + RLE logic analyzer/glitch fuzzer + 4x 512x16 SRAM"
+  language:     "Verilog"
+  clock_hz:     60000000
 
-  # How many tiles your design occupies? A single tile is about 202x155 uM.
-  tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+  # 8x4 tiles on IHP SG13CMOS5L (ttihp27a): 1724.16 x 710.64 um die (~1.225 mm^2)
+  tiles: "8x4"
 
-  # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_lucasew0_braavos"
+  # Top-level Tiny Tapeout module name (matches v02/rtl/braavos_v02_top.v)
+  top_module:  "tt_um_lucasew0_braavos_v02"
 
-  # List your project's source files here.
-  # Source files must be in ./src and you must list each source file separately, one per line.
-  # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
+  # Source files expected under ./src when promoted for Tiny Tapeout hardening.
+  # Note: braavos_v02_defs.vh must also be present in ./src (included via `include "braavos_v02_defs.vh"`).
   source_files:
-    - "project.v"
+    - "braavos_v02_top.v"
+    - "braavos_v02_barrel_core.v"
+    - "braavos_v02_pin_fe.v"
+    - "braavos_v02_la_fuzzer.v"
+    - "braavos_v02_dpll.v"
+    - "ext1_pin_glitch_filter.v"
+    - "ext2_thread_xbar_dma.v"
+    - "ext3_tcam_auto_fuzzer.v"
+    - "braavos_pair.v"
     - "braavos_host_spi.v"
-    - "braavos_bit_engine.v"
-    - "braavos_fifo.v"
-    - "braavos_crc.v"
     - "braavos_byte_engine.v"
-    - "braavos_store.v"
+    - "braavos_crc.v"
+    - "braavos_fifo.v"
     - "sram_bb.v"
 
-# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
-# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
+# Pinout (identical physical pin map to BRAAVOS v0.1 for drop-in RP2350 board compatibility)
 pinout:
   # Inputs
   ui[0]: "P16 protocol in"
@@ -49,15 +53,15 @@ pinout:
   uo[6]: "HOST_IRQ"
   uo[7]: "HOST_MISO"
 
-  # Bidirectional pins
-  uio[0]: "P0 protocol io (open-drain capable)"
-  uio[1]: "P1 protocol io (open-drain capable)"
-  uio[2]: "P2 protocol io (open-drain capable)"
-  uio[3]: "P3 protocol io (open-drain capable)"
-  uio[4]: "P4 protocol io (open-drain capable)"
-  uio[5]: "P5 protocol io (open-drain capable)"
-  uio[6]: "P6 protocol io (open-drain capable)"
-  uio[7]: "P7 protocol io (open-drain capable)"
+  # Bidirectional pins (open-drain & push-pull dynamic OE + 1-cycle TCAM/Fuzzer override)
+  uio[0]: "P0 protocol io (open-drain / TCAM / fuzzer)"
+  uio[1]: "P1 protocol io (open-drain / TCAM / fuzzer)"
+  uio[2]: "P2 protocol io (open-drain / TCAM / fuzzer)"
+  uio[3]: "P3 protocol io (open-drain / TCAM / fuzzer)"
+  uio[4]: "P4 protocol io (open-drain / TCAM / fuzzer)"
+  uio[5]: "P5 protocol io (open-drain / TCAM / fuzzer)"
+  uio[6]: "P6 protocol io (open-drain / TCAM / fuzzer)"
+  uio[7]: "P7 protocol io (open-drain / TCAM / fuzzer)"
 
 # Do not change!
 yaml_version: 6

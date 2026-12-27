@@ -1,33 +1,33 @@
-# LibreLane 3.1.0.dev4's scripts/openroad/common/pdn_cfg.tcl sans the
-# per-macro grid ("macro"). On the IHP SG13CMOS5L tile the PDN is a single
-# layer of vertical Metal4 stripes, the same layer as the SRAM's power pins,
-# so pdngen cannot connect the macro by itself: the macro grid would have no
-# shapes, and OpenROAD fails with PDN-0232 / PDN-0233. The SRAM is powered by
-# the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) instead,
-# which runs after OpenROAD.GeneratePDN.
+# BRAAVOS v0.2 Multi-SRAM PDN Configuration (Tiny Tapeout ttihp27a / SG13CMOS5L)
 #
-# ---
-#
-# Copyright 2025 LibreLane Contributors
-#
-# Adapted from OpenLane
-#
-# Copyright 2020-2022 Efabless Corporation
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#      http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Based on LibreLane 3.1.0's scripts/openroad/common/pdn_cfg.tcl without the
+# per-macro PDN grid ("macro"). On IHP SG13CMOS5L Tiny Tapeout tiles, the PDN
+# is a single layer of vertical Metal4 stripes (PDN_MULTILAYER = 0) — the same
+# layer as the RM_IHPSG13_1P_512x16_c2_bm_bist power columns (VDD!, VDDARRAY!,
+# VSS!). pdngen cannot connect same-layer macro pins by itself (PDN-0232 /
+# PDN-0233); instead, set_global_connections registers all 3–4 SRAM instances'
+# logical supply bindings from PDN_MACRO_CONNECTIONS, and Project.ExtendPowerStripes
+# (librelane_plugin_sram_pdn_v02.py -> odb_stripes_v02.py) draws the full-height
+# Metal4 stripes over every SRAM corridor immediately after OpenROAD.GeneratePDN.
 
 source $::env(SCRIPTS_DIR)/openroad/common/io.tcl
 source $::env(SCRIPTS_DIR)/openroad/common/set_global_connections.tcl
+
+# Multi-SRAM sanity log: echo every registered PDN_MACRO_CONNECTIONS rule so
+# the OpenROAD PDN log proves all 3-4 SRAM macros (VDD! and VDDARRAY!) are bound.
+if { [info exists ::env(PDN_MACRO_CONNECTIONS)] && $::env(PDN_MACRO_CONNECTIONS) ne "" } {
+    set _braavos_conns [split $::env(PDN_MACRO_CONNECTIONS) "\n"]
+    puts "\[INFO\] BRAAVOS v0.2 PDN: applying [llength $_braavos_conns] PDN_MACRO_CONNECTIONS entries:"
+    foreach _c $_braavos_conns {
+        set _c [string trim $_c]
+        if { $_c ne "" } {
+            puts "\[INFO\]   PDN_MACRO_CONNECTION: $_c"
+        }
+    }
+} else {
+    puts "\[WARNING\] BRAAVOS v0.2 PDN: PDN_MACRO_CONNECTIONS is empty — SRAM power pins will NOT be globally connected!"
+}
+
 set_global_connections
 
 set secondary []
@@ -57,8 +57,6 @@ foreach vdd $::env(VDD_NETS) gnd $::env(GND_NETS) {
 
 set_voltage_domain -name CORE -power $::env(VDD_NET) -ground $::env(GND_NET) \
     -secondary_power $secondary
-
-
 
 if { $::env(PDN_MULTILAYER) == 1 } {
 
@@ -141,7 +139,6 @@ if { $::env(PDN_ENABLE_RAILS) == 1 } {
         -layers "$::env(PDN_RAIL_LAYER) $::env(PDN_VERTICAL_LAYER)"
 }
 
-
 # Adds the core ring if enabled.
 if { $::env(PDN_CORE_RING) == 1 } {
     if { $::env(PDN_MULTILAYER) == 1 } {
@@ -159,7 +156,7 @@ if { $::env(PDN_CORE_RING) == 1 } {
         }
 
         if { [info exists ::env(PDN_CORE_HORIZONTAL_LAYER)] } {
-            set pdn_core_horizontal_layer $::env(PDN_CORE_HORIZONTAL_LAYER)
+            set pdn_core_horizontal_layer $::env(PDN_HORIZONTAL_LAYER)
         }
 
         add_pdn_ring \
@@ -192,4 +189,3 @@ if { $::env(PDN_CORE_RING) == 1 } {
         throw APPLICATION "PDN_CORE_RING cannot be used when PDN_MULTILAYER is set to false."
     }
 }
-

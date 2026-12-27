@@ -154,10 +154,13 @@ module braavos_v02_dpll_ch (
   wire [9:0]  trim_inc_sat = (trim_inc[10:9] == 2'b01) ? 10'h1FF : trim_inc[9:0];
   wire [9:0]  trim_dec_sat = (trim_dec[10:9] == 2'b10) ? 10'h200 : trim_dec[9:0];
 
-  // Bit-center sample strobe
+  // Bit-center sample strobe:
+  //   NRZ:        crossing 0x8000 (MSB 0 -> 1), valid for all step <= 32768 (30 Mbps)
+  //   Manchester: crossing 0x4000 (90-deg rotated MSB (p+0x4000)[15] = p[15]^p[14] 0 -> 1),
+  //               identical to 2'b00->2'b01 for step <= 16384 and valid up to step <= 32768 (30 Mbps)
   wire samp_cross = cfg_manchester
-                    ? ((phase[15:14] == 2'b00) && (phase_next[15:14] == 2'b01))
-                    : ((phase[15]    == 1'b0)  && (phase_next[15]    == 1'b1));
+                    ? ((!(phase[15] ^ phase[14])) && (phase_next[15] ^ phase_next[14]))
+                    : ((phase[15]    == 1'b0)     && (phase_next[15]    == 1'b1));
   wire do_sample  = active && diff_act && samp_cross;
 
   // Start / arm trigger evaluation

@@ -466,7 +466,7 @@ MUTANTS: List[MutantSpec] = [
         module="braavos_v02_dpll.v",
         category="dpll_manchester",
         description="Corrupt Manchester sample crossing phase (0x4000 -> 0x8000 bit boundary)",
-        find="                    ? ((phase[15:14] == 2'b00) && (phase_next[15:14] == 2'b01))",
+        find="                    ? ((!(phase[15] ^ phase[14])) && (phase_next[15] ^ phase_next[14]))",
         replace="                    ? ((phase[15]    == 1'b0)  && (phase_next[15]    == 1'b1))",
     ),
     MutantSpec(
