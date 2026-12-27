@@ -1,0 +1,37 @@
+{
+  "target": "BRAAVOS v0.3.1 (6a3d276) Compiler v2 OOD Differential Fuzzer (seeds 90001..90150)",
+  "wall_time_s": 424.02,
+  "summary": {
+    "total": 150,
+    "passed": 150,
+    "failed": 0
+  },
+  "by_family": {
+    "OOD-1_step_rate_delay_nested": {
+      "passed": 30,
+      "failed": 0,
+      "total": 30
+    },
+    "OOD-2_at_rate_dly_counters_crc": {
+      "passed": 30,
+      "failed": 0,
+      "total": 30
+    },
+    "OOD-3_dpll_fusion_xbar_counters": {
+      "passed": 30,
+      "failed": 0,
+      "total": 30
+    },
+    "OOD-4_xbar_handshake_delay_if": {
+      "passed": 30,
+      "failed": 0,
+      "total": 30
+    },
+    "OOD-5_asym_wheel_L5_8_mixed": {
+      "passed": 30,
+      "failed": 0,
+      "total": 30
+    }
+  },
+  "failures": []
+}

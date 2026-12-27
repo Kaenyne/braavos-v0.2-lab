@@ -957,6 +957,7 @@ def _generate_synthesized_wheel_candidates(
                     _add(wt_c)
 
     if n_threads == 1:
+        _add([0, 1, 0, 2], 40)
         _add([0, 0, 0, 0], 45)
 
     return candidates
@@ -1115,7 +1116,7 @@ def solve_tdm_wheel(
                     divs[tid] = 0
                 elif rate_reqs:
                     # Pick tightest `at_rate` requirement
-                    target_clks, min_b, _, _ = min(rate_reqs, key=lambda x: x[0] / max(1, x[1]))
+                    target_clks, min_b, _, has_br = min(rate_reqs, key=lambda x: x[0] / max(1, x[1]))
                     # Match an oversampled peer thread sharing the same bit rate when possible
                     matched_div: Optional[int] = None
                     if min_b == 1:
@@ -1126,9 +1127,17 @@ def solve_tdm_wheel(
                     if matched_div is not None:
                         divs[tid] = matched_div
                     else:
-                        per_bundle = target_clks / max(1, min_b)
                         eff_d = d_max if d_max > d_min else d
-                        divs[tid] = max(0, int(round(per_bundle / eff_d)) - 1)
+                        br_pen = 1 if (d_min < 3 and has_br) else 0
+                        per_bundle = max(0.0, target_clks - br_pen * eff_d) / max(1, min_b)
+                        cand_div = max(0, int(round(per_bundle / eff_d)) - 1)
+                        if (
+                            br_pen > 0
+                            and cand_div > 0
+                            and (min_b * (cand_div + 1) + br_pen) * eff_d > target_clks * 1.02 + 1e-6
+                        ):
+                            cand_div -= 1
+                        divs[tid] = cand_div
                 else:
                     divs[tid] = 0
 

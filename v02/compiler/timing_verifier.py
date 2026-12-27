@@ -457,7 +457,7 @@ def verify_and_finalize_thread(
             overshoot_pct = (overshoot_clks / target_cycles) * 100.0 if target_cycles > 0 else 0.0
             budget_exceeded = (
                 (div == 0 and overshoot_clks > 1e-6)
-                or (overshoot_clks > 1e-6 and overshoot_pct > 2.0)
+                or (overshoot_clks > 1e-6 and overshoot_pct > 2.0 + 1e-6)
             )
             if budget_exceeded:
                 overshoot_ns = overshoot_clks * clk_ns

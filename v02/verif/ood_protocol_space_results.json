@@ -1,0 +1,1431 @@
+{
+  "benchmark": "track_11b_held_out_ood_7d_protocol_space",
+  "repo_commit": "6a3d276",
+  "target_rtl": "tt_um_lucasew0_braavos_v02",
+  "clock_hz": 60000000.0,
+  "part_a_seeds": [
+    5001,
+    5002,
+    5003,
+    5004,
+    5005,
+    5006,
+    5007,
+    5008,
+    5009,
+    5010
+  ],
+  "part_b_seeds": [
+    8001,
+    8002,
+    8003
+  ],
+  "workers": 4,
+  "worker_stats": [
+    {
+      "worker_id": 0,
+      "protocols_pass": 190,
+      "protocols_total": 191,
+      "tuples_pass": 17,
+      "tuples_total": 17
+    },
+    {
+      "worker_id": 1,
+      "protocols_pass": 189,
+      "protocols_total": 191,
+      "tuples_pass": 17,
+      "tuples_total": 17
+    },
+    {
+      "worker_id": 2,
+      "protocols_pass": 189,
+      "protocols_total": 191,
+      "tuples_pass": 17,
+      "tuples_total": 17
+    },
+    {
+      "worker_id": 3,
+      "protocols_pass": 190,
+      "protocols_total": 191,
+      "tuples_pass": 17,
+      "tuples_total": 17
+    }
+  ],
+  "summary": {
+    "overall_protocols": {
+      "total": 768,
+      "compile_pass": 764,
+      "compile_fail": 4,
+      "compile_pass_pct": 99.48,
+      "rtl_pass": 758,
+      "rtl_fail": 6,
+      "rtl_pass_of_compiled_pct": 99.21,
+      "end_to_end_pass_pct": 98.7
+    },
+    "overall_concurrent": {
+      "total": 68,
+      "compile_pass": 68,
+      "compile_fail": 0,
+      "compile_pass_pct": 100.0,
+      "rtl_pass": 68,
+      "rtl_fail": 0,
+      "rtl_pass_of_compiled_pct": 100.0,
+      "end_to_end_pass_pct": 100.0
+    },
+    "part_a_interior_protocols": {
+      "total": 600,
+      "compile_pass": 597,
+      "compile_fail": 3,
+      "compile_pass_pct": 99.5,
+      "rtl_pass": 593,
+      "rtl_fail": 4,
+      "rtl_pass_of_compiled_pct": 99.33,
+      "end_to_end_pass_pct": 98.83
+    },
+    "part_a_concurrent_pairs": {
+      "total": 50,
+      "compile_pass": 50,
+      "compile_fail": 0,
+      "compile_pass_pct": 100.0,
+      "rtl_pass": 50,
+      "rtl_fail": 0,
+      "rtl_pass_of_compiled_pct": 100.0,
+      "end_to_end_pass_pct": 100.0
+    },
+    "part_b_adversarial_protocols": {
+      "total": 168,
+      "compile_pass": 167,
+      "compile_fail": 1,
+      "compile_pass_pct": 99.4,
+      "rtl_pass": 165,
+      "rtl_fail": 2,
+      "rtl_pass_of_compiled_pct": 98.8,
+      "end_to_end_pass_pct": 98.21
+    },
+    "part_b_concurrent_tuples": {
+      "total": 18,
+      "compile_pass": 18,
+      "compile_fail": 0,
+      "compile_pass_pct": 100.0,
+      "rtl_pass": 18,
+      "rtl_fail": 0,
+      "rtl_pass_of_compiled_pct": 100.0,
+      "end_to_end_pass_pct": 100.0
+    },
+    "part_b_tuples_by_arity": {
+      "2-way": {
+        "total": 6,
+        "compile_pass": 6,
+        "rtl_pass": 6
+      },
+      "3-way": {
+        "total": 6,
+        "compile_pass": 6,
+        "rtl_pass": 6
+      },
+      "4-way": {
+        "total": 6,
+        "compile_pass": 6,
+        "rtl_pass": 6
+      }
+    },
+    "by_line_coding": {
+      "differential": {
+        "total": 104,
+        "compile_pass": 104,
+        "rtl_pass": 104
+      },
+      "nrz_async": {
+        "total": 114,
+        "compile_pass": 113,
+        "rtl_pass": 113
+      },
+      "pwm": {
+        "total": 104,
+        "compile_pass": 104,
+        "rtl_pass": 101
+      },
+      "nrzi": {
+        "total": 114,
+        "compile_pass": 114,
+        "rtl_pass": 114
+      },
+      "nrz_sync": {
+        "total": 114,
+        "compile_pass": 113,
+        "rtl_pass": 113
+      },
+      "manchester_ieee": {
+        "total": 114,
+        "compile_pass": 114,
+        "rtl_pass": 113
+      },
+      "manchester_thomas": {
+        "total": 104,
+        "compile_pass": 102,
+        "rtl_pass": 100
+      }
+    },
+    "total_protocol_failures": 10,
+    "total_concurrent_failures": 0
+  },
+  "per_seed": {
+    "part_a": {
+      "5001": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 60,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5002": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 59,
+          "compile_fail": 1,
+          "compile_pass_pct": 98.33,
+          "rtl_pass": 58,
+          "rtl_fail": 1,
+          "rtl_pass_of_compiled_pct": 98.31,
+          "end_to_end_pass_pct": 96.67
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5003": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 59,
+          "rtl_fail": 1,
+          "rtl_pass_of_compiled_pct": 98.33,
+          "end_to_end_pass_pct": 98.33
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5004": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 60,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5005": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 59,
+          "compile_fail": 1,
+          "compile_pass_pct": 98.33,
+          "rtl_pass": 59,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 98.33
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5006": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 59,
+          "compile_fail": 1,
+          "compile_pass_pct": 98.33,
+          "rtl_pass": 59,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 98.33
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5007": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 60,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5008": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 59,
+          "rtl_fail": 1,
+          "rtl_pass_of_compiled_pct": 98.33,
+          "end_to_end_pass_pct": 98.33
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5009": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 59,
+          "rtl_fail": 1,
+          "rtl_pass_of_compiled_pct": 98.33,
+          "end_to_end_pass_pct": 98.33
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "5010": {
+        "protocols": {
+          "total": 60,
+          "compile_pass": 60,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 60,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        },
+        "concurrent": {
+          "total": 5,
+          "compile_pass": 5,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 5,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      }
+    },
+    "part_b": {
+      "8001": {
+        "protocols": {
+          "total": 56,
+          "compile_pass": 56,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 56,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        },
+        "concurrent": {
+          "total": 6,
+          "compile_pass": 6,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 6,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "8002": {
+        "protocols": {
+          "total": 56,
+          "compile_pass": 55,
+          "compile_fail": 1,
+          "compile_pass_pct": 98.21,
+          "rtl_pass": 54,
+          "rtl_fail": 1,
+          "rtl_pass_of_compiled_pct": 98.18,
+          "end_to_end_pass_pct": 96.43
+        },
+        "concurrent": {
+          "total": 6,
+          "compile_pass": 6,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 6,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      },
+      "8003": {
+        "protocols": {
+          "total": 56,
+          "compile_pass": 56,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 55,
+          "rtl_fail": 1,
+          "rtl_pass_of_compiled_pct": 98.21,
+          "end_to_end_pass_pct": 98.21
+        },
+        "concurrent": {
+          "total": 6,
+          "compile_pass": 6,
+          "compile_fail": 0,
+          "compile_pass_pct": 100.0,
+          "rtl_pass": 6,
+          "rtl_fail": 0,
+          "rtl_pass_of_compiled_pct": 100.0,
+          "end_to_end_pass_pct": 100.0
+        }
+      }
+    }
+  },
+  "failures": {
+    "protocols": [
+      {
+        "part": "A_interior",
+        "seed": 5002,
+        "proto_id": "A_S5002_P06_nrz__op_5b_lsb",
+        "raw_proto_id": "P06_nrz__op_5b_lsb",
+        "spec": {
+          "proto_id": "A_S5002_P06_nrz__op_5b_lsb",
+          "line_coding": "nrz_sync",
+          "word_width": 5,
+          "bit_order": "lsb",
+          "frame_check": "crc8",
+          "crc_params": {
+            "width": 8,
+            "poly": "0x7",
+            "init": "0xFF",
+            "reflect": false
+          },
+          "bus_mode": "open_drain",
+          "framing": {
+            "preamble_bits": 8,
+            "sync_pattern": 240,
+            "bit_stuff_k": null,
+            "idle_polarity": 1,
+            "pwm_duty0_pct": 25,
+            "pwm_duty1_pct": 60,
+            "diff_coding": "manchester",
+            "clock_offset_pct": 0.0
+          },
+          "bitrate_bps": 255000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          6,
+          23
+        ],
+        "payload_rx": [
+          21,
+          27
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 0, 2] (d_min=2, d_max=2, util=3.4%)",
+        "compile_ok": false,
+        "compile_error_class": "TimingError",
+        "compile_error": "A_S5002_P06_nrz__op_5b_lsb.bproto:26:17: [timing] thread 'sync_od': at_rate 255000 bps budget is 235.29 cycles (3921.6 ns), but scheduled path requires 240 cycles (4000.0 ns) \u2014 overshoot of +4.71 cycles (+78.4 ns, +2.0%)\n                  at_rate 255000 bps {\n                  ^",
+        "wheel": null,
+        "thread_divs": {},
+        "vliw_words_total": 0,
+        "packing_ratio": 0.0,
+        "timing_reports": [],
+        "rtl_executed": false,
+        "rtl_pass": false,
+        "rtl_error": null,
+        "rtl_traceback": null
+      },
+      {
+        "part": "A_interior",
+        "seed": 5002,
+        "proto_id": "A_S5002_P45_pwm_ha_10b_msb",
+        "raw_proto_id": "P45_pwm_ha_10b_msb",
+        "spec": {
+          "proto_id": "A_S5002_P45_pwm_ha_10b_msb",
+          "line_coding": "pwm",
+          "word_width": 10,
+          "bit_order": "msb",
+          "frame_check": "crc16",
+          "crc_params": {
+            "width": 16,
+            "poly": "0xA001",
+            "init": "0x0",
+            "reflect": false
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 1,
+            "sync_pattern": 0,
+            "bit_stuff_k": null,
+            "idle_polarity": 1,
+            "pwm_duty0_pct": 33,
+            "pwm_duty1_pct": 67,
+            "diff_coding": "manchester",
+            "clock_offset_pct": 0.0
+          },
+          "bitrate_bps": 2222222,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          370,
+          785
+        ],
+        "payload_rx": [
+          980,
+          804
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          2
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 2] (d_min=3, d_max=3, util=44.4%)",
+        "compile_ok": true,
+        "compile_error_class": null,
+        "compile_error": null,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "thread_divs": {
+          "0": 0,
+          "1": 0
+        },
+        "vliw_words_total": 22,
+        "packing_ratio": 1.045,
+        "timing_reports": [
+          {
+            "thread": "pwm_tx",
+            "tid": 0,
+            "achieved_cycles": 27,
+            "achieved_hz": 2222222.22,
+            "error_ns": -0.001,
+            "error_pct": -0.0002
+          }
+        ],
+        "rtl_executed": true,
+        "rtl_pass": false,
+        "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [1023, 1023] != [980, 804]\nassert [1023, 1023] == [980, 804]",
+        "rtl_traceback": "/test_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [1023, 1023] != [980, 804]\nassert [1023, 1023] == [980, 804]\n"
+      },
+      {
+        "part": "A_interior",
+        "seed": 5003,
+        "proto_id": "A_S5003_P06_manc_ha_9b_msb",
+        "raw_proto_id": "P06_manc_ha_9b_msb",
+        "spec": {
+          "proto_id": "A_S5003_P06_manc_ha_9b_msb",
+          "line_coding": "manchester_thomas",
+          "word_width": 9,
+          "bit_order": "msb",
+          "frame_check": "crc5",
+          "crc_params": {
+            "width": 5,
+            "poly": "0x15",
+            "init": "0x1F",
+            "reflect": false
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 3,
+            "sync_pattern": 2,
+            "bit_stuff_k": null,
+            "idle_polarity": 1,
+            "pwm_duty0_pct": 25,
+            "pwm_duty1_pct": 75,
+            "diff_coding": "manchester",
+            "clock_offset_pct": -0.957
+          },
+          "bitrate_bps": 2500000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          58,
+          247
+        ],
+        "payload_rx": [
+          47,
+          112
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=33.3%)",
+        "compile_ok": true,
+        "compile_error_class": null,
+        "compile_error": null,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "thread_divs": {
+          "0": 2,
+          "1": 0
+        },
+        "vliw_words_total": 19,
+        "packing_ratio": 1.263,
+        "timing_reports": [
+          {
+            "thread": "manch_tx",
+            "tid": 0,
+            "achieved_cycles": 24,
+            "achieved_hz": 2500000.0,
+            "error_ns": 0.0,
+            "error_pct": 0.0
+          },
+          {
+            "thread": "manch_rx",
+            "tid": 1,
+            "achieved_cycles": 24,
+            "achieved_hz": 2500000.0,
+            "error_ns": -0.001,
+            "error_pct": -0.0002
+          }
+        ],
+        "rtl_executed": true,
+        "rtl_pass": false,
+        "rtl_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [47, 30] != [47, 112]\nassert [47, 30] == [47, 112]",
+        "rtl_traceback": "t_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [47, 30] != [47, 112]\nassert [47, 30] == [47, 112]\n"
+      },
+      {
+        "part": "A_interior",
+        "seed": 5005,
+        "proto_id": "A_S5005_P30_manc_op_6b_lsb",
+        "raw_proto_id": "P30_manc_op_6b_lsb",
+        "spec": {
+          "proto_id": "A_S5005_P30_manc_op_6b_lsb",
+          "line_coding": "manchester_thomas",
+          "word_width": 6,
+          "bit_order": "lsb",
+          "frame_check": "none",
+          "crc_params": null,
+          "bus_mode": "open_drain",
+          "framing": {
+            "preamble_bits": 7,
+            "sync_pattern": 108,
+            "bit_stuff_k": null,
+            "idle_polarity": 1,
+            "pwm_duty0_pct": 20,
+            "pwm_duty1_pct": 65,
+            "diff_coding": "manchester",
+            "clock_offset_pct": 0.527
+          },
+          "bitrate_bps": 867000,
+          "num_words": 3,
+          "oversample": null
+        },
+        "payload_tx": [
+          13,
+          42,
+          49
+        ],
+        "payload_rx": [
+          57,
+          40,
+          58
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 0, 2] (d_min=2, d_max=2, util=8.7%)",
+        "compile_ok": false,
+        "compile_error_class": "TimingError",
+        "compile_error": "A_S5005_P30_manc_op_6b_lsb.bproto:26:13: [timing] thread 'manch_tx': at_rate 867000 bps budget is 69.20 cycles (1153.4 ns), but scheduled path requires 72 cycles (1200.0 ns) \u2014 overshoot of +2.80 cycles (+46.6 ns, +4.0%)\n              at_rate 867000 bps {\n              ^",
+        "wheel": null,
+        "thread_divs": {},
+        "vliw_words_total": 0,
+        "packing_ratio": 0.0,
+        "timing_reports": [],
+        "rtl_executed": false,
+        "rtl_pass": false,
+        "rtl_error": null,
+        "rtl_traceback": null
+      },
+      {
+        "part": "A_interior",
+        "seed": 5006,
+        "proto_id": "A_S5006_P19_manc_pu_12b_msb",
+        "raw_proto_id": "P19_manc_pu_12b_msb",
+        "spec": {
+          "proto_id": "A_S5006_P19_manc_pu_12b_msb",
+          "line_coding": "manchester_thomas",
+          "word_width": 12,
+          "bit_order": "msb",
+          "frame_check": "parity_odd",
+          "crc_params": {
+            "width": 1,
+            "poly": "0x1",
+            "init": "0x1",
+            "reflect": false
+          },
+          "bus_mode": "push_pull",
+          "framing": {
+            "preamble_bits": 5,
+            "sync_pattern": 14,
+            "bit_stuff_k": null,
+            "idle_polarity": 1,
+            "pwm_duty0_pct": 25,
+            "pwm_duty1_pct": 60,
+            "diff_coding": "manchester",
+            "clock_offset_pct": -0.565
+          },
+          "bitrate_bps": 1317000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          2934,
+          3726
+        ],
+        "payload_rx": [
+          2672,
+          1902
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 0, 2] (d_min=2, d_max=2, util=13.2%)",
+        "compile_ok": false,
+        "compile_error_class": "TimingError",
+        "compile_error": "A_S5006_P19_manc_pu_12b_msb.bproto:25:13: [timing] thread 'manch_tx': at_rate 1317000 bps budget is 45.56 cycles (759.3 ns), but scheduled path requires 48 cycles (800.0 ns) \u2014 overshoot of +2.44 cycles (+40.7 ns, +5.4%)\n              at_rate 1317000 bps {\n              ^",
+        "wheel": null,
+        "thread_divs": {},
+        "vliw_words_total": 0,
+        "packing_ratio": 0.0,
+        "timing_reports": [],
+        "rtl_executed": false,
+        "rtl_pass": false,
+        "rtl_error": null,
+        "rtl_traceback": null
+      },
+      {
+        "part": "A_interior",
+        "seed": 5008,
+        "proto_id": "A_S5008_P26_manc_ha_9b_lsb",
+        "raw_proto_id": "P26_manc_ha_9b_lsb",
+        "spec": {
+          "proto_id": "A_S5008_P26_manc_ha_9b_lsb",
+          "line_coding": "manchester_thomas",
+          "word_width": 9,
+          "bit_order": "lsb",
+          "frame_check": "crc_rand",
+          "crc_params": {
+            "width": 15,
+            "poly": "0x51F7",
+            "init": "0x0",
+            "reflect": false
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 1,
+            "sync_pattern": 0,
+            "bit_stuff_k": null,
+            "idle_polarity": 1,
+            "pwm_duty0_pct": 30,
+            "pwm_duty1_pct": 70,
+            "diff_coding": "manchester",
+            "clock_offset_pct": 0.976
+          },
+          "bitrate_bps": 7500000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          483,
+          29
+        ],
+        "payload_rx": [
+          267,
+          24
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=100.0%)",
+        "compile_ok": true,
+        "compile_error_class": null,
+        "compile_error": null,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "thread_divs": {
+          "0": 0,
+          "1": 0
+        },
+        "vliw_words_total": 14,
+        "packing_ratio": 1.357,
+        "timing_reports": [
+          {
+            "thread": "manch_tx",
+            "tid": 0,
+            "achieved_cycles": 8,
+            "achieved_hz": 7500000.0,
+            "error_ns": 0.0,
+            "error_pct": 0.0
+          },
+          {
+            "thread": "manch_rx",
+            "tid": 1,
+            "achieved_cycles": 8,
+            "achieved_hz": 7500000.0,
+            "error_ns": -0.001,
+            "error_pct": -0.0007
+          }
+        ],
+        "rtl_executed": true,
+        "rtl_pass": false,
+        "rtl_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [267, 472] != [267, 24]\nassert [267, 472] == [267, 24]",
+        "rtl_traceback": "oto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [267, 472] != [267, 24]\nassert [267, 472] == [267, 24]\n"
+      },
+      {
+        "part": "A_interior",
+        "seed": 5009,
+        "proto_id": "A_S5009_P14_pwm_ha_16b_msb",
+        "raw_proto_id": "P14_pwm_ha_16b_msb",
+        "spec": {
+          "proto_id": "A_S5009_P14_pwm_ha_16b_msb",
+          "line_coding": "pwm",
+          "word_width": 16,
+          "bit_order": "msb",
+          "frame_check": "crc16",
+          "crc_params": {
+            "width": 16,
+            "poly": "0x8005",
+            "init": "0xFFFF",
+            "reflect": false
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 3,
+            "sync_pattern": 3,
+            "bit_stuff_k": null,
+            "idle_polarity": 0,
+            "pwm_duty0_pct": 25,
+            "pwm_duty1_pct": 60,
+            "diff_coding": "manchester",
+            "clock_offset_pct": 0.0
+          },
+          "bitrate_bps": 2500000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          8584,
+          2831
+        ],
+        "payload_rx": [
+          14634,
+          42348
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=66.7%)",
+        "compile_ok": true,
+        "compile_error_class": null,
+        "compile_error": null,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "thread_divs": {
+          "0": 0,
+          "1": 0
+        },
+        "vliw_words_total": 22,
+        "packing_ratio": 1.227,
+        "timing_reports": [
+          {
+            "thread": "pwm_tx",
+            "tid": 0,
+            "achieved_cycles": 24,
+            "achieved_hz": 2500000.0,
+            "error_ns": -0.001,
+            "error_pct": -0.0002
+          }
+        ],
+        "rtl_executed": true,
+        "rtl_pass": false,
+        "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [14634, 42348]\nassert [65535, 65535] == [14634, 42348]",
+        "rtl_traceback": "space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [14634, 42348]\nassert [65535, 65535] == [14634, 42348]\n"
+      },
+      {
+        "part": "B_adversarial",
+        "seed": 8002,
+        "proto_id": "B_S8002_P29_manc_ha_12b_msb",
+        "raw_proto_id": "P29_manc_ha_12b_msb",
+        "spec": {
+          "proto_id": "B_S8002_P29_manc_ha_12b_msb",
+          "line_coding": "manchester_ieee",
+          "word_width": 12,
+          "bit_order": "msb",
+          "frame_check": "crc_rand",
+          "crc_params": {
+            "width": 7,
+            "poly": "0x4F",
+            "init": "0x14",
+            "reflect": true
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 1,
+            "sync_pattern": 0,
+            "bit_stuff_k": null,
+            "idle_polarity": 0,
+            "pwm_duty0_pct": 25,
+            "pwm_duty1_pct": 60,
+            "diff_coding": "manchester",
+            "clock_offset_pct": -0.933
+          },
+          "bitrate_bps": 2500000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          637,
+          1982
+        ],
+        "payload_rx": [
+          1992,
+          698
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 2, 3] (d_min=4, d_max=4, util=33.3%)",
+        "compile_ok": true,
+        "compile_error_class": null,
+        "compile_error": null,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "thread_divs": {
+          "0": 2,
+          "1": 0
+        },
+        "vliw_words_total": 15,
+        "packing_ratio": 1.333,
+        "timing_reports": [
+          {
+            "thread": "manch_tx",
+            "tid": 0,
+            "achieved_cycles": 24,
+            "achieved_hz": 2500000.0,
+            "error_ns": 0.0,
+            "error_pct": 0.0
+          },
+          {
+            "thread": "manch_rx",
+            "tid": 1,
+            "achieved_cycles": 24,
+            "achieved_hz": 2500000.0,
+            "error_ns": -0.001,
+            "error_pct": -0.0002
+          }
+        ],
+        "rtl_executed": true,
+        "rtl_pass": false,
+        "rtl_error": "AssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [1993, 698] != [1992, 698]\nassert [1993, 698] == [1992, 698]",
+        "rtl_traceback": "space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [1993, 698] != [1992, 698]\nassert [1993, 698] == [1992, 698]\n"
+      },
+      {
+        "part": "B_adversarial",
+        "seed": 8002,
+        "proto_id": "B_S8002_P51_nrz__ha_9b_msb",
+        "raw_proto_id": "P51_nrz__ha_9b_msb",
+        "spec": {
+          "proto_id": "B_S8002_P51_nrz__ha_9b_msb",
+          "line_coding": "nrz_async",
+          "word_width": 9,
+          "bit_order": "msb",
+          "frame_check": "crc8",
+          "crc_params": {
+            "width": 8,
+            "poly": "0x9B",
+            "init": "0x0",
+            "reflect": true
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 2,
+            "sync_pattern": 3,
+            "bit_stuff_k": null,
+            "idle_polarity": 0,
+            "pwm_duty0_pct": 33,
+            "pwm_duty1_pct": 67,
+            "diff_coding": "manchester",
+            "clock_offset_pct": -0.714
+          },
+          "bitrate_bps": 127500,
+          "num_words": 2,
+          "oversample": 8
+        },
+        "payload_tx": [
+          6,
+          3
+        ],
+        "payload_rx": [
+          144,
+          476
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          0,
+          2
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 0, 2] (d_min=2, d_max=2, util=3.4%)",
+        "compile_ok": false,
+        "compile_error_class": "TimingError",
+        "compile_error": "B_S8002_P51_nrz__ha_9b_msb.bproto:22:13: [timing] thread 'async_hd': at_rate 127500 bps budget is 470.59 cycles (7843.1 ns), but scheduled path requires 480 cycles (8000.0 ns) \u2014 overshoot of +9.41 cycles (+156.9 ns, +2.0%)\n              at_rate 127500 bps {\n              ^",
+        "wheel": null,
+        "thread_divs": {},
+        "vliw_words_total": 0,
+        "packing_ratio": 0.0,
+        "timing_reports": [],
+        "rtl_executed": false,
+        "rtl_pass": false,
+        "rtl_error": null,
+        "rtl_traceback": null
+      },
+      {
+        "part": "B_adversarial",
+        "seed": 8003,
+        "proto_id": "B_S8003_P02_pwm_ha_9b_msb",
+        "raw_proto_id": "P02_pwm_ha_9b_msb",
+        "spec": {
+          "proto_id": "B_S8003_P02_pwm_ha_9b_msb",
+          "line_coding": "pwm",
+          "word_width": 9,
+          "bit_order": "msb",
+          "frame_check": "parity_odd",
+          "crc_params": {
+            "width": 1,
+            "poly": "0x1",
+            "init": "0x1",
+            "reflect": false
+          },
+          "bus_mode": "half_duplex",
+          "framing": {
+            "preamble_bits": 6,
+            "sync_pattern": 48,
+            "bit_stuff_k": null,
+            "idle_polarity": 0,
+            "pwm_duty0_pct": 25,
+            "pwm_duty1_pct": 60,
+            "diff_coding": "manchester",
+            "clock_offset_pct": 0.0
+          },
+          "bitrate_bps": 2000000,
+          "num_words": 2,
+          "oversample": null
+        },
+        "payload_tx": [
+          270,
+          235
+        ],
+        "payload_rx": [
+          395,
+          58
+        ],
+        "schedulable_predicted": true,
+        "sched_recommended_wheel": [
+          0,
+          1,
+          2
+        ],
+        "sched_reason": "schedulable on wheel [0, 1, 2] (d_min=3, d_max=3, util=40.0%)",
+        "compile_ok": true,
+        "compile_error_class": null,
+        "compile_error": null,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "thread_divs": {
+          "0": 0,
+          "1": 0
+        },
+        "vliw_words_total": 32,
+        "packing_ratio": 1.031,
+        "timing_reports": [
+          {
+            "thread": "pwm_tx",
+            "tid": 0,
+            "achieved_cycles": 30,
+            "achieved_hz": 2000000.0,
+            "error_ns": -0.001,
+            "error_pct": -0.0002
+          }
+        ],
+        "rtl_executed": true,
+        "rtl_pass": false,
+        "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [511, 511] != [395, 58]\nassert [511, 511] == [395, 58]",
+        "rtl_traceback": "/verif/test_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [511, 511] != [395, 58]\nassert [511, 511] == [395, 58]\n"
+      }
+    ],
+    "concurrent": []
+  },
+  "root_cause_audit": [
+    {
+      "seed": 5002,
+      "part": "A_interior",
+      "proto_id": "A_S5002_P06_nrz__op_5b_lsb",
+      "line_coding": "nrz_sync",
+      "bus_mode": "open_drain",
+      "word_width": 5,
+      "bit_order": "lsb",
+      "frame_check": "crc8",
+      "bitrate_bps": 255000,
+      "clock_offset_pct": 0.0,
+      "chosen_wheel": null,
+      "failure_stage": "compile",
+      "category": "compiler_v2_bug",
+      "subcategory": "C1_pass2_pass4_2pct_fp_boundary_mismatch_plus_missing_1thr_d2_wheel",
+      "raw_error": "A_S5002_P06_nrz__op_5b_lsb.bproto:26:17: [timing] thread 'sync_od': at_rate 255000 bps budget is 235.29 cycles (3921.6 ns), but scheduled path requires 240 cycles (4000.0 ns) \u2014 overshoot of +4.71 cycles (+78.4 ns, +2.0%)\n                  at_rate 255000 bps {\n                  ^",
+      "exact_root_cause": "At 255,000 bps (target=235.2941 clks), Pass 2 evaluates [0,1,2,3] (d=4, div=14 -> 240 clks), which is an EXACT +2.0000% ratio (240*255000/60e6 = 1.02). Pass 2 (scheduler.py:1195) tests `worst_span > target_clks * 1.02 + 1e-6` -> False (marks infeasible=0, wheel_tier=0), whereas Pass 4 (timing_verifier.py:457,460) computes IEEE-754 overshoot_pct = 2.0000000000000036 > 2.0 (no epsilon) and raises TimingError. Compounded by _generate_synthesized_wheel_candidates() (scheduler.py:939-961) skipping all L>=2 wheels for n_threads==1 via gcd>1, omitting d=2 wheel [0,1,0,2].",
+      "diagnostic_verification": "Compiled and PASSED live RTL with wheel_override=[0,1,0,2] (div=28, 232 clks, -1.40%)."
+    },
+    {
+      "seed": 5002,
+      "part": "A_interior",
+      "proto_id": "A_S5002_P45_pwm_ha_10b_msb",
+      "line_coding": "pwm",
+      "bus_mode": "half_duplex",
+      "word_width": 10,
+      "bit_order": "msb",
+      "frame_check": "crc16",
+      "bitrate_bps": 2222222,
+      "clock_offset_pct": 0.0,
+      "chosen_wheel": [
+        0,
+        1,
+        2
+      ],
+      "failure_stage": "rtl",
+      "category": "open_loop_non_dpll_quantization_limit",
+      "subcategory": "Q2_high_rate_pwm_hd_rx_uncompensated_wait_fall_slot_quantization",
+      "raw_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [1023, 1023] != [980, 804]\nassert [1023, 1023] == [980, 804]",
+      "exact_root_cause": "pwm half-duplex at 2.222 Mbps (T_bit=27 clks, d=3, duty=(33%,67%) -> t0=9 clks, t1=18 clks). Benchmark emitter (proto_space_bench.py:1656) emits `wait_fall din; delay 225 ns; shift_in din;` at exact midpoint without subtracting wait_fall's 1-slot execution latency (3 clks) + edge-detect/poll latency (1..3 clks). `delay 225 ns` quantizes to 4 slots (12 clks), so shift_in samples at ~18+ clks >= t1 (18 clks), reading all 1s ([1023, 1023] != [980, 804]).",
+      "diagnostic_verification": "PASSED 100% on unmodified compiler & RTL when pwm_rx delay is compensated by -100 ns (225->125 ns)."
+    },
+    {
+      "seed": 5003,
+      "part": "A_interior",
+      "proto_id": "A_S5003_P06_manc_ha_9b_msb",
+      "line_coding": "manchester_thomas",
+      "bus_mode": "half_duplex",
+      "word_width": 9,
+      "bit_order": "msb",
+      "frame_check": "crc5",
+      "bitrate_bps": 2500000,
+      "clock_offset_pct": -0.957,
+      "chosen_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "failure_stage": "rtl",
+      "category": "open_loop_non_dpll_quantization_limit",
+      "subcategory": "Q1_open_loop_manchester_rx_peer_drift_plus_poll_jitter",
+      "raw_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [47, 30] != [47, 112]\nassert [47, 30] == [47, 112]",
+      "exact_root_cause": "manchester_thomas half-duplex at 2.5 Mbps (T_bit=24 clks, half-bit=12 clks, W=9) with extreme peer clock drift (-0.957%) and open-loop non-DPLL manch_rx (wheel=[0,1,2,3], d=4 polling jitter 0..3 clks). Cumulative drift over W=9 bits (~2.1 clks) plus polling quantization shifts Word 1's sampling instants across the mid-bit transition ([47, 30] != [47, 112]; Word 0 passed).",
+      "diagnostic_verification": "EXACT SAME compiled binary & RTL PASSED 100% with peer clock_offset_pct=0.0%."
+    },
+    {
+      "seed": 5005,
+      "part": "A_interior",
+      "proto_id": "A_S5005_P30_manc_op_6b_lsb",
+      "line_coding": "manchester_thomas",
+      "bus_mode": "open_drain",
+      "word_width": 6,
+      "bit_order": "lsb",
+      "frame_check": "none",
+      "bitrate_bps": 867000,
+      "clock_offset_pct": 0.527,
+      "chosen_wheel": null,
+      "failure_stage": "compile",
+      "category": "compiler_v2_bug",
+      "subcategory": "C2_missing_1thr_d2_wheel_and_d1_branch_flush_unaccounted_in_div_round",
+      "raw_error": "A_S5005_P30_manc_op_6b_lsb.bproto:26:13: [timing] thread 'manch_tx': at_rate 867000 bps budget is 69.20 cycles (1153.4 ns), but scheduled path requires 72 cycles (1200.0 ns) \u2014 overshoot of +2.80 cycles (+46.6 ns, +4.0%)\n              at_rate 867000 bps {\n              ^",
+      "exact_root_cause": "At 867,000 bps (target=69.204 clks, 2 bundles/bit, do..while branch), both d=4 ([0,1,2,3]) and d=3 ([0,1,2]) round UP to 72 clks (+4.04% > 2%). Two Compiler v2 bugs block fallback: (1) _generate_synthesized_wheel_candidates() (scheduler.py:939-961) never generates a d=2 wheel ([0,1,0,2], where 70 clks = +1.15%) for n_threads==1 because gcd(L)>1 skips all L>=2; (2) On d=1 ([0,0,0,0]), solve_tdm_wheel() (scheduler.py:1131) computes div=round(target/2)-1=34 WITHOUT subtracting the d_min<3 +1 branch-flush slot (yielding 2*35+1=71 clks = +2.60% > 2%) and never falls back to floor div=33 (69 clks = -0.30%), falsely marking all wheels infeasible=1.",
+      "diagnostic_verification": "Compiled and PASSED live RTL with wheel_override=[0,1,0,2] (div=16, 70 clks, +1.15%)."
+    },
+    {
+      "seed": 5006,
+      "part": "A_interior",
+      "proto_id": "A_S5006_P19_manc_pu_12b_msb",
+      "line_coding": "manchester_thomas",
+      "bus_mode": "push_pull",
+      "word_width": 12,
+      "bit_order": "msb",
+      "frame_check": "parity_odd",
+      "bitrate_bps": 1317000,
+      "clock_offset_pct": -0.565,
+      "chosen_wheel": null,
+      "failure_stage": "compile",
+      "category": "compiler_v2_bug",
+      "subcategory": "C2_missing_1thr_d2_wheel_and_d1_branch_flush_unaccounted_in_div_round",
+      "raw_error": "A_S5006_P19_manc_pu_12b_msb.bproto:25:13: [timing] thread 'manch_tx': at_rate 1317000 bps budget is 45.56 cycles (759.3 ns), but scheduled path requires 48 cycles (800.0 ns) \u2014 overshoot of +2.44 cycles (+40.7 ns, +5.4%)\n              at_rate 1317000 bps {\n              ^",
+      "exact_root_cause": "At 1,317,000 bps (target=45.558 clks, 2 bundles/bit, do..while branch), both d=4 and d=3 round UP to 48 clks (+5.36% > 2%). Same two Compiler v2 bugs as A_S5005_P30: (1) _generate_synthesized_wheel_candidates() omits d=2 wheel [0,1,0,2] (46 clks = +0.97%) for 1-thread protocols; (2) On d=1 ([0,0,0,0]), round(45.558/2)-1=22 ignores the +1 branch-flush slot (yielding 2*23+1=47 clks = +3.16% > 2%) instead of div=21 (45 clks = -1.22%).",
+      "diagnostic_verification": "Compiled and PASSED live RTL with wheel_override=[0,1,0,2] (div=10, 46 clks, +0.97%)."
+    },
+    {
+      "seed": 5008,
+      "part": "A_interior",
+      "proto_id": "A_S5008_P26_manc_ha_9b_lsb",
+      "line_coding": "manchester_thomas",
+      "bus_mode": "half_duplex",
+      "word_width": 9,
+      "bit_order": "lsb",
+      "frame_check": "crc_rand",
+      "bitrate_bps": 7500000,
+      "clock_offset_pct": 0.976,
+      "chosen_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "failure_stage": "rtl",
+      "category": "open_loop_non_dpll_quantization_limit",
+      "subcategory": "Q1_open_loop_manchester_rx_peer_drift_plus_poll_jitter",
+      "raw_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [267, 472] != [267, 24]\nassert [267, 472] == [267, 24]",
+      "exact_root_cause": "manchester_thomas half-duplex at 7.5 Mbps (T_bit=8 clks, half-bit=ONLY 4 clks, W=9) with extreme peer clock drift (+0.976%) and open-loop non-DPLL manch_rx on wheel=[0,1,2,3] (d=4). With a 4-clock half-bit eye and 0..3 clock wait_low polling jitter, +0.976% drift pushes Word 1's trailing bits outside the 4-clock eye ([267, 472] != [267, 24]; Word 0 passed).",
+      "diagnostic_verification": "EXACT SAME compiled binary & RTL PASSED 100% with peer clock_offset_pct=0.0%."
+    },
+    {
+      "seed": 5009,
+      "part": "A_interior",
+      "proto_id": "A_S5009_P14_pwm_ha_16b_msb",
+      "line_coding": "pwm",
+      "bus_mode": "half_duplex",
+      "word_width": 16,
+      "bit_order": "msb",
+      "frame_check": "crc16",
+      "bitrate_bps": 2500000,
+      "clock_offset_pct": 0.0,
+      "chosen_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "failure_stage": "rtl",
+      "category": "open_loop_non_dpll_quantization_limit",
+      "subcategory": "Q2_high_rate_pwm_hd_rx_uncompensated_wait_fall_slot_quantization",
+      "raw_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [14634, 42348]\nassert [65535, 65535] == [14634, 42348]",
+      "exact_root_cause": "pwm half-duplex at 2.5 Mbps (T_bit=24 clks, d=4, duty=(25%,60%) -> t0=6 clks, t1=14 clks). Benchmark emitter emits `wait_fall din; delay 200 ns; shift_in din;` without subtracting wait_fall's 1-slot execution (4 clks) + poll jitter (0..3 clks). `delay 200 ns` = 3 slots (12 clks), so shift_in samples at 16..19 clks > t1 (14 clks), reading all 1s ([65535, 65535] != [14634, 42348]).",
+      "diagnostic_verification": "PASSED 100% on unmodified compiler & RTL when pwm_rx delay is compensated by -50 ns (200->150 ns)."
+    },
+    {
+      "seed": 8002,
+      "part": "B_adversarial",
+      "proto_id": "B_S8002_P29_manc_ha_12b_msb",
+      "line_coding": "manchester_ieee",
+      "bus_mode": "half_duplex",
+      "word_width": 12,
+      "bit_order": "msb",
+      "frame_check": "crc_rand",
+      "bitrate_bps": 2500000,
+      "clock_offset_pct": -0.933,
+      "chosen_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "failure_stage": "rtl",
+      "category": "open_loop_non_dpll_quantization_limit",
+      "subcategory": "Q1_open_loop_manchester_rx_peer_drift_plus_poll_jitter",
+      "raw_error": "AssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [1993, 698] != [1992, 698]\nassert [1993, 698] == [1992, 698]",
+      "exact_root_cause": "manchester_ieee half-duplex at 2.5 Mbps (T_bit=24 clks, half-bit=12 clks, W=12) with extreme peer clock drift (-0.933%) and open-loop non-DPLL manch_rx on wheel=[0,1,2,3] (d=4). Cumulative drift over 12 bits (~2.7 clks) plus polling phase shifts the very last bit of Word 0 across the edge (1-bit LSB slip: [1993, 698] != [1992, 698]; Word 1 passed).",
+      "diagnostic_verification": "EXACT SAME compiled binary & RTL PASSED 100% with peer clock_offset_pct=0.0%."
+    },
+    {
+      "seed": 8002,
+      "part": "B_adversarial",
+      "proto_id": "B_S8002_P51_nrz__ha_9b_msb",
+      "line_coding": "nrz_async",
+      "bus_mode": "half_duplex",
+      "word_width": 9,
+      "bit_order": "msb",
+      "frame_check": "crc8",
+      "bitrate_bps": 127500,
+      "clock_offset_pct": -0.714,
+      "chosen_wheel": null,
+      "failure_stage": "compile",
+      "category": "compiler_v2_bug",
+      "subcategory": "C1_pass2_pass4_2pct_fp_boundary_mismatch_plus_missing_1thr_d2_wheel",
+      "raw_error": "B_S8002_P51_nrz__ha_9b_msb.bproto:22:13: [timing] thread 'async_hd': at_rate 127500 bps budget is 470.59 cycles (7843.1 ns), but scheduled path requires 480 cycles (8000.0 ns) \u2014 overshoot of +9.41 cycles (+156.9 ns, +2.0%)\n              at_rate 127500 bps {\n              ^",
+      "exact_root_cause": "At 127,500 bps with oversample=8 (target=470.5882 clks = 2 * 235.2941), Pass 2 evaluates [0,1,2,3] (d=4, div=14 -> 8*4*15 = 480 clks), exact +2.0000% ratio (480*127500/60e6 = 1.02). Pass 2 (scheduler.py:1178) accepts `480 <= 480.0 + 1e-6` (infeasible=0), whereas Pass 4 (timing_verifier.py:460) rejects IEEE-754 overshoot_pct = 2.0000000000000036 > 2.0 with TimingError. Also lacks d=2 single-thread wheel candidate [0,1,0,2].",
+      "diagnostic_verification": "Compiled and PASSED live RTL with wheel_override=[0,1,0,2] (div=28, 476 clks, +1.15%)."
+    },
+    {
+      "seed": 8003,
+      "part": "B_adversarial",
+      "proto_id": "B_S8003_P02_pwm_ha_9b_msb",
+      "line_coding": "pwm",
+      "bus_mode": "half_duplex",
+      "word_width": 9,
+      "bit_order": "msb",
+      "frame_check": "parity_odd",
+      "bitrate_bps": 2000000,
+      "clock_offset_pct": 0.0,
+      "chosen_wheel": [
+        0,
+        1,
+        2
+      ],
+      "failure_stage": "rtl",
+      "category": "open_loop_non_dpll_quantization_limit",
+      "subcategory": "Q2_high_rate_pwm_hd_rx_uncompensated_wait_fall_slot_quantization",
+      "raw_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [511, 511] != [395, 58]\nassert [511, 511] == [395, 58]",
+      "exact_root_cause": "pwm half-duplex at 2.0 Mbps (T_bit=30 clks, d=3, duty=(25%,60%) -> t0=8 clks, t1=18 clks). Benchmark emitter emits `wait_fall din; delay 200 ns; shift_in din;` without subtracting wait_fall's 1-slot execution (3 clks) + edge-detect/poll latency (1..3 clks). `delay 200 ns` = 4 slots (12 clks), so shift_in samples at ~18 clks >= t1 (18 clks), reading all 1s ([511, 511] != [395, 58]).",
+      "diagnostic_verification": "PASSED 100% on unmodified compiler & RTL when pwm_rx delay is compensated by -50 ns (200->150 ns)."
+    }
+  ],
+  "root_cause_summary": {
+    "total_misses": 10,
+    "true_rtl_bugs": 0,
+    "compiler_v2_bugs": 4,
+    "open_loop_non_dpll_quantization_limits": 6,
+    "breakdown_by_subcategory": {
+      "C1_pass2_pass4_2pct_fp_boundary_mismatch_plus_missing_1thr_d2_wheel": 2,
+      "C2_missing_1thr_d2_wheel_and_d1_branch_flush_unaccounted_in_div_round": 2,
+      "Q1_open_loop_manchester_rx_peer_drift_plus_poll_jitter": 3,
+      "Q2_high_rate_pwm_hd_rx_uncompensated_wait_fall_slot_quantization": 3
+    },
+    "note": "ZERO true RTL bugs across 768 unseen OOD protocols + 68 concurrent pairs/tuples (836 live runs). All 4 compile misses are genuine Compiler v2 Pass 2/4 edge-case bugs newly uncovered by held-out seeds (all 4 compile & pass live RTL on wheel [0,1,0,2]). All 6 live-RTL misses are open-loop non-DPLL quantization/sampling-window limits in the benchmark's open-loop RX emitter (all 3 Manchester misses pass 100% with the exact same binary at 0% drift; all 3 PWM misses pass 100% once pwm_rx delay accounts for wait_fall's 1-slot latency)."
+  }
+}

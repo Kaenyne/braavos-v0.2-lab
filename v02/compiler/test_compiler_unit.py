@@ -2199,3 +2199,59 @@ def test_regression_v2_uniform_wheel_preferred_over_asymmetric_l6_and_jittered_l
     """
     comp_tup = compile_protocol(src_tup)
     assert comp_tup.wheel == [0, 1, 2, 3], f"Expected uniform [0,1,2,3], got {comp_tup.wheel}"
+
+
+def test_regression_w11b_c1_ieee754_exact_2pct_overshoot():
+    """Bug C1: Exact +2.0000% ratio (255 kbps on d=4, div=14 -> 240 clks) must not trip IEEE-754 2.0000000000000036 > 2.0."""
+    src = """
+    protocol W11B_C1_255K {
+        clock 60 MHz;
+        pins {
+            sda: uio[0] open_drain;
+            scl: uio[1] open_drain;
+        }
+        thread tx [mode=tx, bits=8, order=lsb, autopull] {
+            pull;
+            do {
+                at_rate 255000 bps {
+                    drive scl=0;
+                    shift_out sda;
+                    release scl;
+                    drive scl=0;
+                }
+            } while tsr_has;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert comp.wheel in ([0, 1, 2, 3], [0, 1, 2], [0, 1, 0, 2])
+
+
+def test_regression_w11b_c2_c3_1thread_manchester_d2_and_d1_flush():
+    """Bugs C2+C3: 1-thread Manchester at 867 kbps & 1,317 kbps must synthesize [0,1,0,2] (d=2) and handle d=1 flush rounding."""
+    for rate in (867000, 1317000):
+        src = f"""
+        protocol W11B_C2C3_{rate} {{
+            clock 60 MHz;
+            pins {{
+                txp: uio[0] push_pull init=0;
+            }}
+            thread manch_tx [mode=tx, bits=8, order=msb, autopull] {{
+                pull;
+                do {{
+                    at_rate {rate} bps {{
+                        shift_out txp peek;
+                        shift_out txp inv;
+                    }}
+                }} while tsr_has;
+                halt;
+            }}
+        }}
+        """
+        comp = compile_protocol(src)
+        assert comp.wheel == [0, 1, 0, 2], f"rate={rate}: expected [0,1,0,2], got {comp.wheel}"
+        # Also verify explicit Turbo [0,0,0,0] compiles cleanly with branch-flush rounding (Bug C2)
+        comp_d1 = compile_protocol(src, wheel_override=[0, 0, 0, 0])
+        assert comp_d1.wheel == [0, 0, 0, 0]
+

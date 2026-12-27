@@ -1,0 +1,1002 @@
+{
+  "target": "BRAAVOS v0.3.1 (6a3d276) Full-Chip Black-Box Corner-Case Chaos Fuzzer",
+  "wall_time_s": 154.14,
+  "summary": {
+    "passed": 37,
+    "total": 59,
+    "failed": 22
+  },
+  "classes": {
+    "class1_gctrl_tdm_storm": {
+      "passed": 6,
+      "total": 6,
+      "trials": [
+        {
+          "seed": 1001,
+          "stop_tids": [
+            1
+          ],
+          "surv_tids": [
+            0,
+            2,
+            3
+          ],
+          "dlys": {
+            "0": 1,
+            "1": 3,
+            "2": 3,
+            "3": 3
+          },
+          "passed": true,
+          "errors": [],
+          "hot_restart_note": null
+        },
+        {
+          "seed": 1002,
+          "stop_tids": [
+            3
+          ],
+          "surv_tids": [
+            0,
+            1,
+            2
+          ],
+          "dlys": {
+            "0": 3,
+            "1": 3,
+            "2": 1,
+            "3": 3
+          },
+          "passed": true,
+          "errors": [],
+          "hot_restart_note": null
+        },
+        {
+          "seed": 1003,
+          "stop_tids": [
+            1,
+            3
+          ],
+          "surv_tids": [
+            0,
+            2
+          ],
+          "dlys": {
+            "0": 2,
+            "1": 3,
+            "2": 3,
+            "3": 2
+          },
+          "passed": true,
+          "errors": [],
+          "hot_restart_note": null
+        },
+        {
+          "seed": 1004,
+          "stop_tids": [
+            1
+          ],
+          "surv_tids": [
+            0,
+            2,
+            3
+          ],
+          "dlys": {
+            "0": 2,
+            "1": 1,
+            "2": 3,
+            "3": 2
+          },
+          "passed": true,
+          "errors": [],
+          "hot_restart_note": null
+        },
+        {
+          "seed": 1005,
+          "stop_tids": [
+            1,
+            3
+          ],
+          "surv_tids": [
+            0,
+            2
+          ],
+          "dlys": {
+            "0": 2,
+            "1": 3,
+            "2": 2,
+            "3": 2
+          },
+          "passed": true,
+          "errors": [],
+          "hot_restart_note": null
+        },
+        {
+          "seed": 1006,
+          "stop_tids": [
+            3
+          ],
+          "surv_tids": [
+            0,
+            1,
+            2
+          ],
+          "dlys": {
+            "0": 2,
+            "1": 1,
+            "2": 2,
+            "3": 1
+          },
+          "passed": true,
+          "errors": [],
+          "hot_restart_note": null
+        }
+      ]
+    },
+    "class2_tcam_rpt_ext3_la": {
+      "passed": 6,
+      "total": 6,
+      "trials": [
+        {
+          "seed": 2001,
+          "fault_mode": "FORCE_Z",
+          "ext3_delay": 0,
+          "ext3_width": 8,
+          "la_wptr": 33,
+          "la_total_cyc": 451,
+          "od_viols": 0,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 2002,
+          "fault_mode": "CLK_STRETCH",
+          "ext3_delay": 0,
+          "ext3_width": 11,
+          "la_wptr": 32,
+          "la_total_cyc": 462,
+          "od_viols": 0,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 2003,
+          "fault_mode": "BITFLIP",
+          "ext3_delay": 8,
+          "ext3_width": 14,
+          "la_wptr": 41,
+          "la_total_cyc": 465,
+          "od_viols": 0,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 2004,
+          "fault_mode": "FORCE_Z",
+          "ext3_delay": 0,
+          "ext3_width": 12,
+          "la_wptr": 33,
+          "la_total_cyc": 455,
+          "od_viols": 0,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 2005,
+          "fault_mode": "CLK_STRETCH",
+          "ext3_delay": 0,
+          "ext3_width": 4,
+          "la_wptr": 36,
+          "la_total_cyc": 455,
+          "od_viols": 0,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 2006,
+          "fault_mode": "BITFLIP",
+          "ext3_delay": 6,
+          "ext3_width": 4,
+          "la_wptr": 34,
+          "la_total_cyc": 453,
+          "od_viols": 0,
+          "passed": true,
+          "errors": []
+        }
+      ]
+    },
+    "class3_braavos_pair_corners": {
+      "passed": 6,
+      "total": 6,
+      "trials": [
+        {
+          "seed": 3001,
+          "transition_order": [
+            "fault1_mismatch",
+            "fault3_timeout",
+            "fault2_overrun"
+          ],
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 3002,
+          "transition_order": [
+            "fault1_mismatch",
+            "fault2_overrun",
+            "fault3_timeout"
+          ],
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 3003,
+          "transition_order": [
+            "fault1_mismatch",
+            "fault3_timeout",
+            "fault2_overrun"
+          ],
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 3004,
+          "transition_order": [
+            "fault3_timeout",
+            "fault2_overrun",
+            "fault1_mismatch"
+          ],
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 3005,
+          "transition_order": [
+            "fault2_overrun",
+            "fault3_timeout",
+            "fault1_mismatch"
+          ],
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 3006,
+          "transition_order": [
+            "fault1_mismatch",
+            "fault2_overrun",
+            "fault3_timeout"
+          ],
+          "passed": true,
+          "errors": []
+        }
+      ]
+    },
+    "class4_ext1_sram3_storm": {
+      "passed": 6,
+      "total": 6,
+      "trials": [
+        {
+          "seed": 4001,
+          "be_insns": 361,
+          "dma_words": 24,
+          "ext1_th_test": 5,
+          "ext1_glitch_cnt": 460,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 4002,
+          "be_insns": 361,
+          "dma_words": 24,
+          "ext1_th_test": 6,
+          "ext1_glitch_cnt": 460,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 4003,
+          "be_insns": 361,
+          "dma_words": 24,
+          "ext1_th_test": 4,
+          "ext1_glitch_cnt": 460,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 4004,
+          "be_insns": 361,
+          "dma_words": 24,
+          "ext1_th_test": 5,
+          "ext1_glitch_cnt": 460,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 4005,
+          "be_insns": 361,
+          "dma_words": 24,
+          "ext1_th_test": 5,
+          "ext1_glitch_cnt": 460,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "seed": 4006,
+          "be_insns": 361,
+          "dma_words": 24,
+          "ext1_th_test": 5,
+          "ext1_glitch_cnt": 460,
+          "passed": true,
+          "errors": []
+        }
+      ]
+    },
+    "class5_manchester_10_30m_sweep": {
+      "passed": 7,
+      "total": 25,
+      "trials": [
+        {
+          "idx": 0,
+          "rate_mbps": 17.5,
+          "step": 19115,
+          "drift_pct": 1.77,
+          "phi0_clks": 0.6434,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 215,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 46,
+          "trim": 0,
+          "early_cnt": 23,
+          "late_cnt": 23,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xa209', '0x2fd4', '0xaa21'] != exp=['0xa00b', '0xe815', '0xaa5a', '0x9f3f']"
+          ]
+        },
+        {
+          "idx": 1,
+          "rate_mbps": 14.162,
+          "step": 15469,
+          "drift_pct": -1.35,
+          "phi0_clks": 0.3719,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 275,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": -28,
+          "early_cnt": 39,
+          "late_cnt": 25,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 2,
+          "rate_mbps": 22.5,
+          "step": 24576,
+          "drift_pct": -1.49,
+          "phi0_clks": 0.7529,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 173,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 47,
+          "trim": 0,
+          "early_cnt": 26,
+          "late_cnt": 21,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x3914', '0xc9fe', '0x1bf5', '0x1556'] != exp=['0x3914', '0xdbb3', '0xa40a', '0xe38d']"
+          ]
+        },
+        {
+          "idx": 3,
+          "rate_mbps": 29.232,
+          "step": 31929,
+          "drift_pct": -0.66,
+          "phi0_clks": 0.7518,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 132,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 52,
+          "trim": 0,
+          "early_cnt": 23,
+          "late_cnt": 29,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x3706', '0xf997', '0xa216', '0x6ea0'] != exp=['0x3716', '0xf9ab', '0xa229', '0xeedf']"
+          ]
+        },
+        {
+          "idx": 4,
+          "rate_mbps": 20.0,
+          "step": 21845,
+          "drift_pct": 1.5,
+          "phi0_clks": 0.6936,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 189,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": 0,
+          "early_cnt": 34,
+          "late_cnt": 30,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x1e1d', '0x5e3d', '0xae1c'] != exp=['0x1ef1', '0x50e1', '0x288e', '0x7e04']"
+          ]
+        },
+        {
+          "idx": 5,
+          "rate_mbps": 15.244,
+          "step": 16651,
+          "drift_pct": 1.31,
+          "phi0_clks": 0.7328,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 248,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 43,
+          "trim": 0,
+          "early_cnt": 20,
+          "late_cnt": 23,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x21ba', '0xd4b0', '0xdd7'] != exp=['0x21a2', '0xd5b7', '0xf914', '0x5a8b']"
+          ]
+        },
+        {
+          "idx": 6,
+          "rate_mbps": 30.0,
+          "step": 32768,
+          "drift_pct": -0.75,
+          "phi0_clks": 0.708,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 129,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 56,
+          "trim": 0,
+          "early_cnt": 0,
+          "late_cnt": 0,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x10e5', '0x9f80', '0xc997', '0x7130'] != exp=['0x10e5', '0x9f80', '0xc996', '0x8ecf']"
+          ]
+        },
+        {
+          "idx": 7,
+          "rate_mbps": 13.878,
+          "step": 15158,
+          "drift_pct": -1.86,
+          "phi0_clks": 0.3446,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 282,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": -76,
+          "early_cnt": 51,
+          "late_cnt": 13,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 8,
+          "rate_mbps": 24.63,
+          "step": 26903,
+          "drift_pct": 0.98,
+          "phi0_clks": 0.095,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 155,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 56,
+          "trim": 0,
+          "early_cnt": 24,
+          "late_cnt": 32,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x5aa5', '0xab58', '0x565d'] != exp=['0xdaa5', '0xaf50', '0x445c', '0x1dc6']"
+          ]
+        },
+        {
+          "idx": 9,
+          "rate_mbps": 15.0,
+          "step": 16384,
+          "drift_pct": 1.45,
+          "phi0_clks": 0.7959,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 252,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 50,
+          "trim": 0,
+          "early_cnt": 19,
+          "late_cnt": 27,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xd6f1', '0x8870', '0x9b07'] != exp=['0xd6f1', '0x8fc7', '0xb27c', '0x5cde']"
+          ]
+        },
+        {
+          "idx": 10,
+          "rate_mbps": 27.5,
+          "step": 30037,
+          "drift_pct": -1.02,
+          "phi0_clks": 0.9368,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 141,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 57,
+          "trim": 0,
+          "early_cnt": 28,
+          "late_cnt": 29,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x1499', '0x9591', '0xbe54', '0x93b7'] != exp=['0x499', '0x9515', '0x9fd8', '0xe008']"
+          ]
+        },
+        {
+          "idx": 11,
+          "rate_mbps": 20.979,
+          "step": 22915,
+          "drift_pct": 0.77,
+          "phi0_clks": 0.0032,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 182,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 58,
+          "trim": 0,
+          "early_cnt": 20,
+          "late_cnt": 38,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xaca1', '0xd180', '0xbb26', '0xb77a'] != exp=['0x8ca1', '0xd180', '0xbb26', '0xb77a']"
+          ]
+        },
+        {
+          "idx": 12,
+          "rate_mbps": 26.802,
+          "step": 29275,
+          "drift_pct": 1.88,
+          "phi0_clks": 0.2923,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 141,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 49,
+          "trim": 0,
+          "early_cnt": 25,
+          "late_cnt": 24,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x79d7', '0x3a31', '0xb12e'] != exp=['0x39f7', '0x22e7', '0xa72e', '0xad59']"
+          ]
+        },
+        {
+          "idx": 13,
+          "rate_mbps": 18.838,
+          "step": 20576,
+          "drift_pct": 0.8,
+          "phi0_clks": 0.0121,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 203,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 60,
+          "trim": 0,
+          "early_cnt": 22,
+          "late_cnt": 38,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xb654', '0xa4d0', '0x87ae', '0xa49a'] != exp=['0xa654', '0xa4d0', '0x87ae', '0xa592']"
+          ]
+        },
+        {
+          "idx": 14,
+          "rate_mbps": 12.0,
+          "step": 13107,
+          "drift_pct": 1.29,
+          "phi0_clks": 0.7203,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 316,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": 56,
+          "early_cnt": 18,
+          "late_cnt": 46,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 15,
+          "rate_mbps": 24.783,
+          "step": 27070,
+          "drift_pct": 0.74,
+          "phi0_clks": 0.7505,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 154,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 47,
+          "trim": 0,
+          "early_cnt": 16,
+          "late_cnt": 31,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x9b5', '0xd4d5', '0xaa95', '0x5742'] != exp=['0x9b5', '0xd497', '0xfa30', '0x5c4e']"
+          ]
+        },
+        {
+          "idx": 16,
+          "rate_mbps": 22.803,
+          "step": 24907,
+          "drift_pct": -1.64,
+          "phi0_clks": 0.2624,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 171,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 49,
+          "trim": 0,
+          "early_cnt": 26,
+          "late_cnt": 23,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xfa20', '0x401c', '0x4a4a', '0xcbb5'] != exp=['0x687b', '0x2de3', '0xb5b1', '0x976b']"
+          ]
+        },
+        {
+          "idx": 17,
+          "rate_mbps": 10.272,
+          "step": 11220,
+          "drift_pct": -0.89,
+          "phi0_clks": 0.6365,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 377,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": -48,
+          "early_cnt": 44,
+          "late_cnt": 20,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 18,
+          "rate_mbps": 12.708,
+          "step": 13881,
+          "drift_pct": -1.97,
+          "phi0_clks": 0.8938,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 308,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": -72,
+          "early_cnt": 50,
+          "late_cnt": 14,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 19,
+          "rate_mbps": 21.052,
+          "step": 22994,
+          "drift_pct": 0.56,
+          "phi0_clks": 0.8941,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 181,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 56,
+          "trim": 0,
+          "early_cnt": 13,
+          "late_cnt": 43,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x5e16', '0xab4c', '0xe50a'] != exp=['0x5c16', '0x8bcd', '0xed1a', '0x4103']"
+          ]
+        },
+        {
+          "idx": 20,
+          "rate_mbps": 25.0,
+          "step": 27307,
+          "drift_pct": -1.51,
+          "phi0_clks": 0.6749,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 156,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 50,
+          "trim": 0,
+          "early_cnt": 27,
+          "late_cnt": 23,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xc9ba', '0x73fb', '0x5fc8', '0x51a3'] != exp=['0xc93f', '0x582c', '0xe037', '0x8644']"
+          ]
+        },
+        {
+          "idx": 21,
+          "rate_mbps": 10.0,
+          "step": 10923,
+          "drift_pct": -1.11,
+          "phi0_clks": 0.3468,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 388,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": -42,
+          "early_cnt": 42,
+          "late_cnt": 21,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 22,
+          "rate_mbps": 18.611,
+          "step": 20328,
+          "drift_pct": 1.53,
+          "phi0_clks": 0.5848,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 203,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 44,
+          "trim": 0,
+          "early_cnt": 21,
+          "late_cnt": 23,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0xf5ad', '0xa9b5', '0xd023'] != exp=['0xf529', '0xe935', '0x17ea', '0x16d0']"
+          ]
+        },
+        {
+          "idx": 23,
+          "rate_mbps": 12.143,
+          "step": 13263,
+          "drift_pct": 0.87,
+          "phi0_clks": 0.4092,
+          "kp_shift": 1,
+          "ki_en": 1,
+          "wire_clks": 314,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 64,
+          "trim": 20,
+          "early_cnt": 27,
+          "late_cnt": 37,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 24,
+          "rate_mbps": 25.386,
+          "step": 27728,
+          "drift_pct": 0.65,
+          "phi0_clks": 0.6582,
+          "kp_shift": 3,
+          "ki_en": 0,
+          "wire_clks": 150,
+          "ovf": 0,
+          "eof": 1,
+          "locked": 1,
+          "edge_cnt": 52,
+          "trim": 0,
+          "early_cnt": 16,
+          "late_cnt": 36,
+          "passed": false,
+          "errors": [
+            "payload mismatch: got=['0x6e4c', '0xd88d', '0x6ece'] != exp=['0x6e4c', '0xd88d', '0xfedc', '0x524a']"
+          ]
+        }
+      ]
+    },
+    "class5b_manchester_0drift_10_30m": {
+      "passed": 6,
+      "total": 10,
+      "trials": [
+        {
+          "idx": 0,
+          "rate_mbps": 10.0,
+          "step": 10923,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 1,
+          "rate_mbps": 12.0,
+          "step": 13107,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 2,
+          "rate_mbps": 15.0,
+          "step": 16384,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 3,
+          "rate_mbps": 17.5,
+          "step": 19115,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 4,
+          "rate_mbps": 20.0,
+          "step": 21845,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": true,
+          "errors": []
+        },
+        {
+          "idx": 5,
+          "rate_mbps": 22.5,
+          "step": 24576,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": false,
+          "errors": [
+            "got=['0xb3bb', '0xf982', '0x6f3', '0x4b04'] != exp=['0x33bb', '0xf982', '0x6f3', '0x4b04']"
+          ]
+        },
+        {
+          "idx": 6,
+          "rate_mbps": 24.0,
+          "step": 26214,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": false,
+          "errors": [
+            "got=['0x9d48', '0x807d', '0xa9b7', '0x495b'] != exp=['0x37e2', '0x287d', '0xa9b7', '0x495b']"
+          ]
+        },
+        {
+          "idx": 7,
+          "rate_mbps": 25.0,
+          "step": 27307,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": false,
+          "errors": [
+            "got=['0x2782', '0xacac', '0x117b', '0x4228'] != exp=['0xa2a3', '0xa4ee', '0x1ff', '0x4228']"
+          ]
+        },
+        {
+          "idx": 8,
+          "rate_mbps": 27.5,
+          "step": 30037,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": false,
+          "errors": [
+            "got=['0x22ea', '0x755c', '0x9c14', '0x9fa0'] != exp=['0xc1f2', '0x1650', '0xfd98', '0xbe24']"
+          ]
+        },
+        {
+          "idx": 9,
+          "rate_mbps": 30.0,
+          "step": 32768,
+          "drift_pct": 0.0,
+          "phi0_clks": 0.0,
+          "ovf": 0,
+          "eof": 1,
+          "passed": true,
+          "errors": []
+        }
+      ]
+    }
+  },
+  "discovered_rtl_corner_bugs": [
+    {
+      "id": "CHAOS-11C-01",
+      "severity": "MEDIUM (edge-case architectural boundary)",
+      "rtl_location": "v02/rtl/braavos_v02_dpll.v:104,111-112",
+      "summary": "Manchester lock window hardcoded to in_win_4000 (+/-0x4000), ignoring cfg_win_cfg -> false-lock 180-deg phase slips on bit-boundary edges for >= 15.0 Mbps (step >= 16384) under drift or fractional phase offset",
+      "evidence": "Class 5 25-point sweep (10-30 Mbps, +/-0.5..2.0% drift, random phi0): 7/7 PASS for 10.00-14.16 Mbps (step <= 15469), 0/18 PASS for 15.00-30.00 Mbps (step >= 16384). At step >= 16384, a 1-clock-shifted bit-boundary edge lands at 0x8000 + step >= 0xC000, inside in_win_4000 (phase[15] == phase[14]), triggering a spurious -0x4000 proportional nudge and 180-deg inversion. At exact 30.0 Mbps (step=32768), phase only visits {0x0000, 0x8000} (early_cnt=0, late_cnt=0), so the first 2-clock drifted half-bit permanently locks 180-deg inverted.",
+      "recommended_fix": "Honor cfg_win_cfg (in_win_3000 / in_win_2000) in Manchester mode instead of hardcoding in_win_4000, and document the 10-14.5 Mbps drifted vs 15-20/30 Mbps zero-drift Manchester operating envelope."
+    },
+    {
+      "id": "CHAOS-11C-02",
+      "severity": "MEDIUM-HIGH (zero-drift bit corruption at 22.5-27.5 Mbps)",
+      "rtl_location": "v02/rtl/braavos_v02_dpll.v:161-163,307",
+      "summary": "Manchester samp_cross fires prematurely during first half-bit for 22.5 <= rate < 30.0 Mbps (24576 <= step < 32768) even at 0.00% drift and phi0=0",
+      "evidence": "Class 5b 10-point zero-drift sweep (phi0=0): 10.0, 12.0, 15.0, 17.5, 20.0, and 30.0 Mbps all PASS (6/10), while 22.5, 24.0, 25.0, and 27.5 Mbps ALL FAIL (4/10). At 22.5 Mbps (step=24576=0x6000, T_half=1.333 clks), start_fire initializes phase=0x8000+0x6000=0xE000 (2'b11, xor=0); on cycle 1 (still first half-bit ~b0), phase_next=0x4000 (2'b01, xor=1), firing samp_cross on the inverted first half-bit (flipping bit 0: 0x33bb -> 0xb3bb, while bits 1..63 are exact). At 24.0-27.5 Mbps this repeats whenever fractional t_mid lands just after a clock edge.",
+      "recommended_fix": "Delay Manchester initial phase or sample crossing threshold for step in [24576, 32767], or gate Manchester sample crossing on having observed the mid-bit transition."
+    },
+    {
+      "id": "CHAOS-11C-03",
+      "severity": "LOW-MEDIUM (hot-restart without prior stop)",
+      "rtl_location": "v02/rtl/braavos_v02_barrel_core.v:335,923,956,1089",
+      "summary": "Pulsing eff_start[i] (g_start[i] or xbar_start[i]) while thread i is already running does not squash in-flight ID/EX pipeline instructions for thread i",
+      "evidence": "Reproduced deterministically in /tmp/wave11_chaos_ood/probe_hot_restart.py: T0 running PC 1..2 (`set_y 0x222; jmp spin`) on Turbo [0,0,0,0] has start_pc updated to PC 8 (`set_x 0x333; halt`) and G_CTRL=0x01 pulsed without prior g_stop. Stale in-flight `jmp spin` / `set_y 0x222` executes AFTER eff_start[0] resets t_pc[0] <= 8, hijacking T0 back to PC=2 forever (T_CTRL=0x0215 running=1 halted=0 pc=2, X=0x0000 != 0x0333, Y=0x0222 != 0x0000). Clean stop -> restart (g_stop then g_start) passes 6/6 with zero corruption.",
+      "recommended_fix": "Gate IF->ID, ID->EX, and ex_active on `!eff_start[tid]` identically to `!trap_req[tid]`."
+    }
+  ]
+}
