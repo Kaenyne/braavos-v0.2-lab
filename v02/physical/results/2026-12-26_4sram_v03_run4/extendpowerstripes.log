@@ -1,0 +1,40 @@
+[WARNING ORD-0039] .openroad ignored with -python
+[INFO] rail via stack: via1_2_2100_440_1_5_410_410 + via2_3_2100_440_1_5_410_410 + via3_4_2100_440_1_5_410_410
+[INFO] 0 macro signal pin shapes on Metal4: SRAM column stripes keep clear of them
+[INFO] discovered 4 SRAM macro(s) grouped into 2 X-corridor(s)
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VPWR stripe at x=98.95 moved +9.94 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VPWR stripe at x=143.91 moved -9.28 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VPWR stripe at x=188.87 moved +0.67 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VPWR stripe at x=233.83 moved +0.67 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VGND stripe at x=104.57 moved -0.83 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VGND stripe at x=149.53 moved +0.67 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VGND stripe at x=194.49 moved +0.67 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VGND stripe at x=239.45 moved -10.57 um onto a column
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VGND stripe added at x=139.78 um (band) to pair with the VPWR stripe at x=134.63 um (band)
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VPWR stripe added at x=155.81 um (array R) to pair with the VGND stripe at x=150.19 um (array R)
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: array-every-other: array L: 8 pair positions, 2 held by the grid, +2 pairs (0 blocked)
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: array-every-other: array R: 7 pair positions, 3 held by the grid, +2 pairs (0 blocked)
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: array L: 4 pairs, band: 2 pairs, array R: 5 pairs; VPWR 11 / VGND 11 stripes for the 6 / 6 tile stripes crossing the corridor
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VPWR stripe at x=1447.75 moved +9.94 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VPWR stripe at x=1492.71 moved -9.28 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VPWR stripe at x=1537.67 moved +0.67 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VPWR stripe at x=1582.63 moved +0.67 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VGND stripe at x=1453.37 moved -0.83 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VGND stripe at x=1498.33 moved +0.67 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VGND stripe at x=1543.29 moved +0.67 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VGND stripe at x=1588.25 moved -10.57 um onto a column
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VGND stripe added at x=1488.59 um (band) to pair with the VPWR stripe at x=1483.43 um (band)
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VPWR stripe added at x=1504.62 um (array R) to pair with the VGND stripe at x=1498.99 um (array R)
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: array-every-other: array L: 8 pair positions, 2 held by the grid, +2 pairs (0 blocked)
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: array-every-other: array R: 7 pair positions, 3 held by the grid, +2 pairs (0 blocked)
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: array L: 4 pairs, band: 2 pairs, array R: 5 pairs; VPWR 11 / VGND 11 stripes for the 6 / 6 tile stripes crossing the corridor
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VPWR: 12 tile stripes replaced by 11 on corridor tracks (418 rail via stacks placed outside all SRAMs)
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VPWR: 12 tile stripes replaced by 11 on corridor tracks (418 rail via stacks placed outside all SRAMs)
+[INFO] VPWR: 49 tile stripes kept, 22 full-height stripes added over macro pin columns
+[INFO] VPWR: 0 via / patch shapes removed from the 3.0 um bands beside 4 macro pin faces
+[INFO] VPWR: tidy: 0 redundant stripe segments dropped, 0 partial-height stripes extended to full height, 0 duplicate and 0 orphan pin boxes dropped, 49 stripes remain
+[INFO] u_core.u_code_sram_lo+u_core.u_code_sram_hi: VGND: 12 tile stripes replaced by 11 on corridor tracks (429 rail via stacks placed outside all SRAMs)
+[INFO] u_be_sram+u_la_fuzz.u_la_sram: VGND: 12 tile stripes replaced by 11 on corridor tracks (429 rail via stacks placed outside all SRAMs)
+[INFO] VGND: 48 tile stripes kept, 22 full-height stripes added over macro pin columns
+[INFO] VGND: 0 via / patch shapes removed from the 3.0 um bands beside 4 macro pin faces
+[INFO] VGND: tidy: 0 redundant stripe segments dropped, 0 partial-height stripes extended to full height, 0 duplicate and 0 orphan pin boxes dropped, 48 stripes remain

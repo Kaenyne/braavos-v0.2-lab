@@ -4,8 +4,19 @@ Notable milestones for BRAAVOS (Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 t
 
 ## Unreleased (post-v0.3.0-rc.1, 2026-12-26)
 
-Zero RTL changes vs. `v0.3.0-beta.1` / `v0.3.0-rc.1` (keeps physical LibreLane Run 4 GDS valid):
+Zero RTL changes vs. `v0.3.0-beta.1` / `v0.3.0-rc.1`:
 
+- **Stock 4-SRAM LibreLane 3.1.0 Run 4 GREEN sign-off (`v02/physical/results/2026-12-26_4sram_v03_run4/`, commit `9f7c47a`):**
+  - Exited `0` cleanly (`0` `YosysSynthChecks`, `0` flow errors) at `70.4%` utilization (`65.2%`
+    stdcells, `91,050` insts), closing **60 MHz in all 3 corners** (`+0.893 ns` slow setup,
+    `+6.749 ns` typ setup, `+9.995 ns` fast setup, `+0.035 ns` fast hold, `0.000 ns` TNS).
+  - **`0` SRAM pin slew violations in any corner** (`0/0` typ/fast slew, `0` max-cap, `33` slow
+    stdcell slew vs `0.75 ns`, worst `1.155 ns`), **10/10 official Tiny Tapeout precheck PASS**,
+    **`0` KLayout SG13CMOS5L DRC**, **`0` IHP KLayout antenna violations**, `0` router DRC/LVS,
+    `0` PDN errors (`VPWR 0.28 mV`, `VGND 0.24 mV`), and **8/8 post-layout PDK `GATES=yes` PASS**
+    (`4,211` real IHP PDK flops randomized across seeds 1 & 42 on `.nl.v` and seed 1 on `.pnl.v`).
+  - Fixed `stage_tapeout.py` (`USE_POWER_PINS ?= 0` default for Tiny Tapeout's `.nl.v` `gl_test`,
+    `COCOTB_PLUSARGS`, wire ties for `VPWR`/`VGND`) and `v02/test/tb_v02.v` / `v02/test/Makefile`.
 - **Wave 9 deep verification expansion (4 parallel tracks, zero RTL changes):**
   - *Compiler v2 feature fuzzer & 5 bug fixes (`v02/verif/fuzz_compiler_v2.py`, `v02/compiler/scheduler.py`, `v02/verif/mutate_compiler.py`):*
     Differentially fuzzed Compiler v2 features (`counter`/`dec_nz`/dynamic `repeat <counter>`,

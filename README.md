@@ -10,7 +10,7 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
 | Path | Contents | Status |
 |---|---|---|
 | `src/`, `sw/`, `test/`, `docs/` | BRAAVOS v0.1 baseline (`tt_um_lucasew0_braavos`, `G_ID = 0xC401`, 1x SRAM) | Unmodified upstream baseline; hardened at 60 MHz (~53% die utilization) |
-| `v02/` | BRAAVOS v0.2/v0.3 candidate (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`, 4x SRAM, 3-SRAM fallback, 2x fractional DPLL, integrated glitch filter / thread crossbar + DMA / TCAM auto-fuzzer / `braavos_pair` two-device comparator at CSR `0x150..0x154`) | 69/69 CI cocotb RTL tests, 0 lint warnings, 37/37 formal SAT, 13/13 RTL===GL formal equivalence (`9,405/9,405` `$equiv` cells), 152/152 barrel + 125/125 Full-SoC fuzz, 300+504 protocol benchmarks, 86/86 RTL + 30/30 compiler mutation, 4,309-FF GL rand-init + 5/5 GL MIT IP interop complete; LibreLane Run 3 passed 10/10 TT precheck; Run 4 closing `-0.125 ns` setup + 8/8 PDK GL |
+| `v02/` | BRAAVOS v0.2/v0.3 candidate (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`, 4x SRAM, 3-SRAM fallback, 2x fractional DPLL, integrated glitch filter / thread crossbar + DMA / TCAM auto-fuzzer / `braavos_pair` two-device comparator at CSR `0x150..0x154`) | **Stock 4-SRAM LibreLane Run 4 GREEN** (`+0.893 ns` slow setup, 0 SRAM slew, 10/10 TT precheck, 0 KLayout DRC/IHP antenna/LVS, **8/8 post-layout PDK GL**); 69/69 CI cocotb RTL, 37/37 formal SAT, 13/13 RTL===GL equiv, 152+125 fuzz, 300+504 protocol benchmarks, 86/86 RTL + 30/30 compiler mutation, 5/5 GL MIT IP interop |
 | `v02/compiler/` | 5-pass VLIW protocol compiler v2 (`.bproto` DSL w/ first-class `dpll`, `glitch_filter`, `event`, `dma`, `pair_compare`, `auto_fuzzer`, user counters, cached branch-and-bound `L <= 8` asymmetric TDM solver, 4-stage peephole, Dual-Bound `d_max` timing verifier) + independent `ref_interp.py` validator | 69/69 compiler unit tests + 15/15 protocol RTL + 145+140+120 differential/adversarial/v2 fuzz RTL (20 bugs fixed) + 30/30 compiler mutation passing |
 | `v02/docs/` | Datasheet-style v0.2/v0.3 specs: `architecture.md`, `verification.md`, `physical.md`, `info.md` | Current reference documentation |
 | `v02/extensions/` | Standalone archive of experimental modules (`ext1`–`ext3` now integrated in `v02/rtl/`; `ext4` 4B/5B + LUT codec remains optional) | Unit-tested and Yosys-benchmarked |
@@ -33,7 +33,7 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
   synchronous RTL (`28,559` post-ABC flattened Yosys cells / `4,309` FFs, 4x SRAMs; `34` CMOS /
   `73` NAND max combinational depth vs. `38` / `77` in v0.1; code-SRAM `A_MEN` at `4` CMOS).
   Includes architectural `FLOW_RPT` commit-rollback across all 4 wheels and clean
-  combinational/sequential loop variables (`0` LibreLane `YosysSynthChecks` problems in Run 3).
+  combinational/sequential loop variables (`0` LibreLane `YosysSynthChecks` problems in Run 4).
 - **Hardware clock recovery, `braavos_pair` comparator & integrated peripherals:** 2x 60 MHz
   fractional phase-nudge DPLLs characterized across a 255-point Drift x Jitter x Run-Length Shmoo
   sweep (`97.25%` analytical match) and integrated alongside `braavos_pair.v` (CSRs `0x150..0x154`,
@@ -52,20 +52,20 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
   **30/30 (100.0%) compiler mutation kill score** across all 5 passes + v2 features, `69/69`
   compiler unit tests, and `15/15` live RTL protocol tests.
 - **Verification & protocol breadth (`v02/docs/verification.md`):**
-  - **69/69 CI cocotb RTL tests passing:** 8 core (100% pin/CSR-only GL-ready), 10 core
-    protocols (UART, SPI 0-3, I2C controller+target, CAN, USB TX+RX, 10BASE-T, SWD, 1-Wire,
-    RP2350 loader), 6 novel/demos (WS2812B, PS/2, JTAG, NEC IR, UART->SPI bridge, auto-baud),
-    5 DPLL/ext, 4 adversarial chaos storm, 5 paired DPLL comparator, **11 HFT/non-list real
-    protocols & 4-thread concurrency** (MIL-STD-1553, DMX512, I2S audio, QSPI 4-bit nibbles,
-    LIN 2.2A + DPLL, full 14-byte L2 Ethernet IEEE 1588v2 PTP `0.00 ns` jitter w/ IPv4/`0x88E7`/
-    Follow_Up rejection, two-tier NASDAQ ITCH/OUCH `50.00 ns` TCAM Kill-Switch + on-chip
-    Byte-Engine exact `Shares > 25,000`, IEEE 802.3 Clause 22 MDIO, IRIG-B unaligned `P0->Pr`
-    ternary PWM, 8b/10b dual-polarity `K28.5(RD-)`/`K28.5(RD+)` Pin-CLC0/1 lock + wire-speed
-    on-chip Byte-Engine LUT decoder & RD violation detector, and `15.25 Mbps` 4-thread overlap),
-    **5 third-party MIT Verilog IP interop tests** (`alexforencich/verilog-uart`, `verilog-i2c`,
-    `verilog-ethernet`, `nandland/spi-master`, + 3-core overlap — **0 internal probes, proven
-    5/5 on RTL AND 5/5 directly on the flattened gate-level netlist with `4,309/4,309` flops
-    randomized**), and 15 compiled `.bproto` v2 RTL tests.
+  - **69/69 CI cocotb RTL tests passing:** 8 core (100% pin/CSR-only, **8/8 PASS on post-layout
+    PDK `GATES=yes`**), 10 core protocols (UART, SPI 0-3, I2C controller+target, CAN, USB TX+RX,
+    10BASE-T, SWD, 1-Wire, RP2350 loader), 6 novel/demos (WS2812B, PS/2, JTAG, NEC IR, UART->SPI
+    bridge, auto-baud), 5 DPLL/ext, 4 adversarial chaos storm, 5 paired DPLL comparator, **11
+    HFT/non-list real protocols & 4-thread concurrency** (MIL-STD-1553, DMX512, I2S audio, QSPI
+    4-bit nibbles, LIN 2.2A + DPLL, full 14-byte L2 Ethernet IEEE 1588v2 PTP `0.00 ns` jitter w/
+    IPv4/`0x88E7`/Follow_Up rejection, two-tier NASDAQ ITCH/OUCH `50.00 ns` TCAM Kill-Switch +
+    on-chip Byte-Engine exact `Shares > 25,000`, IEEE 802.3 Clause 22 MDIO, IRIG-B unaligned
+    `P0->Pr` ternary PWM, 8b/10b dual-polarity `K28.5(RD-)`/`K28.5(RD+)` Pin-CLC0/1 lock +
+    wire-speed on-chip Byte-Engine LUT decoder & RD violation detector, and `15.25 Mbps` 4-thread
+    overlap), **5 third-party MIT Verilog IP interop tests** (`alexforencich/verilog-uart`,
+    `verilog-i2c`, `verilog-ethernet`, `nandland/spi-master`, + 3-core overlap — **0 internal
+    probes, proven 5/5 on RTL AND 5/5 directly on the flattened gate-level netlist with
+    `4,309/4,309` flops randomized**), and 15 compiled `.bproto` v2 RTL tests.
   - **137/137 Python unit tests**, **37/37 Yosys MiniSAT formal proofs Q.E.D.** (`13/13`
     harnesses, `8.92M` vars, `24.04M` clauses across all 11 v0.2/v0.3 + v0.1 RTL blocks),
     **13/13 formal `RTL === Gate-Level` equivalence proofs** (`equiv_induct`: 12 submodules +
@@ -78,14 +78,17 @@ Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
     VCD wire checks, **86/86 (100.0%) full-chip parallel RTL mutation score**, and **18/18
     post-synthesis randomized flop-init GL tests (`4,309` FFs across 6 modes incl. `ALL1` and
     `ALL-X`, 0 X-leakage)**.
-- **Physical hardening status (`v02/docs/physical.md`):**
-  - LibreLane 3.1.0 Run 3 (`v02/physical/results/2026-12-26_4sram_v03_run3/`) passed stock
-    `YosysSynthChecks` (`0` errors) and **10/10 official Tiny Tapeout precheck checks** (`0`
-    KLayout SG13CMOS5L DRC, `0` route DRC/antenna/LVS, `0` PDN errors, `0.30 mV` VPWR / `0.34 mV`
-    VGND), missing slow-corner setup by `-0.125 ns` on one path (`h_req -> rd_q1[3]`).
-  - Run 4 is in progress on `9f7c47a` (zero RTL changes) with post-GRT timing/slew repair enabled
-    and pin/CSR-only `test_v02.py` + `test_v02_interop.py` (both already proven on the flattened
-    gate-level netlist) for final 3-corner 60 MHz + PDK `GATES=yes` sign-off.
+- **Physical hardening sign-off (`v02/docs/physical.md`):**
+  - **Stock 4-SRAM LibreLane 3.1.0 Run 4 (`v02/physical/results/2026-12-26_4sram_v03_run4/`,
+    commit `9f7c47a`) exited `0` cleanly** at `70.4%` utilization (`65.2%` stdcells, `91,050`
+    insts), closing **60 MHz in all 3 corners** (`+0.893 ns` slow setup, `+6.749 ns` typ setup,
+    `+9.995 ns` fast setup, `+0.035 ns` fast hold, `0.000 ns` setup/hold TNS), **`0` SRAM pin
+    slew violations**, `0/0` typ/fast slew, `0` max-cap, **10/10 official Tiny Tapeout precheck
+    PASS**, **`0` KLayout SG13CMOS5L DRC**, **`0` IHP KLayout antenna violations**, `0` router
+    DRC/LVS, `0` PDN connectivity errors (`0.28 mV` VPWR / `0.24 mV` VGND), and **8/8
+    post-layout PDK `GATES=yes` PASS** (`4,211` real IHP PDK flops randomized across seeds 1 &
+    42 on `.nl.v` and seed 1 on `.pnl.v`). `stage_tapeout.py` updated to default
+    `USE_POWER_PINS ?= 0` so Tiny Tapeout's official `.nl.v` `gl_test` compiles out-of-the-box.
 
 ## Common commands
 

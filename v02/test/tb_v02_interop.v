@@ -511,10 +511,15 @@ module tb_v02_interop ();
   // =========================================================================
   // BRAAVOS DUT Instance (tt_um_lucasew0_braavos_v02 — Unmodified RTL)
   // =========================================================================
+`ifdef USE_POWER_PINS
+  wire VPWR = 1'b1;
+  wire VGND = 1'b0;
+`endif
+
   tt_um_lucasew0_braavos_v02 user_project (
 `ifdef USE_POWER_PINS
-      .VPWR   (1'b1),
-      .VGND   (1'b0),
+      .VPWR   (VPWR),
+      .VGND   (VGND),
 `endif
       .ui_in  (ui_in),
       .uo_out (uo_out),

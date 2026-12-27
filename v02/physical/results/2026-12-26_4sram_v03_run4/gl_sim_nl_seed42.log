@@ -1,0 +1,66 @@
+make: Entering directory '/home/builder/gl4/nl_seed42/test'
+rm -f results.xml
+mkdir -p /home/builder/gl4/nl_seed42/test/sim_build/gl
+/usr/bin/iverilog -o /home/builder/gl4/nl_seed42/test/sim_build/gl/sim.vvp -s tb -g2012 -g2005 -DFUNCTIONAL -DSIM -DGL_TEST -I/home/builder/gl4/nl_seed42/src  /home/builder/gl4/nl_seed42/test/sram_model/RM_IHPSG13_1P_512x16_c2_bm_bist.v /home/builder/gl4/nl_seed42/test/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v /home/builder/ttsetup/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_io/verilog/sg13cmos5l_io.v /home/builder/ttsetup/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v /home/builder/ttsetup/pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v /home/builder/gl4/nl_seed42/test/gate_level_netlist.v /home/builder/gl4/nl_seed42/test/tb.v
+/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb_tools/makefiles/simulators/Makefile.icarus:68: Using PLUSARGS is deprecated, please use COCOTB_PLUSARGS instead.
+rm -f results.xml
+COCOTB_TEST_MODULES=test COCOTB_TESTCASE=  COCOTB_TOPLEVEL=tb TOPLEVEL_LANG=verilog       \
+	 /usr/bin/vvp -m /home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/libs/libcocotbvpi_icarus.so   /home/builder/gl4/nl_seed42/test/sim_build/gl/sim.vvp -none +POWERUP_SEED=42 
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '/home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb/simulator.cpython-312-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.12.12 interpreter at /home/builder/ttsetup/sim/bin/python3
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1798319438
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from /home/builder/ttsetup/sim/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 13.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test.test_01_host_spi_sram_and_csrs (1/8)
+Verify CHIP_ID 0xC402, all 4 IHP SRAM macros, TDM wheel, CLC, TCAM, and 24-bit timer.
+    25.00ns INFO     cocotb.tb                          power-up (POWERUP_SEED=42): 4211 flops and 0 latches started at random values
+  8517.35ns INFO     cocotb.tb                          CHIP_ID = 0xC402 (BRAAVOS v0.2 Hybrid)
+269621.57ns INFO     cocotb.tb                          TEST 1 PASS: All 4 SRAM macros + CSRs verified, timer delta=695 cycles
+269621.57ns INFO     cocotb.regression                  test.test_01_host_spi_sram_and_csrs passed
+269621.57ns INFO     cocotb.regression                  running test.test_02_10baset_full_duplex_3slot (2/8)
+Run 10 Mbps 10BASE-T TX (Thread 0) and RX (Thread 1) SIMULTANEOUSLY on the
+497223.11ns INFO     cocotb.tb                          TEST 2 PASS: Full-Duplex 10BASE-T @ 10.00 Mbps on [0,1,2] wheel! TX=['0xbeef', '0xdead'] (192/192 cycs valid l1==~l0), RX=['0xcafe', '0x1234'], CRC32=0xE5A59FE0
+497223.11ns INFO     cocotb.regression                  test.test_02_10baset_full_duplex_3slot passed
+497223.11ns INFO     cocotb.regression                  running test.test_03_half_duplex_turnaround_and_pin_clc_trap (3/8)
+Phase A: ARM SWD-style half-duplex push-pull TX (8b 0xA5) -> 1-slot Hi-Z
+725991.41ns INFO     cocotb.tb                          TEST 3 PASS: SWD req=0xA5, 0-contention turnaround, resp=0x5A3C; Pin-CLC0 SE0 trapped T0 to PC=11 @ 24b timestamp=12051 (src=0xC1)
+725991.41ns INFO     cocotb.regression                  test.test_03_half_duplex_turnaround_and_pin_clc_trap passed
+725991.41ns INFO     cocotb.regression                  running test.test_04_tcam_wildcard_1cycle_reflex (4/8)
+Prove 6-rule Wildcard TCAM Reflex fires BOTH:
+839383.81ns INFO     cocotb.tb                          TEST 4 PASS: Wildcard TCAM Reflex fired I2C ACK in 1 cyc (16.7 ns, pin-to-pin 3 cyc) AND CAN Arb Kill + T0 Trap in 1 cyc (16.7 ns, pin-to-pin 3 cyc), bypassing 4-slot TDM (66.7 ns)!
+839383.81ns INFO     cocotb.regression                  test.test_04_tcam_wildcard_1cycle_reflex passed
+839383.81ns INFO     cocotb.regression                  running test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer (5/8)
+Part A: Capture a live protocol burst into dedicated SRAM #4 via 60 MHz RLE
+1082419.92ns INFO     cocotb.tb                          Part A PASS: Captured 1149 cycles @ 60 MHz in 36 RLE words (31.92x lossless compression, pin-exact at offset 402, burst=0xA53C!)
+1166943.35ns INFO     cocotb.tb                          TEST 5 PASS: 60 MHz RLE LA (31.92x lossless) + Deterministic 1-Cycle (16.7 ns) Glitch injected at cycle 425 & verified in 4-ch RLE SRAM #4 (3 words)!
+1166943.35ns INFO     cocotb.regression                  test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer passed
+1166943.35ns INFO     cocotb.regression                  running test.test_06_turbo_60mhz_rpt_and_4thread_concurrency (6/8)
+Part A: Program TDM wheel to Turbo [0,0,0,0] (d=1, 60 MHz single-thread) and
+1568858.84ns INFO     cocotb.tb                          TEST 6 PASS: 60.0 Mbps Turbo [0,0,0,0] RPT NRZ=0xA55A (1 clk/bit, 0 bubbles) + 4-Thread Simultaneous [0,1,2,3] TX=['0xa5', '0x3c', '0x5a', '0xc3']!
+1568858.84ns INFO     cocotb.regression                  test.test_06_turbo_60mhz_rpt_and_4thread_concurrency passed
+1568858.84ns INFO     cocotb.regression                  running test.test_07_pin_clc_steady_high_no_wrap (7/8)
+Regression for ERRATA_V02_PIN_FE_CLC_SCNT_WRAP: steady-high >200 cycles fires ONCE, never wraps!
+1639097.79ns INFO     cocotb.tb                          TEST 7 PASS: Pin-CLC steady-high >420 cycles (sustain=4 & sustain=127) fired exactly ONCE each, 0 wraps, 0 glitches!
+1639097.79ns INFO     cocotb.regression                  test.test_07_pin_clc_steady_high_no_wrap passed
+1639097.79ns INFO     cocotb.regression                  running test.test_08_rpt_wait_delay_single_inst_all_wheels (8/8)
+Verify architectural FLOW_RPT rollback across all TDM wheels:
+2341187.29ns INFO     cocotb.tb                          TEST 8 PASS: FLOW_RPT rollback verified on WAIT (8x4 wheels), 1-inst [0,0,0,0] (3x), dly>0 [0,1,0,2]&[0,0,0,0] (3x), FLOW_EVT (4x), and FLOW_WAIT_DPLL (4x).
+2341187.29ns INFO     cocotb.regression                  test.test_08_rpt_wait_delay_single_inst_all_wheels passed
+2341187.29ns INFO     cocotb.regression                  *********************************************************************************************************************
+** TEST                                                         STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+*********************************************************************************************************************
+** test.test_01_host_spi_sram_and_csrs                           PASS      269621.57          47.41       5686.87  **
+** test.test_02_10baset_full_duplex_3slot                        PASS      227601.54          10.48      21716.75  **
+** test.test_03_half_duplex_turnaround_and_pin_clc_trap          PASS      228768.30          10.71      21358.04  **
+** test.test_04_tcam_wildcard_1cycle_reflex                      PASS      113392.40           5.19      21832.31  **
+** test.test_05_rle_la_capture_and_deterministic_glitch_fuzzer   PASS      327559.54          15.62      20968.13  **
+** test.test_06_turbo_60mhz_rpt_and_4thread_concurrency          PASS      401915.48          18.50      21729.62  **
+** test.test_07_pin_clc_steady_high_no_wrap                      PASS       70238.95           3.33      21062.03  **
+** test.test_08_rpt_wait_delay_single_inst_all_wheels            PASS      702089.50          32.58      21552.46  **
+*********************************************************************************************************************
+** TESTS=8 PASS=8 FAIL=0 SKIP=0                                           2341187.29         143.83      16277.25  **
+*********************************************************************************************************************
+make: Leaving directory '/home/builder/gl4/nl_seed42/test'

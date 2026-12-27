@@ -37,10 +37,15 @@ module tb_v02 ();
   assign uio_in         = chip_drv & ext_drv;
   assign uio_contention = uio_oe & uio_ext_oe;
 
+`ifdef USE_POWER_PINS
+  wire VPWR = 1'b1;
+  wire VGND = 1'b0;
+`endif
+
   tt_um_lucasew0_braavos_v02 user_project (
 `ifdef USE_POWER_PINS
-      .VPWR   (1'b1),
-      .VGND   (1'b0),
+      .VPWR   (VPWR),
+      .VGND   (VGND),
 `endif
       .ui_in  (ui_in),
       .uo_out (uo_out),

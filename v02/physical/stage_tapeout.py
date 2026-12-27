@@ -101,6 +101,7 @@ SIM ?= icarus
 FST ?= -fst
 WAVES ?= 1
 GATES ?= no
+USE_POWER_PINS ?= 0
 POWERUP_SEED ?= 1
 export GATES
 export POWERUP_SEED
@@ -144,10 +145,15 @@ VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 
 else
 
-# Gate-level simulation (requires iverilog 13 with IHP sg13cmos5l_stdcell):
+# Gate-level simulation (requires iverilog 13 with IHP sg13cmos5l_stdcell).
+# Tiny Tapeout ttihp27a gl_test runs against the non-power-pinned .nl.v netlist,
+# so USE_POWER_PINS defaults to 0 (pass USE_POWER_PINS=1 only for .pnl.v).
 SIM_BUILD = $(TEST_DIR)/sim_build/gl
-COMPILE_ARGS += -DGL_TEST -DUSE_POWER_PINS
-PLUSARGS += +POWERUP_SEED=$(POWERUP_SEED)
+COMPILE_ARGS += -DGL_TEST
+ifeq ($(USE_POWER_PINS),1)
+COMPILE_ARGS += -DUSE_POWER_PINS
+endif
+COCOTB_PLUSARGS += +POWERUP_SEED=$(POWERUP_SEED)
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
 PDK_LIBS_REF = $(PDK_ROOT)/$(PDK)/libs.ref
@@ -206,10 +212,15 @@ module tb ();
   assign uio_in         = chip_drv & ext_drv;
   assign uio_contention = uio_oe & uio_ext_oe;
 
+`ifdef USE_POWER_PINS
+  wire VPWR = 1'b1;
+  wire VGND = 1'b0;
+`endif
+
   tt_um_lucasew0_braavos_v02 user_project (
 `ifdef USE_POWER_PINS
-      .VPWR   (1'b1),
-      .VGND   (1'b0),
+      .VPWR   (VPWR),
+      .VGND   (VGND),
 `endif
       .ui_in  (ui_in),
       .uo_out (uo_out),

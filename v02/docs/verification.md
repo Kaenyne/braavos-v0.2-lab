@@ -14,9 +14,10 @@ adversarial sweep + `28/28` exact `+/-1`-cycle boundary probes), DPLL Shmoo char
 full-chip `86/86` RTL mutation testing, post-synthesis gate-level randomized flop-init
 simulation (`4,309` FFs across 6 power-up modes + `8/8` pin/CSR-only `test_v02.py`), and
 **5/5 third-party MIT Verilog IP interop directly on the flattened gate-level netlist**
-(`4,309/4,309` flops randomized) are complete on `v02/rtl/` and `v02/compiler/`. Final post-P&R
-gate-level simulation (`GATES=yes`) on LibreLane Run 4 and physical FPGA hardware-in-the-loop
-testing remain open (see Section 12).
+(`4,309/4,309` flops randomized), and **stock 4-SRAM LibreLane Run 4 (`9f7c47a`: 60 MHz closed
+in all 3 corners, 0 SRAM slew, 10/10 Tiny Tapeout precheck, 0 KLayout DRC/IHP antenna/LVS,
+8/8 post-layout PDK `GATES=yes` PASS)** are complete on `v02/rtl/` and `v02/compiler/`. See
+Section 12 for optional polish items.
 
 Toolchain: Icarus Verilog 12.0 (RTL and Yosys GL; Tiny Tapeout iverilog 13 for PDK `GATES=yes`),
 Verilator 5.020, cocotb 2.1.0, Yosys 0.33 (MiniSAT `sat -verify`, `read_verilog -formal`, and
@@ -28,7 +29,7 @@ model (`test/sram_model/`).
 | Check | Command | Result | Artifact |
 |---|---|---|---|
 | Strict RTL lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` and `iverilog -g2005 -Wall ...` | 0 warnings, 0 errors | `.github/workflows/v02_verify.yaml` |
-| Core RTL suite (pin/CSR-only GL-ready, incl. `FLOW_RPT` rollback) | `make -C v02/test WAVES=0` | 8/8 pass (RTL + flat GL) | `v02/test/test_v02.py` |
+| Core RTL & post-layout PDK GL suite (pin/CSR-only, incl. `FLOW_RPT`) | `make -C v02/test WAVES=0` (and `GATES=yes`) | 8/8 RTL + **8/8 post-layout PDK GL** (seeds 1 & 42) | `v02/physical/results/2026-12-26_4sram_v03_run4/` |
 | Core protocol suite (8 protocols + USB RX + RP2350 loader) | `make -C v02/test protocols WAVES=0` | 10/10 pass | `v02/test/test_v02_protocols.py` |
 | Novel protocol & demo suite (4 protocols + 2 demos) | `make -C v02/test novel WAVES=0` | 6/6 pass | `v02/test/test_v02_novel.py` |
 | DPLL & integrated Extensions 1-3 suite | `make -C v02/test dpll_ext WAVES=0` | 5/5 pass | `v02/test/test_v02_dpll_ext.py` |
@@ -426,22 +427,24 @@ RTL and synthesized gate-level netlists across all 12 submodules plus the full f
 `run_equiv_gl.py` also accepts `--gl-netlist <path> [--cell-lib <pdk.v>]` so the same formal
 equivalence proof can be executed directly on LibreLane Run 4's routed PDK netlist.
 
-## 12. Open verification items
+## 12. Physical sign-off status & remaining optional items
 
-The following verification steps are not yet complete and are required before tapeout sign-off:
-
-1. **Final post-layout physical sign-off & PDK gate-level simulation (LibreLane Run 4):**
-   - Run 3 (`v02/physical/results/2026-12-26_4sram_v03_run3/`) passed stock `YosysSynthChecks`
-     (`0` errors) and passed **10/10 official Tiny Tapeout precheck checks** (`0` KLayout
-     SG13CMOS5L DRC, `0` route DRC/antenna/LVS, `0` PDN errors, `0.30 mV` VPWR / `0.34 mV` VGND),
-     but missed slow-corner setup by `-0.125 ns` on one path (`h_req -> rd_q1[3]`) and had `2`
-     SRAM pins above `0.595 ns` slew. Post-layout `GATES=yes` passed `test_01` and failed tests
-     2-8 on internal RTL probes (now removed in `test_v02.py`).
-   - Run 4 is in progress on `9f7c47a` (zero RTL changes) with post-GRT timing/design repair
-     enabled (`RUN_POST_GRT_RESIZER_TIMING: true`, `RUN_POST_GRT_DESIGN_REPAIR: true`,
-     `PL_RESIZER_SETUP_SLACK_MARGIN: 3.0`, `MAX_TRANSITION_CONSTRAINT: 0.75`) and pin/CSR-only
-     `test_v02.py` + `test_v02_interop.py` for full PDK `GATES=yes` sign-off under Tiny Tapeout's
-     `iverilog 13`, plus `--gl-netlist` formal equivalence via `run_equiv_gl.py`.
+1. **Stock 4-SRAM physical hardening & post-layout PDK gate-level simulation (COMPLETE — Run 4):**
+   - Run 4 (`v02/physical/results/2026-12-26_4sram_v03_run4/`, commit `9f7c47a`) exited `0` cleanly
+     with `0` `YosysSynthChecks` problems, closed **60 MHz in all 3 corners** (`+0.893 ns` slow
+     setup, `+6.749 ns` typ setup, `+9.995 ns` fast setup, `+0.035 ns` fast hold, `0.000 ns` TNS),
+     **`0` SRAM pin slew violations**, `0/0` typ/fast slew, `0` max-cap, **10/10 official Tiny
+     Tapeout precheck PASS**, **`0` KLayout SG13CMOS5L DRC**, **`0` IHP KLayout antenna deck
+     violations**, `0` router DRC/LVS, `0` PDN errors (`0.28 mV` VPWR / `0.24 mV` VGND), and
+     **8/8 post-layout PDK `GATES=yes` PASS** (`4,211` real IHP PDK flops randomized across seeds
+     1 & 42 on `.nl.v` and seed 1 on `.pnl.v` under Tiny Tapeout's `iverilog 13`).
+   - Staging bug fixed post-Run 4: `stage_tapeout.py` now defaults `USE_POWER_PINS ?= 0` so
+     Tiny Tapeout's official `.nl.v` `gl_test` compiles out-of-the-box, and `tb_v02.v` / staged
+     `tb.v` tie `VPWR`/`VGND` via wires when `USE_POWER_PINS=1`.
+   - Optional polish before final freeze: raise `GRT_RESIZER_HOLD_SLACK_MARGIN` above `0.05` if
+     more fast-corner hold margin (`+35 ps` -> `>= +100 ps`) is desired, run `test_v02_interop.py`
+     + `run_equiv_gl.py --gl-netlist` directly on the routed `.nl.v` netlist, and optionally run
+     SDF-annotated timing simulation.
 2. **FPGA hardware-in-the-loop testing:** No physical FPGA/RP2350 bench test against external
    hardware transceivers has been run yet (simulated third-party Verilog IP interop against
    independent MIT UART, I2C, SPI, and Ethernet cores is complete on both RTL and flattened GL

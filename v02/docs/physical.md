@@ -1,12 +1,12 @@
 # BRAAVOS v0.2 / v0.3 physical readiness and hardening guide
 
-> **Status: Stock 4-SRAM LibreLane 3.1.0 Run 3 (`2026-12-26`, commit `364b473`) passed
-> `YosysSynthChecks` (`0` errors) and passed 10/10 official Tiny Tapeout precheck checks (`0`
-> KLayout SG13CMOS5L DRC, `0` route DRC/antenna/LVS, `0` PDN errors, `0.30 mV` VPWR / `0.34 mV`
-> VGND IR drop), missing slow-corner setup by `-0.125 ns` on one path (`h_req -> rd_q1[3]`).**
-> Run 4 is in progress on `9f7c47a` (zero RTL changes) with post-GRT timing/design repair enabled
-> and pin/CSR-only `v02/test/test_v02.py` (8/8 pass on flattened 35,379-cell GL netlist) for
-> final 3-corner 60 MHz closure and 8/8 post-layout PDK `GATES=yes` sign-off.
+> **Status: Stock 4-SRAM LibreLane 3.1.0 Run 4 (`2026-12-26`, commit `9f7c47a`) exited 0 with
+> full 3-corner 60 MHz timing closure (`+0.893 ns` slow setup, `+6.749 ns` typ setup, `+9.995 ns`
+> fast setup; `0.000 ns` setup/hold TNS; `+0.035 ns` fast hold), `0` SRAM pin slew violations in
+> any corner (`0/0` typ/fast slew, `0` max-cap), `10/10` official Tiny Tapeout precheck PASS,
+> `0` KLayout SG13CMOS5L DRC, `0` IHP KLayout antenna violations, `0` router DRC/LVS, `0.28 mV`
+> VPWR / `0.24 mV` VGND IR drop (`0` PDN errors), and `8/8` post-layout PDK `GATES=yes` PASS
+> (`4,211` real IHP PDK flops randomized across seeds 1 & 42 on `.nl.v` and seed 1 on `.pnl.v`).**
 
 Target: Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles (`1724.16 x 710.64 um`, core
 `1718.40 x 703.08 um`), 60 MHz (`16.667 ns`), 4x `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros
@@ -58,9 +58,9 @@ single-layer Metal4 PDN uncovered defects in the v0.1 stack fixed under `v02/phy
 | `src/config.json` & `src/pdn_cfg.tcl` | `src/config.json` hardcodes v0.1's single `"sram"` instance (`pdn_cfg.tcl` already iterates all `PDN_MACRO_CONNECTIONS`). | `config_4sram.json`, `config_3sram.json`, and `pdn_cfg_v02.tcl` (adds explicit startup logging of all 8 macro power rules). |
 
 Unit test status: `python3 v02/physical/test_pdn_v02.py` passes 5/5 tests against a mock OpenDB
-block. Real LibreLane 3.1.0 execution (`results/2026-12-25_4sram_librelane-3.1.0/run2_diagnostic/`)
-confirmed all 4 SRAMs grouped cleanly into 2 corridors with 0 alignment warnings, 0 `PSM-0043`/
-`PSM-0069` errors at sign-off, and `0.35 mV` (`0.03%`) VPWR / `0.29 mV` (`0.02%`) VGND drop.
+block. Real LibreLane 3.1.0 execution (Run 4, `results/2026-12-26_4sram_v03_run4/`) confirmed all
+4 SRAMs grouped cleanly into 2 corridors with 0 alignment warnings, 0 `PSM-0043`/`PSM-0069`
+errors at final IR-drop sign-off, and `0.28 mV` (`0.02%`) VPWR / `0.24 mV` (`0.02%`) VGND drop.
 
 ## 3. Yosys `ltp` combinational timing-depth audit
 
@@ -75,11 +75,11 @@ Measured with Yosys 0.33 (`v02/physical/audit_timing_depth.ys` and
 | Worst SRAM-input overall | 1 / — | 16 / 24 (`u_la_fuzz.u_la_sram.A_WEN[0]`) |
 | Worst SRAM-output (`A_DOUT -> FF`) | 6 / — | 9 / — (`A_DOUT -> ex_ir` is 0 gates) |
 
-## 4. LibreLane 3.1.0 hardening runs (`2026-12-25` to `2026-12-26`) and Run 4 sign-off workflow
+## 4. LibreLane 3.1.0 hardening runs (`2026-12-25` to `2026-12-26`)
 
-Archived reports live under `v02/physical/results/2026-12-25_4sram_librelane-3.1.0/` and
-`v02/physical/results/2026-12-26_4sram_v03_run3/` (LibreLane 3.1.0 Docker, `ihp-sg13cmos5l`,
-8x4 tiles, 16.667 ns clock):
+Archived reports live under `v02/physical/results/` (`2026-12-25_4sram_librelane-3.1.0/`,
+`2026-12-26_4sram_v03_run3/`, and `2026-12-26_4sram_v03_run4/`; LibreLane 3.1.0 Docker,
+`ihp-sg13cmos5l`, 8x4 tiles, 16.667 ns clock):
 
 - **Run 1 (`run1_stock_failed/`, commit `8048af1`):** Failed at step 8 (`YosysSynthChecks`) due
   to shared `integer j` across combinational and clocked blocks in `ext2_thread_xbar_dma.v`
@@ -90,30 +90,38 @@ Archived reports live under `v02/physical/results/2026-12-25_4sram_librelane-3.1
   antenna / LVS, `0.35 mV` VPWR / `0.29 mV` VGND IR drop (`21.3 mW`), and `1,114` slow-corner
   max-slew violations (`1,105` above `1.0 ns`; `19` SRAM pins above `0.595 ns`).
 - **Run 3 (`2026-12-26_4sram_v03_run3/`, commit `364b473`, stock 4-SRAM):**
-  - Stock `YosysSynthChecks` passed with **0 problems**; full Tiny Tapeout precheck passed
-    **10/10 checks** with **0 KLayout SG13CMOS5L DRC**, **0 pin-label**, **0 zero-area**,
-    **0 router DRC**, **0 antenna**, **0 LVS**, and **0 PDN connectivity errors**
-    (`VPWR 0.30 mV`, `VGND 0.34 mV`, `22.4 mW` typ).
-  - Slow-corner nets over `1.0 ns` fell from `1,105 -> 122`, and SRAM pins over `0.595 ns` fell
-    from `19 -> 2` (`u_be_sram/A_ADDR[1]` at `0.846 ns`, `u_be_sram/A_DIN[0]` at `0.825 ns`).
-  - Exited `1` due to a single slow-corner setup violation of **`-0.125 ns`** on
-    `h_req -> rd_q1[3]` (typ `+6.081 ns`, fast `+9.606 ns`, hold `+0.157 ns`) because
-    `PL_RESIZER_SETUP_SLACK_MARGIN: 1.5` added `0` setup buffers pre-route and LibreLane 3.1.0
-    defaults `RUN_POST_GRT_RESIZER_TIMING` and `RUN_POST_GRT_DESIGN_REPAIR` to `false`.
-  - Post-layout `GATES=yes` (with iverilog 13) passed `test_01`; tests 2-8 errored on internal
-    RTL signal probes (`t_running`, `uio_s2`, `u_la_fuzz`, `u_pin_fe`).
-- **Run 4 prep (zero RTL changes):**
-  1. Enabled `RUN_POST_GRT_RESIZER_TIMING: true` and `RUN_POST_GRT_DESIGN_REPAIR: true` with
-     exact LibreLane 3.1.0 keys (`DESIGN_REPAIR_MAX_SLEW/CAP_PCT: 20`,
-     `GRT_DESIGN_REPAIR_MAX_SLEW/CAP_PCT: 20`), raised `PL_RESIZER_SETUP_SLACK_MARGIN` to `3.0`,
-     and set `MAX_TRANSITION_CONSTRAINT: 0.75` (SRAM pins still enforce their `0.595 ns` `.lib`
-     limit without over-buffering standard cells).
-  2. Converted `v02/test/test_v02.py` tests 2-8 to 100% external pin and Host SPI CSR checks
-     (0 internal probes) and verified `8/8` pass on a flattened 35,379-cell gate-level netlist.
-  3. Updated `v02/physical/stage_tapeout.py` to stage `isa_spec.py` into `test/` and replace
-     `$(PWD)` with `$(TEST_DIR)` so `make -C test GATES=yes WAVES=0` runs from any directory.
+  - Stock `YosysSynthChecks` passed with `0` problems and Tiny Tapeout precheck passed `10/10`
+    (`0` KLayout DRC/route DRC/antenna/LVS/PDN errors).
+  - Exited `1` due to a single slow-corner setup miss of `-0.125 ns` (`h_req -> rd_q1[3]`), `2`
+    SRAM pins above `0.595 ns`, and `7/8` GL tests failing on internal RTL probes.
+- **Run 4 (`2026-12-26_4sram_v03_run4/`, commit `9f7c47a`, stock 4-SRAM — GREEN SIGN-OFF):**
+  - **LibreLane exited `0` (stock, 0 flow errors, 0 `YosysSynthChecks` problems)** at `70.4%`
+    utilization (`65.2%` stdcells, `91,050` insts, `2,166,160 um` wirelength).
+  - **3-corner 60 MHz timing ALL MET (`0.000 ns` setup/hold TNS):**
+    - Slow (`1.08V, 125C`): setup WNS **`+0.893 ns`** (`h_req -> rd_q1[13]`, `~63.4 MHz` worst
+      corner), hold WNS **`+0.444 ns`**.
+    - Typical (`1.20V, 25C`): setup WNS **`+6.749 ns`** (`~100.8 MHz`), hold WNS **`+0.181 ns`**.
+    - Fast (`1.32V, -40C`): setup WNS **`+9.995 ns`**, hold WNS **`+0.035 ns`** (note: thin
+      `35 ps` hold margin; `GRT_RESIZER_HOLD_SLACK_MARGIN` is `0.05`).
+  - **Slew & DRV:** **0 SRAM pin slew violations in any corner**; `0/0` typ/fast slew; `0`
+    max-cap; slow-corner standard-cell slew reduced from `1,849` (Run 3) to `33` vs `0.75 ns`
+    (only `6` pins above `1.0 ns`, worst `1.155 ns`, within the `1.5 ns` cell library limit);
+    `1` max-fanout (`9` vs `8`).
+  - **Physical sign-off & Precheck:** **10/10 official Tiny Tapeout precheck PASS** (`0` KLayout
+    SG13CMOS5L DRC, `0` pin-label, `0` zero-area), **0 IHP KLayout antenna deck violations**
+    (`run_drc.py --antenna_only`, clearing OpenROAD's single heuristic Metal2 `209.87/200`
+    flag), `0` router DRC, `0` LVS, `0` PDN connectivity errors (`VPWR 0.28 mV / 0.02%`,
+    `VGND 0.24 mV / 0.02%`, `22.4 mW` typ).
+  - **Post-layout PDK Gate-Level Simulation (`GATES=yes`, `iverilog 13`, `4,211` real IHP PDK
+    flops randomized):** **8/8 PASS** on `.nl.v` (`POWERUP_SEED=1` and `POWERUP_SEED=42`) and
+    **8/8 PASS** on `.pnl.v` (`POWERUP_SEED=1`, functional sim without SDF).
+  - **Staging fix applied post-Run 4:** Run 4 exposed that `stage_tapeout.py` unconditionally
+    set `-DUSE_POWER_PINS` in the staged Makefile (breaking Tiny Tapeout's `.nl.v` `gl_test`)
+    and `tb_v02.v` tied `inout VPWR/VGND` to constants. Fixed in `stage_tapeout.py`
+    (`USE_POWER_PINS ?= 0`, `COCOTB_PLUSARGS`, wire ties for `VPWR`/`VGND`) and `tb_v02.v`
+    with zero RTL changes.
 
-Reproducing Run 4 on a Docker host with `tt-support-tools`:
+Reproducing the staged 4-SRAM flow on a Docker host with `tt-support-tools`:
 
 ```bash
 # 1. Stage primary 4-SRAM submission (or --mode 3sram for fallback)

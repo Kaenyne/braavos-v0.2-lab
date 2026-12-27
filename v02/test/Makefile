@@ -63,7 +63,7 @@ COMPILE_ARGS    += -DGL_TEST
 ifeq ($(USE_POWER_PINS),1)
 COMPILE_ARGS    += -DUSE_POWER_PINS
 endif
-PLUSARGS        += +POWERUP_SEED=$(POWERUP_SEED)
+COCOTB_PLUSARGS += +POWERUP_SEED=$(POWERUP_SEED)
 PDK             ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX  = $(patsubst ihp-%,%,$(PDK))
 PDK_LIBS_REF     = $(PDK_ROOT)/$(PDK)/libs.ref
