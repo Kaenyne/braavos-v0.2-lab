@@ -88,7 +88,7 @@ module formal_v03_iso_p1a_halted (
       .tx_fifo_full(dma_tx_full), .tx_fifo_push(), .tx_fifo_wdata(),
       .rx_fifo_empty(dma_rx_empty), .rx_fifo_rdata_flat(dma_rx_rdata_o), .rx_fifo_pop(),
       .sram_req(), .sram_we(), .sram_sel(), .sram_addr(), .sram_wdata(),
-      .sram_gnt(1'b0), .sram_rdata(16'd0),
+      .sram_gnt(1'b0), .sram4_gnt(1'b0), .sram_rdata(16'd0),
       .dma_done_irq_o(),
       .csr_we(safe_ext2_we), .ca(ext2_ca_sym), .csr_wdata(safe_ext2_wdata),
       .csr_rdata(), .csr_hit()

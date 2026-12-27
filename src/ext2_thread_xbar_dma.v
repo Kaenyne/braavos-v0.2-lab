@@ -75,10 +75,9 @@ module ext2_dma_ch (
   reg        skid_valid;
   reg [15:0] skid_data;
 
-  assign tx_want_o = dma_busy && !dma_dir && (skid_valid || rd_in_flight);
-
   wire sel_tx_full  = tx_fifo_full[dma_tid];
   wire sel_rx_empty = rx_fifo_empty[dma_tid];
+  assign tx_want_o = dma_busy && !dma_dir && (skid_valid || rd_in_flight) && !sel_tx_full;
   reg [15:0] sel_rx_data;
   always @* begin
     case (dma_tid)
@@ -324,7 +323,8 @@ module ext2_thread_xbar_dma (
     output wire        sram_sel,        // 0 = SRAM #3 (BE), 1 = SRAM #4 (LA)
     output wire [8:0]  sram_addr,
     output wire [15:0] sram_wdata,
-    input  wire        sram_gnt,
+    input  wire        sram_gnt,        // SRAM #3 (BE) bank grant (FF-driven)
+    input  wire        sram4_gnt,       // SRAM #4 (LA) bank grant (FF-driven)
     input  wire [15:0] sram_rdata,
 
     output wire        dma_done_irq_o,
@@ -399,16 +399,23 @@ module ext2_thread_xbar_dma (
 
   reg rr_prio;
 
-  wire grant_ch1 = ch1_sram_req && (!ch0_sram_req || rr_prio);
-  wire grant_ch0 = ch0_sram_req && !grant_ch1;
+  // Bank-ready eligibility: a channel blocked on one busy SRAM bank never stalls
+  // a ready peer channel targeting the other idle SRAM bank (TX+BANK+TURN).
+  wire ch0_bank_gnt = ch0_sram_sel ? sram4_gnt : sram_gnt;
+  wire ch1_bank_gnt = ch1_sram_sel ? sram4_gnt : sram_gnt;
+  wire ch0_elig     = ch0_sram_req && ch0_bank_gnt;
+  wire ch1_elig     = ch1_sram_req && ch1_bank_gnt;
 
-  assign sram_req   = ch0_sram_req | ch1_sram_req;
+  wire grant_ch1 = ch1_elig && (!ch0_elig || rr_prio);
+  wire grant_ch0 = ch0_elig && !grant_ch1;
+
+  assign sram_req   = ch0_elig | ch1_elig;
   assign sram_we    = grant_ch1 ? ch1_sram_we    : ch0_sram_we;
   assign sram_sel   = grant_ch1 ? ch1_sram_sel   : ch0_sram_sel;
   assign sram_addr  = grant_ch1 ? ch1_sram_addr  : ch0_sram_addr;
   assign sram_wdata = grant_ch1 ? ch1_sram_wdata : ch0_sram_wdata;
 
-  // CH0 has priority on the shared 16-bit tx_fifo_wdata bus (FF-only gate breaks cross-ch path)
+  // CH0 has priority on the shared 16-bit tx_fifo_wdata bus only when its target TX FIFO is ready
   wire [3:0] ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}};
 
   assign tx_fifo_push   = ch0_tx_push | ch1_tx_push;
@@ -436,7 +443,7 @@ module ext2_thread_xbar_dma (
       .sram_sel           (ch0_sram_sel),
       .sram_addr          (ch0_sram_addr),
       .sram_wdata         (ch0_sram_wdata),
-      .sram_gnt           (grant_ch0 & sram_gnt),
+      .sram_gnt           (grant_ch0),
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (ch0_done_irq),
       .tx_want_o          (ch0_tx_want),
@@ -461,7 +468,7 @@ module ext2_thread_xbar_dma (
       .sram_sel           (ch1_sram_sel),
       .sram_addr          (ch1_sram_addr),
       .sram_wdata         (ch1_sram_wdata),
-      .sram_gnt           (grant_ch1 & sram_gnt),
+      .sram_gnt           (grant_ch1),
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (ch1_done_irq),
       .tx_want_o          (ch1_tx_want_nc),
@@ -510,8 +517,12 @@ module ext2_thread_xbar_dma (
       t_start_o <= 4'd0;
       t_trap_o  <= 4'd0;
 
-      if (ch0_sram_req && ch1_sram_req && sram_gnt)
+      if (ch0_elig && ch1_elig)
         rr_prio <= ~rr_prio;
+      else if (ch1_elig && ch0_sram_req && !ch0_elig)
+        rr_prio <= 1'b0;   // Preserve next turn for blocked CH0
+      else if (ch0_elig && ch1_sram_req && !ch1_elig)
+        rr_prio <= 1'b1;   // Preserve next turn for blocked CH1
 
       for (j_seq = 0; j_seq < 4; j_seq = j_seq + 1) begin
         if (xbar_hit[j_seq]) begin

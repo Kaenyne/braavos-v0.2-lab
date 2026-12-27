@@ -961,9 +961,13 @@ async def test_03_showcase_certificates_and_live_eth_dma0(dut):
     ex_dir = _REPO_ROOT / "v02" / "compiler" / "examples"
     for bproto in ("eth_10baset_fd.bproto", "xbar_dma_bridge.bproto", "uart_fd.bproto", "asym_4thr_wheel.bproto"):
         comp = compile_file(str(ex_dir / bproto))
+        needs_host = bproto in ("eth_10baset_fd.bproto", "uart_fd.bproto")
+        if needs_host:
+            rep_no_reader = RTC.analyze_compiled_protocol(comp)
+            assert rep_no_reader.admitted is False, f"{bproto} with no reader should be rejected!"
         rep = RTC.analyze_compiled_protocol(
             comp,
-            host_profile=RTC.HostSpiTrafficProfile(active=(bproto == "eth_10baset_fd.bproto"), spi_half_clks=2),
+            host_profile=RTC.HostSpiTrafficProfile(active=needs_host, spi_half_clks=2),
         )
         assert rep.admitted is True, f"Compiled {bproto} failed RTC:\n{rep.format_report()}"
         compiled_certs[bproto] = rep.to_dict()
@@ -1048,3 +1052,150 @@ async def test_03_showcase_certificates_and_live_eth_dma0(dut):
         f"PROOF 3 PASS: All 4 showcase RTC certificates + 4 compiled .bproto RTC checks + "
         f"live 10BASE-T 10.00 Mbps DMA0 RX + Host SPI verified ({words_done}/{n_eth_words} bit-exact, 0 drops)!"
     )
+
+
+# =============================================================================
+# PROOF 4: v0.3.3 TX + BANK + TURN Ready-Channel DMA Arbiter & Split-Bank Cliff
+# =============================================================================
+@cocotb.test()
+async def test_04_v033_dma_tx_bank_turn_and_split_bank_port_cliff(dut):
+    """Verify v0.3.3 ready-channel DMA arbitration directly on live RTL:
+      4A. Ready-channel TX bypass: CH0 stalled on full TX0 FIFO must NOT block CH1 pushing
+          into empty TX1 FIFO (zero head-of-line blocking).
+      4B. Bank-ready bypass + TURN preservation across start orders and phases: CH0 on busy
+          SRAM #3 (BE ST) + CH1 on idle SRAM #4 (and swapped) complete with 0 lost words.
+      4C. Split-bank shared Ext2 DMA port cliff: P=1 + P=1 across SRAM #3 + SRAM #4 drops
+          words on live RTL (matching RTC REJECT), while P=2 + P=2 achieves 0 drops (ADMIT).
+    """
+    # --- 4A: TX ready-channel bypass (CH0 blocked on full TX0 -> CH1 completes immediately!) ---
+    host = await reset_dut(dut, half=2)
+    ch0_words = [0xA001, 0xA002, 0xA003, 0xA004]
+    ch1_words = [0xB101, 0xB102, 0xB103, 0xB104]
+    await host.write(D.BE_SRAM_BASE + 0x0010, ch0_words)
+    await host.write(D.BE_SRAM_BASE + 0x0020, ch1_words)
+
+    # Pre-fill T0 TX FIFO to 4/4 (FULL!) while leaving T1 TX FIFO empty (0/4)
+    for w in (0x1111, 0x2222, 0x3333, 0x4444):
+        await host.write(D.thr_csr(0, D.T_TXDATA), w)
+
+    # Start CH0 (SRAM#3 -> TX0, blocked!) then CH1 (SRAM#3 -> TX1, ready!)
+    await host.cfg_dma(0, direction=0, tid=0, sram_sel=0, base=0x010, length=4, start=1)
+    await ClockCycles(dut.clk, 6)  # CH0 fetches word0 into skid and stalls on full TX0
+    await host.cfg_dma(1, direction=0, tid=1, sram_sel=0, base=0x020, length=4, start=1)
+    await ClockCycles(dut.clk, 16)
+
+    busy0, done0, w0 = await host.dma_stat(0)
+    busy1, done1, w1 = await host.dma_stat(1)
+    assert busy0 == 1 and done0 == 0 and w0 == 0, f"4A: CH0 should stay cleanly stalled on full TX0: {(busy0, done0, w0)}"
+    assert busy1 == 0 and done1 == 1 and w1 == 4, f"4A: CH1 should bypass stalled CH0 immediately: {(busy1, done1, w1)}"
+
+    # Confirm all 4 words landed in T1 TX FIFO (tx_lvl == 4)
+    lvls_t1 = await host.read(D.thr_csr(1, D.T_TXDATA))
+    assert ((lvls_t1 >> 3) & 0x7) == 4, f"4A: expected T1 TX FIFO level 4, got {((lvls_t1 >> 3) & 0x7)}"
+    dut._log.info("  [4A PASS] TX ready-channel bypass: CH1 finished 4/4 into TX1 while CH0 stalled on full TX0!")
+
+    # --- 4B: BANK bypass + TURN preservation across both orders & 4 relative phases ---
+    n_words = 16
+    order_phase_results: List[Dict[str, Any]] = []
+    for swap_banks in (False, True):
+        for phase_delay in (0, 1, 2, 3):
+            host = await reset_dut(dut, half=2)
+            await host.set_wheel([0, 1])  # P=2 clks/word each (50% + 50% = 100% Ext2 port!)
+
+            # Start Byte-Engine ST contender on SRAM #3 (33.3% load -> forces SRAM #3 blocking!)
+            be_words = _build_be_contender("st", scratch_addr=0x01FE, unroll=28)
+            await host.write(D.BE_SRAM_BASE + 0x0000, be_words)
+
+            # Configure T0 & T1 RX streams (1b/word, autopush -> 1 word every 2 clks)
+            shift_1b = (0 << 0) | (0 << 4) | (1 << 10)
+            asm_rx = _build_rx_stream_asm(n_words)
+            await host.cfg_thread(0, asm_rx, div=0, shift=shift_1b, lanein0=0)
+            await host.cfg_thread(1, asm_rx, div=0, shift=shift_1b, lanein0=1)
+            dut.uio_ext_oe.value = 0x03
+            dut.uio_ext_val.value = 0x03
+
+            s0 = 1 if swap_banks else 0
+            s1 = 0 if swap_banks else 1
+            await host.cfg_dma(0, direction=1, tid=0, sram_sel=s0, base=0x080, length=n_words, start=1)
+            await host.cfg_dma(1, direction=1, tid=1, sram_sel=s1, base=0x0C0, length=n_words, start=1)
+
+            # Launch BE contender on SRAM #3, wait `phase_delay` clocks, then launch T0+T1
+            await host.write(D.csr_addr(D.G_CTRL), 1 << 8)  # be_start
+            if phase_delay > 0:
+                await ClockCycles(dut.clk, phase_delay)
+            await host.write(D.csr_addr(D.G_CTRL), 0x03)  # start T0 + T1
+            await ClockCycles(dut.clk, 120)
+            await host.write(D.csr_addr(D.G_CTRL), (1 << 9) | 0x30)  # stop BE + T0 + T1
+
+            _, d0, c0 = await host.dma_stat(0)
+            _, d1, c1 = await host.dma_stat(1)
+            assert d0 == 1 and c0 == n_words and d1 == 1 and c1 == n_words, (
+                f"4B TURN/BANK loss (swap={swap_banks}, phase={phase_delay}): "
+                f"CH0=({d0},{c0}/{n_words}) CH1=({d1},{c1}/{n_words})"
+            )
+            order_phase_results.append(
+                {"swap_banks": swap_banks, "phase": phase_delay, "ch0_words": c0, "ch1_words": c1, "lost": 0}
+            )
+    dut._log.info(
+        f"  [4B PASS] BANK bypass + TURN preservation: {len(order_phase_results)}/8 bank-order x phase sweeps "
+        f"achieved 0 lost words under 33.3% BE ST SRAM #3 contention!"
+    )
+
+    # --- 4C: Split-bank shared Ext2 DMA port cliff (simultaneous 2.0 transfers/clk -> drops!) ---
+    # Single VLIW thread T0 on wheel=[0] runs `tx=TX_TSR, rx=RX_SAMP_L0` with 1-bit autopull +
+    # 1-bit autopush: consumes 1 TX word/clk (DMA0 SRAM #3 -> TX0) AND produces 1 RX word/clk
+    # (DMA1 RX0 -> SRAM #4) simultaneously = 2.0 transfers/clk across split banks!
+    host = await reset_dut(dut, half=2)
+    await host.set_wheel([0])
+    shift_fd_1b = (0 << 0) | (0 << 4) | (1 << 9) | (1 << 10)  # 1b TX + 1b RX + autopull + autopush
+    asm_fd = V02Asm()
+    asm_fd.rpt(body_len=1, count=19, tx="TSR", rx="SAMP_L0")
+    asm_fd.insn(tx="TSR", rx="SAMP_L0")
+    asm_fd.halt()
+    await host.cfg_thread(0, asm_fd, div=0, shift=shift_fd_1b, lanein0=0)
+    dut.uio_ext_oe.value = 0x01
+    dut.uio_ext_val.value = 0x01
+    await host.write(D.BE_SRAM_BASE + 0x0040, [0xC000 + i for i in range(20)])
+
+    prof_split_rej = RTC.Sram3WorkloadProfile(
+        name="split_bank_ext2_port_overload",
+        horizon_clks=64,
+        dma_arb_mode="rtl_rr",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="dma0_sram3_tx", direction="tx",
+                word_bits=1, word_period_clks=1.0, total_words=20,
+                wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0, prefill_words=4,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=0, name="dma1_sram4_rx", direction="rx",
+                word_bits=1, word_period_clks=1.0, total_words=20,
+                wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=1,
+            ),
+        ),
+    )
+    rep_split_rej = RTC.evaluate_rtc_admission(prof_split_rej)
+    assert rep_split_rej.admitted is False, f"4C: split-bank 2.0/clk MUST be rejected by RTC:\n{rep_split_rej.format_report()}"
+
+    # CH0 pre-fills TX0 (4w) and stalls waiting for T0 to pull; CH1 awaits T0 RX pushes.
+    # The instant T0 starts, CH0 (SRAM #3) and CH1 (SRAM #4) both demand 1 transfer/clk!
+    await host.cfg_dma(0, direction=0, tid=0, sram_sel=0, base=0x040, length=20, start=1)
+    await host.cfg_dma(1, direction=1, tid=0, sram_sel=1, base=0x080, length=20, start=1)
+    await host.write(D.csr_addr(D.G_CTRL), 0x01)  # start T0 (1 TX/clk + 1 RX/clk simultaneously!)
+    await ClockCycles(dut.clk, 64)
+    _, d1_ov, c1_ov = await host.dma_stat(1)
+    assert c1_ov < 20, f"4C: expected live RTL drops on split-bank Ext2 port overload, got {c1_ov}/20"
+    dut._log.info(
+        f"  [4C PASS] Split-bank shared Ext2 DMA port cliff: RTC=REJECT matches live RTL "
+        f"({20 - c1_ov} dropped words at 2.0 transfers/clk across SRAM #3 + SRAM #4)!"
+    )
+
+    _ALL_RESULTS["proof4_v033_dma_tx_bank_turn"] = {
+        "tx_ready_channel_bypass": True,
+        "bank_turn_sweeps_passed": len(order_phase_results),
+        "bank_turn_total_lost_words": 0,
+        "split_bank_ext2_port_rtc_admitted": rep_split_rej.admitted,
+        "split_bank_ext2_port_rtl_drops": 20 - c1_ov,
+    }
+    _save_results()
+

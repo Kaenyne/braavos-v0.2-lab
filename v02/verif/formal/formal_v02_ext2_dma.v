@@ -77,6 +77,7 @@ module formal_v02_ext2_dma (
       .sram_addr          (sram_addr),
       .sram_wdata         (sram_wdata),
       .sram_gnt           (sram_gnt),
+      .sram4_gnt          (sram_gnt),
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (dma_done_irq_o),
       .csr_we             (csr_we),

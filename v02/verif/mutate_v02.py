@@ -610,7 +610,7 @@ MUTANTS: List[MutantSpec] = [
         module="ext2_thread_xbar_dma.v",
         category="ext2_dma_arb",
         description="Starve DMA CH1 in shared SRAM arbiter (grant_ch1 forced to 0)",
-        find="  wire grant_ch1 = ch1_sram_req && (!ch0_sram_req || rr_prio);",
+        find="  wire grant_ch1 = ch1_elig && (!ch0_elig || rr_prio);",
         replace="  wire grant_ch1 = 1'b0;",
     ),
     MutantSpec(

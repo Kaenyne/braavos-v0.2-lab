@@ -318,21 +318,38 @@ def test_crc_mutex_checks():
 # 6. Drop-In `CompiledProtocol` Integration (`analyze_compiled_protocol`)
 # =============================================================================
 @pytest.mark.parametrize(
-    "bproto_name",
+    "bproto_name,reader_mode",
     [
-        "eth_10baset_fd.bproto",
-        "xbar_dma_bridge.bproto",
-        "uart_fd.bproto",
-        "asym_4thr_wheel.bproto",
-        "dpll_eth_rx.bproto",
+        ("eth_10baset_fd.bproto", "host"),
+        ("xbar_dma_bridge.bproto", "self_dma"),
+        ("uart_fd.bproto", "host"),
+        ("asym_4thr_wheel.bproto", "none"),
+        ("dpll_eth_rx.bproto", "too_fast_for_host"),
     ],
 )
-def test_analyze_compiled_protocol_real_examples(bproto_name: str):
+def test_analyze_compiled_protocol_real_examples(bproto_name: str, reader_mode: str):
     ex_path = _DEFAULT_REPO / "v02" / "compiler" / "examples" / bproto_name
     if not ex_path.exists():
         pytest.skip(f"Example not found: {ex_path}")
     comp = compile_file(str(ex_path))
-    rep = RTC.analyze_compiled_protocol(comp)
+    if reader_mode in ("host", "too_fast_for_host"):
+        # Without any DMA, BE, or Host reader attached, an unbounded streaming RX loop MUST be rejected!
+        rep_unbacked = RTC.analyze_compiled_protocol(comp)
+        assert rep_unbacked.admitted is False, (
+            f"Unbacked streaming RX {bproto_name} must be rejected without a reader:\n{rep_unbacked.format_report()}"
+        )
+        rep_host = RTC.analyze_compiled_protocol(
+            comp,
+            host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        )
+        if reader_mode == "too_fast_for_host":
+            # dpll_eth_rx arrives at 1.250 Mw/s > Host SPI 0.938 Mw/s -> MUST reject Host, admit finite <=4w burst!
+            assert rep_host.admitted is False, rep_host.format_report()
+            rep = RTC.analyze_compiled_protocol(comp, rx_burst_words=4)
+        else:
+            rep = rep_host
+    else:
+        rep = RTC.analyze_compiled_protocol(comp)
     assert rep.admitted is True, rep.format_report()
     assert rep.crc_mutex.admitted is True
     # Verify JSON serialization and human-readable report formatting
@@ -354,6 +371,98 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     assert rep.admitted is True
     assert rep.crc_mutex.units_used == 2
     assert rep.crc_mutex.admitted is True
+
+
+def test_split_bank_shared_ext2_dma_port_bound():
+    """DMA CH0 (SRAM #3) + DMA CH1 (SRAM #4) still share 1 Ext2 DMA port (1 transfer/clk combined)."""
+    for arb_mode in ("strict_priority", "rtl_rr"):
+        # 1 word/clk each across split banks => 2.0 > 1.0 transfer/clk -> MUST REJECT!
+        prof_2x = RTC.Sram3WorkloadProfile(
+            name=f"split_bank_1w_each_{arb_mode}",
+            horizon_clks=128,
+            dma_arb_mode=arb_mode,
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="ch0_sram3_rx", direction="rx",
+                    word_bits=1, word_period_clks=1.0, total_words=16,
+                    wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="ch1_sram4_rx", direction="rx",
+                    word_bits=1, word_period_clks=1.0, total_words=16,
+                    wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=1,
+                ),
+            ),
+        )
+        rep_2x = RTC.evaluate_rtc_admission(prof_2x)
+        assert rep_2x.admitted is False, rep_2x.format_report()
+
+        # 2/3 word/clk each (P=1.5) => 4/3 > 1.0 transfer/clk -> MUST REJECT!
+        prof_4_3 = RTC.Sram3WorkloadProfile(
+            name=f"split_bank_2_3w_each_{arb_mode}",
+            horizon_clks=128,
+            dma_arb_mode=arb_mode,
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="ch0_sram3_rx", direction="rx",
+                    word_bits=1, word_period_clks=1.5, total_words=32,
+                    wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="ch1_sram4_rx", direction="rx",
+                    word_bits=1, word_period_clks=1.5, total_words=32,
+                    wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=1,
+                ),
+            ),
+        )
+        rep_4_3 = RTC.evaluate_rtc_admission(prof_4_3)
+        assert rep_4_3.admitted is False, rep_4_3.format_report()
+
+        # 1/2 word/clk each (P=2.0) => 1.0 <= 1.0 transfer/clk -> ADMITTED!
+        prof_ok = RTC.Sram3WorkloadProfile(
+            name=f"split_bank_half_each_{arb_mode}",
+            horizon_clks=128,
+            dma_arb_mode=arb_mode,
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="ch0_sram3_rx", direction="rx",
+                    word_bits=1, word_period_clks=2.0, total_words=32,
+                    wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="ch1_sram4_rx", direction="rx",
+                    word_bits=1, word_period_clks=2.0, total_words=32,
+                    wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=1,
+                ),
+            ),
+        )
+        rep_ok = RTC.evaluate_rtc_admission(prof_ok)
+        assert rep_ok.admitted is True, rep_ok.format_report()
+
+
+def test_analyze_compiled_protocol_no_reader_rx_burst_cliff():
+    """Finite unread RX bursts admit <=4 words and reject >4 words (5, 6, 32) without hardcoding 3."""
+    from v02.compiler import compile_protocol
+
+    for n_words, expect_admit in ((3, True), (4, True), (5, False), (6, False), (32, False)):
+        src = f"""
+        protocol FiniteUnreadRx{n_words} {{
+            clock 60 MHz;
+            pins {{ din: uio[0] input; }}
+            thread rx_only [mode=rx, bits=8, order=msb, autopush=true] {{
+                repeat {n_words} {{
+                    repeat 8 {{ shift_in din; }}
+                }}
+                halt;
+            }}
+        }}
+        """
+        comp = compile_protocol(src)
+        rep = RTC.analyze_compiled_protocol(comp)
+        assert rep.admitted is expect_admit, (
+            f"Unread {n_words}-word RX expected admitted={expect_admit}, got {rep.admitted}:\n{rep.format_report()}"
+        )
+        assert rep.flows[0].b_max == n_words
 
 
 # =============================================================================
@@ -415,4 +524,33 @@ def test_fifo_exclusive_ownership_mutex_rejects_same_fifo_overlap():
     )
     rep_ok = RTC.evaluate_rtc_admission(prof_ok)
     assert rep_ok.admitted is True
+
+
+def test_smt_timed_tv_preserves_unknown_verdict(monkeypatch):
+    """Solver timeout (UNKNOWN) must stay 'UNKNOWN' instead of being mislabeled as 'SAT'."""
+    verif_dir = str(_DEFAULT_REPO / "v02" / "verif")
+    if verif_dir not in sys.path:
+        sys.path.insert(0, verif_dir)
+    import smt_timed_tv as tv
+
+    ex_path = _DEFAULT_REPO / "v02" / "compiler" / "examples" / "uart_fd.bproto"
+    ct = tv.capture_compiled_threads(ex_path.read_text(), "uart_fd.bproto")[0]
+
+    def fake_verify_pair(*args, **kwargs):
+        return tv.PairCheckResult(
+            func_status="UNKNOWN",
+            timed_status="UNKNOWN" if kwargs.get("check_timing") else None,
+            solve_ms=1.0,
+            k_a=kwargs.get("k_a", 24),
+            k_b=kwargs.get("k_b", 24),
+            entries_checked=[0],
+            counterexample=None,
+        )
+
+    monkeypatch.setattr(tv, "verify_pair", fake_verify_pair)
+    res = tv.validate_peephole_translation(ct.raw_items, ct.merged_items, ct.cfg, k_steps=24)
+    assert res["verdict"] == "UNKNOWN"
+    assert res["k_steps_bound"] == 24
+    assert res["counterexample"] is None
+
 

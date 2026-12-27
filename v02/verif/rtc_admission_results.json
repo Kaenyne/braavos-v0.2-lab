@@ -553,7 +553,7 @@
       "naive_admitted": true,
       "fifo_safe_threshold": 3,
       "max_b_max": 1,
-      "max_d_max_clks": 1,
+      "max_d_max_clks": 2,
       "sram3_bus": {
         "host_util_pct": 0.0,
         "be_util_pct": 0.0,
@@ -607,8 +607,8 @@
           "safe_threshold": 3,
           "naive_threshold": 4,
           "naive_false_admit": false,
-          "d_max_clks": 1,
-          "d_max_ns": 16.667,
+          "d_max_clks": 2,
+          "d_max_ns": 33.333,
           "d_max_t_star": 1,
           "arrival_rate_mwps": 0.022727,
           "service_rate_mwps": 60.0,
@@ -930,17 +930,17 @@
       "naive_admitted": true,
       "fifo_safe_threshold": 3,
       "max_b_max": 1,
-      "max_d_max_clks": 0,
+      "max_d_max_clks": 64,
       "sram3_bus": {
-        "host_util_pct": 0.0,
+        "host_util_pct": 1.5625,
         "be_util_pct": 0.0,
         "dma0_util_pct": 0,
         "dma1_util_pct": 0,
-        "total_util_pct": 0.0,
+        "total_util_pct": 1.5625,
         "beta_host_rate_mcps": 60.0,
-        "beta_be_rate_mcps": 60.0,
-        "beta_dma0_rate_mcps": 60.0,
-        "beta_dma1_rate_mcps": 60.0,
+        "beta_be_rate_mcps": 59.0625,
+        "beta_dma0_rate_mcps": 59.0625,
+        "beta_dma1_rate_mcps": 59.0625,
         "dma_arb_mode": "strict_priority"
       },
       "crc_mutex": {
@@ -976,22 +976,22 @@
           "tid": 1,
           "name": "uart_rx_rx",
           "direction": "rx",
-          "service_agent": "prefill_only",
+          "service_agent": "host",
           "sram_sel": 0,
           "word_period_clks": 4160.0,
           "b_max": 1,
           "b_max_t_star": 1,
-          "safe_threshold": 4,
+          "safe_threshold": 3,
           "naive_threshold": 4,
           "naive_false_admit": false,
-          "d_max_clks": 0,
-          "d_max_ns": 0.0,
-          "d_max_t_star": 0,
+          "d_max_clks": 64,
+          "d_max_ns": 1066.667,
+          "d_max_t_star": 1,
           "arrival_rate_mwps": 0.014423,
-          "service_rate_mwps": 0.0,
+          "service_rate_mwps": 0.9375,
           "stable": true,
           "admitted": true,
-          "reason": "PASS: B_max=1 <= 4 (stable, margin=3 words)"
+          "reason": "PASS: B_max=1 <= 3 (stable, margin=2 words)"
         }
       ],
       "violations": []
@@ -1050,5 +1050,12 @@
     "accuracy_pct": 100.0,
     "soundness_admitted_pass_pct": 100.0,
     "tightness_rejected_drop_pct": 100.0
+  },
+  "proof4_v033_dma_tx_bank_turn": {
+    "tx_ready_channel_bypass": true,
+    "bank_turn_sweeps_passed": 8,
+    "bank_turn_total_lost_words": 0,
+    "split_bank_ext2_port_rtc_admitted": false,
+    "split_bank_ext2_port_rtl_drops": 6
   }
 }

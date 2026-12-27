@@ -1776,15 +1776,21 @@ def validate_peephole_translation(
         strict_halt_equal=False,
     )
 
-    ok = (
-        res_func.func_status == "UNSAT"
-        and res_timed.func_status == "UNSAT"
-        and (not check_t or res_timed.timed_status == "UNSAT")
-    )
+    statuses = [res_func.func_status, res_timed.func_status]
+    if check_t:
+        statuses.append(res_timed.timed_status)
+    if any(s == "SAT" for s in statuses):
+        verdict = "SAT"
+    elif all(s == "UNSAT" for s in statuses):
+        verdict = "UNSAT"
+    else:
+        verdict = "UNKNOWN"
     cex = res_func.counterexample or res_timed.counterexample
 
     return {
-        "verdict": "UNSAT" if ok else "SAT",
+        "verdict": verdict,
+        "k_steps_bound": k_steps,
+        "k_raw_bound": k_raw,
         "theorem1_func_raw_vs_opt": res_func.func_status,
         "theorem2_timed_ref_vs_opt": res_timed.timed_status if check_t else "N/A_UNTIMED",
         "timed_mode": "full_cycle_exact" if need_full_timing else ("at_rate_exact" if need_rate_timing else "functional_only"),
@@ -2224,6 +2230,8 @@ def run_full_corpus(k_steps: int = 24, workers: int = 4) -> Dict[str, Any]:
     total_threads = 0
     total_transformed = 0
     total_unsat = 0
+    total_sat = 0
+    total_unknown = 0
     total_timed_unsat = 0
     total_func_only_unsat = 0
     total_solve_ms = 0.0
@@ -2237,6 +2245,8 @@ def run_full_corpus(k_steps: int = 24, workers: int = 4) -> Dict[str, Any]:
         s_threads = 0
         s_transformed = 0
         s_unsat = 0
+        s_sat = 0
+        s_unknown = 0
         s_timed_unsat = 0
         s_ms = 0.0
         s_fails = 0
@@ -2271,7 +2281,14 @@ def run_full_corpus(k_steps: int = 24, workers: int = 4) -> Dict[str, Any]:
                         total_timed_unsat += 1
                     else:
                         total_func_only_unsat += 1
+                elif res["verdict"] == "SAT":
+                    s_sat += 1
+                    total_sat += 1
+                    s_fails += 1
+                    failures.append(rec)
                 else:
+                    s_unknown += 1
+                    total_unknown += 1
                     s_fails += 1
                     failures.append(rec)
 
@@ -2281,6 +2298,8 @@ def run_full_corpus(k_steps: int = 24, workers: int = 4) -> Dict[str, Any]:
             "threads": s_threads,
             "peephole_transformed_threads": s_transformed,
             "unsat_proved": s_unsat,
+            "sat_counterexamples": s_sat,
+            "unknown_timeouts": s_unknown,
             "timed_unsat_proved": s_timed_unsat,
             "failures": s_fails,
             "z3_solve_ms": round(s_ms, 1),
@@ -2289,14 +2308,18 @@ def run_full_corpus(k_steps: int = 24, workers: int = 4) -> Dict[str, Any]:
         print(
             f"[{suite_name}] progs={s_progs}, threads={s_threads}, "
             f"transformed={s_transformed}, UNSAT={s_unsat}/{s_threads} "
-            f"(timed_exact={s_timed_unsat}), fails={s_fails}, z3={s_ms:.0f}ms, wall={wall_ms:.0f}ms"
+            f"(timed_exact={s_timed_unsat}, SAT={s_sat}, UNKNOWN={s_unknown}), "
+            f"z3={s_ms:.0f}ms, wall={wall_ms:.0f}ms"
         )
 
     return {
+        "bounded_k_steps": k_steps,
         "total_programs": total_programs,
         "total_threads": total_threads,
         "total_peephole_transformed_threads": total_transformed,
         "total_unsat_proved": total_unsat,
+        "total_sat_counterexamples": total_sat,
+        "total_unknown_timeouts": total_unknown,
         "total_timed_exact_unsat": total_timed_unsat,
         "total_func_only_unsat": total_func_only_unsat,
         "total_failures": len(failures),
