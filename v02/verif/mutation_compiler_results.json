@@ -59,7 +59,7 @@
   },
   "stage1_kills": 27,
   "stage2_only_kills": 3,
-  "wall_time_s": 35.97,
+  "wall_time_s": 22.49,
   "mutants": [
     {
       "id": "M01_LUT_TRUTH_FLIP",
@@ -74,7 +74,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.43
+      "elapsed_s": 2.08
     },
     {
       "id": "M02_LUT_POL_INV",
@@ -89,7 +89,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.48
+      "elapsed_s": 2.08
     },
     {
       "id": "M03_FE_BOOL_PREC",
@@ -104,7 +104,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.47
+      "elapsed_s": 2.24
     },
     {
       "id": "M04_IR_PIN_OUT_OE_EDGE",
@@ -119,7 +119,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.53
+      "elapsed_s": 2.11
     },
     {
       "id": "M05_IR_TX_PULL_HAZARD",
@@ -134,7 +134,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.5
+      "elapsed_s": 2.35
     },
     {
       "id": "M06_IR_ARB_LANE0",
@@ -149,7 +149,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.62
+      "elapsed_s": 2.25
     },
     {
       "id": "M07_IR_RPT_OFF1",
@@ -164,7 +164,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.55
+      "elapsed_s": 2.13
     },
     {
       "id": "M08_SCH_PEEPHOLE_RPT",
@@ -179,7 +179,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.52
+      "elapsed_s": 2.13
     },
     {
       "id": "M09_SCH_DLY_ABSORB_UNTIMED",
@@ -194,7 +194,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.56
+      "elapsed_s": 2.21
     },
     {
       "id": "M10_SCH_SHIFT_CRC_EDGE",
@@ -209,7 +209,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.12
+      "elapsed_s": 1.84
     },
     {
       "id": "M11_SCH_RPT_BACK2BACK",
@@ -224,7 +224,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.05
+      "elapsed_s": 1.8
     },
     {
       "id": "M12_SCH_DIV0_BRANCH_PAD",
@@ -239,7 +239,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.39
+      "elapsed_s": 2.27
     },
     {
       "id": "M13_TV_DMAX_TO_AVG",
@@ -254,7 +254,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 2.98
+      "elapsed_s": 1.87
     },
     {
       "id": "M14_TV_DROP_D2_STALL",
@@ -269,7 +269,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.36
+      "elapsed_s": 2.19
     },
     {
       "id": "M15_TV_AT_RATE_OS_OFF1",
@@ -284,7 +284,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.49
+      "elapsed_s": 2.43
     },
     {
       "id": "M16_TV_CFG_MAX_PATH",
@@ -299,7 +299,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.31
+      "elapsed_s": 2.42
     },
     {
       "id": "M17_BE_VLIW_BITFIELD",
@@ -314,7 +314,7 @@
       "stage2_ran": true,
       "stage2_killed": true,
       "stage2_reason": "rtl_diff:adv_a_01 (threads did not halt within 2800 clocks)",
-      "elapsed_s": 11.24
+      "elapsed_s": 7.46
     },
     {
       "id": "M18_BE_IMEM_OFFSET",
@@ -329,7 +329,7 @@
       "stage2_ran": true,
       "stage2_killed": true,
       "stage2_reason": "rtl_diff:adv_a_01 (threads did not halt within 2800 clocks)",
-      "elapsed_s": 11.65
+      "elapsed_s": 7.74
     },
     {
       "id": "M19_BE_WHEEL_PACK",
@@ -344,7 +344,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.6
+      "elapsed_s": 2.4
     },
     {
       "id": "M20_BE_DROP_DLY",
@@ -359,7 +359,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.63
+      "elapsed_s": 2.15
     },
     {
       "id": "M21_V2_CNT_LIVE_REGS",
@@ -374,7 +374,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.53
+      "elapsed_s": 2.05
     },
     {
       "id": "M22_V2_CNT_DEC_JZ_INV",
@@ -389,7 +389,7 @@
       "stage2_ran": true,
       "stage2_killed": true,
       "stage2_reason": "rtl_diff:v2_a_02 (AssertionError: T0 pin 'ck' transitions RTL ['0', '1', '0'] != ref ['0', '1', '0', '1', '0']\nassert ['0', '1', '0'] == [)",
-      "elapsed_s": 8.35
+      "elapsed_s": 5.36
     },
     {
       "id": "M23_V2_DPLL_NO_FUSE",
@@ -404,7 +404,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.46
+      "elapsed_s": 2.15
     },
     {
       "id": "M24_V2_DPLL_CSR_ORDER",
@@ -419,7 +419,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.45
+      "elapsed_s": 2.45
     },
     {
       "id": "M25_V2_XBAR_WAIT_BIT",
@@ -434,7 +434,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.48
+      "elapsed_s": 2.61
     },
     {
       "id": "M26_V2_DMA_DIR_BIT",
@@ -449,7 +449,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.79
+      "elapsed_s": 2.24
     },
     {
       "id": "M27_V2_TDM_DMAX_CAP",
@@ -464,7 +464,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.73
+      "elapsed_s": 2.46
     },
     {
       "id": "M28_V2_TDM_PARETO_DROP",
@@ -479,7 +479,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.55
+      "elapsed_s": 2.21
     },
     {
       "id": "M29_V2_PEEP_DCE_LEAK",
@@ -494,7 +494,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.52
+      "elapsed_s": 2.17
     },
     {
       "id": "M30_V2_PEEP_TX_CLOBBER",
@@ -509,7 +509,7 @@
       "stage2_ran": false,
       "stage2_killed": false,
       "stage2_reason": "",
-      "elapsed_s": 3.21
+      "elapsed_s": 2.24
     }
   ]
 }

@@ -1,0 +1,779 @@
+{
+  "target": "BRAAVOS v0.3 Unmodified RTL under Live Random 0/1-Clock (16.67 ns) Input Uncertainty",
+  "clock_hz": 60000000,
+  "uncertainty_ns": 16.67,
+  "seeds": [
+    1,
+    42,
+    1337,
+    2026,
+    9001
+  ],
+  "total_elapsed_s": 60.16,
+  "protocols": {
+    "uart_115k_1p5m": {
+      "label": "UART 115.2k + 1.50 Mbps",
+      "test_module": "test_v02_protocols",
+      "test_filter": "test_01_uart_full_duplex",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 40.0,
+      "one_clk_pct_of_bit": 2.5,
+      "timing_margin_note": "1 clk = 0.19% @ 115.2k, 2.50% @ 1.50 Mbps",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "uart_115k_1p5m",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 29.49,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "uart_115k_1p5m",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 29.16,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "uart_115k_1p5m",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 33.13,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "uart_115k_1p5m",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 34.16,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "uart_115k_1p5m",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 34.76,
+          "extra_stats": "",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "spi_modes_0_3": {
+      "label": "SPI Modes 0..3",
+      "test_module": "test_v02_protocols",
+      "test_filter": "test_02_spi_all_4_modes_zero_glitch",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 16.0,
+      "one_clk_pct_of_bit": 6.25,
+      "timing_margin_note": "1 clk = 12.5% of 8-clk half-SCLK",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "spi_modes_0_3",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 13.75,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "spi_modes_0_3",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 13.12,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "spi_modes_0_3",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 13.39,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "spi_modes_0_3",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 13.25,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "spi_modes_0_3",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 14.41,
+          "extra_stats": "",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "i2c_full_tcam": {
+      "label": "I2C Controller+Target+TCAM",
+      "test_module": "test_v02_protocols",
+      "test_filter": "test_03_i2c_full_controller_target_tcam_clc_stretch",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 160.0,
+      "one_clk_pct_of_bit": 0.62,
+      "timing_margin_note": "1 clk = 1.25% of 80-clk half-SCL",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "i2c_full_tcam",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 8.93,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "i2c_full_tcam",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 9.09,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "i2c_full_tcam",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 8.53,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "i2c_full_tcam",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 7.08,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "i2c_full_tcam",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 8.99,
+          "extra_stats": "",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "can20a_1mbps_corr": {
+      "label": "CAN 2.0A 1.00 Mbps (bus-edge)",
+      "test_module": "test_v03_input_doubt",
+      "test_filter": "test_doubt_can20a",
+      "doubt_mode": "correlated_bus",
+      "bit_clks_at_60mhz": 60.0,
+      "one_clk_pct_of_bit": 1.67,
+      "timing_margin_note": "1 clk = 1.67% of 60-clk bit cell (CLC0 sustain=4 guarded)",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "can20a_1mbps_corr",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 19.7,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=29 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_corr",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 18.0,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=31 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_corr",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 18.55,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=25 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_corr",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 17.98,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=24 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_corr",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 19.48,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=24 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "can20a_1mbps_ind": {
+      "label": "CAN 2.0A 1.00 Mbps (TX/RX skew!)",
+      "test_module": "test_v03_input_doubt",
+      "test_filter": "test_doubt_can20a",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 60.0,
+      "one_clk_pct_of_bit": 1.67,
+      "timing_margin_note": "Independent 1-clk TX-vs-RX skew (CLC0 sustain=4 guarded)",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "can20a_1mbps_ind",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 18.98,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=30 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_ind",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 18.54,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=25 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_ind",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 16.72,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=22 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_ind",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 13.74,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=25 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "can20a_1mbps_ind",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 13.5,
+          "extra_stats": "tag=can20a_1mbps edges_total=57 edges_delayed=28 crc15=0x6a9f kill_lat_clks=1",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "usb11_dpll0_corr": {
+      "label": "USB 1.1 LS + DPLL0 (diff-pair)",
+      "test_module": "test_v02_dpll_ext",
+      "test_filter": "test_02_dpll_usb11_ls_32byte_nrzi_destuff_drift",
+      "doubt_mode": "correlated_bus",
+      "bit_clks_at_60mhz": 40.0,
+      "one_clk_pct_of_bit": 2.5,
+      "timing_margin_note": "1 clk = 2.50% of 40-clk bit (+-1.5% drift + edge doubt)",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "usb11_dpll0_corr",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 22.19,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "usb11_dpll0_corr",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 21.55,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "usb11_dpll0_corr",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 22.46,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "usb11_dpll0_corr",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 19.26,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "usb11_dpll0_corr",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 18.19,
+          "extra_stats": "",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "usb11_dpll0_ind": {
+      "label": "USB 1.1 LS + DPLL0 (D+/D- skew)",
+      "test_module": "test_v02_dpll_ext",
+      "test_filter": "test_02_dpll_usb11_ls_32byte_nrzi_destuff_drift",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 40.0,
+      "one_clk_pct_of_bit": 2.5,
+      "timing_margin_note": "Independent 1-clk D+/D- skew (+-1.5% drift -> transient SE0)",
+      "seeds_passed": 1,
+      "seeds_total": 5,
+      "pass_rate_pct": 20.0,
+      "runs": [
+        {
+          "proto": "usb11_dpll0_ind",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 20.99,
+          "extra_stats": "",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "usb11_dpll0_ind",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 20.2,
+          "extra_stats": "",
+          "error_excerpt": "USB_SLOW_-1.5%: DMA_STAT=0x8023"
+        },
+        {
+          "proto": "usb11_dpll0_ind",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 19.6,
+          "extra_stats": "",
+          "error_excerpt": "USB_SLOW_-1.5%: DMA_STAT=0x8023"
+        },
+        {
+          "proto": "usb11_dpll0_ind",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 9.71,
+          "extra_stats": "",
+          "error_excerpt": "USB_FAST_+1.5%: DMA_STAT=0x8023"
+        },
+        {
+          "proto": "usb11_dpll0_ind",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 9.41,
+          "extra_stats": "",
+          "error_excerpt": "USB_FAST_+1.5%: DMA_STAT=0x8023"
+        }
+      ]
+    },
+    "eth10b_ieee_corr": {
+      "label": "10BASE-T + DPLL0 (IEEE +100ppm)",
+      "test_module": "test_v03_input_doubt",
+      "test_filter": "test_doubt_10baset_dpll0_ieee_spec",
+      "doubt_mode": "correlated_bus",
+      "bit_clks_at_60mhz": 6.0,
+      "one_clk_pct_of_bit": 16.67,
+      "timing_margin_note": "1 clk = 33.3% of 3-clk half-bit (66.7% pk-pk @ IEEE spec!)",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "eth10b_ieee_corr",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 5.6,
+          "extra_stats": "tag=eth10b_ieee100ppm edges_total=762 edges_delayed=358 crc32=0x68e54a06",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "eth10b_ieee_corr",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 5.51,
+          "extra_stats": "tag=eth10b_ieee100ppm edges_total=762 edges_delayed=373 crc32=0x68e54a06",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "eth10b_ieee_corr",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 5.91,
+          "extra_stats": "tag=eth10b_ieee100ppm edges_total=762 edges_delayed=376 crc32=0x68e54a06",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "eth10b_ieee_corr",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 5.65,
+          "extra_stats": "tag=eth10b_ieee100ppm edges_total=762 edges_delayed=388 crc32=0x68e54a06",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "eth10b_ieee_corr",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": true,
+          "elapsed_s": 5.55,
+          "extra_stats": "tag=eth10b_ieee100ppm edges_total=762 edges_delayed=385 crc32=0x68e54a06",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "eth10b_drift_corr": {
+      "label": "10BASE-T + DPLL0 (+-1.5% extreme)",
+      "test_module": "test_v02_dpll_ext",
+      "test_filter": "test_01_dpll_10baset_64byte_continuous_drift",
+      "doubt_mode": "correlated_bus",
+      "bit_clks_at_60mhz": 6.0,
+      "one_clk_pct_of_bit": 16.67,
+      "timing_margin_note": "1 clk = 33.3% half-bit STACKED on +-1.5% drift (beyond cliff)",
+      "seeds_passed": 0,
+      "seeds_total": 5,
+      "pass_rate_pct": 0.0,
+      "runs": [
+        {
+          "proto": "eth10b_drift_corr",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 4.11,
+          "extra_stats": "",
+          "error_excerpt": "FAST_+1.5%: DMA did not complete: STAT=0x801F"
+        },
+        {
+          "proto": "eth10b_drift_corr",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 4.24,
+          "extra_stats": "",
+          "error_excerpt": "FAST_+1.5%: DMA did not complete: STAT=0x801F"
+        },
+        {
+          "proto": "eth10b_drift_corr",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 5.31,
+          "extra_stats": "",
+          "error_excerpt": "FAST_+1.5%: 64-byte 10BASE-T payload mismatch!"
+        },
+        {
+          "proto": "eth10b_drift_corr",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 5.49,
+          "extra_stats": "",
+          "error_excerpt": "FAST_+1.5%: 64-byte 10BASE-T payload mismatch!"
+        },
+        {
+          "proto": "eth10b_drift_corr",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 1,
+          "doubt_mask": "ff",
+          "passed": false,
+          "elapsed_s": 5.32,
+          "extra_stats": "",
+          "error_excerpt": "FAST_+1.5%: 64-byte 10BASE-T payload mismatch!"
+        }
+      ]
+    },
+    "ouch_7p5m_ind": {
+      "label": "NASDAQ OUCH 7.5M (6-pin skew)",
+      "test_module": "test_v03_input_doubt",
+      "test_filter": "test_doubt_nasdaq_ouch",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 32.0,
+      "one_clk_pct_of_bit": 3.12,
+      "timing_margin_note": "1 clk = 6.25% of 16-clk half-CLK (independent 6-pin skew @ 7.5 Mbps)",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "ouch_7p5m_ind",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 16.17,
+          "extra_stats": "tag=nasdaq_ouch edges_total=133 edges_delayed=90 kill_lat_clks=4",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "ouch_7p5m_ind",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 15.7,
+          "extra_stats": "tag=nasdaq_ouch edges_total=133 edges_delayed=82 kill_lat_clks=3",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "ouch_7p5m_ind",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 15.47,
+          "extra_stats": "tag=nasdaq_ouch edges_total=133 edges_delayed=90 kill_lat_clks=4",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "ouch_7p5m_ind",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 15.96,
+          "extra_stats": "tag=nasdaq_ouch edges_total=133 edges_delayed=84 kill_lat_clks=3",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "ouch_7p5m_ind",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 16.16,
+          "extra_stats": "tag=nasdaq_ouch edges_total=133 edges_delayed=87 kill_lat_clks=3",
+          "error_excerpt": ""
+        }
+      ]
+    },
+    "l2_ptp_ind": {
+      "label": "IEEE 1588v2 L2 PTP (6-pin skew)",
+      "test_module": "test_v03_input_doubt",
+      "test_filter": "test_doubt_l2_ptp",
+      "doubt_mode": "independent_per_pin",
+      "bit_clks_at_60mhz": 32.0,
+      "one_clk_pct_of_bit": 3.12,
+      "timing_margin_note": "1 clk = 6.25% of 16-clk half-CLK (<=16.67 ns TCAP jitter @ 7.5 Mbps)",
+      "seeds_passed": 5,
+      "seeds_total": 5,
+      "pass_rate_pct": 100.0,
+      "runs": [
+        {
+          "proto": "l2_ptp_ind",
+          "seed": 1,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 12.46,
+          "extra_stats": "tag=l2_ptp edges_total=736 edges_delayed=417 jitter_clks=1 deltas=[4, 3, 3, 4]",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "l2_ptp_ind",
+          "seed": 42,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 13.3,
+          "extra_stats": "tag=l2_ptp edges_total=736 edges_delayed=411 jitter_clks=1 deltas=[3, 3, 4, 3]",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "l2_ptp_ind",
+          "seed": 1337,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 13.49,
+          "extra_stats": "tag=l2_ptp edges_total=736 edges_delayed=409 jitter_clks=1 deltas=[4, 4, 3, 3]",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "l2_ptp_ind",
+          "seed": 2026,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 13.82,
+          "extra_stats": "tag=l2_ptp edges_total=736 edges_delayed=416 jitter_clks=1 deltas=[3, 3, 4, 4]",
+          "error_excerpt": ""
+        },
+        {
+          "proto": "l2_ptp_ind",
+          "seed": 9001,
+          "doubt_en": true,
+          "doubt_corr": 0,
+          "doubt_mask": "3f",
+          "passed": true,
+          "elapsed_s": 14.14,
+          "extra_stats": "tag=l2_ptp edges_total=736 edges_delayed=402 jitter_clks=1 deltas=[4, 3, 3, 4]",
+          "error_excerpt": ""
+        }
+      ]
+    }
+  },
+  "summary": {
+    "total_protocol_seed_runs": 55,
+    "total_passed": 46,
+    "overall_pass_rate_pct": 83.6
+  }
+}

@@ -39,7 +39,7 @@
   "total_micro_ops": 1226,
   "total_vliw_words": 987,
   "avg_packing_ratio": 1.242,
-  "wall_time_s": 104.79,
+  "wall_time_s": 124.57,
   "bugs_discovered_and_fixed": [
     {
       "id": "BUG-9A-01",

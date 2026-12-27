@@ -358,19 +358,23 @@ async def run_protocol_peer(
                 await ClockCycles(dut.clk, clks_per_bit * 2)
                 rx_done[0] = True
 
-            cocotb.start_soon(drive_async_rx())
+            rx_drv_task = cocotb.start_soon(drive_async_rx())
             total_tx_bits = (pre + 2 if pre > 0 else 0) + n_words * (W + 2)
             total_rx_bits = n_words * (W + 2)
             max_clks = int(clks_per_bit * (max(total_tx_bits, total_rx_bits) + 8) * 1.05) + 40
-            for _ in range(max_clks):
-                await RisingEdge(dut.clk)
-                oe = int(dut.uio_oe.value)
-                out = int(dut.uio_out.value)
-                if bus_mode == "open_drain" and (((oe >> tx_pin) & 1) and ((out >> tx_pin) & 1)):
-                    od_violations += 1
-                tx_trace.append(_wire_level(oe, out, tx_pin))
-                if rx_done[0] and len(tx_trace) > clks_per_bit * (total_tx_bits + 4):
-                    break
+            try:
+                for _ in range(max_clks):
+                    await RisingEdge(dut.clk)
+                    oe = int(dut.uio_oe.value)
+                    out = int(dut.uio_out.value)
+                    if bus_mode == "open_drain" and (((oe >> tx_pin) & 1) and ((out >> tx_pin) & 1)):
+                        od_violations += 1
+                    tx_trace.append(_wire_level(oe, out, tx_pin))
+                    if rx_done[0] and len(tx_trace) > clks_per_bit * (total_tx_bits + 4):
+                        break
+            finally:
+                if not rx_drv_task.done():
+                    rx_drv_task.cancel()
 
             frame_widths = ([pre] if pre > 0 else []) + [W] * n_words
             frames = decode_async_frames(tx_trace, frame_widths)
@@ -1063,16 +1067,20 @@ async def run_protocol_peer(
                     bus.set_pull_low(rdn_p, False)
                     rx_done[0] = True
 
-                cocotb.start_soon(drive_diff_rx())
+                diff_rx_task = cocotb.start_soon(drive_diff_rx())
                 max_clks = max(total_frame_clks_d, rx_clks_bit * len(rx_bits_all)) + max(clks_per_bit, rx_clks_bit) * 14 + 120
-                for _ in range(max_clks):
-                    await RisingEdge(dut.clk)
-                    oe = int(dut.uio_oe.value)
-                    out = int(dut.uio_out.value)
-                    oe_pair = ((oe >> tdp_p) & 1) | (((oe >> tdn_p) & 1) << 1)
-                    td_trace.append((oe_pair, (out >> tdp_p) & 1, (out >> tdn_p) & 1))
-                    if rx_done[0] and len(td_trace) > total_frame_clks_d + clks_per_bit * 4:
-                        break
+                try:
+                    for _ in range(max_clks):
+                        await RisingEdge(dut.clk)
+                        oe = int(dut.uio_oe.value)
+                        out = int(dut.uio_out.value)
+                        oe_pair = ((oe >> tdp_p) & 1) | (((oe >> tdn_p) & 1) << 1)
+                        td_trace.append((oe_pair, (out >> tdp_p) & 1, (out >> tdn_p) & 1))
+                        if rx_done[0] and len(td_trace) > total_frame_clks_d + clks_per_bit * 4:
+                            break
+                finally:
+                    if not diff_rx_task.done():
+                        diff_rx_task.cancel()
             else:
                 # Half-duplex differential Manchester on shared (dp, dn)
                 td_trace = []
@@ -1349,6 +1357,9 @@ async def test_wave6a_proto_space_rtl(dut):
         tc_a = [t_by_tid[str(t)] for t in tids_a if str(t) in t_by_tid]
         tc_b = [t_by_tid[str(t)] for t in tids_b if str(t) in t_by_tid]
 
+        bus = None
+        task_a = None
+        task_b = None
         try:
             host, bus = await reset_dut(dut)
             await host.load_compiled(proto, start=False)
@@ -1363,13 +1374,24 @@ async def test_wave6a_proto_space_rtl(dut):
             task_b = cocotb.start_soon(
                 run_protocol_peer(dut, bus, spec_b, proto, tids_b, step_map, tc_b)
             )
-            wire_a = await task_a
-            wire_b = await task_b
+            first_exc = None
+            wire_a = None
+            wire_b = None
+            try:
+                wire_a = await task_a
+            except Exception as exc_a:
+                first_exc = exc_a
+            try:
+                wire_b = await task_b
+            except Exception as exc_b:
+                if first_exc is None:
+                    first_exc = exc_b
+            if first_exc is not None:
+                raise first_exc
             await ClockCycles(dut.clk, 10)
 
             post_a = await verify_protocol_post_run(host, spec_a, tids_a, _crc_map_for_tids(proto, tids_a))
             post_b = await verify_protocol_post_run(host, spec_b, tids_b, _crc_map_for_tids(proto, tids_b))
-            bus.release_bank(0, 8)
             pairs_out.append(
                 {
                     "pair_id": pair_id,
@@ -1389,6 +1411,12 @@ async def test_wave6a_proto_space_rtl(dut):
                     "traceback": traceback.format_exc()[-600:],
                 }
             )
+        finally:
+            for tk in (task_a, task_b):
+                if tk is not None and not tk.done():
+                    tk.cancel()
+            if bus is not None:
+                bus.release_bank(0, 8)
 
     out_path.write_text(
         json.dumps({"interior": interior_out, "pairs": pairs_out}, indent=2) + "\n",

@@ -67,10 +67,11 @@ VERILOG_SOURCES += $(SRAM_MODEL)
 
 ifneq ($(GATES),yes)
 
-# RTL simulation (isolated build & results path — never touches sim_build/rtl or results.xml)
-SIM_BUILD           ?= sim_build/interop_rtl
-RESULTS_XML         ?= $(SIM_BUILD)/results.xml
-COCOTB_RESULTS_FILE ?= $(RESULTS_XML)
+# RTL simulation (isolated build & results path — never touches sim_build/rtl or results.xml;
+# plain '=' overrides inherited env exports from parent cocotb Makefiles while allowing CLI overrides)
+SIM_BUILD           = sim_build/interop_rtl
+RESULTS_XML         = $(SIM_BUILD)/results.xml
+COCOTB_RESULTS_FILE = $(RESULTS_XML)
 VERILOG_SOURCES     += $(V01_REUSED) $(V02_SOURCES)
 
 else
@@ -78,9 +79,9 @@ else
 # Gate-level simulation supporting BOTH:
 #   (a) Yosys post-synthesis flattened gate-level netlist (uses YOSYS_SIMCELLS or GL_CELL_LIB)
 #   (b) Routed IHP PDK netlist (e.g. tt_um_lucasew0_braavos_v02.nl.v) with PDK_STDCELL_V / PDK_ROOT
-SIM_BUILD           ?= sim_build/interop_gl
-RESULTS_XML         ?= $(SIM_BUILD)/results.xml
-COCOTB_RESULTS_FILE ?= $(RESULTS_XML)
+SIM_BUILD           = sim_build/interop_gl
+RESULTS_XML         = $(SIM_BUILD)/results.xml
+COCOTB_RESULTS_FILE = $(RESULTS_XML)
 COMPILE_ARGS        += -DGL_TEST
 ifeq ($(USE_POWER_PINS),1)
 COMPILE_ARGS        += -DUSE_POWER_PINS

@@ -1,0 +1,623 @@
+{
+  "target": "BRAAVOS v0.3 Unmodified RTL (tt_um_lucasew0_braavos_v02 via Verilator)",
+  "algorithm": "Angluin L* Active Mealy Automata Learning + Chow W-Method + Random Walks + Exact Product-Automaton Spec Equivalence",
+  "chip_id": "0xC402",
+  "total_live_rtl_cycles_simulated": 10901688,
+  "experiments": {
+    "1_actual_i2c_target_lstar": {
+      "target": "Actual v02/examples/protocols.py:build_i2c_target(target_addr=0x50) on live BRAAVOS v0.3 RTL",
+      "alphabet": [
+        "S",
+        "A_OK_W",
+        "A_BAD_W",
+        "DATA",
+        "Sr",
+        "P"
+      ],
+      "lstar_metrics": {
+        "learned_states": 3,
+        "state_cap_hit": false,
+        "table_S_size": 3,
+        "table_E_size": 6,
+        "equivalence_rounds": 1,
+        "live_rtl_traces_executed": 153,
+        "logical_membership_queries": 430,
+        "conformance_queries_checked": 46,
+        "learner_cex_count": 0,
+        "elapsed_s": 2.402
+      },
+      "spec_states": 4,
+      "learned_states": 3,
+      "conforms_to_full_um10204_spec": true,
+      "standard_start_stop_passes": true,
+      "shortest_spec_counterexample": null,
+      "shortest_spec_cex_outputs": null,
+      "diagnostic_traces": {
+        "normal_match_write_stop": {
+          "input": [
+            "S",
+            "A_OK_W",
+            "DATA",
+            "P",
+            "S",
+            "A_BAD_W",
+            "P"
+          ],
+          "rtl_output": [
+            "BUS_OK",
+            "ACK",
+            "ACK",
+            "BUS_OK",
+            "BUS_OK",
+            "NACK",
+            "BUS_OK"
+          ],
+          "spec_output": [
+            "BUS_OK",
+            "ACK",
+            "ACK",
+            "BUS_OK",
+            "BUS_OK",
+            "NACK",
+            "BUS_OK"
+          ],
+          "matches_spec": true
+        },
+        "normal_mismatch_then_match": {
+          "input": [
+            "S",
+            "A_BAD_W",
+            "P",
+            "S",
+            "A_OK_W",
+            "DATA",
+            "P"
+          ],
+          "rtl_output": [
+            "BUS_OK",
+            "NACK",
+            "BUS_OK",
+            "BUS_OK",
+            "ACK",
+            "ACK",
+            "BUS_OK"
+          ],
+          "spec_output": [
+            "BUS_OK",
+            "NACK",
+            "BUS_OK",
+            "BUS_OK",
+            "ACK",
+            "ACK",
+            "BUS_OK"
+          ],
+          "matches_spec": true
+        },
+        "repeated_start_match_to_bad": {
+          "input": [
+            "S",
+            "A_OK_W",
+            "Sr",
+            "A_BAD_W",
+            "P"
+          ],
+          "rtl_output": [
+            "BUS_OK",
+            "ACK",
+            "BUS_OK",
+            "NACK",
+            "BUS_OK"
+          ],
+          "spec_output": [
+            "BUS_OK",
+            "ACK",
+            "BUS_OK",
+            "NACK",
+            "BUS_OK"
+          ],
+          "matches_spec": true
+        },
+        "repeated_start_bad_to_match": {
+          "input": [
+            "S",
+            "A_BAD_W",
+            "Sr",
+            "A_OK_W",
+            "P"
+          ],
+          "rtl_output": [
+            "BUS_OK",
+            "NACK",
+            "BUS_OK",
+            "ACK",
+            "BUS_OK"
+          ],
+          "spec_output": [
+            "BUS_OK",
+            "NACK",
+            "BUS_OK",
+            "ACK",
+            "BUS_OK"
+          ],
+          "matches_spec": true
+        },
+        "idle_no_start_addr": {
+          "input": [
+            "A_OK_W"
+          ],
+          "rtl_output": [
+            "NACK"
+          ],
+          "spec_output": [
+            "NACK"
+          ],
+          "matches_spec": true
+        }
+      },
+      "discovered_bugs": [],
+      "learned_transitions_sample": {
+        "q0 --A_BAD_W--> q0": "NACK",
+        "q0 --A_OK_W--> q0": "NACK",
+        "q0 --DATA--> q0": "NACK",
+        "q0 --P--> q0": "BUS_OK",
+        "q0 --S--> q1": "BUS_OK",
+        "q0 --Sr--> q1": "BUS_OK",
+        "q1 --A_BAD_W--> q0": "NACK",
+        "q1 --A_OK_W--> q2": "ACK",
+        "q1 --DATA--> q0": "NACK",
+        "q1 --P--> q0": "BUS_OK",
+        "q1 --S--> q1": "BUS_OK",
+        "q1 --Sr--> q1": "BUS_OK",
+        "q2 --A_BAD_W--> q2": "ACK",
+        "q2 --A_OK_W--> q2": "ACK",
+        "q2 --DATA--> q2": "ACK",
+        "q2 --P--> q0": "BUS_OK",
+        "q2 --S--> q1": "BUS_OK",
+        "q2 --Sr--> q1": "BUS_OK"
+      }
+    },
+    "2_ieee1149_1_jtag_tap_target_lstar": {
+      "target": "JTAG_TAP_TARGET_16STATE",
+      "bug_injected": false,
+      "alphabet": [
+        "TMS0",
+        "TMS1"
+      ],
+      "lstar_metrics": {
+        "learned_states": 12,
+        "state_cap_hit": false,
+        "table_S_size": 12,
+        "table_E_size": 14,
+        "equivalence_rounds": 2,
+        "live_rtl_traces_executed": 244,
+        "logical_membership_queries": 5760,
+        "conformance_queries_checked": 344,
+        "learner_cex_count": 1,
+        "elapsed_s": 3.196
+      },
+      "ieee1149_1_full_states": 16,
+      "ieee1149_1_minimal_observable_states": 12,
+      "bisimilar_quotient_note": "Under pure black-box (TDO_OE, TDO_VAL) Mealy observation on TCK falling edge, {RUN_TEST_IDLE, UPDATE_DR, UPDATE_IR}, {CAPTURE_DR, SHIFT_DR}, and {CAPTURE_IR, SHIFT_IR} share identical outgoing Mealy transitions, minimizing the 16 IEEE 1149.1 states to an exact 12-state canonical Mealy quotient (16 - 2 - 1 - 1 = 12).",
+      "learned_states": 12,
+      "conforms_to_ieee1149_1": true,
+      "all_16_states_tdo_tristate_violations": 0,
+      "shortest_spec_counterexample": null,
+      "shortest_spec_cex_outputs": null,
+      "state_bijection_count": 12,
+      "all_16_states_check": {
+        "TEST_LOGIC_RESET": {
+          "access_tms": [],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "RUN_TEST_IDLE": {
+          "access_tms": [
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SELECT_DR_SCAN": {
+          "access_tms": [
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "CAPTURE_DR": {
+          "access_tms": [
+            0,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SHIFT_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            0
+          ],
+          "rtl_tdo": "DRV_1",
+          "ieee1149_1_expected": "DRV_1",
+          "pass": true
+        },
+        "EXIT1_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "PAUSE_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "EXIT2_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "UPDATE_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SELECT_IR_SCAN": {
+          "access_tms": [
+            0,
+            1,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "CAPTURE_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SHIFT_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "rtl_tdo": "DRV_0",
+          "ieee1149_1_expected": "DRV_0",
+          "pass": true
+        },
+        "EXIT1_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "PAUSE_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "EXIT2_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "UPDATE_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        }
+      }
+    },
+    "3_jtag_tdo_oe_mutant_validation": {
+      "target": "JTAG_TAP_TARGET_16STATE_BUG_EXIT1_OE",
+      "bug_injected": true,
+      "alphabet": [
+        "TMS0",
+        "TMS1"
+      ],
+      "lstar_metrics": {
+        "learned_states": 12,
+        "state_cap_hit": false,
+        "table_S_size": 12,
+        "table_E_size": 11,
+        "equivalence_rounds": 3,
+        "live_rtl_traces_executed": 225,
+        "logical_membership_queries": 4766,
+        "conformance_queries_checked": 417,
+        "learner_cex_count": 2,
+        "elapsed_s": 3.302
+      },
+      "ieee1149_1_full_states": 16,
+      "ieee1149_1_minimal_observable_states": 12,
+      "bisimilar_quotient_note": "Under pure black-box (TDO_OE, TDO_VAL) Mealy observation on TCK falling edge, {RUN_TEST_IDLE, UPDATE_DR, UPDATE_IR}, {CAPTURE_DR, SHIFT_DR}, and {CAPTURE_IR, SHIFT_IR} share identical outgoing Mealy transitions, minimizing the 16 IEEE 1149.1 states to an exact 12-state canonical Mealy quotient (16 - 2 - 1 - 1 = 12).",
+      "learned_states": 12,
+      "conforms_to_ieee1149_1": false,
+      "all_16_states_tdo_tristate_violations": 1,
+      "shortest_spec_counterexample": [
+        "TMS0",
+        "TMS1",
+        "TMS0",
+        "TMS1"
+      ],
+      "shortest_spec_cex_outputs": {
+        "rtl": "DRV_1",
+        "spec": "HIZ"
+      },
+      "state_bijection_count": 0,
+      "all_16_states_check": {
+        "TEST_LOGIC_RESET": {
+          "access_tms": [],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "RUN_TEST_IDLE": {
+          "access_tms": [
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SELECT_DR_SCAN": {
+          "access_tms": [
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "CAPTURE_DR": {
+          "access_tms": [
+            0,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SHIFT_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            0
+          ],
+          "rtl_tdo": "DRV_1",
+          "ieee1149_1_expected": "DRV_1",
+          "pass": true
+        },
+        "EXIT1_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "DRV_1",
+          "ieee1149_1_expected": "HIZ",
+          "pass": false
+        },
+        "PAUSE_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "EXIT2_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "UPDATE_DR": {
+          "access_tms": [
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SELECT_IR_SCAN": {
+          "access_tms": [
+            0,
+            1,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "CAPTURE_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "SHIFT_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "rtl_tdo": "DRV_0",
+          "ieee1149_1_expected": "DRV_0",
+          "pass": true
+        },
+        "EXIT1_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "PAUSE_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "EXIT2_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        },
+        "UPDATE_IR": {
+          "access_tms": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "rtl_tdo": "HIZ",
+          "ieee1149_1_expected": "HIZ",
+          "pass": true
+        }
+      }
+    },
+    "4_actual_jtag_master_strict_tristate_audit": {
+      "target": "Actual v02/examples/novel_protocols.py:build_jtag_tap (JTAG Master)",
+      "passed": true,
+      "tck_edges": 74,
+      "visited_states_count": 12,
+      "final_tap_state": "RUN_TEST_IDLE",
+      "idcode_hex": "0x1BA00477",
+      "ir_updated_hex": "0x5",
+      "user_dr_updated_hex": "0xA55A",
+      "tdo_hiz_sample_violations": 0,
+      "contention_cycles": 0,
+      "elapsed_s": 0.023
+    }
+  },
+  "summary": {
+    "i2c_target_real_firmware_bugs_discovered": 0,
+    "jtag_tap_target_ieee1149_1_proven_conformant": true,
+    "jtag_tdo_mutant_caught_by_lstar": true,
+    "jtag_master_strict_tristate_passed": true
+  }
+}

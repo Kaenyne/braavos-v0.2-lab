@@ -28,10 +28,10 @@
     "sharp_boundary_exact_limit_pass": "14/14",
     "sharp_boundary_plus1_reject_pass": "14/14",
     "sharp_boundary_tightness_pct": 100.0,
-    "compile_elapsed_s": 1.0,
-    "rtl_elapsed_s": 230.97,
-    "total_elapsed_s": 231.97,
-    "avg_vliw_words": 20.85,
+    "compile_elapsed_s": 2.03,
+    "rtl_elapsed_s": 450.41,
+    "total_elapsed_s": 452.44,
+    "avg_vliw_words": 20.95,
     "max_vliw_words": 73
   },
   "by_line_coding": {
@@ -1081,7 +1081,7 @@
         4
       ],
       "num_threads": 2,
-      "vliw_words_total": 34,
+      "vliw_words_total": 33,
       "wheel": [
         0,
         1,
@@ -1117,8 +1117,8 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -1146,7 +1146,7 @@
         4
       ],
       "num_threads": 2,
-      "vliw_words_total": 53,
+      "vliw_words_total": 55,
       "wheel": [
         0,
         1,
@@ -1211,7 +1211,7 @@
         4
       ],
       "num_threads": 2,
-      "vliw_words_total": 34,
+      "vliw_words_total": 33,
       "wheel": [
         0,
         1,
@@ -1313,8 +1313,8 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -1443,7 +1443,6 @@
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "schedulable_predicted": true,
@@ -1541,8 +1540,8 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -1732,7 +1731,7 @@
         4
       ],
       "num_threads": 2,
-      "vliw_words_total": 53,
+      "vliw_words_total": 55,
       "wheel": [
         0,
         1,
@@ -1765,7 +1764,7 @@
         4
       ],
       "num_threads": 3,
-      "vliw_words_total": 65,
+      "vliw_words_total": 67,
       "wheel": [
         0,
         1,
@@ -1942,30 +1941,31 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP2_30_nrzi_diff",
+      "tuple_id": "TUP2_30_diff_nrz_",
       "arity": 2,
       "codings": [
-        "nrzi",
-        "differential"
+        "differential",
+        "nrz_sync"
       ],
       "bus_modes": [
-        "open_drain",
-        "push_pull"
+        "push_pull",
+        "open_drain"
       ],
       "bitrates_bps": [
-        571429,
-        3333333
+        333333,
+        855000
       ],
       "pin_offsets": [
         0,
         4
       ],
       "num_threads": 3,
-      "vliw_words_total": 27,
+      "vliw_words_total": 62,
       "wheel": [
         0,
         1,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -1974,21 +1974,58 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_01_man_man_nrz",
+      "tuple_id": "TUP3_01_pwm_nrz_pwm",
       "arity": 3,
       "codings": [
-        "manchester_ieee",
+        "pwm",
+        "nrz_async",
+        "pwm"
+      ],
+      "bus_modes": [
+        "open_drain",
+        "half_duplex",
+        "push_pull"
+      ],
+      "bitrates_bps": [
+        416667,
+        163500,
+        937500
+      ],
+      "pin_offsets": [
+        0,
+        1,
+        2
+      ],
+      "num_threads": 3,
+      "vliw_words_total": 126,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "schedulable_predicted": true,
+      "compile_ok": true,
+      "rtl_executed": true,
+      "rtl_pass": true,
+      "rtl_error": null
+    },
+    {
+      "tuple_id": "TUP3_02_man_man_nrz",
+      "arity": 3,
+      "codings": [
         "manchester_thomas",
+        "manchester_ieee",
         "nrz_sync"
       ],
       "bus_modes": [
-        "push_pull",
+        "open_drain",
         "open_drain",
         "half_duplex"
       ],
       "bitrates_bps": [
-        10000000,
         1250000,
+        5000000,
         1666667
       ],
       "pin_offsets": [
@@ -1997,7 +2034,7 @@
         2
       ],
       "num_threads": 3,
-      "vliw_words_total": 39,
+      "vliw_words_total": 49,
       "wheel": [
         0,
         1,
@@ -2010,7 +2047,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_02_man_man_man",
+      "tuple_id": "TUP3_03_man_man_man",
       "arity": 3,
       "codings": [
         "manchester_thomas",
@@ -2047,7 +2084,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_03_man_nrz_nrz",
+      "tuple_id": "TUP3_04_man_nrz_nrz",
       "arity": 3,
       "codings": [
         "manchester_thomas",
@@ -2070,7 +2107,7 @@
         3
       ],
       "num_threads": 3,
-      "vliw_words_total": 81,
+      "vliw_words_total": 83,
       "wheel": [
         0,
         1,
@@ -2084,7 +2121,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_04_pwm_man_nrz",
+      "tuple_id": "TUP3_05_pwm_man_nrz",
       "arity": 3,
       "codings": [
         "pwm",
@@ -2120,7 +2157,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_05_man_man_nrz",
+      "tuple_id": "TUP3_06_man_man_nrz",
       "arity": 3,
       "codings": [
         "manchester_ieee",
@@ -2143,7 +2180,7 @@
         2
       ],
       "num_threads": 3,
-      "vliw_words_total": 51,
+      "vliw_words_total": 53,
       "wheel": [
         0,
         1,
@@ -2157,7 +2194,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_06_pwm_pwm_man",
+      "tuple_id": "TUP3_07_pwm_pwm_man",
       "arity": 3,
       "codings": [
         "pwm",
@@ -2194,7 +2231,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_07_nrz_pwm_pwm",
+      "tuple_id": "TUP3_08_nrz_pwm_pwm",
       "arity": 3,
       "codings": [
         "nrz_sync",
@@ -2221,8 +2258,8 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -2231,7 +2268,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_08_pwm_nrz_nrz",
+      "tuple_id": "TUP3_09_pwm_nrz_nrz",
       "arity": 3,
       "codings": [
         "pwm",
@@ -2254,7 +2291,7 @@
         2
       ],
       "num_threads": 3,
-      "vliw_words_total": 105,
+      "vliw_words_total": 107,
       "wheel": [
         0,
         1,
@@ -2268,7 +2305,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_09_man_nrz_man",
+      "tuple_id": "TUP3_10_man_nrz_man",
       "arity": 3,
       "codings": [
         "manchester_ieee",
@@ -2305,7 +2342,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_10_man_nrz_man",
+      "tuple_id": "TUP3_11_man_nrz_man",
       "arity": 3,
       "codings": [
         "manchester_ieee",
@@ -2342,7 +2379,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_11_pwm_pwm_man",
+      "tuple_id": "TUP3_12_pwm_pwm_man",
       "arity": 3,
       "codings": [
         "pwm",
@@ -2365,7 +2402,7 @@
         2
       ],
       "num_threads": 3,
-      "vliw_words_total": 46,
+      "vliw_words_total": 45,
       "wheel": [
         0,
         1,
@@ -2379,7 +2416,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_12_nrz_man_nrz",
+      "tuple_id": "TUP3_13_nrz_man_nrz",
       "arity": 3,
       "codings": [
         "nrz_sync",
@@ -2402,12 +2439,12 @@
         3
       ],
       "num_threads": 3,
-      "vliw_words_total": 87,
+      "vliw_words_total": 89,
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -2416,7 +2453,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_13_nrz_man_pwm",
+      "tuple_id": "TUP3_14_nrz_man_pwm",
       "arity": 3,
       "codings": [
         "nrz_sync",
@@ -2443,8 +2480,8 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "schedulable_predicted": true,
       "compile_ok": true,
@@ -2453,7 +2490,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_14_man_man_man",
+      "tuple_id": "TUP3_15_man_man_man",
       "arity": 3,
       "codings": [
         "manchester_ieee",
@@ -2489,7 +2526,7 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_15_man_man_pwm",
+      "tuple_id": "TUP3_16_man_man_pwm",
       "arity": 3,
       "codings": [
         "manchester_ieee",
@@ -2525,62 +2562,25 @@
       "rtl_error": null
     },
     {
-      "tuple_id": "TUP3_16_pwm_man_nrz",
-      "arity": 3,
+      "tuple_id": "TUP4_01_ma_pw_pw_nr",
+      "arity": 4,
       "codings": [
-        "pwm",
         "manchester_thomas",
-        "nrz_async"
+        "pwm",
+        "pwm",
+        "nrz_sync"
       ],
       "bus_modes": [
-        "push_pull",
         "open_drain",
+        "open_drain",
+        "push_pull",
         "half_duplex"
       ],
       "bitrates_bps": [
-        1250000,
-        196000,
-        300000
-      ],
-      "pin_offsets": [
-        0,
-        1,
-        2
-      ],
-      "num_threads": 3,
-      "vliw_words_total": 83,
-      "wheel": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "schedulable_predicted": true,
-      "compile_ok": true,
-      "rtl_executed": true,
-      "rtl_pass": true,
-      "rtl_error": null
-    },
-    {
-      "tuple_id": "TUP4_01_ma_pw_nr_pw",
-      "arity": 4,
-      "codings": [
-        "manchester_ieee",
-        "pwm",
-        "nrz_async",
-        "pwm"
-      ],
-      "bus_modes": [
-        "open_drain",
-        "push_pull",
-        "half_duplex",
-        "push_pull"
-      ],
-      "bitrates_bps": [
-        937500,
-        1333333,
-        468750,
-        909091
+        290000,
+        234375,
+        1500000,
+        3750000
       ],
       "pin_offsets": [
         0,
@@ -2589,7 +2589,7 @@
         3
       ],
       "num_threads": 4,
-      "vliw_words_total": 78,
+      "vliw_words_total": 93,
       "wheel": [
         0,
         1,
@@ -2712,7 +2712,7 @@
         3
       ],
       "num_threads": 4,
-      "vliw_words_total": 110,
+      "vliw_words_total": 114,
       "wheel": [
         0,
         1,
@@ -2794,7 +2794,7 @@
         3
       ],
       "num_threads": 4,
-      "vliw_words_total": 103,
+      "vliw_words_total": 105,
       "wheel": [
         0,
         1,
@@ -2835,7 +2835,7 @@
         4
       ],
       "num_threads": 4,
-      "vliw_words_total": 128,
+      "vliw_words_total": 130,
       "wheel": [
         0,
         1,
@@ -2876,7 +2876,7 @@
         3
       ],
       "num_threads": 4,
-      "vliw_words_total": 94,
+      "vliw_words_total": 96,
       "wheel": [
         0,
         1,
@@ -3143,7 +3143,7 @@
         4
       ],
       "num_threads": 3,
-      "vliw_words_total": 65,
+      "vliw_words_total": 67,
       "wheel": [
         0,
         1,

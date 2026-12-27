@@ -114,7 +114,8 @@ Archived reports live under `v02/physical/results/` (`2026-12-25_4sram_librelane
     `VGND 0.24 mV / 0.02%`, `22.4 mW` typ).
   - **Post-layout PDK Gate-Level Simulation (`GATES=yes`, `iverilog 13`, `4,211` real IHP PDK
     flops randomized):** **8/8 PASS** on `.nl.v` (`POWERUP_SEED=1` and `POWERUP_SEED=42`) and
-    **8/8 PASS** on `.pnl.v` (`POWERUP_SEED=1`, functional sim without SDF).
+    **8/8 PASS** on `.pnl.v` (`POWERUP_SEED=1`, functional sim without SDF using patched
+    simulation copies because the behavioral SRAM model lacks `VDD!`/`VDDARRAY!`/`VSS!` ports).
   - **Staging fix applied post-Run 4:** Run 4 exposed that `stage_tapeout.py` unconditionally
     set `-DUSE_POWER_PINS` in the staged Makefile (breaking Tiny Tapeout's `.nl.v` `gl_test`)
     and `tb_v02.v` tied `inout VPWR/VGND` to constants. Fixed in `stage_tapeout.py`
@@ -133,16 +134,20 @@ git init && git add . && git commit -m "stage v0.3.0-rc.1 run4"
 git clone https://github.com/TinyTapeout/tt-support-tools.git tt
 
 # 3. Run local LibreLane hardening + Tiny Tapeout submission + official precheck (KLayout DRC)
+#    Note: precheck.py reads PDK_ROOT from the environment (no --pdk-root flag) and expects
+#    to run from tt/precheck against the tt_submission/ output produced by --create-tt-submission.
 export PDK=ihp-sg13cmos5l
 export PDK_ROOT="${PDK_ROOT:-$HOME/ttsetup/pdk}"
 python3 tt/tt_tool.py --create-user-config --pdk "$PDK"
 python3 tt/tt_tool.py --harden --pdk "$PDK"
 python3 tt/tt_tool.py --create-tt-submission --pdk "$PDK"
-python3 tt/precheck/precheck.py --gds runs/wokwi/final/gds/tt_um_lucasew0_braavos_v02.gds --pdk-root "$PDK_ROOT"
+(cd tt/precheck && python3 precheck.py --gds ../../tt_submission/tt_um_lucasew0_braavos_v02.gds --tech "$PDK")
 
-# 4. Run post-layout gate-level simulation (requires Tiny Tapeout's iverilog 13 build)
-cp runs/wokwi/final/pnl/tt_um_lucasew0_braavos_v02.pnl.v test/gate_level_netlist.v
-make -C test GATES=yes WAVES=0
+# 4. Run post-layout gate-level simulation (requires Tiny Tapeout's iverilog 13 build;
+#    uses the non-power-pinned .nl.v netlist matching ttihp27a gl_test and USE_POWER_PINS=0)
+cp runs/wokwi/final/nl/tt_um_lucasew0_braavos_v02.nl.v test/gate_level_netlist.v
+make -C test GATES=yes WAVES=0 POWERUP_SEED=1
+make -C test GATES=yes WAVES=0 POWERUP_SEED=42
 
 # 5. Summarize the run (<= 25 lines: status, area, 3-corner WNS/TNS, DRV slews, top setup+hold, DRC/LVS/IR)
 python3 /path/to/repo/v02/physical/parse_librelane_summary.py runs/wokwi
@@ -150,12 +155,13 @@ python3 /path/to/repo/v02/physical/parse_librelane_summary.py runs/wokwi
 
 Post-hardening sign-off checklist:
 
-1. Stock `YosysSynthChecks` passes with 0 errors (verified in Run 3).
+1. Stock `YosysSynthChecks` passes with 0 errors (verified in Runs 3 and 4).
 2. `ExtendPowerStripes` groups all 4 SRAMs into 2 X-corridors with 0 alignment warnings and
-   `irdrop.rpt` confirms 0 `PSM-0043`/`PSM-0069` errors (verified in Runs 2 and 3).
+   `irdrop.rpt` confirms 0 `PSM-0043`/`PSM-0069` errors (verified in Runs 2, 3, and 4).
 3. 3-corner 60 MHz OpenSTA closes (`setup/hold WNS >= 0.0 ns`) with 0 SRAM pin max-slew
-   violations (`< 0.595 ns`).
+   violations (`< 0.595 ns`) (verified in Run 4: `+0.893 ns` slow setup, `+0.035 ns` fast hold).
 4. Official Tiny Tapeout precheck (KLayout SG13CMOS5L DRC, pin label, zero area, Verilog syntax),
-   LVS, and antenna checks pass cleanly (10/10 verified in Run 3).
-5. Post-layout gate-level simulation (`make -C test GATES=yes WAVES=0` with iverilog 13) passes
-   8/8 against the final routed netlist.
+   LVS, and IHP KLayout antenna deck pass cleanly (10/10 precheck and 0 IHP antenna violations
+   verified in Run 4).
+5. Post-layout gate-level simulation (`make -C test GATES=yes WAVES=0` with iverilog 13 against
+   `.nl.v`) passes 8/8 across `POWERUP_SEED=1` and `POWERUP_SEED=42` (verified in Run 4).

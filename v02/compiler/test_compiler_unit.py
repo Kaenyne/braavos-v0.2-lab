@@ -1929,3 +1929,273 @@ def test_v2_peephole_preserves_disjoint_tx_slot_ops():
     assert any("tx=PULL" in ln for ln in dis), f"TX_PULL clobbered by cross-bundle merge: {dis}"
     assert any("tx=C1" in ln for ln in dis), f"TX_C1 clobbered by cross-bundle merge: {dis}"
 
+
+def test_regression_codex_0013_hard_gap_witness():
+    """Constrained 3-thread wheel witness (t0 max_gap=2, t1 min_share=1/3, t2 max_gap=7) compiles cleanly."""
+    from v02.compiler import synthesize_tdm_wheel, wheel_gap_stats
+
+    expected_w = synthesize_tdm_wheel([0, 1, 2], min_shares={1: 1 / 3}, max_d_max={0: 2, 2: 7})
+    assert expected_w == [0, 1, 0, 1, 0, 2]
+
+    src = """
+    protocol HARD_GAP {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+            c: uio[2] push_pull init=0;
+        }
+        thread t0 [max_gap=2] { loop { drive a=1; drive a=0; } }
+        thread t1 [min_share=1/3] { loop { drive b=1; drive b=0; } }
+        thread t2 [max_gap=7] { loop { drive c=1; drive c=0; } }
+    }
+    """
+    comp = compile_protocol(src)
+    assert comp.wheel == [0, 1, 0, 1, 0, 2]
+    assert wheel_gap_stats(comp.wheel, 0)[1] <= 2
+    assert comp.wheel.count(1) / len(comp.wheel) >= (1 / 3) - 1e-9
+    assert wheel_gap_stats(comp.wheel, 2)[1] <= 7
+
+
+def test_regression_odd_length_max_gap_2_with_at_rate():
+    """solve_tdm_wheel considers odd-L (w > L//2) wheels when max_gap=2 and a peer needs exact odd-period at_rate."""
+    from v02.compiler import wheel_gap_stats
+
+    src = """
+    protocol ODD_L3_AT_RATE {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+        }
+        thread t0 [max_gap=2] { loop { drive a=1; drive a=0; } }
+        thread t1 { loop { at_rate 20 MHz { drive b=1; } at_rate 20 MHz { drive b=0; } } }
+    }
+    """
+    comp = compile_protocol(src)
+    assert comp.wheel == [0, 0, 1]
+    assert wheel_gap_stats(comp.wheel, 0)[1] <= 2
+    assert wheel_gap_stats(comp.wheel, 1)[:2] == (3, 3)
+    assert all(r.status == "PASS" and abs(r.error_ns) < 1e-6 for r in comp.timing_reports)
+
+
+def test_regression_v2_peephole_preserves_balanced_nrzi_branch_steps():
+    """Bug 1: Peephole jump-threading/label-pruning must not unbalance step counts on cycle-timed NRZI branches (P33)."""
+    src = """
+    protocol P33_NRZI_OP_8B_MSB {
+        clock 60 MHz;
+        bitrate 571429 bps;
+        pins {
+            aux: uo[0] push_pull init=0;
+            tx: uio[0] open_drain;
+        }
+        crc crc_tx { width=8; poly=0x31; init=0x0; tap=tx(nrzi_tx); }
+        thread nrzi_tx [mode=tx, bits=8, order=msb, autopull, step_rate=4000003 Hz] {
+            release tx;
+            pull;
+            crc_init;
+            do {
+                shift_out aux crc;
+                delay 1 tick;
+                if pin_low aux {
+                    if pin_low tx { release tx; } else { drive tx=0; }
+                } else {
+                    delay 3 ticks;
+                }
+            } while tsr_has;
+            delay 7 ticks; release tx; halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis = comp.threads[0].disassembly
+    # Nested if-else must keep its explicit trampoline `jmp` so all three bit-cell arms execute in 7 steps
+    jmp_lines = [ln for ln in dis if "jmp " in ln]
+    assert len(jmp_lines) == 2, f"Expected 2 balanced branch jumps (no trampoline collapse): {dis}"
+    assert any("ss=L1_0" in ln and "jmp " not in ln for ln in dis), (
+        f"Inner else drive must not merge with outer jmp and shorten arm to 6 steps: {dis}"
+    )
+
+
+def test_regression_v2_counter_delay_set_x_not_folded_into_shift_out():
+    """Bug 2: Synthetic `delay N ticks` `set_x` setup step must never fold into preceding `shift_out` or `drive_se0` (P52)."""
+    src = """
+    protocol P52_DIFF_PU_5B_LSB {
+        clock 60 MHz;
+        bitrate 666667 bps;
+        pins {
+            aux:  uo[0] push_pull init=0;
+            sync: uo[1] push_pull init=0;
+            tdp:  uio[0] push_pull init=hiz;
+            tdn:  uio[1] push_pull init=hiz;
+        }
+        crc crc_tx { width=5; poly=0x5; init=0x1F; tap=tx(diff_ser); }
+        thread diff_ser [mode=tx, bits=5, order=lsb, autopull, step_rate=4000002 Hz] {
+            pull;
+            crc_init;
+            drive sync=1;
+            do {
+                shift_out aux crc;
+                delay 4 ticks;
+            } while tsr_has;
+            drive sync=0;
+            halt;
+        }
+        thread diff_drv [mode=tx, bits=5, order=lsb, step_rate=4000002 Hz] {
+            wait_high sync;
+            enable_oe tdp, tdn;
+            repeat 10 {
+                if pin_high aux { drive_diff 1 tdp, tdn; } else { drive_diff 0 tdp, tdn; }
+                delay 3 ticks;
+            }
+            drive_se0 tdp, tdn;
+            delay 6 ticks;
+            idle_diff tdp, tdn;
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    dis0 = comp.threads[0].disassembly
+    dis1 = comp.threads[1].disassembly
+    assert not any("tx=TSR" in ln and "set_x" in ln for ln in dis0), (
+        f"delay 4 ticks set_x folded into shift_out (collapsed 6 steps -> 5 steps): {dis0}"
+    )
+    assert any("set_x 2" in ln and "tx=" not in ln for ln in dis0), f"missing standalone set_x 2: {dis0}"
+    assert not any("tx=SE0" in ln and "set_x" in ln for ln in dis1), (
+        f"delay 6 ticks set_x folded into drive_se0: {dis1}"
+    )
+
+
+def test_regression_v2_pwm_open_drain_div0_tail_delay_branch_merge():
+    """Bug 4: Open-drain PWM `delay 9 slots` inside `div=0` `at_rate` merges trailing 1-slot NOP into `jflag` (seed 303 P16)."""
+    src = """
+    protocol P16_PWM_OP_16B_MSB {
+        clock 60 MHz;
+        bitrate 483871 bps;
+        pins { din: uio[0] open_drain; }
+        crc crc_tx { width=5; poly=0x9; init=0x1F; tap=tx(pwm_tx); }
+        thread pwm_tx [mode=tx, bits=16, order=msb, autopull] {
+            release din;
+            pull;
+            crc_init;
+            do {
+                at_rate 2066.6677 ns {
+                    pulse din=0 for 666.6667 ns;
+                    shift_out din crc for 733.3333 ns;
+                    release din;
+                    delay 600.0000 ns;
+                }
+            } while tsr_has;
+            release din; halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    assert comp.wheel == [0, 1, 2, 3]
+    assert len(comp.timing_reports) == 1
+    assert comp.timing_reports[0].status == "PASS"
+    assert comp.timing_reports[0].achieved_cycles == 124
+
+
+def test_regression_v2_uniform_wheel_preferred_over_asymmetric_l6_and_jittered_l8():
+    """Bug 3: solve_tdm_wheel prefers canonical uniform [0,1,2,3] over asymmetric L=6 or jittered L=8 when timing is met."""
+    # Pattern A: 4-thread PAIR04/PAIR05 with div=0 Manchester RX + diff/NRZI TX
+    src_pair = """
+    protocol PAIR05_UNIFORM_PREF {
+        clock 60 MHz;
+        pins {
+            a_tdp: uio[0] push_pull init=hiz;
+            a_tdn: uio[1] push_pull init=hiz;
+            a_rdp: uio[2] input;
+            a_rdn: uio[3] input;
+            b_io:  uio[4] push_pull init=hiz;
+            b_done: uo[2] push_pull init=0;
+        }
+        thread a_diff_tx [mode=tx, bits=12, order=msb, autopull] {
+            pull;
+            do {
+                at_rate 1905000 bps {
+                    enable_oe a_tdp, a_tdn;
+                    shift_out_manchester a_tdp, a_tdn;
+                }
+            } while tsr_has;
+            idle_diff a_tdp, a_tdn;
+            halt;
+        }
+        thread a_diff_rx [mode=rx, bits=12, order=msb, autopush] {
+            wait_diff_active a_rdp, a_rdn;
+            loop {
+                at_rate 1905000 bps {
+                    shift_in_diff a_rdp, a_rdn;
+                    if eof { halt; }
+                }
+            }
+        }
+        thread b_manch_tx [mode=tx, bits=16, order=lsb, autopull] {
+            enable_oe b_io; pull;
+            do {
+                at_rate 2500000 bps {
+                    shift_out b_io peek;
+                    shift_out b_io inv;
+                }
+            } while tsr_has;
+            tristate b_io; drive b_done=1; halt;
+        }
+        thread b_manch_rx [mode=rx, bits=16, order=lsb, autopush, div=0] {
+            wait_high b_done;
+            repeat 2 {
+                wait_low b_io;
+                delay 383.33 ns;
+                repeat 16 {
+                    at_rate 400.0010 ns {
+                        shift_in b_io inv;
+                    }
+                }
+                wait_high b_io;
+            }
+            halt;
+        }
+    }
+    """
+    comp_pair = compile_protocol(src_pair)
+    assert comp_pair.wheel == [0, 1, 2, 3], f"Expected uniform [0,1,2,3], got {comp_pair.wheel}"
+
+    # Pattern B: 3-thread TUP2_30-style with step_rate=2MHz + open-drain sync at 855 kbps
+    src_tup = """
+    protocol TUP_UNIFORM_PREF {
+        clock 60 MHz;
+        pins {
+            aux:  uo[0] push_pull init=0;
+            sync: uo[1] push_pull init=0;
+            tdp:  uio[0] push_pull init=hiz;
+            tdn:  uio[1] push_pull init=hiz;
+            sda:  uio[4] open_drain;
+            scl:  uio[5] open_drain;
+        }
+        thread diff_ser [mode=tx, bits=8, order=msb, autopull, step_rate=1999998 Hz] {
+            pull; drive sync=1;
+            do { shift_out aux; delay 4 ticks; } while tsr_has;
+            drive sync=0; halt;
+        }
+        thread diff_drv [mode=tx, bits=8, order=msb, step_rate=1999998 Hz] {
+            wait_high sync; enable_oe tdp, tdn;
+            repeat 8 {
+                if pin_high aux { drive_diff 1 tdp, tdn; } else { drive_diff 0 tdp, tdn; }
+                delay 3 ticks;
+            }
+            idle_diff tdp, tdn; halt;
+        }
+        thread sync_od [mode=txrx, tx_bits=8, rx_bits=1, order=msb] {
+            pull;
+            repeat 8 {
+                at_rate 855000 bps {
+                    drive scl=0; shift_out sda; release scl; wait_high scl; drive scl=0;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    comp_tup = compile_protocol(src_tup)
+    assert comp_tup.wheel == [0, 1, 2, 3], f"Expected uniform [0,1,2,3], got {comp_tup.wheel}"

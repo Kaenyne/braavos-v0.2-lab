@@ -58,6 +58,7 @@ class VliwBundle:
     ops: List[MicroOp] = field(default_factory=list)
     duration: Optional[Quantity] = None          # Pending duration to expand in Pass 4
     is_pure_delay: bool = False                  # True if bundle came from `delay <dur>`
+    no_fold_prev: bool = False                   # True if bundle is a counted delay/pulse step that must not fold into prev
     rate_regions: Tuple[int, ...] = ()           # Active enclosing `at_rate` region IDs
     in_rpt_body: bool = False                    # True if bundle belongs to a hardware FLOW_RPT body
     loc: Optional[SourceLoc] = None
@@ -1000,7 +1001,7 @@ def solve_tdm_wheel(
                 max_len=8,
             )
         allow_turbo_multi = any(s > 0.5 + 1e-9 for s in explicit_shares.values()) or any(
-            g == 1 for g in explicit_max_gap.values()
+            g <= 2 for g in explicit_max_gap.values()
         )
         candidates = _generate_synthesized_wheel_candidates(
             active_tids,
@@ -1015,10 +1016,11 @@ def solve_tdm_wheel(
     for tid, tir in pir.threads.items():
         t_reqs[tid] = _collect_rate_and_duration_constraints(tir, clock_hz, proto_bitrate)
 
-    best: Optional[Tuple[Tuple[int, float, int], WheelSolution]] = None
+    best: Optional[Tuple[Tuple[int, int, int, float, int], WheelSolution]] = None
 
     for wheel, pref_pen in candidates:
         periods: Dict[int, int] = {}
+        avg_periods: Dict[int, float] = {}
         d_mins: Dict[int, int] = {}
         d_maxs: Dict[int, int] = {}
         wheel_gaps: Dict[int, List[int]] = {}
@@ -1039,6 +1041,7 @@ def solve_tdm_wheel(
             d_mins[tid] = d_min
             d_maxs[tid] = d_max
             wheel_gaps[tid] = gaps
+            avg_periods[tid] = float(d_min) if d_min == d_max else (len(wheel) / float(len(gaps)))
             periods[tid] = d_min if d_min == d_max else max(1, len(wheel) // len(gaps))
         if not valid_wheel:
             continue
@@ -1046,6 +1049,7 @@ def solve_tdm_wheel(
         divs: Dict[int, int] = {}
         step_clks: Dict[int, int] = {}
         infeasible = 0
+        step_infeasible = 0
         total_err_ns = 0.0
 
         # Check explicit min_share / max_gap against wheel_override too (raises TimingError via Pass 4 or here)
@@ -1072,12 +1076,13 @@ def solve_tdm_wheel(
         for tid in active_tids:
             tir = pir.threads[tid]
             d = periods[tid]
+            d_avg = avg_periods[tid]
             d_min = d_mins[tid]
             if tir.decl.div is not None:
                 divs[tid] = tir.decl.div
             elif tir.decl.step_rate is not None:
                 target_step = clock_hz / tir.decl.step_rate.to_hz()
-                divs[tid] = max(0, int(round(target_step / d)) - 1)
+                divs[tid] = max(0, int(round(target_step / d_avg)) - 1)
             elif tir.decl.oversample is not None:
                 os_hz = _thread_oversample_target_hz(tir, proto_bitrate)
                 if os_hz is not None:
@@ -1097,6 +1102,7 @@ def solve_tdm_wheel(
         for tid in active_tids:
             tir = pir.threads[tid]
             d = periods[tid]
+            d_avg = avg_periods[tid]
             d_min = d_mins[tid]
             d_max = d_maxs[tid]
             gaps = wheel_gaps[tid]
@@ -1127,14 +1133,22 @@ def solve_tdm_wheel(
                     divs[tid] = 0
 
             sc = d * (divs[tid] + 1)
-            step_clks[tid] = sc
+            eff_sc = d_avg * (divs[tid] + 1)
+            step_clks[tid] = int(round(eff_sc)) if d_min != d_max else sc
 
-            # Score explicit step_rate accuracy (ensures 20 MHz step_rate prefers d=3 over d=4)
+            # Score explicit step_rate accuracy (ensures 20 MHz step_rate prefers d=3 over d=4,
+            # while never preferring jittered/bubble wheels over uniform wheels for divider rounding).
             if tir.decl.step_rate is not None:
                 target_step = clock_hz / tir.decl.step_rate.to_hz()
-                if sc > target_step * 1.05 + 1e-6:
+                if d_avg > target_step * 1.05 + 1e-6:
+                    # Hard ceiling: even div=0 on this wheel cannot achieve requested step_rate
                     infeasible += 1
-                total_err_ns += abs(sc - target_step) * (1e9 / clock_hz)
+                elif eff_sc > target_step * 1.05 + 1e-6:
+                    step_infeasible += 1
+                if d_max > d_min and (divs[tid] + 1) % len(gaps) != 0:
+                    # Non-constant per-step cycle duration on a jittered wheel
+                    step_infeasible += 1
+                total_err_ns += abs(eff_sc - target_step) * (1e9 / clock_hz)
 
             # Score timing accuracy & feasibility on this wheel (including d_min flush and d_max edge bound)
             for target_clks, min_b, has_sub_dur, has_br in rate_reqs:
@@ -1156,10 +1170,10 @@ def solve_tdm_wheel(
                 elif tir.decl.oversample is not None:
                     M = tir.decl.oversample
                     os_branch_extra = (M - 2) * d if (d_min < 3 and divs[tid] > 0 and M >= 4) else 0
-                    actual_bit_clks = sc * M + os_branch_extra
+                    actual_bit_clks = eff_sc * M + os_branch_extra
                     err_clks = abs(actual_bit_clks - target_clks)
                     if (
-                        min_b * sc > actual_bit_clks + 1e-6
+                        min_b * eff_sc > actual_bit_clks + 1e-6
                         or (divs[tid] == 0 and actual_bit_clks > target_clks + 1e-6)
                         or (actual_bit_clks > target_clks * 1.02 + 1e-6)
                     ):
@@ -1174,33 +1188,53 @@ def solve_tdm_wheel(
                     else:
                         branch_pen_slots = 0
                     est_slots = min_b * (divs[tid] + 1) + branch_pen_slots
-                    actual_clks = est_slots * d
-                    worst_span = max(actual_clks, _worst_slots_cycles_local(gaps, est_slots))
+                    actual_clks = est_slots * d_avg
+                    worst_span = max(actual_clks, float(_worst_slots_cycles_local(gaps, est_slots)))
                     # Allow small baud rounding (<= 2%) on div>0, reject hard budget overshoot
                     if (divs[tid] == 0 and worst_span > target_clks + 1e-6) or (
                         worst_span > target_clks * 1.02 + 1e-6
                     ):
                         infeasible += 1
-                    err_clks = abs(worst_span - target_clks)
+                    if divs[tid] == 0 and worst_span <= target_clks + 1e-6:
+                        # Pass 3/4 automatically pads div==0 at_rate regions using hardware `dly`
+                        # to the largest feasible slot multiple <= target_clks; score post-pad accuracy
+                        # instead of unpadded `min_b * d` (which falsely rewarded larger `d`!).
+                        if d_min == d_max:
+                            padded_clks = max(worst_span, math.floor(target_clks / d + 1e-9) * d)
+                        else:
+                            k_pad = est_slots
+                            while _worst_slots_cycles_local(gaps, k_pad + 1) <= target_clks + 1e-6:
+                                k_pad += 1
+                            padded_clks = float(_worst_slots_cycles_local(gaps, k_pad))
+                        err_clks = abs(padded_clks - target_clks)
+                    else:
+                        err_clks = abs(worst_span - target_clks)
                     total_err_ns += err_clks * (1e9 / clock_hz)
 
             for dur_ns in exp_durs:
                 dur_clks = dur_ns * clock_hz / 1e9
-                slot_q = d if divs[tid] == 0 else sc
+                slot_q = d_avg if divs[tid] == 0 else eff_sc
                 q_clks = max(slot_q, round(dur_clks / slot_q) * slot_q)
                 total_err_ns += abs(q_clks - dur_clks) * (1e9 / clock_hz)
 
-        # Rank: feasibility first, then wheel tier (0=zero-bubble uniform, 1=d_min>=2 asymmetric,
-        # 2=d_min==1 turbo), then timing error (quantized to 1e-6 ns), then preference penalty.
+        # Rank: hard feasibility first, then wheel tier:
+        #   0 = canonical symmetric zero-bubble uniform (all active threads equal d_min==d_max>=3, e.g. [0,1,2,3]/[0,1,2])
+        #   1 = asymmetric zero-bubble zero-jitter (d_min>=3, jitter=0, e.g. [0,2,3,1,2,3])
+        #   2 = fast/asymmetric d_min>=2
+        #   3 = turbo d_min==1
+        # then soft step_rate quantization overshoot, timing error (quantized to 1e-6 ns), and preference penalty.
         min_dm_all = min(d_mins.values())
         max_jit_all = max(d_maxs[t] - d_mins[t] for t in active_tids)
-        if min_dm_all >= 3 and max_jit_all == 0:
+        all_equal_spacing = len(set(d_maxs.values())) == 1
+        if min_dm_all >= 3 and max_jit_all == 0 and all_equal_spacing and len(wheel) <= 4:
             wheel_tier = 0
-        elif min_dm_all >= 2:
+        elif min_dm_all >= 3 and max_jit_all == 0:
             wheel_tier = 1
-        else:
+        elif min_dm_all >= 2:
             wheel_tier = 2
-        key = (infeasible, wheel_tier, round(total_err_ns, 6), pref_pen)
+        else:
+            wheel_tier = 3
+        key = (infeasible, wheel_tier, step_infeasible, round(total_err_ns, 6), pref_pen)
         rationale = (
             f"wheel={wheel} selected (infeasible={infeasible}, "
             f"total_timing_err={total_err_ns:.2f} ns, divs={divs}, "
@@ -1270,10 +1304,23 @@ def _make_counter_delay(
     jnz_op = "FLOW_JNZ_X" if reg == "X" else "FLOW_JNZ_Y"
     items: List[ScheduledItem] = []
 
+    pure_dly = (hold_tx == "TX_NOP" and hold_ss == "SS_NONE")
     rem = total_steps
     while rem > 0:
         if rem == 1:
-            items.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=dly_per_iter, loc=loc)))
+            items.append(
+                ScheduledItem(
+                    "bundle",
+                    bundle=VliwBundle(
+                        tx=hold_tx,
+                        ss=hold_ss,
+                        dly=dly_per_iter,
+                        is_pure_delay=pure_dly,
+                        no_fold_prev=True,
+                        loc=loc,
+                    ),
+                )
+            )
             rem = 0
         else:
             chunk = min(rem, 1025)  # imm 0..1023 -> 2..1025 steps!
@@ -1281,14 +1328,32 @@ def _make_counter_delay(
             items.append(
                 ScheduledItem(
                     "bundle",
-                    bundle=VliwBundle(tx=hold_tx, ss=hold_ss, flow=set_op, imm=chunk - 2, dly=dly_per_iter, loc=loc),
+                    bundle=VliwBundle(
+                        tx=hold_tx,
+                        ss=hold_ss,
+                        flow=set_op,
+                        imm=chunk - 2,
+                        dly=dly_per_iter,
+                        is_pure_delay=pure_dly,
+                        no_fold_prev=True,
+                        loc=loc,
+                    ),
                 )
             )
             items.append(ScheduledItem("label", label=lbl))
             items.append(
                 ScheduledItem(
                     "bundle",
-                    bundle=VliwBundle(tx=hold_tx, ss=hold_ss, flow=jnz_op, imm=lbl, dly=dly_per_iter, loc=loc),
+                    bundle=VliwBundle(
+                        tx=hold_tx,
+                        ss=hold_ss,
+                        flow=jnz_op,
+                        imm=lbl,
+                        dly=dly_per_iter,
+                        is_pure_delay=pure_dly,
+                        no_fold_prev=True,
+                        loc=loc,
+                    ),
                 )
             )
             rem -= chunk
@@ -1560,7 +1625,15 @@ def _has_merge_hazard(prev_b: VliwBundle, next_b: VliwBundle) -> bool:
     return False
 
 
-def _can_merge_trailing_branch(prev_b: VliwBundle, branch_b: VliwBundle) -> bool:
+_LOOP_TAIL_BRANCH_FLOWS = frozenset({"FLOW_JFLAG", "FLOW_JMP", "FLOW_JNZ_X", "FLOW_JNZ_Y", "FLOW_HALT"})
+
+
+def _can_merge_trailing_branch(
+    prev_b: VliwBundle,
+    branch_b: VliwBundle,
+    *,
+    allow_delay_tail_branch: bool = False,
+) -> bool:
     """Check if a `FLOW_NEXT` bundle (`dly=0`) can pack safely with an adjacent pure-FLOW bundle."""
     if prev_b.in_rpt_body or branch_b.in_rpt_body:
         return False
@@ -1568,8 +1641,22 @@ def _can_merge_trailing_branch(prev_b: VliwBundle, branch_b: VliwBundle) -> bool
         return False
     if prev_b.flow != "FLOW_NEXT":
         return False
-    if prev_b.is_pure_delay:
+    if branch_b.no_fold_prev or branch_b.is_pure_delay:
         return False
+    if prev_b.is_pure_delay:
+        # Never fold a delay step into pin-sensing / counter-setup ops (`jpin`, `set_x`, etc.).
+        # Inside a `div == 0` `at_rate` region, a trailing 1-slot pure NOP remainder (`dly=0`)
+        # holds the bus identically while executing a pure loop-closing branch (`jflag`/`jmp`/`jnz`/`halt`).
+        is_pure_nop = (
+            prev_b.tx == "TX_NOP"
+            and prev_b.rx == "RX_NOP"
+            and prev_b.oe == "OE_KEEP"
+            and prev_b.ss == "SS_NONE"
+            and prev_b.crc == "CRC_NONE"
+            and not prev_b.ops
+        )
+        if not (allow_delay_tail_branch and is_pure_nop and branch_b.flow in _LOOP_TAIL_BRANCH_FLOWS):
+            return False
     if not _is_pure_trailing_branch(branch_b):
         return False
     if _has_merge_hazard(prev_b, branch_b):
@@ -1583,7 +1670,7 @@ def _can_merge_disjoint_bundles(prev_b: VliwBundle, next_b: VliwBundle) -> bool:
         return False
     if prev_b.dly != 0 or next_b.dly != 0:
         return False
-    if prev_b.is_pure_delay or next_b.is_pure_delay:
+    if prev_b.is_pure_delay or next_b.is_pure_delay or prev_b.no_fold_prev or next_b.no_fold_prev:
         return False
     if prev_b.flow != "FLOW_NEXT" or next_b.is_wait() or next_b.flow == "FLOW_RPT":
         return False
@@ -1665,7 +1752,11 @@ def _peephole_merge_adjacent(
             if not inside_rpt and i + 1 < n:
                 nxt = items[i + 1]
                 if nxt.kind == "bundle" and nxt.bundle is not None and not nxt.bundle.in_rpt_body:
-                    if _can_merge_trailing_branch(cur.bundle, nxt.bundle):
+                    if _can_merge_trailing_branch(
+                        cur.bundle,
+                        nxt.bundle,
+                        allow_delay_tail_branch=(div == 0 and rate_depth > 0),
+                    ):
                         _merge_bundles_inplace(cur.bundle, nxt.bundle)
                         out.append(cur)
                         i += 2
@@ -1708,13 +1799,14 @@ def _peephole_optimize_items(
     trap_label: Optional[str],
     div: int,
     wheel_d: int,
+    preserve_cycle_timing: bool = False,
 ) -> List[ScheduledItem]:
     """4-stage cross-bundle peephole optimizer preserving exact cycle & semantic behavior.
 
-    1. Jump-to-jump threading (outside `at_rate` and `FLOW_RPT` bodies)
-    2. Unreferenced internal label pruning (preserves start and trap labels)
-    3. Unreachable dead-code elimination after unconditional `FLOW_JMP` / `FLOW_HALT`
-    4. Cross-bundle multi-slot VLIW merging (outside `FLOW_RPT` and `at_rate` regions)
+    1. Jump-to-jump threading (outside `at_rate`, `FLOW_RPT`, and cycle-timed threads)
+    2. Unreferenced internal label pruning (preserves start, trap, and cycle-timed block labels)
+    3. Unreachable dead-code elimination after unconditional `FLOW_JMP` / `FLOW_HALT` (always enabled)
+    4. Cross-bundle multi-slot VLIW merging (outside `FLOW_RPT`, `at_rate`, and cycle-timed threads)
     """
     cur_items = list(items)
     keep_labels: Set[str] = {start_label}
@@ -1724,72 +1816,76 @@ def _peephole_optimize_items(
     for _ in range(3):
         prev_len = len(cur_items)
 
-        # 1. Jump-to-jump threading (outside at_rate regions & FLOW_RPT bodies)
-        rate_depth = 0
-        rpt_rem = 0
-        trampoline: Dict[str, str] = {}
-        for idx, it in enumerate(cur_items):
-            if it.kind == "rate_start":
-                rate_depth += 1
-            elif it.kind == "rate_end":
-                rate_depth = max(0, rate_depth - 1)
-            elif it.kind == "bundle" and it.bundle is not None:
-                if rpt_rem > 0:
-                    rpt_rem -= 1
-                if it.bundle.flow == "FLOW_RPT" and isinstance(it.bundle.imm, int):
-                    rpt_rem = ((it.bundle.imm >> 7) & 0x7) + 1
-            elif it.kind == "label" and it.label is not None and not it.is_trap and rate_depth == 0 and rpt_rem == 0:
-                # Find first bundle after this label without crossing a rate marker
-                j = idx + 1
-                crossed_rate = False
-                while j < len(cur_items) and cur_items[j].kind != "bundle":
-                    if cur_items[j].kind in ("rate_start", "rate_end"):
-                        crossed_rate = True
-                        break
-                    j += 1
-                if not crossed_rate and j < len(cur_items):
-                    b = cur_items[j].bundle
-                    if (
-                        b is not None
-                        and not b.in_rpt_body
-                        and b.flow == "FLOW_JMP"
-                        and isinstance(b.imm, str)
-                        and b.imm != it.label
-                        and _is_pure_trailing_branch(b)
-                    ):
-                        trampoline[it.label] = b.imm
-
-        if trampoline:
-            # Resolve transitive trampoline chains safely (guard against cycles)
-            resolved_tramp: Dict[str, str] = {}
-            for src_lbl, tgt_lbl in trampoline.items():
-                seen_l = {src_lbl}
-                cur_t = tgt_lbl
-                while cur_t in trampoline and trampoline[cur_t] not in seen_l:
-                    seen_l.add(cur_t)
-                    cur_t = trampoline[cur_t]
-                resolved_tramp[src_lbl] = cur_t
-
+        # 1. Jump-to-jump threading (skip on cycle-timed threads so branch-arm step counts never shift)
+        if not preserve_cycle_timing:
             rate_depth = 0
-            for it in cur_items:
+            rpt_rem = 0
+            trampoline: Dict[str, str] = {}
+            for idx, it in enumerate(cur_items):
                 if it.kind == "rate_start":
                     rate_depth += 1
                 elif it.kind == "rate_end":
                     rate_depth = max(0, rate_depth - 1)
-                elif it.kind == "bundle" and it.bundle is not None and rate_depth == 0:
-                    if isinstance(it.bundle.imm, str) and it.bundle.imm in resolved_tramp:
-                        it.bundle.imm = resolved_tramp[it.bundle.imm]
+                elif it.kind == "bundle" and it.bundle is not None:
+                    if rpt_rem > 0:
+                        rpt_rem -= 1
+                    if it.bundle.flow == "FLOW_RPT" and isinstance(it.bundle.imm, int):
+                        rpt_rem = ((it.bundle.imm >> 7) & 0x7) + 1
+                elif it.kind == "label" and it.label is not None and not it.is_trap and rate_depth == 0 and rpt_rem == 0:
+                    # Find first bundle after this label without crossing a rate marker
+                    j = idx + 1
+                    crossed_rate = False
+                    while j < len(cur_items) and cur_items[j].kind != "bundle":
+                        if cur_items[j].kind in ("rate_start", "rate_end"):
+                            crossed_rate = True
+                            break
+                        j += 1
+                    if not crossed_rate and j < len(cur_items):
+                        b = cur_items[j].bundle
+                        if (
+                            b is not None
+                            and not b.in_rpt_body
+                            and b.flow == "FLOW_JMP"
+                            and isinstance(b.imm, str)
+                            and b.imm != it.label
+                            and _is_pure_trailing_branch(b)
+                        ):
+                            trampoline[it.label] = b.imm
 
-        # 2. Prune unreferenced internal labels
-        refs: Set[str] = set(keep_labels)
-        for it in cur_items:
-            if it.kind == "bundle" and it.bundle is not None and isinstance(it.bundle.imm, str):
-                refs.add(it.bundle.imm)
-        pruned: List[ScheduledItem] = []
-        for it in cur_items:
-            if it.kind == "label" and it.label is not None and not it.is_trap and it.label not in refs:
-                continue
-            pruned.append(it)
+            if trampoline:
+                # Resolve transitive trampoline chains safely (guard against cycles)
+                resolved_tramp: Dict[str, str] = {}
+                for src_lbl, tgt_lbl in trampoline.items():
+                    seen_l = {src_lbl}
+                    cur_t = tgt_lbl
+                    while cur_t in trampoline and trampoline[cur_t] not in seen_l:
+                        seen_l.add(cur_t)
+                        cur_t = trampoline[cur_t]
+                    resolved_tramp[src_lbl] = cur_t
+
+                rate_depth = 0
+                for it in cur_items:
+                    if it.kind == "rate_start":
+                        rate_depth += 1
+                    elif it.kind == "rate_end":
+                        rate_depth = max(0, rate_depth - 1)
+                    elif it.kind == "bundle" and it.bundle is not None and rate_depth == 0:
+                        if isinstance(it.bundle.imm, str) and it.bundle.imm in resolved_tramp:
+                            it.bundle.imm = resolved_tramp[it.bundle.imm]
+
+        # 2. Prune unreferenced internal labels (skip on cycle-timed threads to preserve block boundaries)
+        if not preserve_cycle_timing:
+            refs: Set[str] = set(keep_labels)
+            for it in cur_items:
+                if it.kind == "bundle" and it.bundle is not None and isinstance(it.bundle.imm, str):
+                    refs.add(it.bundle.imm)
+            pruned: List[ScheduledItem] = []
+            for it in cur_items:
+                if it.kind == "label" and it.label is not None and not it.is_trap and it.label not in refs:
+                    continue
+                pruned.append(it)
+        else:
+            pruned = list(cur_items)
 
         # 3. Eliminate unreachable dead bundles after unconditional FLOW_JMP / FLOW_HALT
         dce_out: List[ScheduledItem] = []
@@ -1815,8 +1911,13 @@ def _peephole_optimize_items(
             else:
                 dce_out.append(it)
 
-        # 4. Expanded cross-bundle adjacent VLIW merge
-        cur_items = _peephole_merge_adjacent(dce_out, div=div, wheel_d=wheel_d, allow_cross_slot=True)
+        # 4. Expanded cross-bundle adjacent VLIW merge (cross-slot disabled on cycle-timed threads)
+        cur_items = _peephole_merge_adjacent(
+            dce_out,
+            div=div,
+            wheel_d=wheel_d,
+            allow_cross_slot=(not preserve_cycle_timing),
+        )
         if len(cur_items) == prev_len:
             break
 
@@ -2146,12 +2247,20 @@ def schedule_thread(
     init_live_regs = set(tir.user_counter_regs)
     raw_items = _schedule_nodes(tir.nodes, live_regs=init_live_regs, in_rpt_ancestor=False)
     before_cnt = _items_bundle_count(raw_items)
+    has_delay_bundle = any(
+        it.kind == "bundle"
+        and it.bundle is not None
+        and (it.bundle.is_pure_delay or it.bundle.no_fold_prev)
+        for it in raw_items
+    )
+    preserve_cycle_timing = (tir.decl.step_rate is not None) or has_delay_bundle
     merged_items = _peephole_optimize_items(
         raw_items,
         start_label=f"__t{tid}_start",
         trap_label=tir.trap_label,
         div=div,
         wheel_d=wheel_d,
+        preserve_cycle_timing=preserve_cycle_timing,
     )
     after_cnt = _items_bundle_count(merged_items)
 

@@ -388,7 +388,7 @@
   <text x="721" y="292" class="legend" font-weight="600">Summary</text>
   <text x="721" y="308" class="legend">Compiled: 300/300</text>
   <text x="721" y="323" class="legend">Interior RTL: 300/300</text>
-  <text x="721" y="338" class="legend">Probes rej: 10/10</text>
+  <text x="721" y="338" class="legend">Probes rej: 9/10</text>
   <text x="721" y="353" class="legend">Conc. pairs: 25/25</text>
-  <text x="721" y="368" class="legend">Frontier acc: 100.0%</text>
+  <text x="721" y="368" class="legend">Frontier acc: 99.7%</text>
 </svg>

@@ -103,7 +103,7 @@ hft_real:
 	$(MAKE) COCOTB_TEST_MODULES=test_v02_hft_real_protos
 
 interop:
-	$(MAKE) -f Makefile.interop WAVES=$(WAVES)
+	env -u SIM_BUILD -u COCOTB_RESULTS_FILE -u RESULTS_XML $(MAKE) -f Makefile.interop WAVES=$(WAVES)
 
 gl_randinit:
 	PYTHONPATH="$(REPO_ROOT)/v02/verif:$(REPO_ROOT)/v02/sw:$(REPO_ROOT)/v02/spec:$$PYTHONPATH" \

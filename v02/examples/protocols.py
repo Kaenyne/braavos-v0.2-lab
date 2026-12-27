@@ -400,46 +400,64 @@ def build_i2c_controller(div=9, sda_pin=0, scl_pin=1):
 def _build_i2c_be_addr_matcher(tid=1, target_addr=0x50):
     """Byte-Engine on-chip 7-bit I2C address matcher & transaction data forwarder.
 
-    Wakes on Target thread RX FIFO autopush (address byte), evaluates
-    `(addr >> 1) == target_addr` on-chip well before the 8th SCL falling edge:
-      - Match    -> writes TCAM_CTRL = 0x000B (state=1, arms 1-cycle TCAM ACK!),
-                    forwards matched address & all subsequent data bytes to MB_DATA,
-                    and returns to wait_addr on STOP trap IRQ.
-      - Mismatch -> leaves TCAM state=0 (disarmed -> NACK!) and waits for STOP
-                    before returning cleanly to wait_addr (no firmware reload!).
+    Wakes on Target thread RX FIFO autopush (address/data byte) OR 60 MHz hardware
+    bus-event trap IRQ (Pin-CLC0 STOP or Pin-CLC1 START / Repeated-START Sr):
+      - START / Sr / STOP trap IRQ -> clears T_CTRL IRQ (W1C), drains any stale
+        RX FIFO word, and returns cleanly to `wait_addr` (zero firmware reload!).
+      - Address match (`(addr >> 1) == target_addr`) -> writes TCAM_CTRL = 0x000B
+        (state=1, arms 1-cycle TCAM ACK!), forwards matched address & all subsequent
+        data bytes to MB_DATA until next Sr or STOP trap.
+      - Address mismatch -> leaves TCAM state=0 (disarmed -> NACK!) and discards
+        any subsequent ignored bytes until next Sr or STOP trap.
     """
     words, _ = byte_assemble(
         """
             ldi    r5, TCAM_ARM          ; 0x0B: en=1, set_state=1, state=1 (arm 1-cyc ACK)
             ldi    r6, T_IRQ_CLR         ; 0x41: keep Target running (bit0=1) + W1C irq (bit6=1)
         wait_addr:
-            waitev RX_EVT                ; Wait for 1st byte (7-bit addr + R/W) from Target RX FIFO
+            waitev DATA_STOP_EVT         ; Wait for 1st byte (RX_EVT) OR START/Sr/STOP trap IRQ (0x40)
+            in     r3, T_CTRL
+            mov    r4, r3
+            andi   r4, 0x40              ; Bit 6: Target START/Sr/STOP trap IRQ?
+            bne    got_bus_evt
+            andi   r3, 0x10              ; Bit 4: Target RX FIFO empty? (guard spurious wake)
+            bne    wait_addr
             in     r1, T_RXDATA          ; Pop received address byte
             mov    r2, r1
             shri   r2, 1                 ; r2 = 7-bit address (addr >> 1)
             cmpi   r2, TARGET_ADDR       ; On-chip 7-bit address comparison
-            bne    nack_wait_stop        ; Mismatch -> leave TCAM disarmed (NACK) & wait for STOP
+            bne    nack_wait_evt         ; Mismatch -> leave TCAM disarmed (NACK) until Sr or STOP
             out    r5, TCAM_CTRL         ; MATCH -> arm TCAM state=1 before 8th SCL fall!
             out    r1, MB_DATA           ; Forward matched address byte to Host mailbox
-        data_or_stop:
-            waitev DATA_STOP_EVT         ; Wait for data byte (RX_EVT) OR STOP trap IRQ (0x40)
+        data_or_evt:
+            waitev DATA_STOP_EVT         ; Wait for data byte (RX_EVT) OR Sr/STOP trap IRQ (0x40)
             in     r3, T_CTRL
             mov    r4, r3
-            andi   r4, 0x40              ; Bit 6: Target STOP trap IRQ?
-            bne    got_stop
+            andi   r4, 0x40              ; Bit 6: Target Sr/STOP trap IRQ?
+            bne    got_bus_evt
             andi   r3, 0x10              ; Bit 4: Target RX FIFO empty? (guard 1-cyc clc_fire)
-            bne    data_or_stop
+            bne    data_or_evt
             in     r1, T_RXDATA          ; Pop received data byte
             out    r1, MB_DATA           ; Forward data byte to Host mailbox
-            b      data_or_stop
-        nack_wait_stop:
-            waitev 0x40                  ; Wait for Target STOP trap IRQ after NACK abort
+            b      data_or_evt
+        nack_wait_evt:
+            waitev DATA_STOP_EVT         ; Wait for Sr/STOP trap IRQ (discarding ignored bytes)
             in     r3, T_CTRL
-            andi   r3, 0x40
-            beq    nack_wait_stop
-        got_stop:
+            mov    r4, r3
+            andi   r4, 0x40              ; Bit 6: Target Sr/STOP trap IRQ?
+            bne    got_bus_evt
+            andi   r3, 0x10              ; Bit 4: RX FIFO empty?
+            bne    nack_wait_evt
+            in     r1, T_RXDATA          ; Discard ignored byte so RX FIFO never overflows
+            b      nack_wait_evt
+        got_bus_evt:
             out    r6, T_CTRL            ; Clear Target IRQ (W1C) while keeping Target running
-            b      wait_addr             ; Re-arm for next I2C transaction with zero reload!
+        drain_rx:
+            in     r3, T_CTRL
+            andi   r3, 0x10              ; Target RX FIFO empty?
+            bne    wait_addr             ; Cleanly ready for next I2C address byte!
+            in     r1, T_RXDATA          ; Drain any pre-trap stale byte
+            b      drain_rx
         """,
         consts={
             "TCAM_ARM": 0x0B,
@@ -457,23 +475,26 @@ def _build_i2c_be_addr_matcher(tid=1, target_addr=0x50):
 
 
 def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
-    """I2C Target with real on-chip 7-bit address matching, 1-cycle TCAM ACK, and 1-cycle Pin-CLC STOP.
+    """I2C Target with real on-chip 7-bit address matching, 1-cycle TCAM ACK, and 1-cycle Pin-CLC START/Sr/STOP.
 
-    - Pin-CLC0 = I2C STOP  (`SCL=1 & prev_SCL=1 & prev_SDA=0 & SDA=1`) -> 1-cycle hardware trap!
-    - Pin-CLC1 = I2C START (`SCL=1 & prev_SCL=1 & prev_SDA=1 & SDA=0`) -> latched bus event!
+    - Pin-CLC0 = I2C STOP     (`SCL=1 & prev_SCL=1 & prev_SDA=0 & SDA=1`) -> 1-cycle hardware trap!
+    - Pin-CLC1 = I2C START/Sr (`SCL=1 & prev_SCL=1 & prev_SDA=1 & SDA=0`) -> 1-cycle hardware trap!
+    - Thread `tid` parks in `idle_wait` ignoring any clocks without a valid `SCL==1` START;
+      `bus_trap` clears `arm_pin` & partial RSR, raises BE IRQ, and dispatches via `SDA`
+      (`SDA==0` -> START/Repeated-START `rx_byte`; `SDA==1` -> STOP `idle_wait`).
     - Byte-Engine checks `(addr >> 1) == target_addr` on-chip after bit 7 is autopushed (~29 clks
       out of 80 clks SCL-high window!):
         * Match    -> writes TCAM state=1 -> Rule 0 pulls SDA LOW (ACK) in 1 cycle (16.7 ns)
                       on the 8th SCL fall, Rule 1 releases on 9th SCL fall (returning to state=1
                       for all subsequent data bytes in this transaction).
         * Mismatch -> leaves TCAM state=0 -> SDA stays released HIGH (NACK!).
-    - Wildcard TCAM Rule 2 matches Pin-CLC0 STOP (`clc_out[0]==1`) -> clears hold and resets
-      TCAM state=0 (disarmed) in 1 clock cycle, ready for the next transaction with zero reload!
+    - Wildcard TCAM Rule 2 (STOP, `clc_out[0]==1`) & Rule 3 (START/Sr, `clc_out[1]==1`) clear
+      hold and reset TCAM state=0 (disarmed) in 1 clock cycle, guaranteeing full NXP UM10204
+      compliance across START, Repeated-START (Sr), and STOP with zero firmware reload!
     """
     prog = assemble("""
-    wait_start:
-        wait PIN_1 0                 ; Confirm SDA == 1 (idle)
-        wait PIN_0 0                 ; Detect START (SDA pulled low while SCL == 1)
+    idle_wait:
+        jmp idle_wait                ; Park safely until 60 MHz Pin-CLC1 (SCL==1 START) traps us
     rx_byte:
         rpt 3, 8                     ; Receive 8 bits MSB-first (autopush=1 on 8th bit!)
         wait PIN_0 1                 ; Wait SCL == 0
@@ -483,15 +504,16 @@ def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
         wait PIN_0 1                 ; Wait 8th SCL fall (TCAM Rule 0 pulls SDA low if matched)
         wait PIN_1 1                 ; Wait 9th (ACK/NACK) clock SCL rise
         tx=L2_0                      ; Disarm arm_pin before 9th SCL fall (Rule 1 releases SDA)
-        jmp rx_byte                  ; Continue receiving data bytes until Pin-CLC0 STOP trap
-    stop_trap:
-        irq tx=L2_0 rx=CLR           ; Notify BE of STOP, clear arm_pin & partial RSR
-        jmp wait_start               ; Return cleanly to idle for next transaction (no reload!)
+        jmp rx_byte                  ; Continue receiving data bytes until CLC0 (STOP) or CLC1 (Sr) trap
+    bus_trap:
+        irq tx=L2_0 rx=CLR           ; Notify BE of STOP/START/Sr, clear arm_pin & partial RSR
+        jpin 0 0 rx_byte             ; SDA == 0 -> START or Repeated-START (Sr): receive new addr byte
+        jmp idle_wait                ; SDA == 1 -> STOP: park in IDLE until next valid START
     """)
 
     t_shift = (7 << 0) | (7 << 4) | (0 << 8) | (1 << 10)        # 8-bit MSB-first RX, autopush=1
-    # Open-drain on lanes 0 & 1; push-pull output on lane 2 (arm_pin, init 0); trap on CLC0 (bit 0)
-    t_lanecfg = (0x1 << 12) | (0x4 << 8) | (0x3 << 4) | 0x3
+    # Open-drain on lanes 0 & 1; push-pull output on lane 2 (arm_pin, init 0); trap on CLC0 (STOP) | CLC1 (START/Sr)
+    t_lanecfg = (0x3 << 12) | (0x4 << 8) | (0x3 << 4) | 0x3
     t_lanein0 = (scl_pin << 8) | sda_pin
 
     t_tgt = ThreadBundle(
@@ -502,7 +524,7 @@ def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
         shift=t_shift,
         lanecfg=t_lanecfg,
         lanein0=t_lanein0,
-        trap_label="stop_trap",
+        trap_label="bus_trap",
     )
 
     # Pin-CLC0: I2C STOP = (SCL=1 & prev_SCL=1 & prev_SDA=0 & SDA=1)
@@ -517,10 +539,10 @@ def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
     )
     clcs = [
         (0, stop_lut, clc_in, 1 | (1 << 1)),   # CLC0: STOP, en=1, sustain=1
-        (1, start_lut, clc_in, 1 | (1 << 1)),  # CLC1: START, en=1, sustain=1
+        (1, start_lut, clc_in, 1 | (1 << 1)),  # CLC1: START/Sr, en=1, sustain=1
     ]
 
-    # Wildcard TCAM Rules for 1-cycle (16.7 ns) dynamic I2C ACK/NACK & STOP disarm
+    # Wildcard TCAM Rules for 1-cycle (16.7 ns) dynamic I2C ACK/NACK & STOP/Sr disarm
     # Key = {clc_out[1:0] (15:14), tcam_state[1:0] (13:12), prev_uio[5:0] (11:6), uio_s2[5:0] (5:0)}
     # State 0 = idle/unmatched (NACK), State 1 = address matched (ACK armed), State 2 = holding ACK low
     r0_val = (1 << 12) | (1 << (6 + scl_pin)) | (0 << scl_pin) | (1 << arm_pin)
@@ -545,9 +567,17 @@ def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
         next_state=0, upd_state=1, cap_ts=0, en=1,
     )
 
+    # Rule 3: 1-cycle START / Repeated-START (Sr) auto-disarm (clc_out[1]==1 -> release hold & reset state=0!)
+    r3_val = 1 << 15
+    r3_mask = 1 << 15
+    r3_act = D.pack_tcam_act(
+        pin=sda_pin, drv_en=0, clr_hold=1,
+        next_state=0, upd_state=1, cap_ts=0, en=1,
+    )
+
     return ProtocolBundle(
         name="I2C_TARGET",
-        description=f"I2C Target (on-chip addr 0x{target_addr:02X} match, 1-cyc TCAM ACK, 1-cyc Pin-CLC STOP)",
+        description=f"I2C Target (on-chip addr 0x{target_addr:02X} match, 1-cyc TCAM ACK, 1-cyc Pin-CLC START/Sr/STOP)",
         wheel=[0, 1, 2, 3],
         threads={tid: t_tgt},
         pinsel=[(arm_pin, 1, tid, 2)],
@@ -556,6 +586,7 @@ def build_i2c_target(tid=1, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
             (0, r0_val, r0_mask, r0_act),
             (1, r1_val, r1_mask, r1_act),
             (2, r2_val, r2_mask, r2_act),
+            (3, r3_val, r3_mask, r3_act),
         ],
         tcam_ctrl=0x0009,  # en=1, set_state=1, state=0 (disarmed until BE matches address!)
         be_words=_build_i2c_be_addr_matcher(tid=tid, target_addr=target_addr),
@@ -589,21 +620,27 @@ def build_i2c_full(div=9, sda_pin=0, scl_pin=1, arm_pin=2, target_addr=0x50):
 #    via Byte-Engine, Arbitration Win + 1-Cycle TCAM Arbitration-Loss Kill, ACK)
 # =============================================================================
 def _build_can_be_crc15_feeder():
-    """8-word Byte-Engine program: wakes on T0 IRQ, reads live HW CRC0 (15b),
-    packs CRC[14:6] and {CRC[5:0], 3'b000} into T0_TXDATA in ~36 cycles (< 1 CAN bit!).
+    """Byte-Engine program: wakes on T0 IRQ (ignoring Pin-CLC0 settle pulses on event bit 6),
+    reads live HW CRC0 (15b), and packs CRC[14:6] and {CRC[5:0], 3'b000} into T0_TXDATA
+    in ~44 cycles (< 1 CAN bit!).
     """
     words, _ = byte_assemble(
         """
-        waitev 0x40                 ; Wait for T0 IRQ after bit 27
-        in     r1, CRC0_VAL_LO      ; r1 = live 15-bit HW CRC-15
-        mov    r2, r1
-        shri   r2, 6                ; r2 = CRC[14:6] (9b)
-        out    r2, T0_TXDATA
-        shli   r1, 3                ; r1 = {CRC[5:0], 3'b000}
-        out    r1, T0_TXDATA
-        halt
+        wait_t0_irq:
+            waitev 0x40             ; Wait for T0 IRQ after bit 27 (shared with clc_fire)
+            in     r3, T0_CTRL
+            andi   r3, 0x40         ; Confirm T0 IRQ bit 6 is actually set (ignore CLC0 fire)
+            beq    wait_t0_irq
+            in     r1, CRC0_VAL_LO  ; r1 = live 15-bit HW CRC-15
+            mov    r2, r1
+            shri   r2, 6            ; r2 = CRC[14:6] (9b)
+            out    r2, T0_TXDATA
+            shli   r1, 3            ; r1 = {CRC[5:0], 3'b000}
+            out    r1, T0_TXDATA
+            halt
         """,
         consts={
+            "T0_CTRL": D.T_CTRL,
             "CRC0_VAL_LO": D.CRC0_BASE + 5,
             "T0_TXDATA": D.T_TXDATA,
         },
@@ -655,12 +692,11 @@ def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
     tx.label("p1_s0_norm")
     tx.jnz_y("p1_s0_emit")
     tx.insn(tx="TSR", crc="TX")
-    tx.irq(host_irq=0, dly=6)
-    tx.insn(tx="L2_0")
-    tx.set_y(15)
-    tx.insn(tx="PULL")
+    tx.irq(host_irq=0, tx="L2_0")
+    tx.set_y(15, dly=7)
+    tx.insn()
     tx.jpin(0, 1, "p1_to_c1_rst")
-    tx.jmp("c0_chk")
+    tx.jmp("c0_chk", tx="PULL")
 
     tx.label("p1_s0_emit")
     tx.insn(tx="TSR", crc="TX", dly=1)
@@ -681,12 +717,11 @@ def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
     tx.label("p1_s1_norm")
     tx.jnz_y("p1_s1_emit")
     tx.insn(tx="TSR", crc="TX")
-    tx.irq(host_irq=0, dly=6)
-    tx.insn(tx="L2_0")
-    tx.set_y(15)
-    tx.insn(tx="PULL")
+    tx.irq(host_irq=0, tx="L2_0")
+    tx.set_y(15, dly=7)
+    tx.insn()
     tx.jpin(0, 0, "p1_to_c0_rst")
-    tx.jmp("c1_chk")
+    tx.jmp("c1_chk", tx="PULL")
 
     tx.label("p1_s1_emit")
     tx.insn(tx="TSR", crc="TX", dly=1)
@@ -700,7 +735,7 @@ def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
 
     # Phase 2: CRC-15 bits (15 bits, stuffed, CRC_NONE)
     tx.label("p1_to_c0_rst")
-    tx.set_x(4)                                                  # Slot 12 -> falls into c0_chk (Slot 13)
+    tx.set_x(4, tx="PULL")                                       # Slot 12 -> falls into c0_chk (Slot 13)
 
     tx.label("c0_chk")
     tx.jnz_x("c0_norm")
@@ -723,7 +758,7 @@ def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
     tx.jmp("c1_chk", dly=1)
 
     tx.label("p1_to_c1_rst")
-    tx.set_x(4)                                                  # Slot 12 -> falls into c1_chk (Slot 13)
+    tx.set_x(4, tx="PULL")                                       # Slot 12 -> falls into c1_chk (Slot 13)
 
     tx.label("c1_chk")
     tx.jnz_x("c1_norm")
@@ -844,11 +879,25 @@ def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
     crc0_cfg = 14 | (0 << 5) | (1 << 6) | (0 << 7) | (0 << 9)    # T0 TX tap
     crc1_cfg = 14 | (0 << 5) | (1 << 6) | (1 << 7) | (1 << 9)    # T1 RX tap
 
-    # Wildcard TCAM Rule 0: 1-Cycle CAN Arbitration-Loss Kill!
-    # Matches state==0 & ARB_WINDOW(uio[2])==1 & prev_CAN_TX==1 & CAN_TX==1 & CAN_RX==0
+    # Pin-CLC0: CAN PROP_SEG Settling Guard (`ARB_WINDOW==1 & CAN_TX==1` sustained >= 4 clks = 66.7 ns).
+    # Suppresses false arbitration-loss kills from 1-to-3 clock TX->RX transceiver / sampling-edge skew
+    # on dominant->recessive transitions while keeping real mid-bit arbitration-loss kills at exact 1 cycle (16.7 ns)!
+    arb_settle_lut = D.make_lut4(lambda tx_bit, arb_bit, _c2, _c3: (tx_bit == 1) and (arb_bit == 1))
+    arb_clc_in = (
+        ((D.CLC_UIO0 + tx_pin) << 0)
+        | ((D.CLC_UIO0 + arb_win_pin) << 4)
+        | (D.CLC_CONST1 << 8)
+        | (D.CLC_CONST1 << 12)
+    )
+    clcs = [
+        (0, arb_settle_lut, arb_clc_in, 1 | (4 << 1)),  # CLC0: en=1, sustain=4 clks (66.7 ns = 6.7% of 1 Mbps bit)
+    ]
+
+    # Wildcard TCAM Rule 0: 1-Cycle CAN Arbitration-Loss Kill (gated by Pin-CLC0 PROP_SEG settling guard)!
+    # Matches clc_out[0]==1 & state==0 & ARB_WINDOW(uio[2])==1 & prev_CAN_TX==1 & CAN_TX==1 & CAN_RX==0
     # Transitions state 0->1 on fire so trap_en is a clean 1-cycle pulse while hold=1 keeps TX killed!
-    r0_val = (0 << 12) | (1 << arb_win_pin) | (1 << (6 + tx_pin)) | (1 << tx_pin) | (0 << rx_pin)
-    r0_mask = (3 << 12) | (1 << arb_win_pin) | (1 << (6 + tx_pin)) | (1 << tx_pin) | (1 << rx_pin)
+    r0_val = (1 << 14) | (0 << 12) | (1 << arb_win_pin) | (1 << (6 + tx_pin)) | (1 << tx_pin) | (0 << rx_pin)
+    r0_mask = (1 << 14) | (3 << 12) | (1 << arb_win_pin) | (1 << (6 + tx_pin)) | (1 << tx_pin) | (1 << rx_pin)
     r0_act = D.pack_tcam_act(
         pin=tx_pin, drv_en=1, out_val=0, oe_val=0, hold=1,
         next_state=1, upd_state=1, trap_en=1, trap_tid=0, cap_ts=1, en=1,
@@ -856,10 +905,11 @@ def build_can20a(tx_pin=0, rx_pin=1, arb_win_pin=2):
 
     return ProtocolBundle(
         name="CAN_20A",
-        description="CAN 2.0A @ 1.00 Mbps: 5-bit stuffing TX+RX, live HW CRC-15, 1-cyc TCAM Arb Kill",
+        description="CAN 2.0A @ 1.00 Mbps: 5-bit stuffing TX+RX, live HW CRC-15, CLC0-guarded 1-cyc TCAM Arb Kill",
         wheel=[0, 1, 2, 3],
         threads={0: t0, 1: t1},
         pinsel=[(tx_pin, 1, 0, 0), (arb_win_pin, 1, 0, 2)],
+        clcs=clcs,
         tcam_rules=[(0, r0_val, r0_mask, r0_act)],
         tcam_ctrl=0x0009,  # global TCAM enable, set_state=1, state=0
         crcs=[

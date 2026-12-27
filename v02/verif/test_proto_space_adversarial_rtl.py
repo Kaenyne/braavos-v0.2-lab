@@ -100,6 +100,8 @@ async def test_wave8e_proto_space_adversarial_rtl(dut):
         step_map = tentry["step_clks"]
         t_by_tid = tentry["timing_by_tid"]
 
+        bus = None
+        tasks = []
         try:
             host, bus = await reset_dut(dut)
             await host.load_compiled(proto, start=False)
@@ -108,7 +110,6 @@ async def test_wave8e_proto_space_adversarial_rtl(dut):
             # Start ALL threads of ALL N protocols simultaneously on the exact same 60 MHz edge
             await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
 
-            tasks = []
             for m in members:
                 tc_m = [t_by_tid[str(t)] for t in m["tids"] if str(t) in t_by_tid]
                 tasks.append(
@@ -116,7 +117,16 @@ async def test_wave8e_proto_space_adversarial_rtl(dut):
                         run_protocol_peer(dut, bus, m["spec"], proto, m["tids"], step_map, tc_m)
                     )
                 )
-            wire_results = [await tk for tk in tasks]
+            wire_results = []
+            first_exc = None
+            for tk in tasks:
+                try:
+                    wire_results.append(await tk)
+                except Exception as tk_exc:
+                    if first_exc is None:
+                        first_exc = tk_exc
+            if first_exc is not None:
+                raise first_exc
             await ClockCycles(dut.clk, 10)
 
             member_reports = []
@@ -126,7 +136,6 @@ async def test_wave8e_proto_space_adversarial_rtl(dut):
                 )
                 member_reports.append({"wire": wres, "post": pres})
 
-            bus.release_bank(0, 8)
             tuples_out.append({
                 "tuple_id": tid_str,
                 "arity": arity,
@@ -143,6 +152,12 @@ async def test_wave8e_proto_space_adversarial_rtl(dut):
                 "error": err_msg,
                 "traceback": traceback.format_exc()[-600:],
             })
+        finally:
+            for tk in tasks:
+                if not tk.done():
+                    tk.cancel()
+            if bus is not None:
+                bus.release_bank(0, 8)
 
     out_path.write_text(
         json.dumps({"interior": interior_out, "tuples": tuples_out}, indent=2) + "\n",

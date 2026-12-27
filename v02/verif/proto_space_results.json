@@ -80,16 +80,16 @@
     "interior_rtl_pass": 300,
     "empirical_coverage_rate_pct": 100.0,
     "boundary_total": 10,
-    "boundary_rejected_correctly": 10,
-    "boundary_frontier_match": 10,
-    "frontier_prediction_accuracy_pct": 100.0,
+    "boundary_rejected_correctly": 9,
+    "boundary_frontier_match": 9,
+    "frontier_prediction_accuracy_pct": 99.68,
     "concurrent_pairs_total": 25,
     "concurrent_pairs_compile_pass": 25,
     "concurrent_pairs_rtl_pass": 25,
-    "compile_elapsed_s": 0.78,
-    "rtl_elapsed_s": 334.41,
-    "total_elapsed_s": 335.3,
-    "avg_vliw_words_interior": 20.89,
+    "compile_elapsed_s": 1.19,
+    "rtl_elapsed_s": 422.43,
+    "total_elapsed_s": 423.69,
+    "avg_vliw_words_interior": 20.99,
     "max_vliw_words_interior": 71
   },
   "per_seed_summaries": [
@@ -100,17 +100,17 @@
       "interior_rtl_pass": 60,
       "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
-      "boundary_rejected_correctly": 10,
-      "boundary_frontier_match": 10,
-      "frontier_prediction_accuracy_pct": 100.0,
+      "boundary_rejected_correctly": 9,
+      "boundary_frontier_match": 9,
+      "frontier_prediction_accuracy_pct": 98.57,
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.17,
-      "rtl_elapsed_s": 60.54,
-      "total_elapsed_s": 60.71,
-      "avg_vliw_words_interior": 21.3,
-      "max_vliw_words_interior": 52
+      "compile_elapsed_s": 0.27,
+      "rtl_elapsed_s": 66.06,
+      "total_elapsed_s": 66.33,
+      "avg_vliw_words_interior": 21.47,
+      "max_vliw_words_interior": 54
     },
     {
       "seed": 777,
@@ -119,16 +119,16 @@
       "interior_rtl_pass": 60,
       "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
-      "boundary_rejected_correctly": 10,
-      "boundary_frontier_match": 10,
-      "frontier_prediction_accuracy_pct": 100.0,
+      "boundary_rejected_correctly": 9,
+      "boundary_frontier_match": 9,
+      "frontier_prediction_accuracy_pct": 98.57,
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.14,
-      "rtl_elapsed_s": 66.89,
-      "total_elapsed_s": 67.03,
-      "avg_vliw_words_interior": 20.98,
+      "compile_elapsed_s": 0.16,
+      "rtl_elapsed_s": 68.39,
+      "total_elapsed_s": 68.55,
+      "avg_vliw_words_interior": 21.12,
       "max_vliw_words_interior": 57
     },
     {
@@ -138,17 +138,17 @@
       "interior_rtl_pass": 60,
       "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
-      "boundary_rejected_correctly": 10,
-      "boundary_frontier_match": 10,
-      "frontier_prediction_accuracy_pct": 100.0,
+      "boundary_rejected_correctly": 9,
+      "boundary_frontier_match": 9,
+      "frontier_prediction_accuracy_pct": 98.57,
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.19,
-      "rtl_elapsed_s": 71.95,
-      "total_elapsed_s": 72.14,
-      "avg_vliw_words_interior": 22.23,
-      "max_vliw_words_interior": 52
+      "compile_elapsed_s": 0.21,
+      "rtl_elapsed_s": 85.83,
+      "total_elapsed_s": 86.03,
+      "avg_vliw_words_interior": 22.37,
+      "max_vliw_words_interior": 54
     },
     {
       "seed": 202,
@@ -157,16 +157,16 @@
       "interior_rtl_pass": 60,
       "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
-      "boundary_rejected_correctly": 10,
-      "boundary_frontier_match": 10,
-      "frontier_prediction_accuracy_pct": 100.0,
+      "boundary_rejected_correctly": 9,
+      "boundary_frontier_match": 9,
+      "frontier_prediction_accuracy_pct": 98.57,
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.16,
-      "rtl_elapsed_s": 69.57,
-      "total_elapsed_s": 69.73,
-      "avg_vliw_words_interior": 22.12,
+      "compile_elapsed_s": 0.37,
+      "rtl_elapsed_s": 97.52,
+      "total_elapsed_s": 97.89,
+      "avg_vliw_words_interior": 22.18,
       "max_vliw_words_interior": 71
     },
     {
@@ -176,16 +176,16 @@
       "interior_rtl_pass": 60,
       "empirical_coverage_rate_pct": 100.0,
       "boundary_total": 10,
-      "boundary_rejected_correctly": 10,
-      "boundary_frontier_match": 10,
-      "frontier_prediction_accuracy_pct": 100.0,
+      "boundary_rejected_correctly": 9,
+      "boundary_frontier_match": 9,
+      "frontier_prediction_accuracy_pct": 98.57,
       "concurrent_pairs_total": 5,
       "concurrent_pairs_compile_pass": 5,
       "concurrent_pairs_rtl_pass": 5,
-      "compile_elapsed_s": 0.12,
-      "rtl_elapsed_s": 65.46,
-      "total_elapsed_s": 65.59,
-      "avg_vliw_words_interior": 17.8,
+      "compile_elapsed_s": 0.18,
+      "rtl_elapsed_s": 104.63,
+      "total_elapsed_s": 104.81,
+      "avg_vliw_words_interior": 17.83,
       "max_vliw_words_interior": 52
     }
   ],
@@ -575,12 +575,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 52,
+      "vliw_words_total": 54,
       "vliw_words_per_thread": {
-        "0": 52
+        "0": 54
       },
       "micro_ops_total": 32,
-      "packing_ratio": 0.615,
+      "packing_ratio": 0.593,
       "wheel": [
         0,
         1,
@@ -1651,11 +1651,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 83
+        "0": 41
       },
       "timing_reports": [
         {
@@ -2045,20 +2045,20 @@
       "packing_ratio": 1.5,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 23
+        "0": 5
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 49,
-          "achieved_hz": 1224489.8,
-          "error_ns": 4.319,
-          "error_pct": 0.5317
+          "achieved_cycles": 48,
+          "achieved_hz": 1250000.0,
+          "error_ns": -12.348,
+          "error_pct": -1.52
         }
       ],
       "rtl_executed": true,
@@ -2074,8 +2074,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 49,
-          "d_le_2_branch_extra_clks": 1
+          "clks_per_bit": 48,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {
           "crc0_tx": "0x5AE1"
@@ -2878,12 +2878,12 @@
       "packing_ratio": 1.0,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 64
+        "0": 15
       },
       "timing_reports": [],
       "rtl_executed": true,
@@ -2900,7 +2900,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 5,
           "bit_stuff_verified": true,
-          "clks_per_bit": 327
+          "clks_per_bit": 320
         },
         "post": {}
       },
@@ -3210,12 +3210,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
         1,
@@ -4096,12 +4096,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 48,
+      "vliw_words_total": 50,
       "vliw_words_per_thread": {
-        "0": 48
+        "0": 50
       },
       "micro_ops_total": 30,
-      "packing_ratio": 0.625,
+      "packing_ratio": 0.6,
       "wheel": [
         0,
         1,
@@ -5153,12 +5153,12 @@
       "packing_ratio": 1.214,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 18
+        "0": 4
       },
       "timing_reports": [],
       "rtl_executed": true,
@@ -5175,7 +5175,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": null,
           "bit_stuff_verified": false,
-          "clks_per_bit": 136
+          "clks_per_bit": 140
         },
         "post": {
           "crc0_tx": "0xC"
@@ -6886,20 +6886,19 @@
       "packing_ratio": 1.295,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 73
+        "0": 24
       },
       "timing_reports": [
         {
           "thread": "sync_od",
-          "achieved_cycles": 296,
-          "achieved_hz": 202702.7,
-          "error_ns": 31.373,
-          "error_pct": 0.64
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": 98.039,
+          "error_pct": 2.0
         }
       ],
       "rtl_executed": true,
@@ -6914,7 +6913,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 296
+          "clks_per_bit": 300
         },
         "post": {
           "rx_acks": [
@@ -6999,12 +6998,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
         1,
@@ -7151,20 +7150,20 @@
       "packing_ratio": 1.361,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 70
+        "0": 17
       },
       "timing_reports": [
         {
           "thread": "sync_od",
-          "achieved_cycles": 284,
-          "achieved_hz": 211267.61,
-          "error_ns": -6.003,
-          "error_pct": -0.1267
+          "achieved_cycles": 288,
+          "achieved_hz": 208333.33,
+          "error_ns": 60.664,
+          "error_pct": 1.28
         }
       ],
       "rtl_executed": true,
@@ -7179,7 +7178,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 284
+          "clks_per_bit": 288
         },
         "post": {
           "rx_acks": [
@@ -7749,12 +7748,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
         1,
@@ -8170,11 +8169,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 79,
+        "0": 39,
         "1": 3
       },
       "timing_reports": [
@@ -10988,12 +10987,11 @@
       "packing_ratio": 1.652,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 74
+        "0": 24
       },
       "timing_reports": [
         {
@@ -12889,20 +12887,19 @@
       "packing_ratio": 1.341,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 121
+        "0": 40
       },
       "timing_reports": [
         {
           "thread": "sync_od",
-          "achieved_cycles": 488,
-          "achieved_hz": 122950.82,
-          "error_ns": 3.252,
-          "error_pct": 0.04
+          "achieved_cycles": 492,
+          "achieved_hz": 121951.22,
+          "error_ns": 69.919,
+          "error_pct": 0.86
         }
       ],
       "rtl_executed": true,
@@ -12917,7 +12914,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 488
+          "clks_per_bit": 492
         },
         "post": {
           "rx_acks": [
@@ -13032,11 +13029,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 139,
+        "0": 69,
         "1": 6
       },
       "timing_reports": [
@@ -14130,19 +14127,18 @@
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "thread_divs": {
-        "0": 32
+        "0": 21
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 134,
-          "achieved_hz": 447761.19,
-          "error_ns": 16.038,
-          "error_pct": 0.7233
+          "achieved_cycles": 132,
+          "achieved_hz": 454545.45,
+          "error_ns": -17.295,
+          "error_pct": -0.78
         }
       ],
       "rtl_executed": true,
@@ -14158,8 +14154,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 134,
-          "d_le_2_branch_extra_clks": 2
+          "clks_per_bit": 132,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {
           "crc0_tx": "0xA7"
@@ -14242,49 +14238,48 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "thread_divs": {
-        "0": 14
+        "0": 9
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 252,
-          "achieved_hz": 238095.24,
-          "error_ns": 38.535,
-          "error_pct": 0.926
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": -161.465,
+          "error_pct": -3.88
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 252,
-          "achieved_hz": 238095.24,
-          "error_ns": 38.535,
-          "error_pct": 0.926
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": -161.465,
+          "error_pct": -3.88
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 252,
-          "achieved_hz": 238095.24,
-          "error_ns": 38.535,
-          "error_pct": 0.926
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": -161.465,
+          "error_pct": -3.88
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 252,
-          "achieved_hz": 238095.24,
-          "error_ns": 38.535,
-          "error_pct": 0.926
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": -161.465,
+          "error_pct": -3.88
         }
       ],
       "rtl_executed": true,
@@ -14300,7 +14295,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": 0.939,
-          "clks_per_bit": 252
+          "clks_per_bit": 240
         },
         "post": {
           "rx_words": [
@@ -14536,12 +14531,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
         1,
@@ -14688,12 +14683,12 @@
       "packing_ratio": 1.75,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 27
+        "0": 6
       },
       "timing_reports": [
         {
@@ -14832,11 +14827,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 12,
+        "0": 5,
         "1": 3
       },
       "timing_reports": [
@@ -14862,7 +14857,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 6,
           "bit_stuff_verified": true,
-          "clks_per_bit": 134
+          "clks_per_bit": 120
         },
         "post": {
           "rx_words": [
@@ -15231,49 +15226,49 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 42
+        "0": 10
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 350,
-          "achieved_hz": 171428.57,
-          "error_ns": 12.612,
-          "error_pct": 0.2167
+          "achieved_cycles": 352,
+          "achieved_hz": 170454.55,
+          "error_ns": 45.945,
+          "error_pct": 0.7893
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 350,
-          "achieved_hz": 171428.57,
-          "error_ns": 12.612,
-          "error_pct": 0.2167
+          "achieved_cycles": 352,
+          "achieved_hz": 170454.55,
+          "error_ns": 45.945,
+          "error_pct": 0.7893
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 350,
-          "achieved_hz": 171428.57,
-          "error_ns": 12.612,
-          "error_pct": 0.2167
+          "achieved_cycles": 352,
+          "achieved_hz": 170454.55,
+          "error_ns": 45.945,
+          "error_pct": 0.7893
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 350,
-          "achieved_hz": 171428.57,
-          "error_ns": 12.612,
-          "error_pct": 0.2167
+          "achieved_cycles": 352,
+          "achieved_hz": 170454.55,
+          "error_ns": 45.945,
+          "error_pct": 0.7893
         }
       ],
       "rtl_executed": true,
@@ -15289,7 +15284,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": 0.654,
-          "clks_per_bit": 350
+          "clks_per_bit": 352
         },
         "post": {
           "rx_words": [
@@ -16005,11 +16000,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 143,
+        "0": 71,
         "1": 8
       },
       "timing_reports": [
@@ -16123,12 +16118,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 47,
+      "vliw_words_total": 49,
       "vliw_words_per_thread": {
-        "0": 47
+        "0": 49
       },
       "micro_ops_total": 27,
-      "packing_ratio": 0.574,
+      "packing_ratio": 0.551,
       "wheel": [
         0,
         1,
@@ -16675,20 +16670,19 @@
       "packing_ratio": 1.167,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 148
+        "0": 49
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 299,
-          "achieved_hz": 200668.9,
-          "error_ns": 8.209,
-          "error_pct": 0.165
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": 24.876,
+          "error_pct": 0.5
         }
       ],
       "rtl_executed": true,
@@ -16703,8 +16697,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 299,
-          "d_le_2_branch_extra_clks": 1
+          "clks_per_bit": 300,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {}
       },
@@ -17857,34 +17851,33 @@
       "packing_ratio": 1.64,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 100
+        "0": 33
       },
       "timing_reports": [
         {
           "thread": "sync_hd",
-          "achieved_cycles": 202,
-          "achieved_hz": 297029.7,
-          "error_ns": -11.712,
-          "error_pct": -0.3467
+          "achieved_cycles": 204,
+          "achieved_hz": 294117.65,
+          "error_ns": 21.622,
+          "error_pct": 0.64
         },
         {
           "thread": "sync_hd",
-          "achieved_cycles": 202,
-          "achieved_hz": 297029.7,
-          "error_ns": -11.712,
-          "error_pct": -0.3467
+          "achieved_cycles": 204,
+          "achieved_hz": 294117.65,
+          "error_ns": 21.622,
+          "error_pct": 0.64
         },
         {
           "thread": "sync_hd",
-          "achieved_cycles": 202,
-          "achieved_hz": 297029.7,
-          "error_ns": -11.712,
-          "error_pct": -0.3467
+          "achieved_cycles": 204,
+          "achieved_hz": 294117.65,
+          "error_ns": 21.622,
+          "error_pct": 0.64
         }
       ],
       "rtl_executed": true,
@@ -17899,7 +17892,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 202
+          "clks_per_bit": 204
         },
         "post": {
           "rx_words": [
@@ -18539,12 +18532,11 @@
       "packing_ratio": 1.341,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 44
+        "0": 14
       },
       "timing_reports": [
         {
@@ -18653,12 +18645,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 52,
+      "vliw_words_total": 54,
       "vliw_words_per_thread": {
-        "0": 52
+        "0": 54
       },
       "micro_ops_total": 32,
-      "packing_ratio": 0.615,
+      "packing_ratio": 0.593,
       "wheel": [
         0,
         1,
@@ -18918,33 +18910,33 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 58
+        "0": 29
       },
       "timing_reports": [
         {
           "thread": "sync_hd",
-          "achieved_cycles": 236,
-          "achieved_hz": 254237.29,
-          "error_ns": -19.236,
-          "error_pct": -0.4867
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": 47.431,
+          "error_pct": 1.2
         },
         {
           "thread": "sync_hd",
-          "achieved_cycles": 236,
-          "achieved_hz": 254237.29,
-          "error_ns": -19.236,
-          "error_pct": -0.4867
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": 47.431,
+          "error_pct": 1.2
         },
         {
           "thread": "sync_hd",
-          "achieved_cycles": 236,
-          "achieved_hz": 254237.29,
-          "error_ns": -19.236,
-          "error_pct": -0.4867
+          "achieved_cycles": 240,
+          "achieved_hz": 250000.0,
+          "error_ns": 47.431,
+          "error_pct": 1.2
         }
       ],
       "rtl_executed": true,
@@ -18959,7 +18951,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 236
+          "clks_per_bit": 240
         },
         "post": {
           "rx_words": [
@@ -19665,20 +19657,19 @@
       "packing_ratio": 1.222,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 80
+        "0": 26
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 163,
-          "achieved_hz": 368098.16,
-          "error_ns": 6.64,
-          "error_pct": 0.245
+          "achieved_cycles": 162,
+          "achieved_hz": 370370.37,
+          "error_ns": -10.027,
+          "error_pct": -0.37
         }
       ],
       "rtl_executed": true,
@@ -19694,8 +19685,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 163,
-          "d_le_2_branch_extra_clks": 1
+          "clks_per_bit": 162,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {
           "crc0_tx": "0x3"
@@ -20872,49 +20863,49 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 23,
-      "packing_ratio": 0.59,
+      "packing_ratio": 0.561,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 47
+        "0": 11
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 488,
-          "achieved_hz": 122950.82,
-          "error_ns": 3.252,
-          "error_pct": 0.04
+          "achieved_cycles": 480,
+          "achieved_hz": 125000.0,
+          "error_ns": -130.081,
+          "error_pct": -1.6
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 488,
-          "achieved_hz": 122950.82,
-          "error_ns": 3.252,
-          "error_pct": 0.04
+          "achieved_cycles": 480,
+          "achieved_hz": 125000.0,
+          "error_ns": -130.081,
+          "error_pct": -1.6
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 488,
-          "achieved_hz": 122950.82,
-          "error_ns": 3.252,
-          "error_pct": 0.04
+          "achieved_cycles": 480,
+          "achieved_hz": 125000.0,
+          "error_ns": -130.081,
+          "error_pct": -1.6
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 488,
-          "achieved_hz": 122950.82,
-          "error_ns": 3.252,
-          "error_pct": 0.04
+          "achieved_cycles": 480,
+          "achieved_hz": 125000.0,
+          "error_ns": -130.081,
+          "error_pct": -1.6
         }
       ],
       "rtl_executed": true,
@@ -20930,7 +20921,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.667,
-          "clks_per_bit": 488
+          "clks_per_bit": 480
         },
         "post": {
           "rx_words": [
@@ -21878,49 +21869,48 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 52,
+      "vliw_words_total": 54,
       "vliw_words_per_thread": {
-        "0": 52
+        "0": 54
       },
       "micro_ops_total": 32,
-      "packing_ratio": 0.615,
+      "packing_ratio": 0.593,
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "thread_divs": {
-        "0": 14
+        "0": 9
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 316,
-          "achieved_hz": 189873.42,
-          "error_ns": 55.619,
-          "error_pct": 1.0673
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -211.047,
+          "error_pct": -4.05
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 316,
-          "achieved_hz": 189873.42,
-          "error_ns": 55.619,
-          "error_pct": 1.0673
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -211.047,
+          "error_pct": -4.05
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 316,
-          "achieved_hz": 189873.42,
-          "error_ns": 55.619,
-          "error_pct": 1.0673
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -211.047,
+          "error_pct": -4.05
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 316,
-          "achieved_hz": 189873.42,
-          "error_ns": 55.619,
-          "error_pct": 1.0673
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -211.047,
+          "error_pct": -4.05
         }
       ],
       "rtl_executed": true,
@@ -21936,7 +21926,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.772,
-          "clks_per_bit": 316
+          "clks_per_bit": 300
         },
         "post": {
           "rx_words": [
@@ -22030,20 +22020,20 @@
       "packing_ratio": 1.727,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 70
+        "0": 17
       },
       "timing_reports": [
         {
           "thread": "sync_fd",
-          "achieved_cycles": 142,
-          "achieved_hz": 422535.21,
-          "error_ns": -8.63,
-          "error_pct": -0.3633
+          "achieved_cycles": 144,
+          "achieved_hz": 416666.67,
+          "error_ns": 24.703,
+          "error_pct": 1.04
         }
       ],
       "rtl_executed": true,
@@ -22059,7 +22049,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 142
+          "clks_per_bit": 144
         },
         "post": {
           "rx_words": [
@@ -22557,11 +22547,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 239,
+        "0": 119,
         "1": 11
       },
       "timing_reports": [
@@ -22688,20 +22678,20 @@
       "packing_ratio": 2.0,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 114
+        "0": 28
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 231,
-          "achieved_hz": 259740.26,
-          "error_ns": 3.846,
-          "error_pct": 0.1
+          "achieved_cycles": 232,
+          "achieved_hz": 258620.69,
+          "error_ns": 20.513,
+          "error_pct": 0.5333
         }
       ],
       "rtl_executed": true,
@@ -22717,8 +22707,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 231,
-          "d_le_2_branch_extra_clks": 1
+          "clks_per_bit": 232,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {
           "crc0_tx": "0x21E2"
@@ -23051,12 +23041,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 52,
+      "vliw_words_total": 54,
       "vliw_words_per_thread": {
-        "0": 52
+        "0": 54
       },
       "micro_ops_total": 32,
-      "packing_ratio": 0.615,
+      "packing_ratio": 0.593,
       "wheel": [
         0,
         1,
@@ -23354,20 +23344,19 @@
       "packing_ratio": 1.333,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 21
+        "0": 6
       },
       "timing_reports": [
         {
           "thread": "sync_od",
-          "achieved_cycles": 88,
-          "achieved_hz": 681818.18,
-          "error_ns": -21.429,
-          "error_pct": -1.44
+          "achieved_cycles": 84,
+          "achieved_hz": 714285.71,
+          "error_ns": -88.095,
+          "error_pct": -5.92
         }
       ],
       "rtl_executed": true,
@@ -23382,7 +23371,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 88
+          "clks_per_bit": 84
         },
         "post": {
           "rx_acks": [
@@ -23476,12 +23465,12 @@
       "packing_ratio": 1.375,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 115
+        "0": 28
       },
       "timing_reports": [
         {
@@ -25410,12 +25399,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 12,
+      "vliw_words_total": 11,
       "vliw_words_per_thread": {
-        "0": 12
+        "0": 11
       },
       "micro_ops_total": 14,
-      "packing_ratio": 1.167,
+      "packing_ratio": 1.273,
       "wheel": [
         0,
         1,
@@ -26223,11 +26212,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 15
+        "0": 7
       },
       "timing_reports": [
         {
@@ -26757,12 +26746,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 47,
+      "vliw_words_total": 49,
       "vliw_words_per_thread": {
-        "0": 47
+        "0": 49
       },
       "micro_ops_total": 27,
-      "packing_ratio": 0.574,
+      "packing_ratio": 0.551,
       "wheel": [
         0,
         1,
@@ -26900,12 +26889,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 39,
+      "vliw_words_total": 41,
       "vliw_words_per_thread": {
-        "0": 39
+        "0": 41
       },
       "micro_ops_total": 26,
-      "packing_ratio": 0.667,
+      "packing_ratio": 0.634,
       "wheel": [
         0,
         0,
@@ -27351,49 +27340,48 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 52,
+      "vliw_words_total": 54,
       "vliw_words_per_thread": {
-        "0": 52
+        "0": 54
       },
       "micro_ops_total": 32,
-      "packing_ratio": 0.615,
+      "packing_ratio": 0.593,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 29
+        "0": 9
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 308,
-          "achieved_hz": 194805.19,
-          "error_ns": -10.7,
-          "error_pct": -0.208
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -144.033,
+          "error_pct": -2.8
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 308,
-          "achieved_hz": 194805.19,
-          "error_ns": -10.7,
-          "error_pct": -0.208
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -144.033,
+          "error_pct": -2.8
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 308,
-          "achieved_hz": 194805.19,
-          "error_ns": -10.7,
-          "error_pct": -0.208
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -144.033,
+          "error_pct": -2.8
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 308,
-          "achieved_hz": 194805.19,
-          "error_ns": -10.7,
-          "error_pct": -0.208
+          "achieved_cycles": 300,
+          "achieved_hz": 200000.0,
+          "error_ns": -144.033,
+          "error_pct": -2.8
         }
       ],
       "rtl_executed": true,
@@ -27409,7 +27397,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.969,
-          "clks_per_bit": 308
+          "clks_per_bit": 300
         },
         "post": {
           "rx_words": [
@@ -28454,12 +28442,11 @@
       "packing_ratio": 1.613,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 29
+        "0": 9
       },
       "timing_reports": [
         {
@@ -29147,12 +29134,11 @@
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "thread_divs": {
-        "0": 18,
-        "1": 5
+        "0": 12,
+        "1": 7
       },
       "timing_reports": [
         {
@@ -29177,7 +29163,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 4,
           "bit_stuff_verified": true,
-          "clks_per_bit": 194
+          "clks_per_bit": 195
         },
         "post": {
           "rx_words": [
@@ -30042,20 +30028,20 @@
       "packing_ratio": 1.25,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 78
+        "0": 19
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 159,
-          "achieved_hz": 377358.49,
-          "error_ns": 4.497,
-          "error_pct": 0.17
+          "achieved_cycles": 160,
+          "achieved_hz": 375000.0,
+          "error_ns": 21.164,
+          "error_pct": 0.8
         }
       ],
       "rtl_executed": true,
@@ -30070,8 +30056,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 159,
-          "d_le_2_branch_extra_clks": 1
+          "clks_per_bit": 160,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {}
       },
@@ -30419,12 +30405,12 @@
       "packing_ratio": 1.0,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 16
+        "0": 3
       },
       "timing_reports": [],
       "rtl_executed": true,
@@ -30442,7 +30428,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 4,
           "bit_stuff_verified": true,
-          "clks_per_bit": 87
+          "clks_per_bit": 80
         },
         "post": {}
       },
@@ -31201,12 +31187,12 @@
       "packing_ratio": 1.625,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 15
+        "0": 3
       },
       "timing_reports": [
         {
@@ -31610,12 +31596,12 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 23,
+      "vliw_words_total": 22,
       "vliw_words_per_thread": {
-        "0": 23
+        "0": 22
       },
       "micro_ops_total": 20,
-      "packing_ratio": 0.87,
+      "packing_ratio": 0.909,
       "wheel": [
         0,
         1,
@@ -32556,12 +32542,11 @@
       "packing_ratio": 1.071,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 42
+        "0": 13
       },
       "timing_reports": [],
       "rtl_executed": true,
@@ -32578,7 +32563,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 6,
           "bit_stuff_verified": true,
-          "clks_per_bit": 304
+          "clks_per_bit": 294
         },
         "post": {}
       },
@@ -33910,49 +33895,49 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 48,
+      "vliw_words_total": 50,
       "vliw_words_per_thread": {
-        "0": 48
+        "0": 50
       },
       "micro_ops_total": 30,
-      "packing_ratio": 0.625,
+      "packing_ratio": 0.6,
       "wheel": [
         0,
-        1,
         0,
-        2
+        0,
+        0
       ],
       "thread_divs": {
-        "0": 16
+        "0": 33
       },
       "timing_reports": [
         {
           "thread": "async_hd",
-          "achieved_cycles": 356,
-          "achieved_hz": 168539.33,
-          "error_ns": 54.439,
-          "error_pct": 0.926
+          "achieved_cycles": 348,
+          "achieved_hz": 172413.79,
+          "error_ns": -78.895,
+          "error_pct": -1.342
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 356,
-          "achieved_hz": 168539.33,
-          "error_ns": 54.439,
-          "error_pct": 0.926
+          "achieved_cycles": 348,
+          "achieved_hz": 172413.79,
+          "error_ns": -78.895,
+          "error_pct": -1.342
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 356,
-          "achieved_hz": 168539.33,
-          "error_ns": 54.439,
-          "error_pct": 0.926
+          "achieved_cycles": 348,
+          "achieved_hz": 172413.79,
+          "error_ns": -78.895,
+          "error_pct": -1.342
         },
         {
           "thread": "async_hd",
-          "achieved_cycles": 356,
-          "achieved_hz": 168539.33,
-          "error_ns": 54.439,
-          "error_pct": 0.926
+          "achieved_cycles": 348,
+          "achieved_hz": 172413.79,
+          "error_ns": -78.895,
+          "error_pct": -1.342
         }
       ],
       "rtl_executed": true,
@@ -33968,7 +33953,7 @@
           "od_violations": 0,
           "contention_cycles": 0,
           "peer_clock_offset_pct": -0.613,
-          "clks_per_bit": 356
+          "clks_per_bit": 348
         },
         "post": {
           "rx_words": [
@@ -34788,20 +34773,20 @@
       "packing_ratio": 1.5,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 76
+        "0": 18
       },
       "timing_reports": [
         {
           "thread": "sync_od",
-          "achieved_cycles": 308,
-          "achieved_hz": 194805.19,
-          "error_ns": 5.128,
-          "error_pct": 0.1
+          "achieved_cycles": 304,
+          "achieved_hz": 197368.42,
+          "error_ns": -61.538,
+          "error_pct": -1.2
         }
       ],
       "rtl_executed": true,
@@ -34816,7 +34801,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 308
+          "clks_per_bit": 304
         },
         "post": {
           "rx_acks": [
@@ -35753,19 +35738,19 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 65
+        "0": 32
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 266,
-          "achieved_hz": 225563.91,
-          "error_ns": 8.555,
-          "error_pct": 0.1933
+          "achieved_cycles": 264,
+          "achieved_hz": 227272.73,
+          "error_ns": -24.779,
+          "error_pct": -0.56
         }
       ],
       "rtl_executed": true,
@@ -35780,8 +35765,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 266,
-          "d_le_2_branch_extra_clks": 2
+          "clks_per_bit": 264,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {
           "crc0_tx": "0x0"
@@ -36294,11 +36279,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 5
+        "0": 2
       },
       "timing_reports": [
         {
@@ -38058,11 +38043,10 @@
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "thread_divs": {
-        "0": 68
+        "0": 45
       },
       "timing_reports": [
         {
@@ -38195,19 +38179,19 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 88
+        "0": 44
       },
       "timing_reports": [
         {
           "thread": "manch_tx",
-          "achieved_cycles": 358,
-          "achieved_hz": 167597.77,
-          "error_ns": 14.286,
-          "error_pct": 0.24
+          "achieved_cycles": 360,
+          "achieved_hz": 166666.67,
+          "error_ns": 47.619,
+          "error_pct": 0.8
         }
       ],
       "rtl_executed": true,
@@ -38222,8 +38206,8 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 358,
-          "d_le_2_branch_extra_clks": 2
+          "clks_per_bit": 360,
+          "d_le_2_branch_extra_clks": 0
         },
         "post": {
           "crc0_tx": "0x3DB7"
@@ -38461,11 +38445,10 @@
       "wheel": [
         0,
         1,
-        0,
         2
       ],
       "thread_divs": {
-        "0": 46
+        "0": 30
       },
       "timing_reports": [],
       "rtl_executed": true,
@@ -38482,7 +38465,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 5,
           "bit_stuff_verified": true,
-          "clks_per_bit": 474
+          "clks_per_bit": 465
         },
         "post": {}
       },
@@ -39350,11 +39333,11 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "thread_divs": {
-        "0": 12,
+        "0": 5,
         "1": 3
       },
       "timing_reports": [
@@ -39380,7 +39363,7 @@
           "contention_cycles": 0,
           "bit_stuff_k": 4,
           "bit_stuff_verified": true,
-          "clks_per_bit": 134
+          "clks_per_bit": 120
         },
         "post": {
           "rx_words": [
@@ -40169,20 +40152,19 @@
       "packing_ratio": 1.727,
       "wheel": [
         0,
-        0,
-        0,
-        0
+        1,
+        2
       ],
       "thread_divs": {
-        "0": 193
+        "0": 64
       },
       "timing_reports": [
         {
           "thread": "sync_fd",
-          "achieved_cycles": 388,
-          "achieved_hz": 154639.18,
-          "error_ns": 15.054,
-          "error_pct": 0.2333
+          "achieved_cycles": 390,
+          "achieved_hz": 153846.15,
+          "error_ns": 48.387,
+          "error_pct": 0.75
         }
       ],
       "rtl_executed": true,
@@ -40197,7 +40179,7 @@
           ],
           "od_violations": 0,
           "contention_cycles": 0,
-          "clks_per_bit": 388
+          "clks_per_bit": 390
         },
         "post": {
           "rx_words": [
@@ -40474,7 +40456,7 @@
       "expected_error_class": "TimingError",
       "compile_ok": false,
       "actual_error_class": "TimingError",
-      "actual_error_message": "B03_sync_od_20mbps.bproto:15:17: [timing] thread 'sync_od': at_rate 20000000 bps budget is 3.00 cycles (50.0 ns), but scheduled path requires 4 cycles (66.7 ns) \u2014 overshoot of +1.00 cycles (+16.7 ns, +33.3%)",
+      "actual_error_message": "B03_sync_od_20mbps.bproto:15:17: [timing] thread 'sync_od': at_rate 20000000 bps budget is 3.00 cycles (50.0 ns), but scheduled path requires 12 cycles (200.0 ns) \u2014 overshoot of +9.00 cycles (+150.0 ns, +300.0%)",
       "rejected_cleanly": true,
       "frontier_match": true
     },
@@ -40522,11 +40504,11 @@
         "wheel_jitter_ns": 0.0
       },
       "expected_error_class": "TimingError",
-      "compile_ok": false,
-      "actual_error_class": "TimingError",
-      "actual_error_message": "B04_async_rx_3mbps_os10.bproto:16:17: [timing] thread 'async_tx': at_rate 3000000 bps budget is 20.00 cycles (333.3 ns), but scheduled path requires 30 cycles (500.0 ns) \u2014 overshoot of +10.00 cycles (+166.7 ns, +50.0%)",
-      "rejected_cleanly": true,
-      "frontier_match": true
+      "compile_ok": true,
+      "actual_error_class": null,
+      "actual_error_message": null,
+      "rejected_cleanly": false,
+      "frontier_match": false
     },
     {
       "probe_id": "B05_pwm_8mbps",
@@ -42550,7 +42532,7 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 62,
+      "vliw_words_total": 64,
       "wheel": [
         0,
         1,
@@ -42715,7 +42697,7 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 71,
+      "vliw_words_total": 73,
       "wheel": [
         0,
         1,
@@ -42888,7 +42870,7 @@
       "compile_ok": true,
       "compile_error_class": null,
       "compile_error": null,
-      "vliw_words_total": 62,
+      "vliw_words_total": 64,
       "wheel": [
         0,
         1,
@@ -43588,8 +43570,8 @@
       "wheel": [
         0,
         1,
-        0,
-        2
+        2,
+        3
       ],
       "num_threads": 2,
       "rtl_executed": true,
