@@ -109,7 +109,11 @@ module braavos_v02_dpll_ch (
   reg err_in_win;
   always @* begin
     if (cfg_manchester) begin
-      err_in_win = in_win_4000;
+      case (cfg_win_cfg)
+        2'd2:    err_in_win = in_win_3000;
+        2'd3:    err_in_win = in_win_2000;
+        default: err_in_win = in_win_4000;
+      endcase
     end else begin
       case (cfg_win_cfg)
         2'd0: err_in_win = in_win_4000;

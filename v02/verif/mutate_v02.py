@@ -458,8 +458,8 @@ MUTANTS: List[MutantSpec] = [
         module="braavos_v02_dpll.v",
         category="dpll_manchester",
         description="Disable Manchester +/-0x4000 mid-bit lock window (corrupts lock on boundary edges)",
-        find="    if (cfg_manchester) begin\n      err_in_win = in_win_4000;",
-        replace="    if (cfg_manchester) begin\n      err_in_win = 1'b1;",
+        find="      case (cfg_win_cfg)\n        2'd2:    err_in_win = in_win_3000;\n        2'd3:    err_in_win = in_win_2000;\n        default: err_in_win = in_win_4000;\n      endcase",
+        replace="      err_in_win = 1'b1;",
     ),
     MutantSpec(
         id="DPLL_MANCH_SAMP_PHASE",

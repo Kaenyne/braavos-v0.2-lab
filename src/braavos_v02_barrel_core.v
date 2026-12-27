@@ -332,7 +332,7 @@ module braavos_v02_barrel_core (
   wire [2:0] ex_dly  = ex_ir[12:10];
   wire [9:0] ex_imm  = ex_ir[9:0];
 
-  wire       ex_active = ex_valid && t_running[ex_tid] && !trap_req[ex_tid];
+  wire       ex_active = ex_valid && t_running[ex_tid] && !trap_req[ex_tid] && !eff_start[ex_tid];
 
   // Read active EX thread's state
   wire [3:0]  ex_lin       = lane_in_flat[ex_tid*4 +: 4];
@@ -920,7 +920,7 @@ module braavos_v02_barrel_core (
       // ---------------------------------------------------------------------
       // Stage 1 (IF -> ID)
       // ---------------------------------------------------------------------
-      if (wheel_en && if_slot_valid && t_running[if_tid] && !host_code_en && !trap_req[if_tid] && !if_killed_by_ex) begin
+      if (wheel_en && if_slot_valid && t_running[if_tid] && !host_code_en && !trap_req[if_tid] && !eff_start[if_tid] && !if_killed_by_ex) begin
         if (t_dly_slots[if_tid] != 3'd0) begin
           t_dly_slots[if_tid] <= t_dly_slots[if_tid] - 3'd1;
           id_valid <= 1'b0;
@@ -953,7 +953,7 @@ module braavos_v02_barrel_core (
       // ---------------------------------------------------------------------
       // Stage 2 (ID -> EX)
       // ---------------------------------------------------------------------
-      if (id_valid && t_running[id_tid] && !trap_req[id_tid] && !(ex_flush_same && ex_tid == id_tid)) begin
+      if (id_valid && t_running[id_tid] && !trap_req[id_tid] && !eff_start[id_tid] && !(ex_flush_same && ex_tid == id_tid)) begin
         ex_valid <= 1'b1;
         ex_tid   <= id_tid;
         ex_pc    <= id_pc;

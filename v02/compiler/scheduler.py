@@ -2259,7 +2259,7 @@ def schedule_thread(
     has_delay_bundle = any(
         it.kind == "bundle"
         and it.bundle is not None
-        and (it.bundle.is_pure_delay or it.bundle.no_fold_prev)
+        and (it.bundle.is_pure_delay or it.bundle.no_fold_prev or it.bundle.dly > 0)
         for it in raw_items
     )
     preserve_cycle_timing = (tir.decl.step_rate is not None) or has_delay_bundle
