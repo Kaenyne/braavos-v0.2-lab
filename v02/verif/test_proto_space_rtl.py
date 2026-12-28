@@ -923,7 +923,20 @@ async def run_protocol_peer(
         d1 = fr["pwm_duty1_pct"] / 100.0
         # For active_low: bit 0 = LONG low (d1 * T), bit 1 = SHORT low (d0 * T)
         # For active_high: bit 0 = SHORT high (d0 * T), bit 1 = LONG high (d1 * T)
-        thresh_clks = 0.5 * (d0 + d1) * clks_per_bit
+        # Match the generator's slot quantization (including open_drain min_s2=3 clamping of s1)
+        wheel_list = list(proto.wheel) if getattr(proto, "wheel", None) else [0, 1, 2, 3]
+        tx_tid_w = tids[0] if tids else 0
+        d_est = max(1, len(wheel_list) // max(1, wheel_list.count(tx_tid_w)))
+        if bus_mode == "open_drain" and clks_per_bit >= 5 * d_est and (clks_per_bit % d_est == 0):
+            tot_s = clks_per_bit // d_est
+            s0_q = max(1, int(round(tot_s * d0)))
+            s1_q = max(1, int(round(tot_s * (d1 - d0))))
+            s2_q = tot_s - s0_q - s1_q
+            if s2_q < 3:
+                s1_q = max(1, s1_q - (3 - s2_q))
+            thresh_clks = (s0_q + 0.5 * s1_q) * d_est
+        else:
+            thresh_clks = 0.5 * (d0 + d1) * clks_per_bit
         total_bits = pre + n_words * W
 
         trace = []

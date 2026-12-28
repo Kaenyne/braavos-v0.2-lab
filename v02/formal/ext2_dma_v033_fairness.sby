@@ -1,0 +1,84 @@
+[tasks]
+bmc
+prove
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 28
+prove: mode prove
+prove: depth 4
+cover: mode cover
+cover: depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv -I. ext2_thread_xbar_dma.v
+read_verilog -formal -sv -I. ext2_dma_v033_props.sv
+hierarchy -check -top ext2_dma_v033_props
+proc
+flatten
+delete c:t_*
+select -clear
+connect -nomap -set \wb_rdy0        \u_dut.ch0_elig
+connect -nomap -set \wb_rdy1        \u_dut.ch1_elig
+connect -nomap -set \wb_gnt0        \u_dut.grant_ch0
+connect -nomap -set \wb_gnt1        \u_dut.grant_ch1
+connect -nomap -set \wb_req0        \u_dut.ch0_sram_req
+connect -nomap -set \wb_req1        \u_dut.ch1_sram_req
+connect -nomap -set \wb_rr_prio     \u_dut.rr_prio
+connect -nomap -set \wb_ch0_we      \u_dut.ch0_sram_we
+connect -nomap -set \wb_ch0_sel     \u_dut.ch0_sram_sel
+connect -nomap -set \wb_ch0_saddr   \u_dut.ch0_sram_addr
+connect -nomap -set \wb_ch0_swdata  \u_dut.ch0_sram_wdata
+connect -nomap -set \wb_ch0_txp     \u_dut.ch0_tx_push
+connect -nomap -set \wb_ch0_txw     \u_dut.ch0_tx_wdata
+connect -nomap -set \wb_ch0_rxp     \u_dut.ch0_rx_pop
+connect -nomap -set \wb_ch1_we      \u_dut.ch1_sram_we
+connect -nomap -set \wb_ch1_sel     \u_dut.ch1_sram_sel
+connect -nomap -set \wb_ch1_saddr   \u_dut.ch1_sram_addr
+connect -nomap -set \wb_ch1_swdata  \u_dut.ch1_sram_wdata
+connect -nomap -set \wb_ch1_txp     \u_dut.ch1_tx_push
+connect -nomap -set \wb_ch1_txw     \u_dut.ch1_tx_wdata
+connect -nomap -set \wb_ch1_rxp     \u_dut.ch1_rx_pop
+connect -nomap -set \wb_ch0_busy    \u_dut.u_dma0.dma_busy
+connect -nomap -set \wb_ch0_done    \u_dut.u_dma0.dma_done
+connect -nomap -set \wb_ch0_dir     \u_dut.u_dma0.dma_dir
+connect -nomap -set \wb_ch0_wrap    \u_dut.u_dma0.dma_wrap
+connect -nomap -set \wb_ch0_addr    \u_dut.u_dma0.dma_cur_addr
+connect -nomap -set \wb_ch0_rem     \u_dut.u_dma0.dma_issue_rem
+connect -nomap -set \wb_ch0_wdone   \u_dut.u_dma0.dma_words_done
+connect -nomap -set \wb_ch0_rif     \u_dut.u_dma0.rd_in_flight
+connect -nomap -set \wb_ch0_skid    \u_dut.u_dma0.skid_valid
+connect -nomap -set \wb_ch0_eff_len \u_dut.u_dma0.eff_len
+connect -nomap -set \wb_ch0_done_iq \u_dut.u_dma0.dma_done_irq_o
+connect -nomap -set \wb_ch0_armed   \u_dut.u_dma0.dma_armed_xbar
+connect -nomap -set \wb_ch0_xkick_i \u_dut.u_dma0.xbar_dma_kick_i
+connect -nomap -set \wb_ch0_do_rd   \u_dut.u_dma0.do_issue_rd
+connect -nomap -set \wb_ch0_do_wr   \u_dut.u_dma0.do_rx_to_sram
+connect -nomap -set \wb_ch0_tx_want \u_dut.ch0_tx_want
+connect -nomap -set \wb_ch1_busy    \u_dut.u_dma1.dma_busy
+connect -nomap -set \wb_ch1_done    \u_dut.u_dma1.dma_done
+connect -nomap -set \wb_ch1_dir     \u_dut.u_dma1.dma_dir
+connect -nomap -set \wb_ch1_wrap    \u_dut.u_dma1.dma_wrap
+connect -nomap -set \wb_ch1_addr    \u_dut.u_dma1.dma_cur_addr
+connect -nomap -set \wb_ch1_rem     \u_dut.u_dma1.dma_issue_rem
+connect -nomap -set \wb_ch1_wdone   \u_dut.u_dma1.dma_words_done
+connect -nomap -set \wb_ch1_rif     \u_dut.u_dma1.rd_in_flight
+connect -nomap -set \wb_ch1_skid    \u_dut.u_dma1.skid_valid
+connect -nomap -set \wb_ch1_eff_len \u_dut.u_dma1.eff_len
+connect -nomap -set \wb_ch1_done_iq \u_dut.u_dma1.dma_done_irq_o
+connect -nomap -set \wb_ch1_armed   \u_dut.u_dma1.dma_armed_xbar
+connect -nomap -set \wb_ch1_xkick_i \u_dut.u_dma1.xbar_dma_kick_i
+connect -nomap -set \wb_ch1_do_rd   \u_dut.u_dma1.do_issue_rd
+connect -nomap -set \wb_ch1_do_wr   \u_dut.u_dma1.do_rx_to_sram
+connect -nomap -set \wb_ch1_tid     \u_dut.u_dma1.dma_tid
+opt_clean
+prep -top ext2_dma_v033_props
+
+[files]
+../rtl/braavos_v02_defs.vh
+../rtl/ext2_thread_xbar_dma.v
+ext2_dma_v033_props.sv

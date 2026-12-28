@@ -734,7 +734,9 @@ def allocate_thread_lanes(
     for pn in rem_driven:
         needs_l01 = (pn in usage.needs_oe_or_tog) or (pins[pn].mode == "open_drain")
         if needs_l01:
-            pref: Tuple[int, ...] = (1, 0)
+            # Prefer Lane 0 over Lane 1 (BUG-W14D-02): TX_C0/TX_C1 on Lane 0 preserves next_oe[0],
+            # whereas SS_L1_0/SS_L1_1 on Lane 1 unconditionally forces next_oe[1]=1 even while Hi-Z!
+            pref: Tuple[int, ...] = (0, 1)
         else:
             tx_load = sum(
                 1 for l in (0, 2) if l in lane_to_pin and lane_to_pin[l].name in usage.driven

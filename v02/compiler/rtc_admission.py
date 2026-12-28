@@ -1041,11 +1041,18 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                 label=f"beta_T{fl.tid}_dma0",
             )
         elif fl.service_agent == "dma1":
-            base_cyc = beta_dma1_sram3_cyc if fl.sram_sel == 0 else beta_dma1_sram4_cyc
-            # On TX FIFO push bus, CH0 always has strict priority over CH1 (`ch1_tx_full_eff`)
-            if fl.direction == "tx" and dma0_tx_active and fl.sram_sel == 1:
-                dma0_tx_all = add_curves(*(dma0_sram3_curves + dma0_sram4_curves), label="alpha_DMA0_tx_bus")
-                base_cyc = leftover_service_curve(base_cyc, dma0_tx_all, label="beta_DMA1_tx_bus")
+            if fl.direction == "tx" and dma0_tx_active:
+                # Hardware `ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}}` gives CH0 static
+                # priority over CH1 on the shared TX FIFO push bus on BOTH SRAM #3 and SRAM #4.
+                # Apply strict-priority leftover directly to the bank residual pool (no double subtraction!).
+                bank_pool = beta_dma_sram3_pool if fl.sram_sel == 0 else beta_dma_sram4_pool
+                base_cyc = leftover_service_curve(
+                    bank_pool,
+                    alpha_dma0_all,
+                    label=f"beta_DMA1_tx_sram{3 if fl.sram_sel == 0 else 4}",
+                )
+            else:
+                base_cyc = beta_dma1_sram3_cyc if fl.sram_sel == 0 else beta_dma1_sram4_cyc
             cpw = DMA_RX_CYCLES_PER_WORD if fl.direction == "rx" else DMA_TX_CYCLES_PER_WORD
             base_lat = DMA_RX_STARTUP_CLKS if fl.direction == "rx" else DMA_TX_STARTUP_CLKS
             beta_words = scale_service_to_words(
@@ -1150,9 +1157,10 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         elif descriptor_short:
             demand_desc = "unbounded" if fl.total_words is None else f"{fl.total_words} words"
             reason = (
-                f"REJECT: one-shot {fl.service_agent} descriptor length ({fl.max_service_words} words) "
+                f"REJECT: {fl.service_agent} descriptor length ({fl.max_service_words} words) "
                 f"is shorter than {fl.direction.upper()} thread demand ({demand_desc}); "
-                f"increase DMA len, enable wrap, or bound burst <= {fl.max_service_words}"
+                f"increase DMA len or bound burst <= {fl.max_service_words} "
+                f"(note: hardware wrap only wraps SRAM address, dma_issue_rem still halts after len words)"
             )
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
         elif horizon_truncated:
@@ -1718,7 +1726,7 @@ def analyze_compiled_protocol(
                     wheel_d_max=d_max,
                     service_agent=f"dma{dm['channel']}",
                     sram_sel=dm["sram_sel"],
-                    max_service_words=None if dm["wrap"] else dm["length"],
+                    max_service_words=dm["length"],
                 )
             )
         be_claims_rx = (
@@ -1778,7 +1786,7 @@ def analyze_compiled_protocol(
                     service_agent=f"dma{dm['channel']}",
                     sram_sel=dm["sram_sel"],
                     prefill_words=FIFO_SAFE_BACKLOG,
-                    max_service_words=None if dm["wrap"] else dm["length"],
+                    max_service_words=dm["length"],
                 )
             )
         be_claims_tx = (

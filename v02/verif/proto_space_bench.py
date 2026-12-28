@@ -1653,14 +1653,24 @@ def _emit_protocol_sections(
         if spec.bus_mode == "half_duplex":
             # RX thread waits for TX turnaround, consumes the stale sticky falling edge left
             # over from pwm_tx on the shared din wire, then samples each active-low peer PWM bit.
-            sample_delay_ns = t0_ns + 0.5 * tmid_ns
+            # Subtract wait_fall execution + polling + edge-detect latency (1.5 * d_est + 1.0 clks).
+            t_bit_clks_pwm = total_slots * d_est
+            pwm_dly_slots = max(
+                0,
+                int(round((0.5 * (d0 + d1) * t_bit_clks_pwm - (1.5 * d_est + 1.0)) / float(d_est))),
+            )
+            pwm_delay_line = (
+                f"            delay {pwm_dly_slots * slot_ns:.4f} ns;"
+                if pwm_dly_slots >= 1
+                else ""
+            )
             thr_lines.extend([
                 f"    thread {tn('pwm_rx')} [mode=rx, bits={W}, order={order}, autopush] {{",
                 f"        wait_high {pn('done')};",
                 f"        wait_fall {pn('din')};",
                 f"        repeat {spec.num_words * W} {{",
                 f"            wait_fall {pn('din')};",
-                f"            delay {sample_delay_ns:.4f} ns;",
+                pwm_delay_line,
                 f"            shift_in {pn('din')};",
                 f"            wait_high {pn('din')};",
                 f"        }}",

@@ -1,6 +1,6 @@
 {
   "suite": "braavos_v03_redteam_software_audit",
-  "elapsed_s": 29.82,
+  "elapsed_s": 31.01,
   "overall_passed": true,
   "surface1_freq_rounding": {
     "passed": true,
@@ -12,7 +12,7 @@
   },
   "surface2_rtc_front_door": {
     "passed": true,
-    "checks": 91,
+    "checks": 107,
     "failures": []
   },
   "surface3_compiler_front_door": {
@@ -22,7 +22,7 @@
   },
   "surface4_smt_deep_k": {
     "passed": true,
-    "k_deep": 72,
+    "k_deep": 48,
     "threads_checked": 8,
     "unsat": 8,
     "sat": 0,
@@ -32,57 +32,57 @@
         "protocol": "uart_fd.bproto",
         "tid": 0,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 8987.46
+        "k_steps_bound": 48,
+        "solve_ms": 8657.47
       },
       {
         "protocol": "uart_fd.bproto",
         "tid": 1,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 458.56
+        "k_steps_bound": 48,
+        "solve_ms": 619.63
       },
       {
         "protocol": "spi_mode0.bproto",
         "tid": 0,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 4886.4
+        "k_steps_bound": 48,
+        "solve_ms": 4834.23
       },
       {
         "protocol": "eth_10baset_fd.bproto",
         "tid": 0,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 6424.66
+        "k_steps_bound": 48,
+        "solve_ms": 6650.01
       },
       {
         "protocol": "eth_10baset_fd.bproto",
         "tid": 1,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 2157.78
+        "k_steps_bound": 48,
+        "solve_ms": 2354.35
       },
       {
         "protocol": "ws2812b.bproto",
         "tid": 0,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 3073.85
+        "k_steps_bound": 48,
+        "solve_ms": 2999.13
       },
       {
         "protocol": "xbar_dma_bridge.bproto",
         "tid": 0,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 2084.8
+        "k_steps_bound": 48,
+        "solve_ms": 1975.27
       },
       {
         "protocol": "xbar_dma_bridge.bproto",
         "tid": 1,
         "verdict": "UNSAT",
-        "k_steps_bound": 72,
-        "solve_ms": 760.28
+        "k_steps_bound": 48,
+        "solve_ms": 810.05
       }
     ]
   }

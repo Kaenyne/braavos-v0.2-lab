@@ -13,12 +13,12 @@
     8108,
     8109
   ],
-  "workers": 8,
+  "workers": 6,
   "summary": {
     "unseen_protocols_total": 504,
     "unseen_protocols_compile_pass": 504,
-    "unseen_protocols_rtl_pass": 499,
-    "unseen_protocols_rtl_pass_pct": 99.01,
+    "unseen_protocols_rtl_pass": 503,
+    "unseen_protocols_rtl_pass_pct": 99.8,
     "concurrent_tuples_total": 54,
     "concurrent_tuples_compile_pass": 54,
     "concurrent_tuples_rtl_pass": 53,
@@ -28,9 +28,9 @@
     "sharp_boundary_exact_limit_pass": "14/14",
     "sharp_boundary_plus1_reject_pass": "14/14",
     "sharp_boundary_tightness_pct": 100.0,
-    "compile_elapsed_s": 1.56,
-    "rtl_elapsed_s": 186.7,
-    "total_elapsed_s": 188.26,
+    "compile_elapsed_s": 1.65,
+    "rtl_elapsed_s": 204.04,
+    "total_elapsed_s": 205.69,
     "avg_vliw_words": 20.95,
     "max_vliw_words": 73
   },
@@ -38,7 +38,7 @@
     "pwm": {
       "total": 72,
       "compile_pass": 72,
-      "rtl_pass": 68
+      "rtl_pass": 72
     },
     "nrz_sync": {
       "total": 72,
@@ -85,12 +85,12 @@
     "8103": {
       "total": 56,
       "compile_pass": 56,
-      "rtl_pass": 54
+      "rtl_pass": 56
     },
     "8104": {
       "total": 56,
       "compile_pass": 56,
-      "rtl_pass": 55
+      "rtl_pass": 56
     },
     "8105": {
       "total": 56,
@@ -115,7 +115,7 @@
     "8109": {
       "total": 56,
       "compile_pass": 56,
-      "rtl_pass": 55
+      "rtl_pass": 56
     }
   },
   "concurrent_tuples_by_arity": {
@@ -1799,7 +1799,7 @@
         4
       ],
       "num_threads": 3,
-      "vliw_words_total": 81,
+      "vliw_words_total": 80,
       "wheel": [
         0,
         1,
@@ -2943,190 +2943,6 @@
       "rtl_executed": true,
       "rtl_pass": false,
       "rtl_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [28610, 31534] != [28622, 31544]\nassert [28610, 31534] == [28622, 31544]"
-    },
-    {
-      "proto_id": "S8103_P05_pwm_ha_6b_msb",
-      "seed": 8103,
-      "spec": {
-        "proto_id": "S8103_P05_pwm_ha_6b_msb",
-        "line_coding": "pwm",
-        "word_width": 6,
-        "bit_order": "msb",
-        "frame_check": "crc8",
-        "crc_params": {
-          "width": 8,
-          "poly": "0x31",
-          "init": "0x0",
-          "reflect": true
-        },
-        "bus_mode": "half_duplex",
-        "framing": {
-          "preamble_bits": 3,
-          "sync_pattern": 2,
-          "bit_stuff_k": null,
-          "idle_polarity": 0,
-          "pwm_duty0_pct": 33,
-          "pwm_duty1_pct": 67,
-          "diff_coding": "manchester",
-          "clock_offset_pct": 0.0
-        },
-        "bitrate_bps": 2857143,
-        "num_words": 2,
-        "oversample": null
-      },
-      "schedulable_predicted": true,
-      "compile_ok": true,
-      "compile_error_class": null,
-      "compile_error": null,
-      "vliw_words_total": 22,
-      "packing_ratio": 1.227,
-      "wheel": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "rtl_executed": true,
-      "rtl_pass": false,
-      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [63, 10] != [33, 27]\nassert [63, 10] == [33, 27]"
-    },
-    {
-      "proto_id": "S8103_P23_pwm_ha_16b_msb",
-      "seed": 8103,
-      "spec": {
-        "proto_id": "S8103_P23_pwm_ha_16b_msb",
-        "line_coding": "pwm",
-        "word_width": 16,
-        "bit_order": "msb",
-        "frame_check": "crc16",
-        "crc_params": {
-          "width": 16,
-          "poly": "0x8005",
-          "init": "0xFFFF",
-          "reflect": true
-        },
-        "bus_mode": "half_duplex",
-        "framing": {
-          "preamble_bits": 4,
-          "sync_pattern": 14,
-          "bit_stuff_k": null,
-          "idle_polarity": 1,
-          "pwm_duty0_pct": 33,
-          "pwm_duty1_pct": 67,
-          "diff_coding": "manchester",
-          "clock_offset_pct": 0.0
-        },
-        "bitrate_bps": 1875000,
-        "num_words": 2,
-        "oversample": null
-      },
-      "schedulable_predicted": true,
-      "compile_ok": true,
-      "compile_error_class": null,
-      "compile_error": null,
-      "vliw_words_total": 25,
-      "packing_ratio": 1.16,
-      "wheel": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "rtl_executed": true,
-      "rtl_pass": false,
-      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [32862, 47953]\nassert [65535, 65535] == [32862, 47953]"
-    },
-    {
-      "proto_id": "S8104_P16_pwm_op_7b_lsb",
-      "seed": 8104,
-      "spec": {
-        "proto_id": "S8104_P16_pwm_op_7b_lsb",
-        "line_coding": "pwm",
-        "word_width": 7,
-        "bit_order": "lsb",
-        "frame_check": "crc_rand",
-        "crc_params": {
-          "width": 9,
-          "poly": "0x1C3",
-          "init": "0x0",
-          "reflect": true
-        },
-        "bus_mode": "open_drain",
-        "framing": {
-          "preamble_bits": 6,
-          "sync_pattern": 0,
-          "bit_stuff_k": null,
-          "idle_polarity": 1,
-          "pwm_duty0_pct": 30,
-          "pwm_duty1_pct": 70,
-          "diff_coding": "manchester",
-          "clock_offset_pct": 0.0
-        },
-        "bitrate_bps": 2500000,
-        "num_words": 3,
-        "oversample": null
-      },
-      "schedulable_predicted": true,
-      "compile_ok": true,
-      "compile_error_class": null,
-      "compile_error": null,
-      "vliw_words_total": 19,
-      "packing_ratio": 1.526,
-      "wheel": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "rtl_executed": true,
-      "rtl_pass": false,
-      "rtl_error": "AssertionError: PWM preamble mismatch: [1, 1, 1, 1, 1, 1] != [0, 0, 0, 0, 0, 0]\nassert [1, 1, 1, 1, 1, 1] == [0, 0, 0, 0, 0, 0]"
-    },
-    {
-      "proto_id": "S8109_P19_pwm_ha_5b_msb",
-      "seed": 8109,
-      "spec": {
-        "proto_id": "S8109_P19_pwm_ha_5b_msb",
-        "line_coding": "pwm",
-        "word_width": 5,
-        "bit_order": "msb",
-        "frame_check": "parity_even",
-        "crc_params": {
-          "width": 1,
-          "poly": "0x1",
-          "init": "0x0",
-          "reflect": false
-        },
-        "bus_mode": "half_duplex",
-        "framing": {
-          "preamble_bits": 3,
-          "sync_pattern": 0,
-          "bit_stuff_k": null,
-          "idle_polarity": 1,
-          "pwm_duty0_pct": 30,
-          "pwm_duty1_pct": 70,
-          "diff_coding": "manchester",
-          "clock_offset_pct": 0.0
-        },
-        "bitrate_bps": 2500000,
-        "num_words": 2,
-        "oversample": null
-      },
-      "schedulable_predicted": true,
-      "compile_ok": true,
-      "compile_error_class": null,
-      "compile_error": null,
-      "vliw_words_total": 22,
-      "packing_ratio": 1.227,
-      "wheel": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "rtl_executed": true,
-      "rtl_pass": false,
-      "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [31, 31] != [23, 21]\nassert [31, 31] == [23, 21]"
     }
   ],
   "concurrent_tuples_failures": [

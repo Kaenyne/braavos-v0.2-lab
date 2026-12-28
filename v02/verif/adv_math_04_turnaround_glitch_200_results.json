@@ -1,0 +1,5074 @@
+{
+  "track": "14D_bus_turnaround_half_duplex_glitch_attack",
+  "target_rtl": "tt_um_lucasew0_braavos_v02 (v0.3.3)",
+  "clock_hz": 60000000.0,
+  "summary": {
+    "part1_failures_analyzed": 6,
+    "part1_orig_failures_reproduced": 6,
+    "part1_root_cause_breakdown": {
+      "hardware_bugs": 0,
+      "compiler_bugs": 0,
+      "benchmark_generator_or_testbench_bugs": 6
+    },
+    "part1_fix_proof_live_rtl_pass": "6/6",
+    "part2_total_live_rtl_cases": 224,
+    "part2_total_clock_cycles_audited": 429789,
+    "family_A_open_drain": {
+      "total": 56,
+      "passed": 56,
+      "illegal_push_pull_high_clks": 0,
+      "clks_checked": 269374,
+      "static_pin_safety_rejects": "3/3"
+    },
+    "family_B_stale_staged_glitch": {
+      "total": 56,
+      "B1_glitch_free_turnaround_pass": "32/32",
+      "B1_stale_glitch_clks": 0,
+      "B2_w13c02_cross_block_pass": "10/10",
+      "B2_bug_w14d_01_ifelse_join_repros": "6/6",
+      "B3_lane0_hiz_stage_pass": "4/4",
+      "B3_bug_w14d_02_lane1_premature_oe_repros": "4/4",
+      "clks_checked": 11088,
+      "hardware_bugs_found": 0,
+      "new_compiler_bugs_found": 2
+    },
+    "family_C_half_duplex_pingpong": {
+      "total": 56,
+      "passed": 56,
+      "bus_contention_clks": 0,
+      "clks_checked": 118256
+    },
+    "family_D_diff_manchester_burst": {
+      "total": 56,
+      "passed": 56,
+      "oe_skew_clks": 0,
+      "non_complementary_glitch_clks": 0,
+      "clks_checked": 31071
+    },
+    "compile_elapsed_s": 6.18,
+    "rtl_elapsed_s": 105.23,
+    "total_elapsed_s": 111.41
+  },
+  "part1_root_cause_and_fix_proof": [
+    {
+      "case_id": "S8101_P11_manc_ha_16b_msb",
+      "fix_mode": "manch_hd_rx_delay_centered",
+      "orig_pass": false,
+      "orig_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [28610, 31534] != [28622, 31544]\nassert [28610, 31534] == [28622, 31544]",
+      "fix_pass": true,
+      "fix_error": null,
+      "category": "benchmark_generator_bug",
+      "is_hardware_bug": false,
+      "is_compiler_bug": false,
+      "location": "v02/verif/proto_space_bench.py:1426-1442",
+      "summary": "Manchester half-duplex RX initial delay overshoots Bit-0 Phase-2 center, leaving only 3 clks of late margin instead of 8 clks; -0.685% peer clock drift (-0.219 clks/bit) crosses the Phase-2 end boundary at bit 12.",
+      "exact_mechanism": "At 1.807 Mbps (T_target=33.204 clks), compiler quantizes manch_rx at_rate to 32 clks (dly=7 on d=4). Generator computes delay_clks = 1.25*33.204 - 7.0 = 34.505 clks -> rounds UP to 9 slots (36 clks: dly=7 + nop). Combined with wait_low (4 clks + 0..3 poll) + rpt (4 clks), Bit 0 samples at offset 47 clks (wire offset 45 after 2-FF sync) inside Phase 2 [32, 48). After 12 bits at -0.685% peer drift (-2.6 clks), Bit 12 lands in Bit 13 Phase 1.",
+      "concrete_fix": "Compute rx_achieved_clks = int(t_rx_target_clks // d_rx) * d_rx and set delay_slots = max(0, round((1.25 * rx_achieved_clks - 2.5 * d_rx) / d_rx)). For T=32, d=4: delay_slots=7 (28 clks), centering Bit 0 at wire offset ~39 inside [32, 48) with +/-8 clks margin."
+    },
+    {
+      "case_id": "S8103_P05_pwm_ha_6b_msb",
+      "fix_mode": "pwm_hd_rx_wait_fall_compensated",
+      "orig_pass": false,
+      "orig_error": "ValueError: Can't convert LogicArray to int: it contains non-0/1 values",
+      "fix_pass": true,
+      "fix_error": null,
+      "category": "benchmark_generator_bug",
+      "is_hardware_bug": false,
+      "is_compiler_bug": false,
+      "location": "v02/verif/proto_space_bench.py:1656",
+      "summary": "PWM half-duplex RX template omits wait_fall execution + polling latency (~1.5*d_rx + 1 = 7 clks) from sample_delay_ns; samples land at 15..19 clks after falling edge, past the 13-clk bit-0 pulse.",
+      "exact_mechanism": "At 2.857 Mbps (T=20 clks, duty=(33%, 67%)), peer sends bit-1 low=7 clks and bit-0 low=13 clks (midpoint=10 clks). Generator emits `wait_fall din; delay 166.7 ns (10 clks -> dly=2 = 12 clks); shift_in din;`. Adding wait_fall (4 clks + poll + edge detect = 7 clks) puts shift_in at 19 clks after falling edge (past 13 clks and colliding with the 20-clk bit boundary, even skipping edges!).",
+      "concrete_fix": "Subtract wait_fall overhead (~1.5*d_rx + 1 clks) from the PWM midpoint: delay_slots = max(0, round((0.5*(d0+d1)*T_clks - (1.5*d_rx + 1)) / d_rx)). For T=20, mid=10: delay_slots=1 (4 clks) -> samples at 9..11 clks inside (7, 13)."
+    },
+    {
+      "case_id": "S8103_P23_pwm_ha_16b_msb",
+      "fix_mode": "pwm_hd_rx_wait_fall_compensated",
+      "orig_pass": false,
+      "orig_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [32862, 47953]\nassert [65535, 65535] == [32862, 47953]",
+      "fix_pass": true,
+      "fix_error": null,
+      "category": "benchmark_generator_bug",
+      "is_hardware_bug": false,
+      "is_compiler_bug": false,
+      "location": "v02/verif/proto_space_bench.py:1656",
+      "summary": "Same PWM half-duplex RX wait_fall latency omission as S8103_P05: samples occur at 23 clks after every falling edge, 2 clks AFTER the 21-clk bit-0 pulse rises, reading all 1s ([65535, 65535]).",
+      "exact_mechanism": "At 1.875 Mbps (T=32 clks, duty=(33%, 67%)), peer bit-1 low=11 clks, bit-0 low=21 clks (midpoint=16 clks). Generator emits delay 300 ns (18 clks -> dly=3 = 16 clks) + wait_fall (7 clks) = 23 clks > 21 clks on every bit.",
+      "concrete_fix": "Same fix as S8103_P05: for T=32, mid=16 -> delay_slots = round((16 - 7)/4) = 2 (8 clks) -> samples at ~15 clks, dead center of (11, 21)."
+    },
+    {
+      "case_id": "S8104_P16_pwm_op_7b_lsb",
+      "fix_mode": "pwm_od_decoder_quantized_threshold",
+      "orig_pass": false,
+      "orig_error": "AssertionError: PWM preamble mismatch: [1, 1, 1, 1, 1, 1] != [0, 0, 0, 0, 0, 0]\nassert [1, 1, 1, 1, 1, 1] == [0, 0, 0, 0, 0, 0]",
+      "fix_pass": true,
+      "fix_error": null,
+      "category": "benchmark_generator_and_testbench_mismatch",
+      "is_hardware_bug": false,
+      "is_compiler_bug": false,
+      "location": "v02/verif/proto_space_bench.py:1556-1560 & v02/verif/test_proto_space_rtl.py:926,999",
+      "summary": "Open-drain PWM slot clamping shrinks bit-0 pulse from 70% to 50% (12 clks out of 24 clks), matching the testbench's unadjusted nominal threshold (12.0 clks) where strict `pl > 12.0` misclassifies every 12-clk bit-0 pulse as bit 1.",
+      "exact_mechanism": "At 2.500 Mbps (T=24 clks = 6 slots on d=4) with duty=(30%, 70%), s0=2, s1=2, s2=2. Because open_drain requires min_s2=3 slots (release + delay + jflag), proto_space_bench.py:1559 clamps s1 from 2 to 1. RTL cleanly emits 8-clk pulses for bit 1 and 12-clk pulses for bit 0 (0 OD violations). Testbench line 926 computes thresh_clks = 0.5*(0.30+0.70)*24 = 12.0 and uses `pl > thresh_clks`, mislabeling every 12-clk bit-0 pulse as bit 1.",
+      "concrete_fix": "In test_proto_space_rtl.py:926, compute thresh_clks from the actual quantized TX slot counts `(s0 + 0.5*s1) * d_est` (10.0 clks for S8104_P16, separating 8 vs 12 clks with +/-2 clk margin), or in proto_space_bench.py:1557 shrink s0 before s1 when s2 < min_s2 and s0 > 1."
+    },
+    {
+      "case_id": "S8109_P19_pwm_ha_5b_msb",
+      "fix_mode": "pwm_hd_rx_wait_fall_compensated",
+      "orig_pass": false,
+      "orig_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [31, 31] != [23, 21]\nassert [31, 31] == [23, 21]",
+      "fix_pass": true,
+      "fix_error": null,
+      "category": "benchmark_generator_bug",
+      "is_hardware_bug": false,
+      "is_compiler_bug": false,
+      "location": "v02/verif/proto_space_bench.py:1656",
+      "summary": "Same PWM half-duplex RX wait_fall latency omission as S8103_P05/P23: samples occur at 19 clks after every falling edge, 2 clks AFTER the 17-clk bit-0 pulse rises, reading all 1s ([31, 31]).",
+      "exact_mechanism": "At 2.500 Mbps (T=24 clks, duty=(30%, 70%)), peer bit-1 low=7 clks, bit-0 low=17 clks (midpoint=12 clks). Generator emits delay 200 ns (12 clks -> dly=2 = 12 clks) + wait_fall (7 clks) = 19 clks > 17 clks on every bit.",
+      "concrete_fix": "Same fix as S8103_P05: for T=24, mid=12 -> delay_slots = round((12 - 7)/4) = 1 (4 clks) -> samples at ~11 clks, dead center of (7, 17)."
+    },
+    {
+      "case_id": "TUP2_24_nrz__manc",
+      "fix_mode": "manch_hd_rx_delay_centered",
+      "orig_pass": false,
+      "orig_error": "AssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [4049, 3957] != [93, 276]\nassert [4049, 3957] == [93, 276]",
+      "fix_pass": true,
+      "fix_error": null,
+      "category": "benchmark_generator_bug",
+      "is_hardware_bug": false,
+      "is_compiler_bug": false,
+      "location": "v02/verif/proto_space_bench.py:1426-1442",
+      "summary": "Same Manchester half-duplex RX delay formula overshoot as S8101_P11, amplified at 3.333 Mbps (T_target=18 clks -> quantized T_rx=16 clks): Bit 0 already samples +1..+3 clks PAST the end of Bit 0 Phase 2, capturing inverted 1-bit-shifted Phase 1 ([4049, 3957] vs [93, 276]).",
+      "exact_mechanism": "Generator computes delay_clks = 1.25*18.0 - 7.0 = 15.5 clks -> rounds UP to 4 slots (dly=3 = 16 clks). Combined with wait_low (4 clks + 3 poll) + rpt (4 clks), Bit 0 samples at offset 27 clks (wire offset 25) when Bit 0 Phase 2 ends at 1.5*16 = 24 clks. Every bit k therefore samples Phase 1 of bit k+1 (~b[k+1]).",
+      "concrete_fix": "Same fix as S8101_P11: use rx_achieved_clks=16 and subtract 2.5*d_rx=10 clks -> delay_slots = round((20 - 10)/4) = 2 (8 clks) or 3 (12 clks), landing squarely in [16, 24)."
+    }
+  ],
+  "newly_discovered_compiler_bugs": [
+    {
+      "bug_id": "BUG-W14D-01",
+      "severity": "HIGH",
+      "classification": "compiler_bug_not_hardware",
+      "location": "v02/compiler/scheduler.py:2154-2191 (_schedule_nodes)",
+      "title": "if/else forward-join bypass of BUG-W13C-02 (linear cur_hiz_with_staged erasure)",
+      "reproduced_on_live_rtl": "6/6",
+      "root_cause": "_schedule_nodes updates `cur_may_be_hiz` and `cur_hiz_with_staged` linearly across IR nodes without a CFG forward-join union at `__t*_endif_*` labels. When a `then` branch tristates a previously driven pin (`tristate p` or `idle_diff dp, dn`) and the `else` branch re-enables OE (`enable_oe p` or `enable_oe dp, dn`), the `else` branch executes `cur_hiz_with_staged.difference_update(oe_l)`, wiping out the `then` branch's Hi-Z+staged state. Post-join `enable_oe p; drive p=new;` then packs OE_DRV + TX into 1 cycle (lat=0), silently dropping the exposed staged level and diverging from ref_interp.py on the `then` path.",
+      "concrete_fix": "Track forward branch targets in `_schedule_nodes` (mirroring `backedge_hiz_at_label`): at every forward `jmp`/`jpin`/`jflag` to label L, union the current `(cur_may_be_hiz, cur_staged_out, cur_hiz_with_staged)` into `incoming_at_label[L]`, and at `LabelNode(L)` restore/union `incoming_at_label[L]` (resetting fallthrough state after unconditional `jmp`)."
+    },
+    {
+      "bug_id": "BUG-W14D-02",
+      "severity": "HIGH",
+      "classification": "compiler_bug_not_hardware",
+      "location": "v02/compiler/ir.py:735-737 & 999-1005 (allocate_thread_lanes / _lower_drive)",
+      "title": "Lane 1 SS_L1_0/SS_L1_1 prematurely asserts OE=1 on init=hiz or tristated pins",
+      "reproduced_on_live_rtl": "4/4",
+      "root_cause": "`allocate_thread_lanes` prefers Lane 1 over Lane 0 (`pref = (1, 0)`) for OE-controlled pins not using `shift_out`. In hardware (`braavos_v02_barrel_core.v:522-524`), `SS_L1_0` and `SS_L1_1` unconditionally force `next_oe[1] = 1'b1`. Consequently, staging `drive p=v;` while `p` is `init=hiz` or after `tristate p;` (before a turnaround `delay` and `enable_oe p;`) immediately enables `uio_oe[p]=1`, causing premature bus drive / contention risk and diverging from ref_interp.py.",
+      "concrete_fix": "In `v02/compiler/ir.py:737`, prefer Lane 0 (`pref = (0, 1)`) for pins with `init=hiz` or `tristate`/`enable_oe` (since `TX_C0`/`TX_C1` preserves `next_oe[0]`), and if a pin must use Lane 1, either emit a compile-time diagnostic when `drive` executes while Hi-Z without immediately preceding `enable_oe`, or document that Lane 1 `drive` implies OE=1."
+    }
+  ],
+  "od_static_pin_safety_probes": [
+    {
+      "probe_id": "OD_STATIC_drive1",
+      "rejected_pin_safety": true,
+      "error_class": "PinSafetyError"
+    },
+    {
+      "probe_id": "OD_STATIC_pulse1",
+      "rejected_pin_safety": true,
+      "error_class": "PinSafetyError"
+    },
+    {
+      "probe_id": "OD_STATIC_toggle",
+      "rejected_pin_safety": true,
+      "error_class": "PinSafetyError"
+    }
+  ],
+  "family_A_results": [
+    {
+      "case_id": "FA_01_ow_rapid_drive_rel_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_rapid_drive_rel",
+      "d_min": 1,
+      "clks_checked": 3076,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_02_ow_rapid_drive_rel_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_rapid_drive_rel",
+      "d_min": 2,
+      "clks_checked": 3850,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_03_ow_rapid_drive_rel_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_rapid_drive_rel",
+      "d_min": 3,
+      "clks_checked": 4732,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_04_ow_rapid_drive_rel_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_rapid_drive_rel",
+      "d_min": 4,
+      "clks_checked": 5762,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_05_ow_tristate_enable_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_tristate_enable",
+      "d_min": 1,
+      "clks_checked": 3204,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_06_ow_tristate_enable_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_tristate_enable",
+      "d_min": 2,
+      "clks_checked": 5998,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_07_ow_tristate_enable_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_tristate_enable",
+      "d_min": 3,
+      "clks_checked": 6018,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_08_ow_tristate_enable_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_tristate_enable",
+      "d_min": 4,
+      "clks_checked": 6018,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_09_ow_repeat_toggle_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_repeat_toggle",
+      "d_min": 1,
+      "clks_checked": 2328,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_10_ow_repeat_toggle_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_repeat_toggle",
+      "d_min": 2,
+      "clks_checked": 3358,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_11_ow_repeat_toggle_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_repeat_toggle",
+      "d_min": 3,
+      "clks_checked": 4260,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_12_ow_repeat_toggle_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_repeat_toggle",
+      "d_min": 4,
+      "clks_checked": 5310,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_13_ow_ifelse_sel1_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel1",
+      "d_min": 1,
+      "clks_checked": 3460,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_14_ow_ifelse_sel1_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel1",
+      "d_min": 2,
+      "clks_checked": 6254,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_15_ow_ifelse_sel1_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel1",
+      "d_min": 3,
+      "clks_checked": 6274,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_16_ow_ifelse_sel1_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel1",
+      "d_min": 4,
+      "clks_checked": 6274,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_17_ow_ifelse_sel0_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel0",
+      "d_min": 1,
+      "clks_checked": 3460,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_18_ow_ifelse_sel0_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel0",
+      "d_min": 2,
+      "clks_checked": 4234,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_19_ow_ifelse_sel0_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel0",
+      "d_min": 3,
+      "clks_checked": 5244,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_20_ow_ifelse_sel0_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_ifelse_sel0",
+      "d_min": 4,
+      "clks_checked": 6274,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_21_ow_stretch_wait_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_stretch_wait",
+      "d_min": 1,
+      "clks_checked": 2948,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_22_ow_stretch_wait_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_stretch_wait",
+      "d_min": 2,
+      "clks_checked": 5742,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_23_ow_stretch_wait_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_stretch_wait",
+      "d_min": 3,
+      "clks_checked": 5742,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_24_ow_stretch_wait_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_stretch_wait",
+      "d_min": 4,
+      "clks_checked": 5742,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_25_ow_shift_out_8msb_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_8msb",
+      "d_min": 1,
+      "clks_checked": 2494,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_26_ow_shift_out_8msb_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_8msb",
+      "d_min": 2,
+      "clks_checked": 3504,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_27_ow_shift_out_8msb_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_8msb",
+      "d_min": 3,
+      "clks_checked": 4406,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_28_ow_shift_out_8msb_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_8msb",
+      "d_min": 4,
+      "clks_checked": 5436,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_29_ow_shift_out_12lsb_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_12lsb",
+      "d_min": 1,
+      "clks_checked": 2346,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_30_ow_shift_out_12lsb_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_12lsb",
+      "d_min": 2,
+      "clks_checked": 5396,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_31_ow_shift_out_12lsb_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_12lsb",
+      "d_min": 3,
+      "clks_checked": 5436,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_32_ow_shift_out_12lsb_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "ow_shift_out_12lsb",
+      "d_min": 4,
+      "clks_checked": 5436,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_33_i2c_byte_8msb_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_byte_8msb",
+      "d_min": 1,
+      "clks_checked": 3300,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_34_i2c_byte_8msb_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_byte_8msb",
+      "d_min": 2,
+      "clks_checked": 4350,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_35_i2c_byte_8msb_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_byte_8msb",
+      "d_min": 3,
+      "clks_checked": 5124,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_36_i2c_byte_8msb_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_byte_8msb",
+      "d_min": 4,
+      "clks_checked": 6174,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_37_i2c_word_16lsb_div1_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_word_16lsb_div1",
+      "d_min": 1,
+      "clks_checked": 3380,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_38_i2c_word_16lsb_div1_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_word_16lsb_div1",
+      "d_min": 2,
+      "clks_checked": 6510,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_39_i2c_word_16lsb_div1_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_word_16lsb_div1",
+      "d_min": 3,
+      "clks_checked": 6730,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_40_i2c_word_16lsb_div1_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_word_16lsb_div1",
+      "d_min": 4,
+      "clks_checked": 6730,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_41_i2c_rapid_repeat_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_rapid_repeat",
+      "d_min": 1,
+      "clks_checked": 2346,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_42_i2c_rapid_repeat_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_rapid_repeat",
+      "d_min": 2,
+      "clks_checked": 3376,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_43_i2c_rapid_repeat_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_rapid_repeat",
+      "d_min": 3,
+      "clks_checked": 4406,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_44_i2c_rapid_repeat_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_rapid_repeat",
+      "d_min": 4,
+      "clks_checked": 5416,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_45_i2c_scl_stretch_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_scl_stretch",
+      "d_min": 1,
+      "clks_checked": 2858,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_46_i2c_scl_stretch_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_scl_stretch",
+      "d_min": 2,
+      "clks_checked": 5908,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_47_i2c_scl_stretch_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_scl_stretch",
+      "d_min": 3,
+      "clks_checked": 5908,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_48_i2c_scl_stretch_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_scl_stretch",
+      "d_min": 4,
+      "clks_checked": 5908,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_49_i2c_ifelse_tristate_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_ifelse_tristate",
+      "d_min": 1,
+      "clks_checked": 3242,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_50_i2c_ifelse_tristate_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_ifelse_tristate",
+      "d_min": 2,
+      "clks_checked": 4252,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_51_i2c_ifelse_tristate_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_ifelse_tristate",
+      "d_min": 3,
+      "clks_checked": 5282,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_52_i2c_ifelse_tristate_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "i2c_ifelse_tristate",
+      "d_min": 4,
+      "clks_checked": 6292,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_53_dual_thr_od_concurrent_d1_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "dual_thr_od_concurrent",
+      "d_min": 2,
+      "clks_checked": 4694,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_54_dual_thr_od_concurrent_d2_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "dual_thr_od_concurrent",
+      "d_min": 2,
+      "clks_checked": 4694,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_55_dual_thr_od_concurrent_d3_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "dual_thr_od_concurrent",
+      "d_min": 3,
+      "clks_checked": 5724,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FA_56_dual_thr_od_concurrent_d4_unif",
+      "family": "A_open_drain_safety",
+      "pattern": "dual_thr_od_concurrent",
+      "d_min": 4,
+      "clks_checked": 6754,
+      "od_violations": 0,
+      "halted": true,
+      "activity_ok": true,
+      "i2c_ok": true,
+      "passed": true,
+      "error": null
+    }
+  ],
+  "family_B_results": [
+    {
+      "case_id": "FB1_01_gf_1to0_blk0_direct_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 2,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_02_gf_1to0_blk0_direct_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_03_gf_0to1_blk0_direct_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_04_gf_0to1_blk0_direct_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_05_gf_1to0_blk1_delay_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_06_gf_1to0_blk1_delay_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 4,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_07_gf_0to1_blk1_delay_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 2,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_08_gf_0to1_blk1_delay_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_09_gf_1to0_blk2_loop_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 2,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_10_gf_1to0_blk2_loop_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 3,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_11_gf_0to1_blk2_loop_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_12_gf_0to1_blk2_loop_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 4,
+      "clks_checked": 230,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_13_gf_1to0_blk3_branch_loop_wait_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 1,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_14_gf_1to0_blk3_branch_loop_wait_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 4,
+      "clks_checked": 246,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_15_gf_0to1_blk3_branch_loop_wait_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 2,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_16_gf_0to1_blk3_branch_loop_wait_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_single",
+      "d_min": 3,
+      "clks_checked": 230,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_17_inithiz_1to0_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_18_inithiz_1to0_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 2,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_19_inithiz_1to0_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 3,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_20_inithiz_1to0_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_21_inithiz_0to1_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_22_inithiz_0to1_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 2,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_23_inithiz_0to1_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 3,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_24_inithiz_0to1_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_inithiz_stage_enable",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_25_diff_gf_direct_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_26_diff_gf_direct_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 2,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_27_diff_gf_direct_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 3,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_28_diff_gf_direct_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_29_diff_gf_delay_branch_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_30_diff_gf_delay_branch_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 2,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_31_diff_gf_delay_branch_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB1_32_diff_gf_delay_branch_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B1_glitch_free_diff",
+      "d_min": 4,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_01_w13c02_delay_1to0",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 4,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_02_w13c02_delay_0to1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_03_w13c02_if_only_1to0",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 4,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_04_w13c02_if_only_0to1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 2,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_05_w13c02_repeat_1to0",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 4,
+      "clks_checked": 230,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_06_w13c02_repeat_0to1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_07_w13c02_while_cnt_1to0",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 4,
+      "clks_checked": 230,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_08_w13c02_wait_high_1to0",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 3,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_09_w13c02_loop_backedge_1to0",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 4,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_10_w13c02_diff_after_idle",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_w13c02_cross_block_ok",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 4,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_11_ifelse_join_bug_1to0_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_bug_w14d_01_ifelse_join",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": false,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": "BUG-W14D-01",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_12_ifelse_join_bug_0to1_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_bug_w14d_01_ifelse_join",
+      "d_min": 2,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": false,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": "BUG-W14D-01",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_13_ifelse_join_bug_1to0_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_bug_w14d_01_ifelse_join",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": false,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": "BUG-W14D-01",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_14_ifelse_join_bug_0to1_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_bug_w14d_01_ifelse_join",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": false,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": "BUG-W14D-01",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_15_diff_ifelse_join_bug_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_bug_w14d_01_ifelse_join",
+      "d_min": 3,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": false,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": "BUG-W14D-01",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB2_16_diff_ifelse_join_bug_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B2_bug_w14d_01_ifelse_join",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "dp": [
+          "Z",
+          "1",
+          "Z",
+          "0",
+          "Z"
+        ],
+        "dn": [
+          "Z",
+          "0",
+          "Z",
+          "0",
+          "1",
+          "Z"
+        ]
+      },
+      "ref_match": false,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": "BUG-W14D-01",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_01_lane0_hiz_stage_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_lane0_hiz_stage_ok",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_02_lane0_hiz_stage_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_lane0_hiz_stage_ok",
+      "d_min": 2,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_03_lane0_hiz_stage_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_lane0_hiz_stage_ok",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_04_lane0_hiz_stage_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_lane0_hiz_stage_ok",
+      "d_min": 4,
+      "clks_checked": 214,
+      "halted": true,
+      "rtl_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 0,
+      "known_compiler_bug": null,
+      "compiler_bug_reproduced": false,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_05_lane1_premature_oe_bug_d1",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_bug_w14d_02_lane1_premature_oe",
+      "d_min": 1,
+      "clks_checked": 182,
+      "halted": true,
+      "rtl_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 5,
+      "known_compiler_bug": "BUG-W14D-02",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_06_lane1_premature_oe_bug_d2",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_bug_w14d_02_lane1_premature_oe",
+      "d_min": 2,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 10,
+      "known_compiler_bug": "BUG-W14D-02",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_07_lane1_premature_oe_bug_d3",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_bug_w14d_02_lane1_premature_oe",
+      "d_min": 3,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 15,
+      "known_compiler_bug": "BUG-W14D-02",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    },
+    {
+      "case_id": "FB3_08_lane1_premature_oe_bug_d4",
+      "family": "B_stale_staged_glitch",
+      "subfamily": "B3_bug_w14d_02_lane1_premature_oe",
+      "d_min": 4,
+      "clks_checked": 198,
+      "halted": true,
+      "rtl_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_transitions": {
+        "p1": [
+          "Z",
+          "1",
+          "0",
+          "Z"
+        ]
+      },
+      "ref_match": true,
+      "stale_glitch_clks": 0,
+      "diff_glitches": 0,
+      "premature_oe_clks": 20,
+      "known_compiler_bug": "BUG-W14D-02",
+      "compiler_bug_reproduced": true,
+      "passed": true
+    }
+  ],
+  "family_C_results": [
+    {
+      "case_id": "FC1_01_pp_4b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 4,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 1496,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_02_pp_4b_msb_M4_R3_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 4,
+      "order": "msb",
+      "n_rounds": 3,
+      "clks_checked": 1958,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_03_pp_6b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 6,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 1624,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_04_pp_6b_msb_M6_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 6,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 1696,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_05_pp_8b_lsb_M4_R1_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 966,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_06_pp_8b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 1744,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_07_pp_8b_lsb_M4_R3_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 3,
+      "clks_checked": 2534,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_08_pp_8b_lsb_M4_R4_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 4,
+      "clks_checked": 3312,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_09_pp_8b_msb_M4_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 1555,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_10_pp_8b_msb_M4_R3_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 3,
+      "clks_checked": 2246,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_11_pp_8b_lsb_M6_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 2100,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_12_pp_8b_msb_M6_R3_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 3,
+      "clks_checked": 3086,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_13_pp_8b_lsb_M8_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 2464,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_14_pp_8b_msb_M8_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 2105,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_15_pp_8b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 1366,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_16_pp_8b_msb_M6_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 1552,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_17_pp_10b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 10,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 1880,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_18_pp_10b_msb_M6_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 10,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 1984,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_19_pp_12b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 12,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 2000,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_20_pp_12b_msb_M4_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 12,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 1753,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_21_pp_12b_lsb_M6_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 12,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 2484,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_22_pp_16b_lsb_M4_R1_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 16,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1222,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_23_pp_16b_lsb_M4_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 16,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 2264,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_24_pp_16b_msb_M4_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 16,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 1945,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_25_pp_16b_lsb_M6_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 16,
+      "order": "lsb",
+      "n_rounds": 2,
+      "clks_checked": 2882,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_26_pp_16b_msb_M8_R2_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 16,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 3488,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_27_pp_8b_lsb_M4_R3_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 3,
+      "clks_checked": 3650,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC1_28_pp_12b_msb_M4_R2_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C1_single_thread_pingpong",
+      "W": 12,
+      "order": "msb",
+      "n_rounds": 2,
+      "clks_checked": 2514,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_01_2thr_async_4b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 4,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1444,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_02_2thr_async_6b_msb_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 6,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 1423,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_03_2thr_async_8b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1700,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_04_2thr_async_8b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2938,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_05_2thr_async_8b_lsb_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 2046,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_06_2thr_async_10b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 10,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 1828,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_07_2thr_async_12b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 12,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1956,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_08_2thr_async_12b_msb_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 12,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2071,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_09_2thr_async_16b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 16,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 2212,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_10_2thr_async_16b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_async_hd",
+      "W": 16,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2820,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_11_2thr_manc_ieee_8b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1604,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_12_2thr_manc_ieee_12b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 12,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1860,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_13_2thr_manc_ieee_16b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 16,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2688,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_14_2thr_manc_ieee_8b_msb_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 1684,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_15_2thr_manc_ieee_12b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 12,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2748,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_16_2thr_manc_thom_8b_lsb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1604,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_17_2thr_manc_thom_16b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 16,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 3260,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_18_2thr_manc_thom_10b_msb_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 10,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2112,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_19_2thr_manc_thom_6b_lsb_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 6,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1540,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_20_2thr_manc_thom_12b_lsb_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_manch_hd",
+      "W": 12,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 2305,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_21_2thr_pwm_5b_msb_S6_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 5,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 1580,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_22_2thr_pwm_6b_msb_S5_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 6,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 1560,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_23_2thr_pwm_16b_msb_S8_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 16,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 3188,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_24_2thr_pwm_8b_lsb_S7_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 8,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 2016,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_25_2thr_pwm_8b_msb_S8_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 8,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 1865,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_26_2thr_pwm_10b_lsb_S9_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 10,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 2600,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_27_2thr_pwm_12b_msb_S8_d3",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 12,
+      "order": "msb",
+      "n_rounds": 1,
+      "clks_checked": 2250,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FC2_28_2thr_pwm_4b_lsb_S6_d4",
+      "family": "C_half_duplex_pingpong",
+      "subfamily": "C2_two_thread_pwm_hd",
+      "W": 4,
+      "order": "lsb",
+      "n_rounds": 1,
+      "clks_checked": 1484,
+      "contention_clks": 0,
+      "tx_match": true,
+      "passed": true,
+      "error": null
+    }
+  ],
+  "family_D_results": [
+    {
+      "case_id": "FD_01_L2_unif_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 241,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        8,
+        7
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_02_L2_unif_b_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 291,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        10,
+        8,
+        1
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_03_L2_unif_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 341,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        56,
+        34,
+        27,
+        1
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_04_L2_unif_b_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 291,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        16,
+        20
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_05_L2_unif_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 316,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        249,
+        141,
+        249
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_06_L2_unif_b_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 416,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        392,
+        809,
+        502,
+        967
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_07_L2_unif_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 441,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        635,
+        761
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_08_L2_unif_b_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 2,
+      "wheel": [
+        0,
+        1
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 716,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        52935,
+        10962,
+        43269
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_09_L3_unif_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 266,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        14,
+        13
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_10_L3_unif_b_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 341,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        6,
+        7,
+        7
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_11_L3_unif_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 416,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        22,
+        16,
+        52,
+        31
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_12_L3_unif_b_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 341,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        115,
+        26
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_13_L3_unif_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 391,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        65,
+        201,
+        125
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_14_L3_unif_b_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 516,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        71,
+        928,
+        325,
+        129
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_15_L3_unif_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 566,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        2952,
+        1698
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_16_L3_unif_b_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 3,
+      "wheel": [
+        0,
+        1,
+        2
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 941,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        29168,
+        33827,
+        39172
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_17_L4_unif_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 291,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        8,
+        11
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_18_L4_unif_b_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 391,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        13,
+        29,
+        20
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_19_L4_unif_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 516,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        23,
+        4,
+        30,
+        55
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_20_L4_unif_b_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 391,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        64,
+        114
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_21_L4_unif_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 441,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        206,
+        110,
+        90
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_22_L4_unif_b_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 616,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        202,
+        755,
+        436,
+        592
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_23_L4_unif_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 716,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        3212,
+        757
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_24_L4_unif_b_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 4,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 1191,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        1313,
+        64650,
+        15746
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_25_L5_1slot_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        1,
+        2
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 341,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        2,
+        6
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_26_L5_2slot_asym_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 316,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        24,
+        10,
+        13
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_27_L5_1slot_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        1,
+        2
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 591,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        51,
+        15,
+        44,
+        34
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_28_L5_2slot_asym_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 291,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        68,
+        35
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_29_L5_1slot_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        1,
+        2
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 516,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        26,
+        134,
+        13
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_30_L5_2slot_asym_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 466,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        586,
+        674,
+        919,
+        314
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_31_L5_1slot_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        1,
+        2
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 841,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        1974,
+        3085
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_32_L5_2slot_asym_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 5,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 816,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        16113,
+        48488,
+        39556
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_33_L6_2slot_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        1,
+        3
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 266,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        10,
+        1
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_34_L6_1slot_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 491,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        11,
+        9,
+        8
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_35_L6_2slot_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        1,
+        3
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 416,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        12,
+        45,
+        36,
+        55
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_36_L6_1slot_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 466,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        124,
+        91
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_37_L6_2slot_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        1,
+        3
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 391,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        221,
+        242,
+        109
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_38_L6_1slot_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 841,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        325,
+        728,
+        449,
+        210
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_39_L6_2slot_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        1,
+        3
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 566,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        250,
+        3250
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_40_L6_1slot_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 6,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 1716,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        35447,
+        21422,
+        11695
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_41_L7_2slot_asym_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 291,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        8,
+        7
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_42_L7_1slot_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 541,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        24,
+        30,
+        21
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_43_L7_2slot_asym_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 466,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        37,
+        32,
+        60,
+        7
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_44_L7_1slot_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 541,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        44,
+        96
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_45_L7_2slot_asym_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 416,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        165,
+        132,
+        172
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_46_L7_1slot_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 941,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        533,
+        279,
+        421,
+        720
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_47_L7_2slot_asym_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 641,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        1866,
+        3169
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_48_L7_1slot_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 7,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 1966,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        2285,
+        38037,
+        34909
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_49_L8_2slot_unif_4b_msb_B2_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 4,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 291,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        1,
+        11
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_50_L8_2slot_asym_5b_lsb_B3_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 5,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 391,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        18,
+        20,
+        10
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_51_L8_2slot_unif_6b_msb_B4_G3_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 6,
+      "order": "msb",
+      "n_bursts": 4,
+      "clks_checked": 516,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        59,
+        46,
+        50,
+        41
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_52_L8_2slot_asym_7b_lsb_B2_G5_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 7,
+      "order": "lsb",
+      "n_bursts": 2,
+      "clks_checked": 391,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        43,
+        60
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_53_L8_2slot_unif_8b_msb_B3_G1_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 8,
+      "order": "msb",
+      "n_bursts": 3,
+      "clks_checked": 441,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        198,
+        116,
+        102
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_54_L8_2slot_asym_10b_lsb_B4_G2_div0",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 10,
+      "order": "lsb",
+      "n_bursts": 4,
+      "clks_checked": 616,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        187,
+        864,
+        576,
+        858
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_55_L8_2slot_unif_12b_msb_B2_G3_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        0,
+        1,
+        2,
+        3
+      ],
+      "W": 12,
+      "order": "msb",
+      "n_bursts": 2,
+      "clks_checked": 716,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        3776,
+        1319
+      ],
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "FD_56_L8_2slot_asym_16b_lsb_B3_G5_div1",
+      "family": "D_diff_manchester_burst",
+      "wheel_len": 8,
+      "wheel": [
+        0,
+        1,
+        2,
+        0,
+        3,
+        1,
+        2,
+        3
+      ],
+      "W": 16,
+      "order": "lsb",
+      "n_bursts": 3,
+      "clks_checked": 1191,
+      "oe_skew_clks": 0,
+      "non_comp_clks": 0,
+      "decoded_words": [
+        20204,
+        29803,
+        12580
+      ],
+      "passed": true,
+      "error": null
+    }
+  ]
+}

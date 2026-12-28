@@ -320,29 +320,41 @@ def audit_rtc_front_door() -> Dict[str, Any]:
     if RTC.evaluate_rtc_admission(prof_be_over).admitted:
         failures.append("2D shared Byte-Engine falsely admitted 2.40 Mw/s > 1.714 Mw/s")
 
-    # 2E. Short one-shot DMA descriptor matrix (demand vs len) on BOTH RX and TX!
+    # 2E. Short DMA descriptor matrix (demand vs len, BOTH wrap=false AND wrap=true) on RX and TX!
     for direction, d_kw, pin_decl, auto_kw, op_stmt in (
         ("rx", "rx_to_sram", "p: uio[0] input;", "autopush=true", "shift_in p;"),
         ("tx", "sram_to_tx", "p: uio[0] push_pull init=0;", "autopull=true", "shift_out p;"),
     ):
-        for demand, dlen, expect_ok in ((4, 4, True), (5, 4, False), (8, 4, False), (9, 4, False), (32, 4, False), (32, 32, True)):
-            src = f"""
-            protocol ShortDma_{direction}_{demand}_{dlen} {{
-                clock 60 MHz;
-                pins {{ {pin_decl} }}
-                thread t [mode={direction}, bits=1, order=lsb, {auto_kw}, div=15] {{
-                    repeat {demand} {{ {op_stmt} }}
-                    halt;
+        for wrap_flag in (False, True):
+            wrap_kw = "wrap = true;" if wrap_flag else ""
+            for demand, dlen, expect_ok in (
+                (4, 4, True),
+                (5, 4, False),
+                (8, 4, False),
+                (9, 4, False),
+                (32, 4, False),
+                (64, 8, False),
+                (32, 32, True),
+            ):
+                src = f"""
+                protocol ShortDma_{direction}_{demand}_{dlen}_w{int(wrap_flag)} {{
+                    clock 60 MHz;
+                    pins {{ {pin_decl} }}
+                    thread t [mode={direction}, bits=1, order=lsb, {auto_kw}, div=15] {{
+                        repeat {demand} {{ {op_stmt} }}
+                        halt;
+                    }}
+                    dma d0 [ch=0] {{ thread = t; dir = {d_kw}; sram = be; base = 0; len = {dlen}; {wrap_kw} trigger = immediate; }}
                 }}
-                dma d0 [ch=0] {{ thread = t; dir = {d_kw}; sram = be; base = 0; len = {dlen}; trigger = immediate; }}
-            }}
-            """
-            checks += 1
-            rep = RTC.analyze_compiled_protocol(compile_protocol(src, wheel_override=[0, 1, 2, 3]))
-            if rep.admitted != expect_ok:
-                failures.append(
-                    f"2E ShortDma {direction} demand={demand} len={dlen}: expected {expect_ok}, got {rep.admitted}"
-                )
+                """
+                checks += 1
+                rep = RTC.analyze_compiled_protocol(compile_protocol(src, wheel_override=[0, 1, 2, 3]))
+                if rep.admitted != expect_ok:
+                    failures.append(
+                        f"2E ShortDma {direction} wrap={wrap_flag} demand={demand} len={dlen}: expected {expect_ok}, got {rep.admitted}"
+                    )
+                if not expect_ok and "enable wrap" in rep.format_report().lower():
+                    failures.append(f"2E ShortDma error message still suggests 'enable wrap'!")
 
     # 2F. Long leading pause before burst (> 4096 DFS steps) must fail closed on BOTH RX and TX!
     for direction, pin_decl, auto_kw, op_stmt in (

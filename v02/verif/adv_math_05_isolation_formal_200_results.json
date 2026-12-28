@@ -1,0 +1,941 @@
+{
+  "suite": "adv_math_05_4thread_isolation_200_and_dma_v033_formal",
+  "rtl_version": "v0.3.3 (frozen read-only)",
+  "simulator": "iverilog + cocotb + real IHP RM_IHPSG13_1P_512x16 behavioral SRAM macros",
+  "total_runtime_s": 400.67,
+  "part1_live_rtl_isolation_chaos": {
+    "total_core_concurrent_scenarios": 208,
+    "passed_core_concurrent_scenarios": 208,
+    "core_pass_rate_pct": 100.0,
+    "diagnostic_live_imem_probes": 16,
+    "total_live_rtl_scenarios": 224,
+    "total_core_cycle_shifts": 0,
+    "total_core_bit_corruptions": 0,
+    "families": {
+      "fam_a": {
+        "family": "family_a_async_gctrl_stop_hot_restart",
+        "total_cases": 52,
+        "passed_cases": 52,
+        "pass_rate_pct": 100.0,
+        "cycle_shifts_detected": 0,
+        "bit_corruptions_detected": 0,
+        "diff_manchester_violations": 0,
+        "total_hot_restarts_injected": 231,
+        "total_async_stops_injected": 159,
+        "total_victim_cycles_compared": 32899,
+        "elapsed_s": 123.8,
+        "samples": [
+          {
+            "seed": 140100,
+            "wheel": [
+              3,
+              0,
+              1,
+              null,
+              null,
+              2
+            ],
+            "victims": {
+              "T2": "uart"
+            },
+            "aggressors": [
+              "T0",
+              "T1",
+              "T3"
+            ],
+            "obs_cycles": 580,
+            "storms": 6,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "diff_viols": 0,
+            "passed": true
+          },
+          {
+            "seed": 140101,
+            "wheel": [
+              1,
+              3,
+              0,
+              null,
+              2
+            ],
+            "victims": {
+              "T1": "spi",
+              "T2": "diff_manch"
+            },
+            "aggressors": [
+              "T0",
+              "T3"
+            ],
+            "obs_cycles": 690,
+            "storms": 6,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "diff_viols": 0,
+            "passed": true
+          },
+          {
+            "seed": 140102,
+            "wheel": [
+              1,
+              3,
+              0,
+              2
+            ],
+            "victims": {
+              "T1": "diff_manch"
+            },
+            "aggressors": [
+              "T0",
+              "T2",
+              "T3"
+            ],
+            "obs_cycles": 560,
+            "storms": 3,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "diff_viols": 0,
+            "passed": true
+          },
+          {
+            "seed": 140103,
+            "wheel": [
+              1,
+              0,
+              2,
+              3,
+              null,
+              null,
+              2
+            ],
+            "victims": {
+              "T1": "rpt_dly",
+              "T3": "uart"
+            },
+            "aggressors": [
+              "T0",
+              "T2"
+            ],
+            "obs_cycles": 670,
+            "storms": 5,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "diff_viols": 0,
+            "passed": true
+          },
+          {
+            "seed": 140104,
+            "wheel": [
+              1,
+              0,
+              2,
+              3,
+              null,
+              0,
+              null
+            ],
+            "victims": {
+              "T0": "uart"
+            },
+            "aggressors": [
+              "T1",
+              "T2",
+              "T3"
+            ],
+            "obs_cycles": 670,
+            "storms": 5,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "diff_viols": 0,
+            "passed": true
+          },
+          {
+            "seed": 140105,
+            "wheel": [
+              3,
+              1,
+              null,
+              0,
+              2,
+              null
+            ],
+            "victims": {
+              "T0": "spi",
+              "T3": "diff_manch"
+            },
+            "aggressors": [
+              "T1",
+              "T2"
+            ],
+            "obs_cycles": 820,
+            "storms": 6,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "diff_viols": 0,
+            "passed": true
+          }
+        ],
+        "worker_wall_s": 124.68
+      },
+      "fam_b": {
+        "family": "family_b_concurrent_host_spi_csr_sram_storm",
+        "total_cases": 52,
+        "passed_cases": 52,
+        "pass_rate_pct": 100.0,
+        "cycle_shifts_detected": 0,
+        "bit_corruptions_detected": 0,
+        "diff_manchester_violations": 0,
+        "total_concurrent_spi_ops": 132,
+        "total_victim_cycles_compared": 39736,
+        "elapsed_s": 208.39,
+        "samples": [
+          {
+            "seed": 140200,
+            "wheel": [
+              0,
+              null,
+              2,
+              1,
+              null,
+              3
+            ],
+            "victims": {
+              "T0": "uart",
+              "T2": "spi",
+              "T3": "diff_manch"
+            },
+            "obs_cycles": 1100,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "sram_ok": true,
+            "passed": true
+          },
+          {
+            "seed": 140201,
+            "wheel": [
+              0,
+              2,
+              1,
+              3,
+              0,
+              null,
+              null,
+              3
+            ],
+            "victims": {
+              "T0": "spi",
+              "T2": "diff_manch",
+              "T3": "rpt_dly"
+            },
+            "obs_cycles": 1080,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "sram_ok": true,
+            "passed": true
+          },
+          {
+            "seed": 140202,
+            "wheel": [
+              1,
+              null,
+              0,
+              3,
+              null,
+              2
+            ],
+            "victims": {
+              "T0": "diff_manch",
+              "T2": "rpt_dly",
+              "T3": "uart"
+            },
+            "obs_cycles": 580,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "sram_ok": true,
+            "passed": true
+          },
+          {
+            "seed": 140203,
+            "wheel": [
+              3,
+              2,
+              null,
+              1,
+              null,
+              0
+            ],
+            "victims": {
+              "T1": "rpt_dly",
+              "T2": "uart",
+              "T3": "spi"
+            },
+            "obs_cycles": 1100,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "sram_ok": true,
+            "passed": true
+          },
+          {
+            "seed": 140204,
+            "wheel": [
+              0,
+              2,
+              null,
+              1,
+              3
+            ],
+            "victims": {
+              "T0": "uart",
+              "T1": "spi",
+              "T3": "diff_manch"
+            },
+            "obs_cycles": 940,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "sram_ok": true,
+            "passed": true
+          },
+          {
+            "seed": 140205,
+            "wheel": [
+              0,
+              1,
+              2,
+              3,
+              0,
+              null,
+              2,
+              3
+            ],
+            "victims": {
+              "T0": "spi",
+              "T1": "diff_manch",
+              "T3": "rpt_dly"
+            },
+            "obs_cycles": 560,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "sram_ok": true,
+            "passed": true
+          }
+        ],
+        "diagnostic_live_imem_contention_probes": {
+          "description": "Single-port Code SRAM #1/#2 (`host_code_en`) isolation boundary audit: writing aggressor T3 IMEM while T0..T2 execute steals 1 IF slot (+L cycles deterministic phase slip) when `host_code_en` coincides with a victim's wheel slot, while preserving 100% bit-exact RX FIFO & CRC data integrity.",
+          "total_probes": 16,
+          "probes_observing_slot_steal_shift": 6,
+          "probes_with_exact_kL_shift": 13,
+          "probes_with_100pct_bit_exact_data_and_crc": 16,
+          "probes": [
+            {
+              "seed": 140290,
+              "wheel_len": 4,
+              "init_wait": 12,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": 0,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": true,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140291,
+              "wheel_len": 6,
+              "init_wait": 13,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": 0,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": true,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140292,
+              "wheel_len": 8,
+              "init_wait": 14,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": 0,
+                "T2": 8
+              },
+              "all_shifts_multiple_of_L": true,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140293,
+              "wheel_len": 4,
+              "init_wait": 15,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": 0,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": true,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140294,
+              "wheel_len": 6,
+              "init_wait": 16,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": null,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": false,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140295,
+              "wheel_len": 8,
+              "init_wait": 17,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": 0,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": true,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140296,
+              "wheel_len": 4,
+              "init_wait": 18,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": 0,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": true,
+              "rx_and_crc_bit_exact": true
+            },
+            {
+              "seed": 140297,
+              "wheel_len": 6,
+              "init_wait": 19,
+              "per_victim_tail_cycle_shift": {
+                "T0": 0,
+                "T1": null,
+                "T2": 0
+              },
+              "all_shifts_multiple_of_L": false,
+              "rx_and_crc_bit_exact": true
+            }
+          ]
+        },
+        "worker_wall_s": 209.08
+      },
+      "fam_c": {
+        "family": "family_c_xbar_tcam_ext3_la_crc_crosstalk",
+        "total_cases": 52,
+        "passed_cases": 52,
+        "pass_rate_pct": 100.0,
+        "cycle_shifts_detected": 0,
+        "bit_corruptions_detected": 0,
+        "diff_manchester_violations": 0,
+        "total_tcam_fires": 3244,
+        "total_ext3_shots": 832,
+        "total_la_sram4_words_captured": 14961,
+        "total_xbar_doorbell_hits": 52,
+        "total_victim_cycles_compared": 37385,
+        "elapsed_s": 188.95,
+        "samples": [
+          {
+            "seed": 140300,
+            "wheel": [
+              1,
+              3,
+              2,
+              0
+            ],
+            "victims": {
+              "T3": "uart",
+              "T1": "spi"
+            },
+            "aggressors": [
+              "T2",
+              "T0"
+            ],
+            "tcam_fires": 31,
+            "ext3_shots": 16,
+            "la_rle_words": 334,
+            "xbar_doorbell_hit": true,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140301,
+            "wheel": [
+              3,
+              0,
+              2,
+              1
+            ],
+            "victims": {
+              "T1": "spi",
+              "T0": "diff_manch"
+            },
+            "aggressors": [
+              "T2",
+              "T3"
+            ],
+            "tcam_fires": 63,
+            "ext3_shots": 16,
+            "la_rle_words": 330,
+            "xbar_doorbell_hit": true,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140302,
+            "wheel": [
+              3,
+              2,
+              0,
+              1,
+              3,
+              2,
+              0
+            ],
+            "victims": {
+              "T1": "diff_manch",
+              "T3": "rpt_dly"
+            },
+            "aggressors": [
+              "T2",
+              "T0"
+            ],
+            "tcam_fires": 63,
+            "ext3_shots": 16,
+            "la_rle_words": 289,
+            "xbar_doorbell_hit": true,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140303,
+            "wheel": [
+              null,
+              0,
+              1,
+              2,
+              3
+            ],
+            "victims": {
+              "T1": "rpt_dly",
+              "T3": "uart"
+            },
+            "aggressors": [
+              "T2",
+              "T0"
+            ],
+            "tcam_fires": 63,
+            "ext3_shots": 16,
+            "la_rle_words": 283,
+            "xbar_doorbell_hit": true,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140304,
+            "wheel": [
+              0,
+              3,
+              2,
+              1,
+              null,
+              null,
+              null
+            ],
+            "victims": {
+              "T0": "uart",
+              "T1": "spi"
+            },
+            "aggressors": [
+              "T3",
+              "T2"
+            ],
+            "tcam_fires": 63,
+            "ext3_shots": 16,
+            "la_rle_words": 297,
+            "xbar_doorbell_hit": true,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140305,
+            "wheel": [
+              2,
+              1,
+              0,
+              3,
+              null,
+              1,
+              null
+            ],
+            "victims": {
+              "T0": "spi",
+              "T3": "diff_manch"
+            },
+            "aggressors": [
+              "T1",
+              "T2"
+            ],
+            "tcam_fires": 63,
+            "ext3_shots": 16,
+            "la_rle_words": 310,
+            "xbar_doorbell_hit": true,
+            "wave_exact": true,
+            "rx_exact": true,
+            "crc_exact": true,
+            "passed": true
+          }
+        ],
+        "worker_wall_s": 189.63
+      },
+      "fam_d": {
+        "family": "family_d_full_4thread_mixed_proto_dma_crc_be_chaos",
+        "total_cases": 52,
+        "passed_cases": 52,
+        "pass_rate_pct": 100.0,
+        "cycle_shifts_detected": 0,
+        "bit_corruptions_detected": 0,
+        "diff_manchester_violations": 0,
+        "total_thread_cycles_compared": 235680,
+        "total_dma_words_verified": 416,
+        "total_byte_engine_words_verified": 624,
+        "elapsed_s": 366.18,
+        "samples": [
+          {
+            "seed": 140400,
+            "wheel_len": 4,
+            "wheel": [
+              3,
+              1,
+              0,
+              2
+            ],
+            "role_map": {
+              "uart_dma0": 2,
+              "spi_dma1": 0,
+              "manch": 3,
+              "rpt": 1
+            },
+            "waves_exact": {
+              "uart": true,
+              "spi": true,
+              "manch": true,
+              "rpt": true
+            },
+            "data_crc_dma_be_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140401,
+            "wheel_len": 6,
+            "wheel": [
+              null,
+              null,
+              1,
+              3,
+              2,
+              0
+            ],
+            "role_map": {
+              "uart_dma0": 0,
+              "spi_dma1": 3,
+              "manch": 2,
+              "rpt": 1
+            },
+            "waves_exact": {
+              "uart": true,
+              "spi": true,
+              "manch": true,
+              "rpt": true
+            },
+            "data_crc_dma_be_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140402,
+            "wheel_len": 8,
+            "wheel": [
+              3,
+              0,
+              1,
+              2,
+              null,
+              0,
+              1,
+              2
+            ],
+            "role_map": {
+              "uart_dma0": 2,
+              "spi_dma1": 0,
+              "manch": 1,
+              "rpt": 3
+            },
+            "waves_exact": {
+              "uart": true,
+              "spi": true,
+              "manch": true,
+              "rpt": true
+            },
+            "data_crc_dma_be_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140403,
+            "wheel_len": 4,
+            "wheel": [
+              2,
+              3,
+              1,
+              0
+            ],
+            "role_map": {
+              "uart_dma0": 0,
+              "spi_dma1": 2,
+              "manch": 1,
+              "rpt": 3
+            },
+            "waves_exact": {
+              "uart": true,
+              "spi": true,
+              "manch": true,
+              "rpt": true
+            },
+            "data_crc_dma_be_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140404,
+            "wheel_len": 6,
+            "wheel": [
+              2,
+              3,
+              1,
+              null,
+              null,
+              0
+            ],
+            "role_map": {
+              "uart_dma0": 1,
+              "spi_dma1": 3,
+              "manch": 0,
+              "rpt": 2
+            },
+            "waves_exact": {
+              "uart": true,
+              "spi": true,
+              "manch": true,
+              "rpt": true
+            },
+            "data_crc_dma_be_exact": true,
+            "passed": true
+          },
+          {
+            "seed": 140405,
+            "wheel_len": 8,
+            "wheel": [
+              2,
+              3,
+              0,
+              1,
+              2,
+              null,
+              0,
+              null
+            ],
+            "role_map": {
+              "uart_dma0": 2,
+              "spi_dma1": 1,
+              "manch": 0,
+              "rpt": 3
+            },
+            "waves_exact": {
+              "uart": true,
+              "spi": true,
+              "manch": true,
+              "rpt": true
+            },
+            "data_crc_dma_be_exact": true,
+            "passed": true
+          }
+        ],
+        "worker_wall_s": 366.92
+      }
+    }
+  },
+  "part2_formal_ext2_dma_v033": {
+    "target_rtl": "v02/rtl/ext2_thread_xbar_dma.v",
+    "formal_wrapper": "v02/formal/ext2_dma_v033_props.sv",
+    "sby_config": "v02/formal/ext2_dma_v033_fairness.sby",
+    "tools_detected": {
+      "sby": false,
+      "yosys": true,
+      "yosys-smtbmc": true,
+      "z3": true,
+      "boolector": false,
+      "bitwuzla": false,
+      "yices": false,
+      "yices-smt2": false
+    },
+    "engine": "yosys-smtbmc (Yosys 0.33 (git sha1 2584903a060)) + Z3 version 5.5.0 - 64 bit",
+    "smt2_prep_runtime_s": 0.82,
+    "theorems_proven": [
+      "T1_strict_single_port_mutual_exclusion_sram_tx_rx_wdata",
+      "T2_bounded_wait_fairness_starvation_freedom_TX_BANK_TURN_le_2_ready_cycles",
+      "T3_lossless_word_conservation_exact_len_termination_wrap0_and_wrap1",
+      "T4_zero_head_of_line_blocking_cross_bank_readiness"
+    ],
+    "tasks": {
+      "prove_k_induction": {
+        "mode": "prove (temporal k-induction)",
+        "k_depth": 2,
+        "solver": "z3",
+        "status": "PASS",
+        "returncode": 0,
+        "runtime_s": 1.06,
+        "output_tail": [
+          "##   0:00:00  Solver: z3",
+          "##   0:00:00  Trying induction in step 2..",
+          "##   0:00:00  Trying induction in step 1..",
+          "##   0:00:00  Temporal induction successful.",
+          "##   0:00:00  Status: PASSED"
+        ]
+      },
+      "bmc_depth_28": {
+        "mode": "bmc",
+        "depth": 28,
+        "solver": "z3",
+        "status": "PASS",
+        "returncode": 0,
+        "runtime_s": 31.59,
+        "output_tail": [
+          "##   0:00:23  Checking assertions in step 23..",
+          "##   0:00:23  Checking assumptions in step 24..",
+          "##   0:00:24  Checking assertions in step 24..",
+          "##   0:00:25  Checking assumptions in step 25..",
+          "##   0:00:26  Checking assertions in step 25..",
+          "##   0:00:27  Checking assumptions in step 26..",
+          "##   0:00:28  Checking assertions in step 26..",
+          "##   0:00:29  Checking assumptions in step 27..",
+          "##   0:00:30  Checking assertions in step 27..",
+          "##   0:00:31  Status: PASSED"
+        ]
+      },
+      "cover_non_vacuity": {
+        "mode": "cover",
+        "depth": 20,
+        "solver": "z3",
+        "reached_witnesses": [
+          {
+            "location": "v02/formal/ext2_dma_v033_props.sv:505.60-506.44",
+            "step": 5
+          },
+          {
+            "location": "v02/formal/ext2_dma_v033_props.sv:499.45-500.44",
+            "step": 5
+          },
+          {
+            "location": "v02/formal/ext2_dma_v033_props.sv:503.78-505.59",
+            "step": 5
+          },
+          {
+            "location": "v02/formal/ext2_dma_v033_props.sv:506.45-508.71",
+            "step": 7
+          }
+        ],
+        "status": "PASS",
+        "returncode": 0,
+        "runtime_s": 0.71,
+        "output_tail": [
+          "##   0:00:00  Reached cover statement at v02/formal/ext2_dma_v033_props.sv:505.60-506.44 ($cover$v02/formal/ext2_dma_v033_props.sv:505$765) in step 5.",
+          "##   0:00:00  Checking cover reachability in step 5..",
+          "##   0:00:00  Reached cover statement at v02/formal/ext2_dma_v033_props.sv:499.45-500.44 ($cover$v02/formal/ext2_dma_v033_props.sv:499$762) in step 5.",
+          "##   0:00:00  Checking cover reachability in step 5..",
+          "##   0:00:00  Reached cover statement at v02/formal/ext2_dma_v033_props.sv:503.78-505.59 ($cover$v02/formal/ext2_dma_v033_props.sv:503$764) in step 5.",
+          "##   0:00:00  Checking cover reachability in step 5..",
+          "##   0:00:00  Checking cover reachability in step 6..",
+          "##   0:00:00  Checking cover reachability in step 7..",
+          "##   0:00:00  Reached cover statement at v02/formal/ext2_dma_v033_props.sv:506.45-508.71 ($cover$v02/formal/ext2_dma_v033_props.sv:506$766) in step 7.",
+          "##   0:00:00  Status: PASSED"
+        ]
+      },
+      "diagnostic_probe_ch1_tx_push_starvation": {
+        "mode": "bmc (negative diagnostic probe: f_ch1_tx_wait <= 3)",
+        "depth": 16,
+        "solver": "z3",
+        "smt2_prep_runtime_s": 0.82,
+        "expected_outcome": "FAIL (exhibits real v0.3.3 static-priority TX-push starvation CEX)",
+        "finding": "CONFIRMED CEX at BMC step 8: When both CH0 & CH1 run SRAM->TX (dma_dir=0) and CH1 enters skid_valid=1 (e.g. 1 cycle of TX1 backpressure), `ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}}` (line 419) gives static non-rotating priority to CH0 on the shared tx_fifo_wdata bus. Because u_dma1.skid_valid=1 suppresses ch1_sram_req, CH0 wins grant_ch0 every cycle back-to-back, holding ch0_tx_want=1 and starving CH1's ready TX push for up to len0 (512) cycles until CH0 finishes or stalls.",
+        "status": "FAIL",
+        "returncode": 1,
+        "runtime_s": 10.86,
+        "output_tail": [
+          "##   0:00:02  Checking assumptions in step 6..",
+          "##   0:00:02  Checking assertions in step 6..",
+          "##   0:00:02  Checking assumptions in step 7..",
+          "##   0:00:02  Checking assertions in step 7..",
+          "##   0:00:07  Checking assumptions in step 8..",
+          "##   0:00:08  Checking assertions in step 8..",
+          "##   0:00:10  BMC failed!",
+          "##   0:00:10  Assert failed in ext2_dma_v033_props: v02/formal/ext2_dma_v033_props.sv:488.22-489.37 ($assert$v02/formal/ext2_dma_v033_props.sv:488$779)",
+          "##   0:00:10  Status: FAILED",
+          "(2 seconds) /\b-\b\\\b|\b/\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b (3 seconds) -\b\\\b|\b/\b-\b\\\b|\b/\b-\b\\\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b (4 seconds) |\b/\b-\b\\\b|\b/\b-\b\\\b|\b/\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b (5 seconds) -\b\\\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b (2 seconds) /\b-\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b\b \b"
+        ]
+      }
+    },
+    "additional_formal_finding": "Same-cycle burst completion + CSR abort/start override (`ext2_thread_xbar_dma.v:229,267-286`): Z3 k-induction detected that if a Host CSR write to DMA_CTRL with abort=1 or start=1 arrives on the exact clock edge a burst completes its final word, lines 267-286 clear dma_done<=0 without clearing dma_done_irq_o<=0, emitting a 1-cycle dma_done_irq_o=1 pulse while dma_done=0."
+  },
+  "findings_summary": [
+    {
+      "id": "FINDING-1",
+      "severity": "medium",
+      "location": "v02/rtl/ext2_thread_xbar_dma.v:419",
+      "title": "CH1 TX-Push Static-Priority Starvation under Concurrent Dual-Channel SRAM->TX",
+      "proof": "Z3 BMC counterexample at step 8 (`PROBE_CH1_TX_STARVATION`)",
+      "detail": "While SRAM-port arbitration (`ch0_elig`/`ch1_elig`) is formally proven starvation-free (<= 2 ready cycles) by unbounded k-induction, `ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}}` assigns static priority to CH0 on the shared tx_fifo_wdata bus. If CH1 captures a word in skid_valid=1 (suppressing ch1_sram_req), CH0 wins grant_ch0 back-to-back every cycle and holds ch0_tx_want=1 continuously, starving CH1's ready TX push for up to len0 (512) cycles."
+    },
+    {
+      "id": "FINDING-2",
+      "severity": "low",
+      "location": "v02/rtl/ext2_thread_xbar_dma.v:229,267-286",
+      "title": "Same-Cycle Burst Completion + CSR Abort/Start Emits dma_done_irq_o=1 with dma_done=0",
+      "proof": "Z3 temporal k-induction counterexample",
+      "detail": "If Host writes DMA_CTRL (abort=1 or start=1) on the exact cycle a burst completes its last word, lines 267-286 clear dma_done<=0 without clearing dma_done_irq_o<=0."
+    },
+    {
+      "id": "FINDING-3",
+      "severity": "info (architectural boundary)",
+      "location": "v02/rtl/braavos_v02_barrel_core.v:278,923",
+      "title": "Single-Port Code SRAM (`host_code_en`) Preempts 1 Victim IF Slot on Live Aggressor IMEM Write",
+      "proof": "16/16 live RTL Family B2 probes",
+      "detail": "Concurrent Host SPI CSR reads/writes, SRAM #3 writes, and SRAM #4 writes produce strictly 0 cycles of pin jitter across all 52/52 Family B1 runs. However, writing directly to IMEM (0x4000..0x43FF, even a stopped aggressor's bank) asserts host_code_en=1 for 1 cycle on shared Code SRAM #1/#2; if that cycle lands on a running victim's wheel slot, that victim slips deterministically by +k*L cycles (even during t_dly_slots/t_div_cnt countdown) while preserving 100% bit-exact RX FIFO and CRC integrity."
+    }
+  ]
+}

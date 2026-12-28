@@ -440,14 +440,22 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     assert rep_dma_host.crc_mutex.units_used == 2
     assert rep_dma_host.crc_mutex.admitted is True
 
-    # Circular wrap=1 DMA ring also admits unbounded streaming RX!
+    # Hardware wrap=1 only wraps SRAM address (`dma_issue_rem` still halts after `len` words),
+    # so unbounded streaming RX MUST still be rejected unless rx_burst_words <= len!
     comp_wrap = copy.deepcopy(comp_dma)
     comp_wrap.dmas[0]["ctrl"] |= (1 << 6)
-    rep_wrap = RTC.analyze_compiled_protocol(
+    rep_wrap_unbounded = RTC.analyze_compiled_protocol(
         comp_wrap,
         host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
     )
-    assert rep_wrap.admitted is True, rep_wrap.format_report()
+    assert rep_wrap_unbounded.admitted is False, rep_wrap_unbounded.format_report()
+    assert "enable wrap" not in rep_wrap_unbounded.format_report().lower()
+    rep_wrap_bounded = RTC.analyze_compiled_protocol(
+        comp_wrap,
+        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        rx_burst_words=64,
+    )
+    assert rep_wrap_bounded.admitted is True, rep_wrap_bounded.format_report()
 
 
 def test_extractor_preserves_dma_and_be_ownership_conflicts():
@@ -754,30 +762,42 @@ def test_smt_timed_tv_preserves_unknown_verdict(monkeypatch):
 
 
 def test_short_oneshot_dma_descriptor_rejected_rx_and_tx():
-    """One-shot DMA descriptor shorter than thread transfer demand must reject on BOTH RX and TX."""
+    """DMA descriptor shorter than thread transfer demand must reject on BOTH RX and TX (even when wrap=true)."""
     from v02.compiler import compile_protocol
 
     for direction, d_kw, pin_decl, auto_kw, op_stmt in (
         ("rx", "rx_to_sram", "p: uio[0] input;", "autopush=true", "shift_in p;"),
         ("tx", "sram_to_tx", "p: uio[0] push_pull init=0;", "autopull=true", "shift_out p;"),
     ):
-        for demand, dlen, expect_ok in ((4, 4, True), (5, 4, False), (8, 4, False), (9, 4, False), (32, 4, False), (32, 32, True)):
-            src = f"""
-            protocol ShortDma_{direction}_{demand}_{dlen} {{
-                clock 60 MHz;
-                pins {{ {pin_decl} }}
-                thread t [mode={direction}, bits=1, order=lsb, {auto_kw}, div=15] {{
-                    repeat {demand} {{ {op_stmt} }}
-                    halt;
+        for wrap_flag in (False, True):
+            wrap_kw = "wrap = true;" if wrap_flag else ""
+            for demand, dlen, expect_ok in (
+                (4, 4, True),
+                (5, 4, False),
+                (8, 4, False),
+                (9, 4, False),
+                (32, 4, False),
+                (64, 8, False),
+                (32, 32, True),
+            ):
+                src = f"""
+                protocol ShortDma_{direction}_{demand}_{dlen}_w{int(wrap_flag)} {{
+                    clock 60 MHz;
+                    pins {{ {pin_decl} }}
+                    thread t [mode={direction}, bits=1, order=lsb, {auto_kw}, div=15] {{
+                        repeat {demand} {{ {op_stmt} }}
+                        halt;
+                    }}
+                    dma d0 [ch=0] {{ thread = t; dir = {d_kw}; sram = be; base = 0; len = {dlen}; {wrap_kw} trigger = immediate; }}
                 }}
-                dma d0 [ch=0] {{ thread = t; dir = {d_kw}; sram = be; base = 0; len = {dlen}; trigger = immediate; }}
-            }}
-            """
-            comp = compile_protocol(src, wheel_override=[0, 1, 2, 3])
-            rep = RTC.analyze_compiled_protocol(comp)
-            assert rep.admitted is expect_ok, (
-                f"{direction} demand={demand} len={dlen} expected {expect_ok}:\n{rep.format_report()}"
-            )
+                """
+                comp = compile_protocol(src, wheel_override=[0, 1, 2, 3])
+                rep = RTC.analyze_compiled_protocol(comp)
+                assert rep.admitted is expect_ok, (
+                    f"{direction} wrap={wrap_flag} demand={demand} len={dlen} expected {expect_ok}:\n{rep.format_report()}"
+                )
+                if not expect_ok:
+                    assert "enable wrap" not in rep.format_report().lower()
 
 
 def test_long_leading_pause_fails_closed_rx_and_tx():
@@ -855,6 +875,147 @@ def test_two_wire_manchester_and_div_rate_pad_regressions():
     """
     comp_n = compile_protocol(nrz_src)
     assert comp_n.timing_reports and comp_n.timing_reports[0].error_pct <= 2.0 + 1e-6
+
+
+def test_wave14_compiler_and_dual_tx_rtc_regressions():
+    """Regression suite for all 6 compiler bugs (BUG-W14D-01/02, BUG-14B-01..04) and dual-TX RTC refinement."""
+    from v02.compiler import compile_protocol
+
+    # BUG-W14D-01: if/else forward join must preserve cur_hiz_with_staged (never pack post-join enable_oe + drive)
+    c1 = compile_protocol(
+        """
+        protocol Bug14D01 {
+            clock 60 MHz;
+            pins { p: uio[0] push_pull init=0; sel: uio[1] input; }
+            thread t [mode=tx, bits=8] {
+                drive p=1;
+                if sel == 1 { tristate p; } else { enable_oe p; }
+                enable_oe p;
+                drive p=0;
+                halt;
+            }
+        }
+        """,
+        wheel_override=[0, 1, 2, 3],
+    )
+    packed_both = [
+        i for i, w in enumerate(c1.threads[0].words32)
+        if (((w >> 22) & 0x7) != 0) and (((w >> 28) & 0xF) != 0)
+    ]
+    assert packed_both == []
+
+    # BUG-W14D-02: init=hiz pin prefers Lane 0 (TX_C1) rather than Lane 1 (SS_L1_1 forces OE=1)
+    c2 = compile_protocol(
+        """
+        protocol Bug14D02 {
+            clock 60 MHz;
+            pins { p: uio[0] push_pull init=hiz; }
+            thread t [mode=tx, bits=8] {
+                drive p=1;
+                delay 80 ns;
+                enable_oe p;
+                halt;
+            }
+        }
+        """,
+        wheel_override=[0, 1, 2, 3],
+    )
+    assert all(((w >> 19) & 0x7) == 0 for w in c2.threads[0].words32)
+
+    # BUG-14B-01: div>0 small delay on d_min<3 avoids JNZ if_killed_by_ex branch flush overshoot
+    cb1 = compile_protocol(
+        """
+        protocol Bug14B01 {
+            clock 60 MHz;
+            pins { p: uio[0] push_pull init=0; }
+            thread t [mode=tx, bits=8, div=7] {
+                drive p=1;
+                delay 5 ticks;
+                drive p=0;
+                halt;
+            }
+        }
+        """,
+        wheel_override=[0, 1, 0, 2],
+    )
+    flows_b1 = [(w >> 13) & 0xF for w in cb1.threads[0].words32]
+    assert 2 not in flows_b1 and 3 not in flows_b1
+
+    # BUG-14B-02: exact wheel flush=1 (not 2) on [0,0,1] for delay 4 ticks -> folded dly=3
+    cb2 = compile_protocol(
+        """
+        protocol Bug14B02 {
+            clock 60 MHz;
+            pins { p: uio[0] push_pull init=0; }
+            thread t [mode=tx, bits=8, div=0] {
+                drive p=1;
+                delay 4 ticks;
+                drive p=0;
+                halt;
+            }
+        }
+        """,
+        wheel_override=[0, 0, 1],
+    )
+    assert ((cb2.threads[0].words32[0] >> 10) & 0x7) == 3
+
+    # BUG-14B-04: div>0 at_rate pad loop on d_min<3 asymmetric wheel never self-overshoots Pass 4
+    cb4 = compile_protocol(
+        """
+        protocol Bug14B04 {
+            clock 60 MHz;
+            pins { p: uio[0] push_pull init=0; }
+            thread t0 [mode=tx, bits=8, div=2] {
+                repeat 4 { at_rate 1 Mbps { drive p=1; } }
+                halt;
+            }
+            thread t1 [mode=tx, bits=8] { halt; }
+            thread t2 [mode=tx, bits=8] { halt; }
+            thread t3 [mode=tx, bits=8] { halt; }
+        }
+        """,
+        wheel_override=[0, 1, 0, 2, 3, 2],
+    )
+    assert cb4.timing_reports and cb4.timing_reports[0].achieved_cycles <= 60
+
+    # Dual-TX RTC exact ch1_tx_full_eff model: split-bank TX0+TX1 admits (no double subtraction);
+    # same-bank BE_ST + TX0 + TX1 rejects (CH0 static TX push priority starves CH1).
+    rep_split_tx = RTC.evaluate_rtc_admission(
+        RTC.Sram3WorkloadProfile(
+            name="dual_tx_split_ok",
+            horizon_clks=256,
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="tx0", direction="tx", word_bits=1, word_period_clks=2.0,
+                    total_words=32, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0, prefill_words=3,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="tx1", direction="tx", word_bits=1, word_period_clks=2.0,
+                    total_words=32, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=1, prefill_words=3,
+                ),
+            ),
+        )
+    )
+    assert rep_split_tx.admitted is True, rep_split_tx.format_report()
+    rep_same_tx_be = RTC.evaluate_rtc_admission(
+        RTC.Sram3WorkloadProfile(
+            name="dual_tx_same_be_reject",
+            horizon_clks=256,
+            byte_engine=RTC.ByteEngineProfile.st_contender(),
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="tx0", direction="tx", word_bits=1, word_period_clks=2.0,
+                    total_words=32, wheel_d_min=2, wheel_d_max=2, service_agent="dma0", sram_sel=0, prefill_words=3,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="tx1", direction="tx", word_bits=1, word_period_clks=2.0,
+                    total_words=32, wheel_d_min=2, wheel_d_max=2, service_agent="dma1", sram_sel=0, prefill_words=3,
+                ),
+            ),
+        )
+    )
+    assert rep_same_tx_be.admitted is False, rep_same_tx_be.format_report()
+
 
 
 
