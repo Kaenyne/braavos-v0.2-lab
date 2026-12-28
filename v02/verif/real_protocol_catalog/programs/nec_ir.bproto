@@ -1,0 +1,40 @@
+// NEC Infrared Remote Control Protocol (Real-Time Standard Timing: T = 562.5 us)
+// Exact 16:8:1:1:3 pulse-distance coding streamed at T = 562.500 us/unit via Burst DMA:
+//   - AGC Leader Burst : 16 T = 9.000 ms
+//   - Leader Space     :  8 T = 4.500 ms
+//   - 32-bit LSB-first Frame (Addr, ~Addr, Cmd, ~Cmd):
+//       Logic '0' : 1 T mark (562.5 us) + 1 T space ( 562.5 us)
+//       Logic '1' : 1 T mark (562.5 us) + 3 T space (1687.5 us)
+//   - Trailing Stop Mark: 1 T (562.5 us) + 7 T idle = exactly 128 T = 8 x 16-bit words!
+//     (Because Addr+~Addr and Cmd+~Cmd always have exactly 16 zeros and 16 ones.)
+protocol NEC_IR {
+    clock 60 MHz;
+    bit_time 562.5 us;
+
+    pins {
+        ir_env: uio[0] push_pull init=0;
+    }
+
+    dma nec_tx_dma [ch=0] {
+        thread = nec_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 8;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread nec_tx [mode=tx, bits=16, order=lsb, autopull] {
+        drive ir_env=0;
+        wait_tx;
+        pull;
+        repeat 128 {
+            at_rate 562.5 us {
+                shift_out ir_env;
+            }
+        }
+        drive ir_env=0;
+        halt;
+    }
+}

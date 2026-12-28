@@ -1,0 +1,68 @@
+// MIDI 1.0 Musical Instrument Digital Interface (Exact 31.250 kbaud, 8N1)
+// Bidirectional full-duplex MIDI OUT (Note-On + Note-Off = 6 bytes via DMA0)
+// and MIDI IN simultaneous RX capture (6 bytes via DMA1 at 6x oversampling).
+// At 60 MHz, 31,250 bps divides with 0.000% timing error (1920 clocks/bit exact).
+protocol MIDI_31250 {
+    clock 60 MHz;
+    bitrate 31250 bps;
+
+    pins {
+        midi_out: uio[0] push_pull init=1;
+        midi_in:  uio[1] input;
+    }
+
+    dma midi_tx_dma [ch=0] {
+        thread = midi_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 6;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma midi_rx_dma [ch=1] {
+        thread = midi_rx;
+        dir = rx_to_sram;
+        base = 16;
+        len = 6;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread midi_tx [mode=tx, bits=8, order=lsb, autopull] {
+        drive midi_out=1;
+        wait_tx;
+        pull;
+        repeat 6 {
+            drive midi_out=0;
+            repeat 8 {
+                at_rate bitrate {
+                    shift_out midi_out;
+                }
+            }
+            drive midi_out=1;
+        }
+        drive midi_out=1;
+        halt;
+    }
+
+    thread midi_rx [mode=rx, bits=8, order=lsb, autopush, oversample=6] {
+        repeat 6 {
+            wait_low midi_in;
+            delay 2 ticks;
+            delay 2 ticks;
+            delay 2 ticks;
+            delay 2 ticks;
+            repeat 8 {
+                shift_in midi_in;
+                delay 2 ticks;
+                delay 2 ticks;
+                delay 1 tick;
+            }
+            wait_high midi_in;
+        }
+        halt;
+    }
+}

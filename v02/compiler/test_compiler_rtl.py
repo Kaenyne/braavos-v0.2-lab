@@ -1132,3 +1132,84 @@ async def test_15_regression_bug_8e_06_oe_drv_exposes_staged_out(dut):
     assert (ctrl & 0x2) != 0, f"BUG-8E-06 thread did not halt (T_CTRL=0x{ctrl:04X})"
     got_trans = _extract_pin_transitions(vals, oes)
     assert got_trans == exp_l0_trans, f"BUG-8E-06 RTL {got_trans} != ref {exp_l0_trans}"
+
+
+@cocotb.test()
+async def test_16_regression_lane1_staged_hiz_two_pins_no_early_oe(dut):
+    """Live RTL: two init=hiz push_pull pins (`a` Lane 0, `b` Lane 1) MUST transition ZZ -> 1Z -> 11 (0 early drive on b)."""
+    from v02.compiler import compile_protocol, parse_bproto
+    from v02.compiler.ref_interp import interpret_protocol
+
+    src = """
+    protocol P {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=hiz;
+            b: uio[1] push_pull init=hiz;
+        }
+        thread t [mode=tx, bits=1, div=0] {
+            drive a=1; drive b=1; delay 4 ticks;
+            enable_oe a; delay 4 ticks;
+            enable_oe b; delay 4 ticks; halt;
+        }
+    }
+    """
+    ast = parse_bproto(src)
+    proto = compile_protocol(src)
+    ref = interpret_protocol(ast)
+    assert proto.threads[0].lane_map == {0: "a", 1: "b"}
+    assert ref.threads[0].per_pin_transitions["a"] == ["Z", "1"]
+    assert ref.threads[0].per_pin_transitions["b"] == ["Z", "1"]
+
+    host = await reset_dut(dut)
+    await host.load_compiled(proto, start=False)
+
+    ab_states = []
+    a_vals, a_oes = [], []
+    b_vals, b_oes = [], []
+    capturing = [True]
+
+    async def cap():
+        while capturing[0]:
+            await RisingEdge(dut.clk)
+            out_v = int(dut.uio_out.value)
+            oe_v = int(dut.uio_oe.value)
+            a_o, a_e = (out_v >> 0) & 1, (oe_v >> 0) & 1
+            b_o, b_e = (out_v >> 1) & 1, (oe_v >> 1) & 1
+            a_vals.append(a_o)
+            a_oes.append(a_e)
+            b_vals.append(b_o)
+            b_oes.append(b_e)
+            st_a = str(a_o) if a_e else "Z"
+            st_b = str(b_o) if b_e else "Z"
+            ab_states.append(st_a + st_b)
+
+    t_cap = cocotb.start_soon(cap())
+    await host.write(D.csr_addr(D.G_CTRL), proto.thread_mask)
+    await ClockCycles(dut.clk, 120)
+    capturing[0] = False
+    await t_cap
+
+    ctrl = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl & 0x2) != 0, f"Lane-1 staged Hi-Z witness did not halt (T_CTRL=0x{ctrl:04X})"
+
+    # Run-length compress observed 2-pin states across the full run
+    rle = []
+    for st in ab_states:
+        if not rle or rle[-1][0] != st:
+            rle.append([st, 1])
+        else:
+            rle[-1][1] += 1
+
+    seq = [s for s, _ in rle]
+    dut._log.info(f"Two-staged-pins live RTL RLE: {rle}")
+
+    assert seq == ["ZZ", "1Z", "11"], f"Expected exact ZZ -> 1Z -> 11 pin sequence, got {rle}"
+    assert "Z1" not in seq, f"Early drive on Lane-1 pin b detected: {rle}"
+    # 1Z must hold for 4 ticks (16..20 60 MHz clocks on the 4-slot default wheel)
+    dur_1z = rle[1][1]
+    assert 16 <= dur_1z <= 20, f"Expected 1Z hold of 16..20 clocks, got {dur_1z} in {rle}"
+
+    assert _extract_pin_transitions(a_vals, a_oes) == ["Z", "1"]
+    assert _extract_pin_transitions(b_vals, b_oes) == ["Z", "1"]
+

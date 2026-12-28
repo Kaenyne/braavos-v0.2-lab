@@ -1,0 +1,110 @@
+// Philips I2S Stereo Audio Interface (16-bit Left + 16-bit Right TX + RX Loopback)
+// Authentic Philips I2S 1-BCLK MSB delay: LRCLK transitions on BCLK falling edge
+// exactly 1 BCLK cycle before the MSB of the next audio channel (1.500 MHz BCLK,
+// cycle-exact 40-clock BCLK period with zero loop-boundary jitter).
+protocol I2S_STEREO {
+    clock 60 MHz;
+    bitrate 1.5 MHz;
+
+    pins {
+        sdata_tx: uio[0] push_pull init=0;
+        bclk:     uio[1] push_pull init=0;
+        lrclk:    uio[2] push_pull init=1;
+        sdata_rx: uio[3] input;
+    }
+
+    dma i2s_tx_dma [ch=0] {
+        thread = i2s_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 4;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma i2s_rx_dma [ch=1] {
+        thread = i2s_rx;
+        dir = rx_to_sram;
+        base = 16;
+        len = 4;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread i2s_tx [mode=tx, bits=16, order=msb, autopull, div=0] {
+        drive lrclk=1;
+        drive bclk=0;
+        drive sdata_tx=0;
+        wait_tx;
+        pull;
+
+        // Initial 1-BCLK Philips I2S lead-in: LRCLK=0 one BCLK before Left0 MSB
+        // High phase absorbs set_y + rpt setup (2 ticks) -> exact 40-clock BCLK!
+        drive lrclk=0;
+        drive bclk=0;
+        drive sdata_tx=0;
+        delay 3 ticks;
+        drive bclk=1;
+        delay 3 ticks;
+
+        // 2 full stereo frames (Left0, Right0, Left1, Right1)
+        repeat 2 {
+            // Left channel bits 15..1 with LRCLK=0
+            repeat 15 {
+                at_rate 1.5 MHz {
+                    drive bclk=0;
+                    shift_out sdata_tx;
+                    delay 3 ticks;
+                    drive bclk=1;
+                    delay 4 ticks;
+                }
+            }
+            // Left LSB (bit 0) sent while LRCLK transitions to 1 (high phase absorbs 1-tick rpt)
+            drive bclk=0;
+            drive lrclk=1;
+            shift_out sdata_tx;
+            delay 2 ticks;
+            drive bclk=1;
+            delay 4 ticks;
+            // Right channel bits 15..1 with LRCLK=1
+            repeat 15 {
+                at_rate 1.5 MHz {
+                    drive bclk=0;
+                    shift_out sdata_tx;
+                    delay 3 ticks;
+                    drive bclk=1;
+                    delay 4 ticks;
+                }
+            }
+            // Right LSB (bit 0) sent while LRCLK transitions to 0 (high phase absorbs jnz_y + rpt)
+            drive bclk=0;
+            drive lrclk=0;
+            shift_out sdata_tx;
+            delay 2 ticks;
+            drive bclk=1;
+            delay 3 ticks;
+        }
+        drive bclk=0;
+        drive lrclk=1;
+        drive sdata_tx=0;
+        halt;
+    }
+
+    thread i2s_rx [mode=rx, bits=16, order=msb, autopush, div=0] {
+        // Sync to LRCLK falling edge and skip 1-BCLK Philips I2S MSB offset
+        wait_high lrclk;
+        wait_low lrclk;
+        wait_rise bclk;
+        wait_fall bclk;
+
+        // Capture 4 x 16-bit channels (Left0, Right0, Left1, Right1) on BCLK rising edges
+        repeat 64 {
+            wait_rise bclk;
+            shift_in sdata_rx;
+            wait_fall bclk;
+        }
+        halt;
+    }
+}

@@ -1,0 +1,51 @@
+// IBM PS/2 Keyboard Bidirectional Open-Drain Host Controller
+// Open-drain DATA and CLK at 1.000 us tick resolution (step_rate = 1 MHz):
+//   Phase 1: Device-to-Host 11-bit odd-parity scan code RX (Start=0, 8b LSB, OddP, Stop=1)
+//   Phase 2: Host-to-Device >=100 us (105 us) CLK inhibit + DATA RTS + 9-bit command TX + ACK RX
+protocol PS2_KEYBOARD {
+    clock 60 MHz;
+
+    pins {
+        data: uio[0] open_drain;
+        clk:  uio[1] open_drain;
+    }
+
+    thread ps2_host [mode=txrx, tx_bits=9, rx_bits=11, order=lsb, step_rate=1 MHz] {
+        release data;
+        release clk;
+
+        // Phase 1: Receive 11-bit Device-to-Host scan code on CLK falling edges
+        rx_clear;
+        repeat 11 {
+            wait_low clk;
+            shift_in data;
+            wait_high clk;
+        }
+        push;
+
+        // Phase 2: Host-to-Device Clock Inhibit (105 us >= 100 us) + RTS + Command TX + Device ACK RX
+        wait_tx;
+        pull;
+        pulse clk=0 for 105 us;
+        drive data=0;
+        delay 5 us;
+        release clk;
+        wait_high clk;
+
+        repeat 9 {
+            wait_low clk;
+            shift_out data;
+            wait_high clk;
+        }
+
+        // Release DATA (Stop bit = 1) and sample 10th CLK Device ACK bit (0 = ACK)
+        release data;
+        rx_clear;
+        wait_low clk;
+        shift_in data;
+        push;
+        wait_high clk;
+        wait_high data;
+        halt;
+    }
+}

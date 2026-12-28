@@ -1,0 +1,98 @@
+{
+  "suite": "100% On-Chip Byte-Engine 10BASE-T Ethernet ARP + ICMP Echo Responder (v0.3.5)",
+  "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02, live iverilog VCD, external pins only)",
+  "tools": {
+    "tshark": "TShark (Wireshark) 4.2.2 (Git v4.2.2 packaged as 4.2.2-1.1build3).",
+    "iverilog": "Icarus Verilog version 12.0 (stable) ()"
+  },
+  "summary": {
+    "tests_passed": 4,
+    "tests_total": 4,
+    "all_pass": true,
+    "elapsed_s": 8.17
+  },
+  "zero_host_touch": {
+    "session_cycles": 36613,
+    "host_spi_transactions_during_session": 0,
+    "csn_low_cycles_during_session": 0,
+    "sck_high_cycles_during_session": 0
+  },
+  "firmware": {
+    "byte_engine_code_words": 244,
+    "station_config_words": 10,
+    "sram3_total_words_used": 254,
+    "sram3_capacity_words": 512,
+    "t0_tx_vliw_insns": 5,
+    "t1_rx_vliw_insns": 14
+  },
+  "turnaround_latency": {
+    "arp_turnaround_clocks": 3905,
+    "arp_turnaround_ns": 65083.33,
+    "icmp_turnaround_clocks": 5355,
+    "icmp_turnaround_ns": 89250.0
+  },
+  "wire_integrity": {
+    "vcd_cycles": 69943,
+    "contention_cycles": 0,
+    "nlps_sent_and_ignored": 5,
+    "rx_ethernet_frames_sent": 3,
+    "tx_ethernet_frames_captured": 2,
+    "diff_violations": 0
+  },
+  "tshark_summary": [
+    "1   0.000000 02:42:ac:11:00:01 \u2192 02:42:ac:11:00:02 ARP 64 192.168.10.1 is at 02:42:ac:11:00:01",
+    "2   0.001000 192.168.10.1 \u2192 192.168.10.2 ICMP 74 Echo (ping) reply    id=0x1337, seq=1/256, ttl=64"
+  ],
+  "checks": {
+    "zero_host_spi_and_nlp_rejection": {
+      "pass": true,
+      "host_spi_transactions_during_session": 0,
+      "session_cycles": 36613,
+      "nlps_ignored": 5,
+      "contention_cycles": 0
+    },
+    "onchip_arp_reply_tshark": {
+      "pass": true,
+      "frame_len": 64,
+      "preamble_sfd_hex": "55555555555555d5",
+      "tp_idl_cycles": 18,
+      "turnaround_clocks": 3905,
+      "turnaround_ns": 65083.33,
+      "eth_fcs": "0xf2d33814",
+      "eth_fcs_status": "1",
+      "arp_opcode": "2",
+      "arp_src_mac": "02:42:ac:11:00:01",
+      "arp_src_ip": "192.168.10.1",
+      "arp_dst_mac": "02:42:ac:11:00:02",
+      "arp_dst_ip": "192.168.10.2"
+    },
+    "onchip_icmp_echo_reply_tshark": {
+      "pass": true,
+      "frame_len": 74,
+      "preamble_sfd_hex": "55555555555555d5",
+      "tp_idl_cycles": 18,
+      "turnaround_clocks": 5355,
+      "turnaround_ns": 89250.0,
+      "eth_fcs": "0xb7da7acf",
+      "eth_fcs_status": "1",
+      "ip_id": "0x4301",
+      "ip_src": "192.168.10.1",
+      "ip_dst": "192.168.10.2",
+      "ip_checksum": "0x6270",
+      "ip_checksum_status": "1",
+      "icmp_type": "0",
+      "icmp_code": "0",
+      "icmp_checksum": "0x0c34",
+      "icmp_checksum_status": "1",
+      "icmp_ident": "4919",
+      "icmp_seq": "1",
+      "payload_ascii": "BRAAVOS-ONCHIP-PING-OK! v035"
+    },
+    "onchip_wrong_ip_arp_dropped": {
+      "pass": true,
+      "wrong_target_ip": "192.168.10.99",
+      "spurious_tx_packets": 0,
+      "total_tx_packets": 2
+    }
+  }
+}

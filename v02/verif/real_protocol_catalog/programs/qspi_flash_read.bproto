@@ -1,0 +1,102 @@
+// Quad-SPI (QSPI) NOR Flash Fast Read Quad Output (Command 0x6B)
+// Bidirectional multi-lane 4-thread architecture:
+//   - T0 (qspi_ctrl): drives CSN, SCLK (1.5 MHz), and bidirectional IO0
+//     1-bit TX: 8-bit Cmd (0x6B) + 24-bit Addr -> Hi-Z turnaround + 8 dummy SCLKs ->
+//     4-bit parallel Quad RX across IO0 (T0), IO1 (T1), IO2 (T2), IO3 (T3) = 4 bytes!
+protocol QSPI_FLASH_READ {
+    clock 60 MHz;
+    bitrate 1.5 MHz;
+
+    pins {
+        io0:  uio[0] push_pull init=hiz;
+        sclk: uio[1] push_pull init=0;
+        csn:  uio[2] push_pull init=1;
+        io1:  uio[3] input;
+        io2:  uio[4] input;
+        io3:  uio[5] input;
+    }
+
+    thread qspi_ctrl [mode=txrx, tx_bits=16, rx_bits=8, order=msb, autopull] {
+        drive csn=1;
+        drive sclk=0;
+        wait_tx;
+        pull;
+        enable_oe io0;
+        drive csn=0;
+
+        // 1-bit TX: 8-bit Command (0x6B) + 24-bit Address (32 SCLK cycles)
+        repeat 32 {
+            at_rate 1.5 MHz {
+                drive sclk=0;
+                shift_out io0;
+                drive sclk=1;
+            }
+        }
+
+        // Hi-Z turnaround + 8 Dummy SCLK cycles (0 bus contention)
+        drive sclk=0;
+        tristate io0;
+        repeat 8 {
+            at_rate 1.5 MHz {
+                drive sclk=0;
+                drive sclk=1;
+            }
+        }
+
+        // 8 Quad-Data Nibble SCLK cycles (4 bytes parallel across IO3..IO0)
+        rx_clear;
+        repeat 8 {
+            at_rate 1.5 MHz {
+                drive sclk=0;
+                drive sclk=1;
+                shift_in io0;
+            }
+        }
+        drive sclk=0;
+        push;
+        drive csn=1;
+        halt;
+    }
+
+    thread qspi_io1 [mode=rx, bits=8, order=msb, autopush] {
+        wait_low csn;
+        repeat 40 {
+            wait_rise sclk;
+            wait_fall sclk;
+        }
+        repeat 8 {
+            wait_rise sclk;
+            shift_in io1;
+            wait_fall sclk;
+        }
+        halt;
+    }
+
+    thread qspi_io2 [mode=rx, bits=8, order=msb, autopush] {
+        wait_low csn;
+        repeat 40 {
+            wait_rise sclk;
+            wait_fall sclk;
+        }
+        repeat 8 {
+            wait_rise sclk;
+            shift_in io2;
+            wait_fall sclk;
+        }
+        halt;
+    }
+
+    thread qspi_io3 [mode=rx, bits=8, order=msb, autopush] {
+        wait_low csn;
+        repeat 40 {
+            wait_rise sclk;
+            wait_fall sclk;
+        }
+        repeat 8 {
+            wait_rise sclk;
+            shift_in io3;
+            wait_fall sclk;
+        }
+        halt;
+    }
+}

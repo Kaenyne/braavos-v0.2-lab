@@ -1,0 +1,87 @@
+// ARM Serial Wire Debug (SWD) Bidirectional Half-Duplex DPIDR Read
+// 8-bit Host Request TX (push-pull) -> 1-cycle Hi-Z Turnaround (0 contention) ->
+// 3-bit OK ACK RX -> 32-bit DPIDR RX (2x16b) -> 1-bit Even Parity RX ->
+// 1-cycle Target-to-Host Turnaround -> 2 trailing idle clocks.
+protocol SWD_DPIDR {
+    clock 60 MHz;
+    bitrate 2.5 MHz;
+
+    pins {
+        swdio: uio[0] push_pull init=hiz;
+        swclk: uio[1] push_pull init=0;
+    }
+
+    thread swd_host [mode=txrx, tx_bits=8, rx_bits=16, order=lsb] {
+        // 8-bit Host Request (push-pull, LSB-first)
+        pull;
+        enable_oe swdio;
+        drive swclk=0;
+        repeat 8 {
+            at_rate 2.5 MHz {
+                drive swclk=0;
+                shift_out swdio;
+                drive swclk=1;
+            }
+        }
+
+        // Host -> Target Turnaround (Hi-Z, strictly 0 bus contention)
+        drive swclk=0;
+        tristate swdio;
+        at_rate 2.5 MHz {
+            drive swclk=0;
+            drive swclk=1;
+        }
+
+        // 3-bit OK ACK RX
+        rx_clear;
+        repeat 3 {
+            at_rate 2.5 MHz {
+                drive swclk=0;
+                drive swclk=1;
+                shift_in swdio;
+            }
+        }
+        drive swclk=0;
+        push;
+
+        // 32-bit DPIDR RX (2 x 16-bit words)
+        repeat 2 {
+            repeat 16 {
+                at_rate 2.5 MHz {
+                    drive swclk=0;
+                    drive swclk=1;
+                    shift_in swdio;
+                }
+            }
+            drive swclk=0;
+            push;
+        }
+
+        // 1-bit Even Parity RX
+        at_rate 2.5 MHz {
+            drive swclk=0;
+            drive swclk=1;
+            shift_in swdio;
+        }
+        drive swclk=0;
+        push;
+
+        // Target -> Host Turnaround + 2 trailing idle clocks
+        tristate swdio;
+        at_rate 2.5 MHz {
+            drive swclk=0;
+            drive swclk=1;
+        }
+        drive swclk=0;
+        drive swdio=0;
+        enable_oe swdio;
+        repeat 2 {
+            at_rate 2.5 MHz {
+                drive swclk=0;
+                drive swclk=1;
+            }
+        }
+        drive swclk=0;
+        halt;
+    }
+}

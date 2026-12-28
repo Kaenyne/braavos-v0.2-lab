@@ -1,0 +1,57 @@
+// DMX512-A Stage Lighting Protocol (ANSI E1.11, 250.000 kbaud exact)
+// Frame structure:
+//   - BREAK: 92.0 us LOW (23 bit times >= 88 us spec minimum)
+//   - MAB (Mark After Break): 12.0 us HIGH (3 bit times >= 8 us spec minimum)
+//   - 5 slots in 8N2 LSB-first streamed via Burst DMA: Start Code (0x00) + 4 dimmer channels
+protocol DMX512A {
+    clock 60 MHz;
+    bitrate 250 kbps;
+
+    pins {
+        dmx: uio[0] push_pull init=1;
+    }
+
+    dma dmx_tx_dma [ch=0] {
+        thread = dmx_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 5;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread dmx_tx [mode=tx, bits=8, order=lsb, autopull] {
+        drive dmx=1;
+        wait_tx;
+
+        // BREAK: 23 bit times LOW = 92.0 us (>= 88 us)
+        repeat 23 {
+            at_rate bitrate {
+                drive dmx=0;
+            }
+        }
+
+        // MAB: 3 bit times HIGH = 12.0 us (>= 8 us)
+        repeat 3 {
+            at_rate bitrate {
+                drive dmx=1;
+            }
+        }
+
+        // Start Code (0x00) + 4 Channel Slots (8N2 LSB-first)
+        pull;
+        repeat 5 {
+            drive dmx=0;
+            repeat 8 {
+                at_rate bitrate {
+                    shift_out dmx;
+                }
+            }
+            drive dmx=1;
+            drive dmx=1;
+        }
+        drive dmx=1;
+        halt;
+    }
+}

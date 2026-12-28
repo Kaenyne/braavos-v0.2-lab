@@ -1,9 +1,9 @@
-# Jane Street Protocol Emulator ASIC Competition — Judging Rubric & BRAAVOS v0.3.3 / v0.3.4 Evidence Map
+# Jane Street Protocol Emulator ASIC Competition — Judging Rubric & BRAAVOS v0.3.3–v0.3.5 Evidence Map
 
 This document maps the official judging criteria from the
 [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/)
 announcement and FAQ (Sep 10, 2026; Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8×4 tiles,
-~4 winning designs, Jan 18, 2027 11:59pm AoE deadline) directly onto **BRAAVOS `v0.3.3` / `v0.3.4`**
+~4 winning designs, Jan 18, 2027 11:59pm AoE deadline) directly onto **BRAAVOS `v0.3.3`–`v0.3.5`**
 (frozen RTL commit `5c15dbb`, **zero RTL changes**) — documenting verified evidence, exact
 reproduction commands, and honest open limitations.
 
@@ -26,7 +26,7 @@ dimensions across the announcement and FAQ:
 
 ---
 
-## 2. Criterion-by-Criterion Mapping to BRAAVOS `v0.3.3` / `v0.3.4`
+## 2. Criterion-by-Criterion Mapping to BRAAVOS `v0.3.3`–`v0.3.5`
 
 ### 2.1 Flexibility & Unseen-Protocol Reprogrammability (Primary Criterion)
 
@@ -61,6 +61,16 @@ dimensions across the announcement and FAQ:
     protocols are TX-only — `iso7816_t0` with precomputed parity, `dali_iec62386`, `lin_2_1` with
     precomputed checksum, and `wiegand_26` — while `1/5`, `unio_microchip`, is bidirectional TX+RX
     with live slave `SAK` captured to SRAM #3 via DMA1.)*
+  * **`v0.3.5` 16-Protocol Named Real-World Bidirectional `.bproto` Showcase Pack (`16/16` PASS /
+    `18/18` pytest):** Demonstrates breadth across embedded, debug, audio, industrial, lighting,
+    automotive, and avionics protocols compiled from `.bproto` and run live on frozen `v0.3.3` RTL
+    (`v02/verif/real_protocol_catalog/results.json`): **`10/16` true bidirectional TX+RX** (SMBus
+    2.0 PEC, 1-Wire DS18B20 `480 µs` real-time, PS/2 Keyboard, JTAG TAP IDCODE, ARM SWD DPIDR,
+    QSPI 4-thread Quad read, Philips I2S `1.5 MHz`, Modbus RTU CRC-16, MIDI `31.25k`, DHT22
+    `850 µs` real-time 40-bit RX) + **6 TX protocols** (MIL-STD-1553B, DMX512-A, WS2812B, ARINC
+    429, SAE J2716 SENT, NEC IR [*honest note: `1×` compile (`div=11249`) + `75×` integer prescaler
+    RTL sim (`div=149`); `15/16` run unscaled real-time*]), with `0` open-drain violations and `0`
+    contention.
 * **Honest Limitations & Open Gaps:**
   * **16.67 ns (1-clock) edge resolution:** All pin transitions align to the 60 MHz rising clock
     edge (no sub-clock delay lines or DDR half-clock output stage), which caps USB at 1.5 Mbps
@@ -116,19 +126,29 @@ dimensions across the announcement and FAQ:
     * **10BASE-T Ethernet (10 Mbps full-duplex TX+RX):** On-chip Manchester encoding/decoding, dual
       hardware IEEE 802.3 CRC-32 (`CRC0`/`CRC1`), fractional PI-DPLL clock recovery verified across
       `[-4.0%, +4.25%]` frequency drift (400× IEEE 802.3 ±100 ppm spec), dual-stream lockstep
-      comparison on 64-byte frames, plus **`v0.3.4` full-stack ARP + ICMP Echo ("Ping") responder**
-      surviving `5` Normal Link Pulses (NLPs) with valid 64B ARP reply (`FCS 0xf2d33814`) and 74B
-      ICMP Echo Reply (`FCS 0x6c977165`, IP & ICMP checksums valid) verified by unmodified
-      **`tshark 4.2.2`** (**physical-layer 10BASE-T DPLL RX + NLP rejection + Ext 2 DMA/Manchester
-      TX run on-chip in frozen RTL, while ARP/ICMP packet assembly & FCS-32 run on the host side
-      over SRAM #3**; `v02/verif/results/fullstack_peers_v034.json`).
+      comparison on 64-byte frames, and **`v0.3.5` 100% Autonomous On-Chip Byte-Engine 10BASE-T
+      ARP + ICMP Echo ("Ping") Responder** (`v02/verif/results/eth10_onchip_responder_v035.json`,
+      `v02/verif/test_eth10_onchip_responder.py`): `244` Byte-Engine words + `10` station config
+      words in SRAM #3 + `5` TX / `14` RX VLIW insns running with **0 host SPI transactions across
+      all `36,613` session cycles**, `5` IEEE 802.3 NLPs ignored, on-chip HW `CRC0` RX verification
+      (`0xDEBB20E3`) + outgoing TX FCS-32, and on-chip RFC 1071 IPv4 + ICMP checksum recomputation,
+      emitting a **`65.08 µs` (`3,905` clks) 64B ARP Reply** (`FCS 0xf2d33814`) and **`89.25 µs`
+      (`5,355` clks) 74B ICMP Echo Reply** (`FCS 0xb7da7acf`, `"BRAAVOS-ONCHIP-PING-OK! v035"`)
+      while dropping wrong-IP ARPs cleanly (**`4/4` PASS** via unmodified `/usr/bin/tshark` `4.2.2`:
+      `eth.fcs.status == 1`, `ip.checksum.status == 1`, `icmp.checksum.status == 1`; supersedes the
+      `v0.3.4` host-assisted precursor in `fullstack_peers_v034.json`).
   * **Additional, Blind-Drawn & Domain-Showcase Protocols:** CAN 2.0A (1 Mbps + DPLL bit resync +
     **`v0.3.4` `DLC=4/8` arbitration-loss & auto-retry** decoded by `sigrok-cli 0.7.2` with `21`
-    stuff bits & `0` OD violations), `5/5` `drand` round `6766518` unseen real-world protocols
-    (`iso7816_t0`, `dali_iec62386`, `unio_microchip`, `lin_2_1`, `wiegand_26`), JTAG, SWD, PS/2,
-    1-Wire, WS2812B, NEC IR, DMX512-A (dual-channel autonomous DMA), MIL-STD-1553, I2S audio, QSPI
-    4-bit nibbles, LIN 2.2A + DPLL, IEEE 802.3 Clause 22 MDIO, IRIG-B unaligned ternary PWM,
-    **wire-speed 5 Mbps 8b/10b** (dual-polarity `K28.5` Pin-CLC lock + on-chip Byte-Engine LUT
+    stuff bits & `0` OD violations), **`v0.3.5` 16-Protocol Named Real-World Bidirectional `.bproto`
+    Showcase Pack** (**`16/16` PASS / `18/18` pytest** on frozen `v0.3.3` RTL: **`10/16` true
+    bidirectional TX+RX** — SMBus 2.0 PEC, 1-Wire DS18B20 `480 µs` real-time, PS/2 Keyboard, JTAG
+    TAP IDCODE, ARM SWD DPIDR, QSPI 4-thread Quad read, Philips I2S `1.5 MHz`, Modbus RTU CRC-16,
+    MIDI `31.25k`, DHT22 `850 µs` real-time 40-bit RX; plus **6 TX** — MIL-STD-1553B, DMX512-A,
+    WS2812B, ARINC 429, SAE J2716 SENT, NEC IR [`1×` compile + `75×` integer prescaler sim]; `0` OD
+    violations, `0` contention; `v02/verif/real_protocol_catalog/results.json`), `5/5` `drand` round
+    `6766518` unseen real-world protocols (`iso7816_t0`, `dali_iec62386`, `unio_microchip`,
+    `lin_2_1`, `wiegand_26`), LIN 2.2A + DPLL, IEEE 802.3 Clause 22 MDIO, IRIG-B unaligned ternary
+    PWM, **wire-speed 5 Mbps 8b/10b** (dual-polarity `K28.5` Pin-CLC lock + on-chip Byte-Engine LUT
     decoder & running-disparity checker), **Layer-2 Ethernet IEEE 1588v2 PTP** (`0.00 ns` timestamp
     jitter with decoy rejection), and **two-tier NASDAQ ITCH/OUCH risk filter** (`50.0 ns` TCAM
     kill-switch + on-chip Byte-Engine exact `Shares > 25,000` check).
@@ -153,8 +173,8 @@ dimensions across the announcement and FAQ:
     `dma`, `pair_compare`, `auto_fuzzer`, user counters), automatic pin-to-lane allocation, Pin-CLC
     LUT4 synthesis, dependency-preserving DAG VLIW packing (`1.53×` density), exact cached
     branch-and-bound `L <= 8` asymmetric TDM wheel synthesis, 4-stage cross-bundle peephole
-    optimization, and static open-drain pin-safety checks (`3/3` `PinSafetyError` guards).
-  * **Compile-Time Static Guarantees (Hardened in `v0.3.4`):**
+    optimization, and static open-drain & OE pin-safety checks (`PinSafetyError` guards).
+  * **Compile-Time Static Guarantees (Hardened in `v0.3.4` / `v0.3.5`):**
     * *Dual-Bound `d_max` Timing Verifier (`v02/compiler/timing_verifier.py` + `scheduler.py`):*
       Statically verifies worst-case circular wheel edge deadlines (`d_max`) and average
       bitrate/oversampling budgets using **exact `w × w` wheel-phase composition** (with
@@ -162,21 +182,28 @@ dimensions across the announcement and FAQ:
       false-admit `gaps=[1,5]` 270-clk wheels and matches `6/6` `gaps=[2,4]`/`[4,2]` exact
       `[288, 292]` RTL bounds; `340`-case timing fuzz & `44/44` live RTL timing checks with `0`
       false passes).
+    * *`v0.3.5` CFG Reachable-OE Dataflow & Staged-Hi-Z Side-Set Safety Pass (`v02/compiler/ir.py` +
+      `scheduler.py`):* Resolves `BUG-W14D-02` by deferring safe Lane-1 staged-Hi-Z drives onto
+      `enable_oe` (verified live on frozen RTL in
+      `test_16_regression_lane1_staged_hiz_two_pins_no_early_oe` with exact `ZZ -> 1Z [20 clks] ->
+      11` trace) and failing closed with `PinSafetyError` on `MAYBE_HIZ` or Lane-3 Hi-Z.
     * *Whole-Chip Real-Time Calculus (RTC) Admission Engine (`v02/compiler/rtc_admission.py`):*
       Computes exact discrete-time arrival/residual-service curves across the 4-master SRAM #3
       hierarchy (`Host SPI > Byte-Engine > DMA0 / DMA1`), hardware `CRC0`/`CRC1` mutex, exclusive
       FIFO ownership, `braavos_fifo.v`'s exact `B_max <= 3` cliff, and **hard-deadline non-blocking
       TX pre-edge visible-supply verification** (`360/360` isolated boundary cases exact: `307`
       admits / `53` rejects / `0` false admits / `0` false rejects; `37/37` RTC unit tests).
-  * **Verified Software Suite & Host Loader:** **`86/86` compiler unit tests + `37/37` RTC unit
-    tests = `123/123` total compiler pytest**, **`30/30` (`100%`) compiler mutants killed**, RP2350
-    SPI loader (`v02/sw/rp2350_loader.py`), JSON image export, and 20+ end-to-end `.bproto` example
-    & `drand` blind-pack programs verified live on RTL.
+  * **Verified Software Suite & Host Loader:** **`89/89` compiler unit tests + `37/37` RTC unit
+    tests = `126/126` total compiler/RTC pytest**, **`17/17` live RTL compiler cocotb (`82/82`
+    total CI cocotb)**, **`30/30` (`100%`) compiler mutants killed**, RP2350 SPI loader
+    (`v02/sw/rp2350_loader.py`), JSON image export, and 35+ end-to-end `.bproto` example, `drand`
+    blind-pack, and 16-protocol catalog programs verified live on RTL.
 * **Reproduction Commands:**
   ```bash
-  pytest -v v02/compiler/test_compiler_unit.py v02/compiler/test_rtc_admission.py
+  pytest -v v02/compiler/
   python3 v02/verif/mutate_compiler.py
   make -C v02/compiler WAVES=0
+  pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
   ```
 
 ### 2.5 Design & Verification Methodology (AI-Era ASIC Rigor)
@@ -192,9 +219,12 @@ dimensions across the announcement and FAQ:
       Planted RTL/compiler/RTC invariants (`M01`–`M10`) in an isolated sandbox all caught across
       Yosys MiniSAT, Thread Isolation BMC, `yosys-smtbmc`/Z3 k-induction, Z3 QF_BV timed TV, and
       RTC/CRC-mutex verifier (`0` repo RTL edits).
-    * **Structural 2-FF CDC Netlist Proof (`v02/verif/results/cdc_audit_v034.json`):** `16/16`
-      external data pins verified pure 2-FF on **both** RTL & 91k-inst routed GL netlist (`rst_n`
-      audited `PASS_WITH_ADVISORY`, `ena` `PASS_UNUSED`, `3/3` negative CDC self-tests caught).
+    * **Structural 2-FF CDC Netlist Proof (`cdc_audit_v034.json` & committed `cdc_audit_gl_v035.json`):**
+      `16/16` external data pins verified pure 2-FF and committed on **both** frozen RTL
+      (`v02/verif/results/cdc_audit_v034.json`) **and** the actual `91,027`-instance routed GL
+      netlist (`v02/verif/results/cdc_audit_gl_v035.json`, SHA-256 `bcb8f26e...`, `687` clk-tree
+      nets; `rst_n` audited `PASS_WITH_ADVISORY`, `ena` `PASS_UNUSED`, `3/3` negative CDC
+      self-tests caught).
     * **13/13 Formal `RTL === Gate-Level` Equivalence (`equiv_induct`):** 12 submodules + full
       flattened `tt_um_lucasew0_braavos_v02` top-level (`9,405/9,405` `$equiv` cells proven, `0`
       unproven).
@@ -206,7 +236,9 @@ dimensions across the announcement and FAQ:
     * **30/30 (100.0%) compiler mutation kill score** across all 5 passes + v2 features
       (`v02/verif/mutate_compiler.py`).
   * **Independent External Oracles, Constrained-Random Fuzzing & Edge-Case Campaigns:**
-    * **`12/12` unmodified `sigrok-cli 0.7.2` + `tshark 4.2.2` external decoder checks** (`7/7`
+    * **`4/4` autonomous on-chip 10BASE-T ARP/ICMP responder checks** via unmodified `/usr/bin/tshark`
+      `4.2.2` (`0/36,613` host SPI cycles, `v02/verif/results/eth10_onchip_responder_v035.json`) +
+      **`12/12` unmodified `sigrok-cli 0.7.2` + `tshark 4.2.2` external decoder checks** (`7/7`
       positive + `5/5` fault-injection negative controls, `v02/verif/results/external_decoders_v034.json`)
       + **`3/3` full-stack peer sessions** (`v02/verif/results/fullstack_peers_v034.json`).
     * **`v0.3.4` Adversarial Edge-Case & Illegal Opcode Suite (`v02/verif/results/v034_edge_cases.json`,
@@ -242,12 +274,14 @@ dimensions across the announcement and FAQ:
 
 ### 2.6 Physical Silicon Sign-Off & Hardware Realism
 
-* **BRAAVOS Evidence (`v02/verif/results/signoff_audit_v034.json`, `gl_sdf_3corner_v034.json`, `v02/physical/results/2026-12-27_v033_ci_52161333861/`):**
+* **BRAAVOS Evidence (`v02/verif/results/signoff_audit_v034.json`, `cdc_audit_gl_v035.json`, `gl_sdf_3corner_v034.json`, `v02/physical/results/2026-12-27_v033_ci_52161333861/`):**
   * **Official Tiny Tapeout `ttihp27a` Cloud CI Sign-Off (frozen RTL `5c15dbb`, CI Runs `52161333861` & `52182769925`):**
     * `gds`: **PASS** (stock LibreLane 3.1.0 flow with 4× `512×16` IHP SRAM macros).
     * `precheck`: **PASS (10/10)** — `0` KLayout SG13CMOS5L DRC, `0` pin/boundary/layer/cell/analog/Verilog issues.
     * `gl_test`: **PASS (8/8)** on final routed post-layout netlist; **`49/49` strict cryptographic
-      sign-off checks PASS** (`signoff_audit_v034.json`).
+      sign-off checks PASS** (`signoff_audit_v034.json`, with `vpwr_all_shapes_connected: true` &
+      `vgnd_all_shapes_connected: true` verified across `check_db.log`, `project-irdropreport.log`,
+      & `irdrop.rpt`).
   * **3-Corner 60 MHz Timing Closure (`16.667 ns`, `0.000 ns` setup/hold TNS):**
     * Setup slack: **`+1.239 ns`** slow (`1.08V, 125°C`, `64.82 MHz`), **`+6.887 ns`** typ (`1.20V, 25°C`, `102.25 MHz`),
       **`+9.676 ns`** fast (`1.32V, -40°C`, `152.67 MHz`).
@@ -260,8 +294,8 @@ dimensions across the announcement and FAQ:
       `u_la_sram`; **`0` outside**, all `obsm4`/`metal4` crossings, `0` KLayout DRC, `0` LVS;
       consistent with the competition FAQ: *"It's fine to make Magic DRC non-fatal as long as the
       markers are all inside the macro"*).
-    * Stock LibreLane IR-drop: **`0.345 mV` VPWR / `0.444 mV` VGND**; total power **`22.44 mW`**
-      (`nom_typ_1p20V_25C`).
+    * Stock LibreLane IR-drop: **`0.345 mV` VPWR / `0.444 mV` VGND** (`vpwr_all_shapes_connected:
+      true`, `vgnd_all_shapes_connected: true`); total power **`22.44 mW`** (`nom_typ_1p20V_25C`).
   * **Hardware Realism:** Designed for the RP2350 60 MHz clock (with explicit ±92 ppm crystal and
     external-oscillator note for IEEE 802.3 10BASE-T ±100 ppm tolerance; hardware DPLLs tolerate
     `[-4.0%, +4.25%]`), documented external Pmod/pull-up/transceiver BOMs
@@ -295,11 +329,14 @@ dimensions across the announcement and FAQ:
 
 ## 3. Pre-Submission Zero-RTL-Change Checklist
 
+- [x] **100% Autonomous on-chip Byte-Engine 10BASE-T ARP + ICMP Ping responder (`v0.3.5`):** `244` Byte-Engine words + `5` TX / `14` RX VLIW insns, **`0` host SPI transactions (`0/36,613` session cycles)**, `5` NLPs ignored, on-chip HW `CRC0` RX (`0xDEBB20E3`) + TX FCS-32 + RFC 1071 IPv4/ICMP checksums, `65.08 µs` (`3,905` clks) 64B ARP Reply + `89.25 µs` (`5,355` clks) 74B ICMP Echo Reply (`"BRAAVOS-ONCHIP-PING-OK! v035"`), wrong-IP ARP dropped, **`4/4` PASS** via `/usr/bin/tshark` `4.2.2` (`v02/verif/results/eth10_onchip_responder_v035.json`)
+- [x] **16-Protocol named real-world bidirectional `.bproto` showcase pack (`v0.3.5`):** **`16/16` PASS (`18/18` pytest)** on frozen `v0.3.3` RTL (**`10/16` true bidirectional TX+RX** + `6` TX [NEC IR `1×` compile + `75×` integer prescaler sim]), `0` OD violations, `0` contention (`v02/verif/real_protocol_catalog/results.json`)
 - [x] **Compiler mutation testing:** `30/30 (100.0%)` killed (`python3 v02/verif/mutate_compiler.py`)
-- [x] **RTC admission & compiler timing hardening:** Hard-deadline TX pre-edge supply (`360/360` exact: `307` admits / `53` rejects / `0` false admits/rejects; `37/37` RTC tests) + exact `w × w` wheel-phase composition & `BUG-TV-01..03` (`1,196`-rep sweep, `86/86` compiler unit, `123/123` total pytest)
+- [x] **RTC admission, timing & Lane-1 staged-Hi-Z OE compiler hardening (`v0.3.4`/`v0.3.5`):** Hard-deadline TX pre-edge supply (`360/360` exact: `307` admits / `53` rejects / `0` false admits/rejects; `37/37` RTC tests) + exact `w × w` wheel-phase composition & `BUG-TV-01..03` (`1,196`-rep sweep) + `v0.3.5` CFG reachable-OE dataflow fix for Lane-1 / side-set staged-Hi-Z (`ZZ -> 1Z [20 clks] -> 11` live RTL + fail-closed `PinSafetyError`; `89/89` compiler unit, **`126/126` compiler/RTC pytest**, **`17/17` live RTL compiler cocotb**, **`82/82` total CI cocotb**)
+- [x] **Forensic sign-off & routed GL 2-FF CDC artifacts (`v0.3.5`):** `signoff_audit_v034.json` (`49/49` PASS, `vpwr_all_shapes_connected: true` & `vgnd_all_shapes_connected: true` across `project-irdropreport.log` & `irdrop.rpt`) + committed **`v02/verif/results/cdc_audit_gl_v035.json`** (`16/16` pure 2-FF on actual `91,027`-instance routed GL netlist `bcb8f26e...`)
 - [x] **Magic overlap localization:** **`104/104` (`100%`)** strictly inside 4 IHP SRAM macro bounding boxes (`28+28+24+24`, **`0` outside**; `v02/verif/results/gl_sdf_3corner_v034.json`)
-- [x] **External decoder & full-stack peer verification:** **`12/12` PASS** via unmodified `sigrok-cli 0.7.2` + `tshark 4.2.2` (`external_decoders_v034.json`) + **`3/3` full-stack peer sessions PASS** (USB 1.1 LS 18-pkt HID enum, 10BASE-T ARP/ICMP Ping surviving 5 NLPs — on-chip PHY DPLL RX + NLP rejection + Ext 2 DMA/Manchester TX, host-side ARP/ICMP assembly & FCS-32 over SRAM #3, CAN 2.0A `DLC=4/8` arb-loss/retry; `fullstack_peers_v034.json`)
+- [x] **External decoder & full-stack peer verification:** **`12/12` PASS** via unmodified `sigrok-cli 0.7.2` + `tshark 4.2.2` (`external_decoders_v034.json`) + **`3/3` full-stack peer sessions PASS** (USB 1.1 LS 18-pkt HID enum, 10BASE-T ARP/ICMP Ping host-assisted precursor, CAN 2.0A `DLC=4/8` arb-loss/retry; `fullstack_peers_v034.json`)
 - [x] **Post-layout 3-corner SDF simulation:** **`41,231/41,231` SDF timing cells** (out of `45,693` active non-fill cells; `131,288` IOPATHs) + **`703 / 89,679` top-level clock/I/O `INTERCONNECT`s** annotated (`(TIMINGCHECK ...)` setup/hold checks from 3-corner OpenSTA; Icarus simulates full cell IOPATH + top-level clock/I/O wire propagation), `0` SDF err/warn, **`6/6` PASS at 60 MHz** across `slow`/`typ`/`fast` (`0` X/Z leaks, strictly monotonic SRAM `2.318/3.799/6.361 ns`), overclock neg-ctrl (`slow@100M` `2/6` FAIL & `slow@125M` `0/6` FAIL vs `fast@100M` `6/6` PASS; `gl_sdf_3corner_v034.json`)
 - [x] **Formal non-vacuity & unmasked OD safety audit:** **`10/10` (`100%`)** formal non-vacuity mutants CAUGHT (`formal_nonvacuity.json`), unmasked `formal_v02_od_safety.v` `proof1c`/`proof1e` Q.E.D. + `proof1d` exact Cycle-6 CEX witness (`3/3` compiler `PinSafetyError`), + edge-case suite (`16/16` 8-phase CSR, `16/16` slow-host, `8/8` SPI `CS_N` abort, `6/6` $S_4$ symmetry, `1,059` illegal opcodes; `v034_edge_cases.json`)
 - [x] **Public-beacon (`drand`) blind protocol pack:** `drand` round `6766518`, **`5/5` unseen real-world `.bproto` protocols PASS** (`4/5` TX-only: `iso7816_t0` w/ precomputed parity, `dali_iec62386`, `lin_2_1` w/ precomputed checksum, `wiegand_26`; `1/5` bidirectional TX+RX: `unio_microchip` live slave `SAK` -> SRAM #3 via DMA1) + **`4/4` negative checks** (`v02/verif/drand_blind_pack/results.json`, `draw_receipt.json`)
-- [x] **Submission write-up sync:** Unified `5c15dbb` metrics across `README.md`, `docs/EVIDENCE_LEDGER.md`, `docs/JANE_STREET_RUBRIC.md`, `docs/AI_USAGE.md`, and `docs/PHYSICAL_TIMING_AND_PMODS.md` with transparent AI-usage & caveat disclosures
+- [x] **Submission write-up sync:** Unified `5c15dbb` metrics and `v0.3.5` evidence across `README.md`, `docs/EVIDENCE_LEDGER.md`, `docs/JANE_STREET_RUBRIC.md`, `docs/AI_USAGE.md`, and `docs/PHYSICAL_TIMING_AND_PMODS.md` with transparent AI-usage & caveat disclosures

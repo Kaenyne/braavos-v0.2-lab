@@ -2733,5 +2733,250 @@ def test_regression_nonuniform_wheel_div_gt0_phase_exact_rx_step_bound():
     assert rx_rep.two_sided_ok is True
 
 
+def test_staged_hiz_two_pins_lane1_deferred_no_early_oe():
+    """Two init=hiz push_pull pins: Lane-1 drive is deferred onto enable_oe b (never early SS_L1_1)."""
+    src = """
+    protocol P {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=hiz;
+            b: uio[1] push_pull init=hiz;
+        }
+        thread t [mode=tx, bits=1, div=0] {
+            drive a=1; drive b=1; delay 4 ticks;
+            enable_oe a; delay 4 ticks;
+            enable_oe b; delay 4 ticks; halt;
+        }
+    }
+    """
+    comp = compile_protocol(src)
+    th = comp.threads[0]
+    assert th.lane_map == {0: "a", 1: "b"}
+    assert th.lanecfg == 0x0
+    dis = th.disassembly
+    assert len(dis) == 4, f"Unexpected bundle count: {dis}"
+    # PC0 must stage a=1 only and MUST NOT emit SS_L1_1 while b is Hi-Z
+    assert "tx=C1" in dis[0] and "ss=L1_1" not in dis[0], f"Early SS_L1_1 on PC0: {dis}"
+    # PC1 enables a only (1Z); b stays Hi-Z
+    assert "oe=L0_DRV" in dis[1] and "ss=L1_1" not in dis[1], f"Early SS_L1_1 on PC1: {dis}"
+    # PC2 fuses staged b=1 + enable_oe b into SS_L1_1 (no redundant OE_L1_DRV)
+    assert "ss=L1_1" in dis[2] and "oe=L1_DRV" not in dis[2], f"Expected fused ss=L1_1 on PC2: {dis}"
+    assert "halt" in dis[3]
+
+    # Simultaneous `enable_oe a, b;` splits OE_DIFF_DRV into same-cycle OE_L0_DRV + SS_L1_1
+    src_diff = """
+    protocol P_DIFF {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=hiz;
+            b: uio[1] push_pull init=hiz;
+        }
+        thread t [mode=tx, bits=1, div=0] {
+            drive a=1; drive b=1; delay 4 ticks;
+            enable_oe a, b; delay 4 ticks; halt;
+        }
+    }
+    """
+    comp_diff = compile_protocol(src_diff)
+    dis_diff = comp_diff.threads[0].disassembly
+    assert "tx=C1" in dis_diff[0] and "ss=L1_1" not in dis_diff[0], f"Early SS_L1_1 on PC0: {dis_diff}"
+    assert "oe=L0_DRV" in dis_diff[1] and "ss=L1_1" in dis_diff[1], f"Expected fused oe=L0_DRV ss=L1_1: {dis_diff}"
+
+    # Post-tristate linear staging on Lane 1 also defers cleanly
+    src_tri = """
+    protocol P_TRI {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+        }
+        thread t [div=0] {
+            enable_oe a;
+            tristate b;
+            drive b=1; delay 4 ticks;
+            enable_oe b; delay 4 ticks; halt;
+        }
+    }
+    """
+    comp_tri = compile_protocol(src_tri)
+    dis_tri = comp_tri.threads[0].disassembly
+    hiz_idx = next(i for i, ln in enumerate(dis_tri) if "oe=L1_HIZ" in ln)
+    ss_idx = next(i for i, ln in enumerate(dis_tri) if "ss=L1_1" in ln)
+    assert ss_idx > hiz_idx and "dly=4" in dis_tri[hiz_idx], f"Post-tristate staging not deferred: {dis_tri}"
+
+    # Linear Hi-Z toggle on Lane 1 defers SS_L1_TOG onto enable_oe b
+    src_tog = """
+    protocol P_TOG {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=hiz;
+            b: uio[1] push_pull init=hiz;
+        }
+        thread t [div=0] {
+            enable_oe a;
+            toggle b; delay 4 ticks;
+            enable_oe b; halt;
+        }
+    }
+    """
+    comp_tog = compile_protocol(src_tog)
+    dis_tog = comp_tog.threads[0].disassembly
+    assert "ss=L1_TOG" not in dis_tog[0], f"Early SS_L1_TOG on PC0: {dis_tog}"
+    assert "ss=L1_TOG" in dis_tog[1], f"Expected deferred SS_L1_TOG at enable_oe b: {dis_tog}"
+
+
+def test_staged_hiz_sideset_fail_closed_maybe_hiz_and_non_deferrable():
+    """Fail-closed PinSafetyError on MAYBE_HIZ, non-dominating, non-deferrable, or Lane-3 Hi-Z side-set."""
+    bad_cases = [
+        # Forward-branch MAYBE_HIZ (init=hiz, one arm enables)
+        """
+        protocol P1 {
+            clock 60 MHz;
+            pins { sel: ui[0] input; a: uio[0] push_pull init=hiz; b: uio[1] push_pull init=hiz; }
+            thread t [div=0] {
+                enable_oe a;
+                if pin_high sel { enable_oe b; }
+                drive b=1; halt;
+            }
+        }
+        """,
+        # Forward-branch MAYBE_HIZ (init=0, one arm tristates)
+        """
+        protocol P2 {
+            clock 60 MHz;
+            pins { sel: ui[0] input; a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }
+            thread t [div=0] {
+                enable_oe a;
+                if pin_high sel { tristate b; }
+                drive b=1; halt;
+            }
+        }
+        """,
+        # Forward-branch MAYBE_HIZ with toggle (SS_L1_TOG)
+        """
+        protocol P3 {
+            clock 60 MHz;
+            pins { sel: ui[0] input; a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }
+            thread t [div=0] {
+                enable_oe a;
+                if pin_high sel { tristate b; }
+                toggle b; halt;
+            }
+        }
+        """,
+        # Non-dominating staged drive (only one branch stages before joined enable_oe)
+        """
+        protocol P4 {
+            clock 60 MHz;
+            pins { sel: ui[0] input; a: uio[0] push_pull init=hiz; b: uio[1] push_pull init=hiz; }
+            thread t [div=0] {
+                enable_oe a;
+                if pin_high sel { drive b=1; }
+                enable_oe b; halt;
+            }
+        }
+        """,
+        # Staged drive while Hi-Z that never reaches enable_oe
+        """
+        protocol P5 {
+            clock 60 MHz;
+            pins { a: uio[0] push_pull init=hiz; b: uio[1] push_pull init=hiz; }
+            thread t [div=0] {
+                enable_oe a; tristate b;
+                drive b=1; halt;
+            }
+        }
+        """,
+        # Intervening drive on Lane 1 before enable_oe
+        """
+        protocol P6 {
+            clock 60 MHz;
+            pins { a: uio[0] push_pull init=hiz; b: uio[1] push_pull init=hiz; }
+            thread t [div=0] {
+                enable_oe a;
+                drive b=1; drive b=0; delay 4 ticks;
+                enable_oe b; halt;
+            }
+        }
+        """,
+        # Loop-carried MAYBE_HIZ (iter 1 Hi-Z, iter 2+ enabled)
+        """
+        protocol P7 {
+            clock 60 MHz;
+            pins { a: uio[0] push_pull init=hiz; b: uio[1] push_pull init=hiz; }
+            thread t [div=0] {
+                enable_oe a;
+                loop { drive b=1; delay 2 ticks; enable_oe b; }
+            }
+        }
+        """,
+        # Lane 3 side-set (SS_L3_1) while init=hiz (hardware has no enable_oe for lane 3)
+        """
+        protocol P8 {
+            clock 60 MHz;
+            pins {
+                p0: uio[0] push_pull init=0;
+                p1: uio[1] push_pull init=0;
+                p2: uio[2] push_pull init=hiz;
+                p3: uio[3] push_pull init=0;
+            }
+            thread t [div=0] {
+                drive p0=1; drive p1=1; drive p2=1; drive p3=1; halt;
+            }
+        }
+        """,
+    ]
+    for idx, src in enumerate(bad_cases):
+        with pytest.raises(PinSafetyError, match="OE=1"):
+            compile_protocol(src)
+
+
+def test_already_enabled_lane1_and_lane3_sideset_compiles_cleanly():
+    """Already-enabled Lane-1 and Lane-3 side-set drives/toggles and clean re-tristated loops compile cleanly."""
+    src_en = """
+    protocol P_EN {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=0;
+            b: uio[1] push_pull init=0;
+            c: uio[2] push_pull init=0;
+            d: uio[3] push_pull init=0;
+        }
+        thread t [div=0] {
+            enable_oe a;
+            enable_oe b;
+            drive a=1; drive b=1; drive c=1; drive d=1;
+            delay 4 ticks;
+            toggle b; drive c=0; drive d=0; halt;
+        }
+    }
+    """
+    comp_en = compile_protocol(src_en)
+    assert comp_en.threads[0].lane_map[1] == "b"
+    assert any("ss=L1_1" in ln for ln in comp_en.threads[0].disassembly)
+    assert any("ss=L1_TOG" in ln for ln in comp_en.threads[0].disassembly)
+    assert any("ss=L3_1" in ln for ln in comp_en.threads[0].disassembly)
+
+    # Clean loop where Lane-1 pin is re-tristated every iteration -> DEFINITELY_HIZ on every loop entry
+    src_loop = """
+    protocol P_LOOP_HIZ {
+        clock 60 MHz;
+        pins {
+            a: uio[0] push_pull init=hiz;
+            b: uio[1] push_pull init=hiz;
+        }
+        thread t [div=0] {
+            enable_oe a;
+            loop { drive b=1; delay 2 ticks; enable_oe b; delay 2 ticks; tristate b; }
+        }
+    }
+    """
+    comp_loop = compile_protocol(src_loop)
+    dis_loop = comp_loop.threads[0].disassembly
+    assert any("ss=L1_1" in ln for ln in dis_loop)
+    assert not any("oe=L1_DRV" in ln for ln in dis_loop)
+
+
+
 
 

@@ -40,7 +40,7 @@ chain without hardcoded claims:
 
 Usage:
   python3 v02/verif/signoff_audit.py \\
-      --artifact-dir /tmp/v034_ci_artifacts \\
+      --artifact-dir ./ci_artifacts \\
       --ci-run-id 52182769925 \\
       --out v02/verif/results/signoff_audit_v034.json
 """
@@ -466,13 +466,15 @@ def inspect_gds_logs_forensics(gds_logs_dir: Path) -> Optional[Dict[str, Any]]:
             "explanation": "Tiny Tapeout unused `ena` input port (`wire _unused = &{ena, 1'b0};`); 0 critical disconnected pins.",
         }
 
-    # 4. Final IR drop log confirmation
-    ir_log_candidates = list((run_dir / "60-project-irdropreport").glob("*.log"))
-    if ir_log_candidates:
-        ir_txt = ir_log_candidates[0].read_text(encoding="utf-8", errors="replace")
+    # 4. Final IR drop log confirmation (check project-irdropreport.log and irdrop.rpt, not arbitrary glob[0])
+    ir_dir = run_dir / "60-project-irdropreport"
+    ir_files = sorted(ir_dir.glob("*.log")) + ([ir_dir / "irdrop.rpt"] if (ir_dir / "irdrop.rpt").exists() else [])
+    if ir_files:
+        ir_txt = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in ir_files)
         forensics["final_ir_drop_connectivity"] = {
             "vpwr_all_shapes_connected": "All shapes on net VPWR are connected." in ir_txt,
             "vgnd_all_shapes_connected": "All shapes on net VGND are connected." in ir_txt,
+            "sources_checked": [p.name for p in ir_files],
         }
 
     return forensics

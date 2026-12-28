@@ -1,0 +1,38 @@
+// SAE J2716 SENT Automotive Sensor Protocol (3.000 us Tick Time, 0.000% Error)
+// Streams an exact tick-accurate SENT fast-channel frame via Burst DMA:
+//   - 56-tick Calibration/Sync pulse (5 ticks LOW + 51 ticks HIGH)
+//   - Status & Comm nibble (12 + S ticks)
+//   - 6 Data nibbles (12 + D_i ticks each)
+//   - 4-bit SAE J2716 CRC nibble (poly 0x1D, seed 5, augmented zero nibble)
+//   - Trailing sync/pause falling edge (5 ticks LOW + release HIGH)
+protocol SENT_J2716 {
+    clock 60 MHz;
+    bit_time 3 us;
+
+    pins {
+        sent: uio[0] push_pull init=1;
+    }
+
+    dma sent_tx_dma [ch=0] {
+        thread = sent_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 14;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread sent_tx [mode=tx, bits=16, order=lsb, autopull] {
+        drive sent=1;
+        wait_tx;
+        pull;
+        repeat 224 {
+            at_rate 3 us {
+                shift_out sent;
+            }
+        }
+        drive sent=1;
+        halt;
+    }
+}

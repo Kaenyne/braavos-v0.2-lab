@@ -1,0 +1,67 @@
+// Dallas/Maxim 1-Wire (DS18B20) Standard-Speed Bidirectional Protocol
+// Open-drain single wire (dq) at 1.000 us tick resolution (step_rate = 1 MHz):
+//   1. 480 us Reset pulse + 70 us wait + live slave presence-pulse RX + 410 us recovery
+//   2. 8-bit LSB-first Write byte (65 us time slots: 60 us low for '0', 5 us low for '1')
+//   3. 8-bit LSB-first Read byte (65 us time slots: 2 us low initiate, sample at +12 us)
+protocol ONEWIRE_DS18B20 {
+    clock 60 MHz;
+
+    pins {
+        dq: uio[0] open_drain;
+    }
+
+    dma ow_rx_dma [ch=1] {
+        thread = onewire_master;
+        dir = rx_to_sram;
+        base = 16;
+        len = 2;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread onewire_master [mode=txrx, tx_bits=8, rx_bits=8, order=lsb, step_rate=1 MHz] {
+        counter bits [Y] = 7;
+        release dq;
+        wait_tx;
+        pull;
+
+        // 1. Standard-Speed Reset Pulse (480 us LOW) + Presence Sample (+70 us) + Recovery (410 us)
+        pulse dq=0 for 480 us;
+        release dq;
+        delay 70 us;
+        rx_clear;
+        shift_in dq;
+        push;
+        delay 410 us;
+
+        // 2. Write 8-bit DS18B20 Command (LSB-first, exact 65 us slots)
+        set bits = 7;
+        do {
+            at_rate 65 us {
+                pulse dq=0 for 5 us;
+                shift_out dq;
+                delay 54 us;
+                release dq;
+                delay 3 us;
+            }
+        } while dec_nz(bits);
+
+        // 3. Read 8-bit DS18B20 Scratchpad Byte (LSB-first, exact 65 us slots, sample @ +12 us)
+        rx_clear;
+        set bits = 7;
+        do {
+            at_rate 65 us {
+                pulse dq=0 for 2 us;
+                release dq;
+                delay 9 us;
+                shift_in dq;
+                delay 51 us;
+            }
+        } while dec_nz(bits);
+        push;
+
+        release dq;
+        halt;
+    }
+}

@@ -2300,6 +2300,437 @@ def _allocate_thread_counters(
 
 
 # =============================================================================
+# CFG OE-State Dataflow Analysis & Side-Set Staged-Hi-Z Safety Pass
+# =============================================================================
+# Hardware SS_OP encodings that unconditionally force next_oe[lane] = 1
+# (v02/rtl/braavos_v02_barrel_core.v:520-529).
+_SS_FORCES_OE_LANE: Dict[str, int] = {
+    "SS_L1_0": 1,
+    "SS_L1_1": 1,
+    "SS_L1_TOG": 1,
+    "SS_L1_OD0": 1,
+    "SS_L3_0": 3,
+    "SS_L3_1": 3,
+}
+
+# Bitmask lattice for reachable semantic t_oe[lane] register state:
+#   0 = UNREACHABLE        (bottom)
+#   1 = DEFINITELY_ENABLED (t_oe[lane] == 1 on every reachable path)
+#   2 = DEFINITELY_HIZ     (t_oe[lane] == 0 on every reachable path)
+#   3 = MAYBE_HIZ          (t_oe[lane] may be 0 or 1; 1 | 2 == 3)
+_OE_UNREACHABLE = 0
+_OE_ENABLED = 1
+_OE_HIZ = 2
+_OE_MAYBE_HIZ = 3
+
+
+def _semantic_oe_effects(op: MicroOp) -> Tuple[Tuple[int, ...], Tuple[int, ...]]:
+    """Return `(enables_lanes, disables_lanes)` for explicit semantic OE operations.
+
+    Intentionally excludes `SS_L1_0`/`SS_L1_1`/`SS_L1_TOG`/`SS_L1_OD0`/`SS_L3_0`/`SS_L3_1`
+    because in `.bproto` source semantics `drive`/`toggle` must not mutate OE; the
+    dataflow pass uses this to detect when a hardware side-set op would fire while a
+    lane is semantically Hi-Z or may be Hi-Z.
+    """
+    name = op.op
+    if name == "OE_L0_DRV":
+        return ((0,), ())
+    if name == "OE_L0_HIZ":
+        return ((), (0,))
+    if name == "OE_L1_DRV":
+        return ((1,), ())
+    if name == "OE_L1_HIZ":
+        return ((), (1,))
+    if name == "OE_DIFF_DRV":
+        return ((0, 1), ())
+    if name == "OE_DIFF_HIZ":
+        return ((), (0, 1))
+    if name == "OE_ALL_HIZ":
+        return ((), (0, 1, 2, 3))
+    if name == "TX_IDLE_DIFF":
+        return ((), (0, 1))
+    if name == "SS_L1_HIZ":
+        return ((), (1,))
+    return ((), ())
+
+
+def _resolve_staged_sideset_oe(tir: ThreadIR, source: Optional[str]) -> None:
+    """Enforce exact OE safety for OE-forcing side-set opcodes (`SS_L1_*`, `SS_L3_*`).
+
+    In `v02/rtl/braavos_v02_barrel_core.v:520-529`, `SS_L1_0`, `SS_L1_1`, `SS_L1_TOG`,
+    `SS_L1_OD0`, `SS_L3_0`, and `SS_L3_1` unconditionally force `next_oe[lane] = 1`
+    after the `OE_OP` stage. Running exact CFG forward dataflow analysis of reachable
+    per-lane OE state (`DEFINITELY_ENABLED`, `DEFINITELY_HIZ`, `MAYBE_HIZ`):
+
+      - If `oe_state == DEFINITELY_ENABLED`: keep as-is (OE is already 1).
+      - Case A (Safe Pure-Staging Deferral): if Lane 1 is `DEFINITELY_HIZ`, `duration`
+        is None, no trap observes Lane 1, every path from the staged op reaches an
+        `enable_oe` (`OE_L1_DRV` / `OE_DIFF_DRV`) without cycles or intervening Lane-1
+        reads/writes, the staged op strictly dominates every target `enable_oe`, and
+        target `enable_oe` nodes are mutually independent modulo the staged op, defer
+        and fuse `SS_L1_*` directly into the `enable_oe` site (`SS_L1_*` replaces
+        `OE_L1_DRV`, or splits `OE_DIFF_DRV` into `OE_L0_DRV` + same-cycle pinned
+        `SS_L1_*`).
+      - Case B (Fail-Closed Rejection): otherwise (`MAYBE_HIZ`, Lane 3 Hi-Z, timed
+        `pulse` while Hi-Z, or non-deferrable control flow), raise `PinSafetyError`.
+    """
+    node_kind: List[str] = []
+    node_block: List[Optional[OpBlockNode]] = []
+    node_op_idx: List[int] = []
+    node_op: List[Optional[MicroOp]] = []
+    node_in_trap: List[bool] = []
+    succs: List[List[int]] = []
+    label_to_nid: Dict[str, int] = {}
+    pending_branches: List[Tuple[int, str]] = []
+    max_uid = -1
+
+    def _new_node(
+        kind: str,
+        *,
+        block: Optional[OpBlockNode] = None,
+        op_idx: int = -1,
+        op: Optional[MicroOp] = None,
+        in_trap: bool = False,
+    ) -> int:
+        nonlocal max_uid
+        nid = len(node_kind)
+        node_kind.append(kind)
+        node_block.append(block)
+        node_op_idx.append(op_idx)
+        node_op.append(op)
+        node_in_trap.append(in_trap)
+        succs.append([])
+        if op is not None and op.uid > max_uid:
+            max_uid = op.uid
+        return nid
+
+    def _build_seq(node_list: List[IRNode], fallthrough_nid: int, in_trap: bool) -> int:
+        cur_next = fallthrough_nid
+        for nd in reversed(node_list):
+            if isinstance(nd, LabelNode):
+                nid = _new_node("nop", in_trap=in_trap)
+                label_to_nid[nd.name] = nid
+                succs[nid].append(cur_next)
+                cur_next = nid
+            elif isinstance(nd, RateMarkerNode):
+                continue
+            elif isinstance(nd, OpBlockNode):
+                for op_idx in range(len(nd.ops) - 1, -1, -1):
+                    op = nd.ops[op_idx]
+                    nid = _new_node("op", block=nd, op_idx=op_idx, op=op, in_trap=in_trap)
+                    if op.op == "FLOW_HALT":
+                        pass
+                    elif op.op == "FLOW_JMP":
+                        if isinstance(op.imm, str):
+                            pending_branches.append((nid, op.imm))
+                    elif op.is_branch:
+                        succs[nid].append(cur_next)
+                        if isinstance(op.imm, str):
+                            pending_branches.append((nid, op.imm))
+                    else:
+                        succs[nid].append(cur_next)
+                    cur_next = nid
+            elif isinstance(nd, RepeatNode):
+                rpt_entry = _new_node("nop", in_trap=in_trap)
+                rpt_exit = _new_node("nop", in_trap=in_trap)
+                succs[rpt_exit].append(cur_next)
+                body_entry = _build_seq(nd.body, rpt_exit, in_trap=in_trap)
+                succs[rpt_entry].append(body_entry)
+                if nd.dynamic_counter is not None or nd.count > 1:
+                    succs[rpt_exit].append(body_entry)
+                cur_next = rpt_entry
+        return cur_next
+
+    # Split top-level nodes into main thread body and trap handler sections
+    main_nodes: List[IRNode] = []
+    trap_sections: List[List[IRNode]] = []
+    cur_trap_sec: Optional[List[IRNode]] = None
+    for nd in tir.nodes:
+        if isinstance(nd, LabelNode) and nd.is_trap:
+            cur_trap_sec = [nd]
+            trap_sections.append(cur_trap_sec)
+        elif cur_trap_sec is not None:
+            cur_trap_sec.append(nd)
+        else:
+            main_nodes.append(nd)
+
+    exit_nid = _new_node("nop", in_trap=False)
+    entry_nid = _build_seq(main_nodes, exit_nid, in_trap=False)
+    trap_entry_nids: List[int] = []
+    for tsec in trap_sections:
+        t_exit = _new_node("nop", in_trap=True)
+        t_entry = _build_seq(tsec, t_exit, in_trap=True)
+        trap_entry_nids.append(t_entry)
+
+    for bnid, lbl in pending_branches:
+        if lbl in label_to_nid:
+            succs[bnid].append(label_to_nid[lbl])
+
+    # Exact CFG forward dataflow analysis of per-lane reachable semantic OE state
+    num_nodes = len(node_kind)
+    oe_in: List[List[int]] = [
+        [_OE_UNREACHABLE, _OE_UNREACHABLE, _OE_UNREACHABLE, _OE_UNREACHABLE]
+        for _ in range(num_nodes)
+    ]
+    entry_state = [
+        _OE_ENABLED
+        if (lane in tir.lanes.output_lanes and ((tir.lanes.init_oe >> lane) & 1) != 0)
+        else _OE_HIZ
+        for lane in range(4)
+    ]
+
+    worklist: List[int] = []
+    in_wl: Set[int] = set()
+
+    def _join_into(nid: int, st: List[int]) -> None:
+        cur = oe_in[nid]
+        changed = False
+        for lane in range(4):
+            nv = cur[lane] | st[lane]
+            if nv != cur[lane]:
+                cur[lane] = nv
+                changed = True
+        if changed and nid not in in_wl:
+            in_wl.add(nid)
+            worklist.append(nid)
+
+    _join_into(entry_nid, entry_state)
+
+    while worklist:
+        u = worklist.pop()
+        in_wl.discard(u)
+        st = oe_in[u]
+        if not node_in_trap[u] and trap_entry_nids:
+            for tnid in trap_entry_nids:
+                _join_into(tnid, st)
+        out_st = list(st)
+        op_u = node_op[u]
+        if op_u is not None:
+            en_l, dis_l = _semantic_oe_effects(op_u)
+            for l in dis_l:
+                out_st[l] = _OE_HIZ
+            for l in en_l:
+                out_st[l] = _OE_ENABLED
+        for v in succs[u]:
+            _join_into(v, out_st)
+
+    # Check if any reachable trap node can observe Lane 1's staged output value
+    trap_observes_l1 = any(
+        node_in_trap[u]
+        and oe_in[u][1] != _OE_UNREACHABLE
+        and node_op[u] is not None
+        and node_op[u].op in ("OE_L1_DRV", "OE_DIFF_DRV", "SS_L1_TOG")
+        for u in range(num_nodes)
+    )
+
+    def _reachable(starts: List[int], blocked: int) -> Set[int]:
+        seen: Set[int] = set()
+        stack = [s for s in starts if s != blocked]
+        while stack:
+            cur = stack.pop()
+            if cur in seen or cur == blocked:
+                continue
+            seen.add(cur)
+            for nxt in succs[cur]:
+                if nxt not in seen and nxt != blocked:
+                    stack.append(nxt)
+        return seen
+
+    ops_to_remove: Set[Tuple[int, int]] = set()
+    target_fusions: Dict[Tuple[int, int], MicroOp] = {}
+    claimed_targets: Set[int] = set()
+    touched_blocks: Dict[int, OpBlockNode] = {}
+    all_roots = [entry_nid] + trap_entry_nids
+
+    for d in range(num_nodes):
+        op_d = node_op[d]
+        if op_d is None or op_d.op not in _SS_FORCES_OE_LANE:
+            continue
+        lane = _SS_FORCES_OE_LANE[op_d.op]
+        st_d = oe_in[d][lane]
+        if st_d == _OE_UNREACHABLE or st_d == _OE_ENABLED:
+            continue
+
+        pin_desc = op_d.pin_name or (
+            tir.lanes.lane_to_pin[lane].name if lane in tir.lanes.lane_to_pin else f"lane {lane}"
+        )
+
+        # Case B: MAYBE_HIZ, Lane 3 (no hardware enable_oe), timed pulse, or trap conflict
+        if st_d == _OE_MAYBE_HIZ:
+            raise PinSafetyError(
+                f"thread '{tir.decl.name}': cannot execute '{op_d.op}' on pin '{pin_desc}' (lane {lane}) "
+                f"while pin may be Hi-Z on a reachable control-flow path "
+                f"(hardware side-set unconditionally forces OE=1); ensure '{pin_desc}' is definitely enabled "
+                f"via 'enable_oe' on all incoming paths",
+                op_d.loc,
+                source,
+            )
+
+        if lane != 1:
+            raise PinSafetyError(
+                f"thread '{tir.decl.name}': cannot execute '{op_d.op}' on pin '{pin_desc}' (lane {lane}) "
+                f"while Hi-Z (hardware side-set unconditionally forces OE=1 and lane {lane} has no enable_oe)",
+                op_d.loc,
+                source,
+            )
+
+        if op_d.duration is not None:
+            raise PinSafetyError(
+                f"thread '{tir.decl.name}': cannot execute timed '{op_d.op}' on pin '{pin_desc}' (lane 1) "
+                f"while Hi-Z (hardware side-set unconditionally forces OE=1)",
+                op_d.loc,
+                source,
+            )
+
+        if not node_in_trap[d] and trap_observes_l1:
+            raise PinSafetyError(
+                f"thread '{tir.decl.name}': cannot defer staged '{op_d.op}' on pin '{pin_desc}' (lane 1) "
+                f"while Hi-Z because a hardware trap handler observes lane 1 "
+                f"(hardware side-set unconditionally forces OE=1)",
+                op_d.loc,
+                source,
+            )
+
+        # Case A: Check whether every forward path from `d` cleanly reaches `enable_oe` on Lane 1
+        targets: Set[int] = set()
+        on_stack: Set[int] = set()
+        visited_ok: Set[int] = set()
+        fail_reason: Optional[str] = None
+
+        def _dfs_to_enable(u: int) -> bool:
+            nonlocal fail_reason
+            if u in on_stack:
+                fail_reason = "loop backedge before enable_oe"
+                return False
+            if u in visited_ok:
+                return True
+            uop = node_op[u]
+            if uop is not None:
+                if uop.op in ("OE_L1_DRV", "OE_DIFF_DRV"):
+                    if oe_in[u][1] != _OE_HIZ:
+                        fail_reason = "target enable_oe is not definitely Hi-Z"
+                        return False
+                    targets.add(u)
+                    visited_ok.add(u)
+                    return True
+                if "PIN_OUT:1" in uop.writes or "PIN_OUT:1" in uop.reads:
+                    fail_reason = f"intervening lane-1 operation '{uop.op}' before enable_oe"
+                    return False
+            if not succs[u]:
+                fail_reason = "path exits or halts without reaching enable_oe"
+                return False
+            on_stack.add(u)
+            for v in succs[u]:
+                if not _dfs_to_enable(v):
+                    on_stack.remove(u)
+                    return False
+            on_stack.remove(u)
+            visited_ok.add(u)
+            return True
+
+        can_defer = bool(succs[d]) and all(_dfs_to_enable(s) for s in succs[d]) and bool(targets)
+
+        if can_defer:
+            # Strict dominance: every path from entry/trap to each target enable_oe must pass through `d`
+            reach_no_d = _reachable(all_roots, blocked=d)
+            if any(e in reach_no_d for e in targets):
+                can_defer = False
+                fail_reason = "target enable_oe is reachable along a path that bypasses this staged drive"
+
+        if can_defer:
+            # Target independence: no target enable_oe may reach another target without re-passing `d`
+            post_starts = [v for e in targets for v in succs[e]]
+            reach_post_no_d = _reachable(post_starts, blocked=d)
+            if any(e in reach_post_no_d for e in targets):
+                can_defer = False
+                fail_reason = "multiple enable_oe sites along the same path without re-staging"
+
+        if can_defer and any(e in claimed_targets for e in targets):
+            can_defer = False
+            fail_reason = "conflicting staged drives targeting the same enable_oe"
+
+        if not can_defer:
+            detail = f" ({fail_reason})" if fail_reason else ""
+            raise PinSafetyError(
+                f"thread '{tir.decl.name}': cannot stage '{op_d.op}' on pin '{pin_desc}' (lane 1) "
+                f"while Hi-Z without forcing OE=1 early{detail}; move drive to/after 'enable_oe {pin_desc}' "
+                f"or keep linear staging directly into 'enable_oe {pin_desc}'",
+                op_d.loc,
+                source,
+            )
+
+        # Record Case A deferral plan
+        blk_d = node_block[d]
+        assert blk_d is not None
+        ops_to_remove.add((id(blk_d), node_op_idx[d]))
+        touched_blocks[id(blk_d)] = blk_d
+        for e in targets:
+            claimed_targets.add(e)
+            blk_e = node_block[e]
+            assert blk_e is not None
+            target_fusions[(id(blk_e), node_op_idx[e])] = op_d
+            touched_blocks[id(blk_e)] = blk_e
+
+    if not touched_blocks:
+        return
+
+    next_uid = max_uid + 1
+    for blk_id, blk in touched_blocks.items():
+        new_ops: List[MicroOp] = []
+        for idx, op in enumerate(blk.ops):
+            key = (blk_id, idx)
+            if key in ops_to_remove:
+                continue
+            if key in target_fusions:
+                staged = target_fusions[key]
+                if op.op == "OE_L1_DRV":
+                    new_ops.append(
+                        MicroOp(
+                            uid=next_uid,
+                            slot="SS",
+                            op=staged.op,
+                            reads=staged.reads,
+                            writes=staged.writes,
+                            is_pin_out=True,
+                            pin_name=staged.pin_name,
+                            loc=op.loc,
+                        )
+                    )
+                    next_uid += 1
+                elif op.op == "OE_DIFF_DRV":
+                    oe_l0 = MicroOp(
+                        uid=op.uid,
+                        slot="OE",
+                        op="OE_L0_DRV",
+                        writes=frozenset({"PIN_OE:0"}),
+                        is_pin_out=True,
+                        loc=op.loc,
+                    )
+                    new_ops.append(oe_l0)
+                    new_ops.append(
+                        MicroOp(
+                            uid=next_uid,
+                            slot="SS",
+                            op=staged.op,
+                            reads=staged.reads,
+                            writes=staged.writes,
+                            is_pin_out=True,
+                            pin_same_cycle_with=oe_l0.uid,
+                            pin_name=staged.pin_name,
+                            loc=op.loc,
+                        )
+                    )
+                    next_uid += 1
+                else:
+                    new_ops.append(op)
+            else:
+                new_ops.append(op)
+        blk.ops = new_ops
+
+    tir.total_micro_ops = _count_micro_ops(tir.nodes)
+
+
+# =============================================================================
 # Pass 1 Entry Point
 # =============================================================================
 def lower_protocol(
@@ -2473,7 +2904,7 @@ def lower_protocol(
                 source,
             )
 
-        threads_ir[tid] = ThreadIR(
+        tir = ThreadIR(
             tid=tid,
             decl=td,
             lanes=lanes,
@@ -2486,6 +2917,8 @@ def lower_protocol(
             user_counter_regs=frozenset(counter_map.values()),
             counter_map=counter_map,
         )
+        _resolve_staged_sideset_oe(tir, source)
+        threads_ir[tid] = tir
 
     return ProtocolIR(
         ast=ast,

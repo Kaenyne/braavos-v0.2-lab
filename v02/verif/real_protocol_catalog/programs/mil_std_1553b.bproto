@@ -1,0 +1,65 @@
+// MIL-STD-1553B Avionics Serial Bus (1.000 Mbps Differential Manchester II)
+// Transmits a Command Word (Command Sync: 1.5 us +V / 1.5 us -V, 16-bit Command, Odd Parity)
+// followed immediately by a Data Word (Data Sync: 1.5 us -V / 1.5 us +V, 16-bit Data, Odd Parity)
+// over complementary differential lines (bus_p, bus_n), returning to 0V idle (SE0).
+// Mapping (bus_n=L0, bus_p=L1) gives native MIL-STD-1553B Manchester II polarity:
+//   '1' = +V -> -V (bus_p=1,bus_n=0 then bus_p=0,bus_n=1), '0' = -V -> +V.
+// Zero-bubble autopull streams 16-bit word + 1-bit odd parity seamlessly (exact 40.000 us).
+protocol MIL_STD_1553B {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        bus_n: uio[0] push_pull init=0;
+        bus_p: uio[1] push_pull init=0;
+    }
+
+    dma mil_tx_dma [ch=0] {
+        thread = mil_bc_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 4;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread mil_bc_tx [mode=tx, bits=16, order=msb, autopull, step_rate=2 MHz] {
+        drive_se0 bus_n, bus_p;
+        wait_tx;
+        pull;
+
+        // 1. Command Word Sync: 3 ticks (+V = 1.5 us) + 3 ticks (-V = 1.5 us; rpt fuses into 3rd DIFF_J!)
+        drive_diff k bus_n, bus_p;
+        drive_diff k bus_n, bus_p;
+        drive_diff k bus_n, bus_p;
+        drive_diff j bus_n, bus_p;
+        drive_diff j bus_n, bus_p;
+        drive_diff j bus_n, bus_p;
+
+        // 16-bit Command Word + 1-bit Odd Parity (seamless zero-bubble autopull from word 1)
+        repeat 17 {
+            at_rate 1 Mbps {
+                shift_out_manchester bus_n, bus_p;
+            }
+        }
+
+        // 2. Data Word Sync: 3 ticks (-V = 1.5 us, incl. pull of word 2) + 3 ticks (+V = 1.5 us; rpt fuses into 3rd DIFF_K!)
+        drive_diff j bus_n, bus_p;
+        drive_diff j bus_n, bus_p;
+        pull;
+        drive_diff k bus_n, bus_p;
+        drive_diff k bus_n, bus_p;
+        drive_diff k bus_n, bus_p;
+
+        // 16-bit Data Word + 1-bit Odd Parity (seamless zero-bubble autopull from word 3)
+        repeat 17 {
+            at_rate 1 Mbps {
+                shift_out_manchester bus_n, bus_p;
+            }
+        }
+
+        drive_se0 bus_n, bus_p;
+        halt;
+    }
+}

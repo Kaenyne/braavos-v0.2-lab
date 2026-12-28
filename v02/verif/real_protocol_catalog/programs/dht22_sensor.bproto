@@ -1,0 +1,49 @@
+// DHT22 / AM2302 Single-Wire Bidirectional Temperature & Humidity Sensor
+// Open-drain single wire (dq) at 1.000 us tick resolution (step_rate = 1 MHz):
+//   1. Host Start Pulse: 850 us LOW (spec 0.8..20 ms) + release HIGH
+//   2. Live Slave Response: 80 us LOW + 80 us HIGH handshake
+//   3. 40-bit Pulse-Width RX (16b RH + 16b Temp + 8b Checksum) captured via Burst DMA:
+//      Samples at +45 us ('0'=27 us HIGH -> 0, '1'=70 us HIGH -> 1), then waits +28 us
+//      (+73 us total: strictly between max(T_H1)=70 us and min(T_H0+T_L)=77 us so dq is
+//      guaranteed LOW for both '0' and '1' with zero branches!).
+protocol DHT22_SENSOR {
+    clock 60 MHz;
+
+    pins {
+        dq: uio[0] open_drain;
+    }
+
+    dma dht_rx_dma [ch=1] {
+        thread = dht_host;
+        dir = rx_to_sram;
+        base = 16;
+        len = 5;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread dht_host [mode=rx, bits=8, order=msb, autopush, step_rate=1 MHz] {
+        release dq;
+
+        // 1. Host Start Pulse: 850 us LOW (within DHT22 0.8..20 ms datasheet window)
+        pulse dq=0 for 850 us;
+        release dq;
+        delay 10 us;
+
+        // 2. Wait for DHT22 Slave Response (80 us LOW -> 80 us HIGH -> 50 us bit-0 LOW)
+        wait_low dq;
+        wait_high dq;
+        wait_low dq;
+
+        // 3. Branch-free 40-bit capture (5 bytes MSB-first -> RX DMA1)
+        rx_clear;
+        repeat 40 {
+            wait_high dq;
+            delay 45 us;
+            shift_in dq;
+            delay 27 us;
+        }
+        halt;
+    }
+}

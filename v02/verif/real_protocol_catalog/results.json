@@ -1,0 +1,855 @@
+{
+  "schema_version": "1.0",
+  "all_passed": true,
+  "protocol_count": 16,
+  "bidirectional_count": 10,
+  "unscaled_rtl_count": 15,
+  "compiled_pass_count": 16,
+  "dual_bound_pass_count": 16,
+  "rtc_admitted_count": 16,
+  "rtl_pass_count": 16,
+  "total_open_drain_violations": 0,
+  "total_contention_events": 0,
+  "total_elapsed_s": 26.24,
+  "protocols": {
+    "smbus_pec": {
+      "compile": {
+        "name": "SMBus 2.0 + PEC CRC-8",
+        "bidirectional": true,
+        "source_file": "programs/smbus_pec.bproto",
+        "source_sha256": "1d88570b6fcd277edf5e689b0f1315802327f7a507a803930ab9fbdae68d5703",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 2,
+        "vliw_words": 31,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "crc_units": 2,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 4,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "smbus_pec",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "controller_acks": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "target_bytes_hex": [
+            "0x90",
+            "0x01",
+            "0xA5",
+            "0xCE"
+          ],
+          "hw_crc0_residue": "0x00",
+          "hw_crc1_residue": "0x00"
+        },
+        "oracle": {
+          "decoded_bytes": [
+            144,
+            1,
+            165,
+            206
+          ],
+          "decoded_hex": [
+            "0x90",
+            "0x01",
+            "0xA5",
+            "0xCE"
+          ],
+          "wire_acks": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "pec_ok": true,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 5.52
+      }
+    },
+    "onewire_ds18b20": {
+      "compile": {
+        "name": "Dallas/Maxim 1-Wire (DS18B20)",
+        "bidirectional": true,
+        "source_file": "programs/onewire_ds18b20.bproto",
+        "source_sha256": "bb74c03b6a70b233c19e15d6516e2720179cf02fc6b4066e51a48b58f01f44b5",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 33,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 2,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "onewire_ds18b20",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "presence_bit": 0,
+          "host_rx_byte_hex": "0xA6",
+          "slave_rx_cmd_hex": "0xBE"
+        },
+        "oracle": {
+          "reset_pulse_us": 480.04,
+          "presence_pulse_us": 120.0,
+          "wire_tx_cmd_hex": "0xBE",
+          "wire_rx_byte_hex": "0xA6",
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 10.68
+      }
+    },
+    "ps2_keyboard": {
+      "compile": {
+        "name": "IBM PS/2 Keyboard",
+        "bidirectional": true,
+        "source_file": "programs/ps2_keyboard.bproto",
+        "source_sha256": "50892366770abc2cdff531748a70e465f14e34a9e958123095323e85725fabc0",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 23,
+        "ext_csr_count": 0,
+        "dma_channels": 0,
+        "crc_units": 0,
+        "timing_regions": 0,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 2,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "ps2_keyboard",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "scan_code_hex": "0x1C",
+          "odd_parity_ok": true,
+          "host_tx_cmd_hex": "0xF2",
+          "device_ack": 0
+        },
+        "oracle": {
+          "host_inhibit_us": 111.01,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 8.26
+      }
+    },
+    "jtag_tap": {
+      "compile": {
+        "name": "IEEE 1149.1 JTAG TAP",
+        "bidirectional": true,
+        "source_file": "programs/jtag_tap.bproto",
+        "source_sha256": "c34cd2efbbb58876faea500fae2e60ad1d72c626e0f5fb2a952aeeade794b6bd",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 34,
+        "ext_csr_count": 0,
+        "dma_channels": 0,
+        "crc_units": 0,
+        "timing_regions": 9,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 2,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "jtag_tap",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "idcode_hex": "0x1BA00477",
+          "tdi_shifted_hex": "0xCAFEBABE",
+          "final_tap_state": "RTI"
+        },
+        "oracle": {
+          "tck_rise_count": 43,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 2.24
+      }
+    },
+    "swd_dpidr": {
+      "compile": {
+        "name": "ARM Serial Wire Debug (SWD)",
+        "bidirectional": true,
+        "source_file": "programs/swd_dpidr.bproto",
+        "source_sha256": "66c3e7a08361f46d5d5dbb9cd2a98b91fe895491cfe8f4ffd7089d39c8b71480",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 23,
+        "ext_csr_count": 0,
+        "dma_channels": 0,
+        "crc_units": 0,
+        "timing_regions": 7,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 4,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "swd_dpidr",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "request_hex": "0xA5",
+          "ack": "OK (0b001)",
+          "dpidr_hex": "0x2BA01477",
+          "parity": 0
+        },
+        "oracle": {
+          "swclk_rise_count": 48,
+          "turnaround_oe_zero": true,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 2.13
+      }
+    },
+    "qspi_flash_read": {
+      "compile": {
+        "name": "Quad-SPI Flash Fast Read (0x6B)",
+        "bidirectional": true,
+        "source_file": "programs/qspi_flash_read.bproto",
+        "source_sha256": "4f838753eea6a06ff152b5ce327bfb53debba82ff5ebd137e6c521edf88864a2",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 4,
+        "vliw_words": 40,
+        "ext_csr_count": 0,
+        "dma_channels": 0,
+        "crc_units": 0,
+        "timing_regions": 3,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 2,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "qspi_flash_read",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "lane_bytes_hex": [
+            "0x6A",
+            "0xA9",
+            "0x5A",
+            "0x99"
+          ],
+          "flash_bytes_hex": [
+            "0xA5",
+            "0x3C",
+            "0xF0",
+            "0x5A"
+          ]
+        },
+        "oracle": {
+          "sclk_rise_count": 48,
+          "wire_cmd_hex": "0x6B",
+          "wire_addr_hex": "0x123456",
+          "io0_tristate_ok": true,
+          "max_edge_err_pct": 0.0079,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 2.8
+      }
+    },
+    "i2s_stereo": {
+      "compile": {
+        "name": "Philips I2S Stereo Audio",
+        "bidirectional": true,
+        "source_file": "programs/i2s_stereo.bproto",
+        "source_sha256": "a353a8ea2d2c46e2835cb9181ce676a7254a44d1834ff2efc9fd99898b2e4f0a",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 2,
+        "vliw_words": 30,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "crc_units": 0,
+        "timing_regions": 2,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "i2s_stereo",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "left0_hex": "0x5A3C",
+          "right0_hex": "0xC3A5",
+          "left1_hex": "0x1234",
+          "right1_hex": "0xBEEF"
+        },
+        "oracle": {
+          "wire_samples_hex": [
+            "0x5A3C",
+            "0xC3A5",
+            "0x1234",
+            "0xBEEF"
+          ],
+          "wire_samples": [
+            23100,
+            50085,
+            4660,
+            48879
+          ],
+          "i2s_1bclk_delay_ok": true,
+          "max_edge_err_pct": 0.0079,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 2.72
+      }
+    },
+    "modbus_rtu": {
+      "compile": {
+        "name": "Modbus RTU (115.2 kbaud CRC-16)",
+        "bidirectional": true,
+        "source_file": "programs/modbus_rtu.bproto",
+        "source_sha256": "bc7f34e29f4b254c17f2ac6d6faf67afc4a730bac967c42b1b2c3f19194ba000",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 2,
+        "vliw_words": 27,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "crc_units": 2,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.224,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "modbus_rtu",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "rx_response_hex": [
+            "0x01",
+            "0x03",
+            "0x02",
+            "0x12",
+            "0x34",
+            "0xB5",
+            "0x33"
+          ],
+          "hw_crc0_residue": "0x0000",
+          "hw_crc1_residue": "0x0000"
+        },
+        "oracle": {
+          "tx_request_hex": [
+            "0x01",
+            "0x03",
+            "0x00",
+            "0x00",
+            "0x00",
+            "0x01",
+            "0x84",
+            "0x0A"
+          ],
+          "tx_crc16_hex": "0x0A84",
+          "rs485_de_ok": true,
+          "max_edge_err_pct": 0.232,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 8.72
+      }
+    },
+    "mil_std_1553b": {
+      "compile": {
+        "name": "MIL-STD-1553B Avionics Bus",
+        "bidirectional": false,
+        "source_file": "programs/mil_std_1553b.bproto",
+        "source_sha256": "8d8e878bef01b063c585c29bc78ba10e2f7d0fb02abde653e197fbde35a7e868",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 18,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 2,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "mil_std_1553b",
+        "rtl_pass": true,
+        "bidirectional": false,
+        "oracle": {
+          "words": [
+            {
+              "type": "CMD",
+              "word16": 6177,
+              "hex": "0x1821",
+              "odd_parity": 1
+            },
+            {
+              "type": "DATA",
+              "word16": 42435,
+              "hex": "0xA5C3",
+              "odd_parity": 1
+            }
+          ],
+          "max_edge_err_pct": 0.632,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 1.96
+      }
+    },
+    "dmx512a": {
+      "compile": {
+        "name": "DMX512-A Stage Lighting",
+        "bidirectional": false,
+        "source_file": "programs/dmx512a.bproto",
+        "source_sha256": "ca8d41ee45033b6e0a9c487e871fb2bb33aa574def9294ba4f59aa61698fedad",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 12,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 3,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "dmx512a",
+        "rtl_pass": true,
+        "bidirectional": false,
+        "oracle": {
+          "break_us": 96.01,
+          "mab_us": 16.0,
+          "start_code_hex": "0x00",
+          "channels": [
+            255,
+            128,
+            64,
+            1
+          ],
+          "channels_hex": [
+            "0xFF",
+            "0x80",
+            "0x40",
+            "0x01"
+          ],
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 4.05
+      }
+    },
+    "ws2812b_rgb": {
+      "compile": {
+        "name": "WS2812B Addressable RGB LED",
+        "bidirectional": false,
+        "source_file": "programs/ws2812b_rgb.bproto",
+        "source_sha256": "ca49a245b049da31e6f8f08982cf57034f020b6fdcb267415874b2835e569ff2",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 9,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "ws2812b_rgb",
+        "rtl_pass": true,
+        "bidirectional": false,
+        "oracle": {
+          "leds_grb_hex": [
+            "0x55AA33",
+            "0xFF0081"
+          ],
+          "leds_grb": [
+            5614131,
+            16711809
+          ],
+          "reset_us": 83.26,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 2.2
+      }
+    },
+    "midi_31250": {
+      "compile": {
+        "name": "MIDI 1.0 (31.25 kbaud)",
+        "bidirectional": true,
+        "source_file": "programs/midi_31250.bproto",
+        "source_sha256": "baf80dc211a228cd9888b4336ceeda5b527b637b8f7cf7afbc43ab49fbe79b91",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 2,
+        "vliw_words": 26,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "crc_units": 0,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "midi_31250",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "rx_bytes_hex": [
+            "0x90",
+            "0x3C",
+            "0x64",
+            "0x80",
+            "0x3C",
+            "0x40"
+          ]
+        },
+        "oracle": {
+          "wire_bytes": [
+            144,
+            60,
+            100,
+            128,
+            60,
+            64
+          ],
+          "wire_hex": [
+            "0x90",
+            "0x3C",
+            "0x64",
+            "0x80",
+            "0x3C",
+            "0x40"
+          ],
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 11.05
+      }
+    },
+    "arinc_429": {
+      "compile": {
+        "name": "ARINC 429 Avionics Data Bus",
+        "bidirectional": false,
+        "source_file": "programs/arinc_429.bproto",
+        "source_sha256": "f0d4caf9ff6affcc36f650be3b9ba41ea3c4c573ddf7de3ef420dbb3618c4648",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 2,
+        "vliw_words": 14,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "crc_units": 0,
+        "timing_regions": 4,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "arinc_429",
+        "rtl_pass": true,
+        "bidirectional": false,
+        "oracle": {
+          "word32": 1721158945,
+          "word32_hex": "0x6696CD21",
+          "label_octal": "0o204",
+          "sdi": 1,
+          "data19_hex": "0x1A5B3",
+          "ssm": 3,
+          "odd_parity_ok": true,
+          "both_hi_violations": 0,
+          "null_gap_us": 59.14,
+          "max_edge_err_pct": 0.1747,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 3.57
+      }
+    },
+    "sent_j2716": {
+      "compile": {
+        "name": "SAE J2716 SENT Automotive",
+        "bidirectional": false,
+        "source_file": "programs/sent_j2716.bproto",
+        "source_sha256": "905c37574bae2faf7820c615461e02d385798c7688374c3e25470444cf9551a4",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 4,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "sent_j2716",
+        "rtl_pass": true,
+        "bidirectional": false,
+        "oracle": {
+          "measured_tick_us": 3.0002,
+          "cal_pulse_us": 168.01,
+          "status_nibble": 3,
+          "data_nibbles": [
+            10,
+            5,
+            12,
+            3,
+            9,
+            6
+          ],
+          "crc4": 3,
+          "crc4_ok": true,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 4.72
+      }
+    },
+    "dht22_sensor": {
+      "compile": {
+        "name": "DHT22 / AM2302 Single-Wire",
+        "bidirectional": true,
+        "source_file": "programs/dht22_sensor.bproto",
+        "source_sha256": "43cb4d325e74cd52df716a38ead68b68374e3e6c0ffe812e61a325c1cfa791b2",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 18,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 0,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 1
+      },
+      "rtl": {
+        "protocol": "dht22_sensor",
+        "rtl_pass": true,
+        "bidirectional": true,
+        "rx_readback": {
+          "bytes_hex": [
+            "0x02",
+            "0x28",
+            "0x00",
+            "0xF5",
+            "0x1F"
+          ],
+          "rh_pct": 55.2,
+          "temp_c": 24.5,
+          "checksum_ok": true
+        },
+        "oracle": {
+          "host_start_low_us": 850.07,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 25.67
+      }
+    },
+    "nec_ir": {
+      "compile": {
+        "name": "NEC Infrared Remote Control",
+        "bidirectional": false,
+        "source_file": "programs/nec_ir.bproto",
+        "source_sha256": "973b8bbf77cceaed6cec891fb607b03c1344fa93b12b4cf8370e0f04cbe3d8d5",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 4,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "crc_units": 0,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_violations": [],
+        "sim_rate_scale": 75
+      },
+      "rtl": {
+        "protocol": "nec_ir",
+        "rtl_pass": true,
+        "bidirectional": false,
+        "sim_prescaler_scale": 75,
+        "compile_div": 11249,
+        "sim_div": 149,
+        "oracle": {
+          "agc_burst_T": 16.001,
+          "leader_space_T": 8.001,
+          "addr_hex": "0x00",
+          "addr_inv_hex": "0xFF",
+          "cmd_hex": "0x45",
+          "cmd_inv_hex": "0xBA",
+          "complement_ok": true,
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 6.47
+      }
+    }
+  }
+}

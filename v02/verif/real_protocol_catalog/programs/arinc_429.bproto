@@ -1,0 +1,73 @@
+// ARINC 429 High-Speed Avionics Data Bus (100.000 kbps Bipolar Return-to-Zero)
+// Dual-wire HI / LO complementary RZ encoding:
+//   '1' = HI=1, LO=0 for 5.0 us then NULL (HI=0, LO=0) for 5.0 us
+//   '0' = HI=0, LO=1 for 5.0 us then NULL (HI=0, LO=0) for 5.0 us
+// Transmits 32-bit word (8b Label + 2b SDI + 19b Data + 2b SSM + 1b Odd Parity)
+// plus 4-bit NULL inter-word gap (40 us) using 2 lockstep threads + Dual Burst DMA.
+protocol ARINC_429 {
+    clock 60 MHz;
+    bitrate 100 kbps;
+
+    pins {
+        hi: uio[0] push_pull init=0;
+        lo: uio[1] push_pull init=0;
+    }
+
+    dma hi_dma [ch=0] {
+        thread = arinc_hi;
+        dir = sram_to_tx;
+        base = 0;
+        len = 2;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma lo_dma [ch=1] {
+        thread = arinc_lo;
+        dir = sram_to_tx;
+        base = 0;
+        len = 2;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread arinc_hi [mode=tx, bits=16, order=lsb, autopull, step_rate=200 kHz] {
+        drive hi=0;
+        wait_tx;
+        pull;
+        repeat 32 {
+            at_rate bitrate {
+                shift_out hi;
+                drive hi=0;
+            }
+        }
+        // 4-bit NULL inter-word gap (40 us)
+        repeat 8 {
+            at_rate 200 kHz {
+                drive hi=0;
+            }
+        }
+        halt;
+    }
+
+    thread arinc_lo [mode=tx, bits=16, order=lsb, autopull, step_rate=200 kHz] {
+        drive lo=0;
+        wait_tx;
+        pull;
+        repeat 32 {
+            at_rate bitrate {
+                shift_out lo inv;
+                drive lo=0;
+            }
+        }
+        // 4-bit NULL inter-word gap (40 us)
+        repeat 8 {
+            at_rate 200 kHz {
+                drive lo=0;
+            }
+        }
+        halt;
+    }
+}

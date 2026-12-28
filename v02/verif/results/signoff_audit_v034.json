@@ -1,10 +1,10 @@
 {
   "schema": "braavos.signoff_audit.v1",
-  "timestamp_utc": "2026-12-28T03:00:23Z",
+  "timestamp_utc": "2026-12-28T06:09:12Z",
   "verdict": "PASS",
   "ci_run_id": "52182769925",
   "frozen_rtl_identity": {
-    "git_head_sha": "d23f4a810329faa1355d684c215914e63336d80b",
+    "git_head_sha": "211fc93d29d0011049b8411f0864e278d07f6b01",
     "frozen_ref_requested": "5c15dbb",
     "frozen_ref_sha": "5c15dbbac3eb4dac4fa93b5b40cfa2bd39ba3514",
     "git_diff_src_and_v02_rtl_empty": true,
@@ -768,8 +768,13 @@
       "explanation": "Tiny Tapeout unused `ena` input port (`wire _unused = &{ena, 1'b0};`); 0 critical disconnected pins."
     },
     "final_ir_drop_connectivity": {
-      "vpwr_all_shapes_connected": false,
-      "vgnd_all_shapes_connected": false
+      "vpwr_all_shapes_connected": true,
+      "vgnd_all_shapes_connected": true,
+      "sources_checked": [
+        "check_db.log",
+        "project-irdropreport.log",
+        "irdrop.rpt"
+      ]
     }
   }
 }

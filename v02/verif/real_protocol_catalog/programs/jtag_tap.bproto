@@ -1,0 +1,100 @@
+// IEEE 1149.1 JTAG TAP Controller (4-Wire Bidirectional TDI/TCK/TDO/TMS)
+// Navigates Test-Logic-Reset -> Run-Test/Idle -> Select-DR -> Capture-DR -> Shift-DR,
+// shifts 32-bit TDI payload out while reading 32-bit IDCODE back on TDO,
+// asserts TMS=1 on bit 31 (-> Exit1-DR) -> Update-DR -> Run-Test/Idle.
+protocol JTAG_TAP {
+    clock 60 MHz;
+    bitrate 2.5 MHz;
+
+    pins {
+        tdi: uio[0] push_pull init=0;
+        tck: uio[1] push_pull init=0;
+        tdo: uio[2] input;
+        tms: uio[3] push_pull init=1;
+    }
+
+    thread jtag_master [mode=txrx, bits=16, order=lsb] {
+        // 1. Test-Logic-Reset (5x TMS=1) -> Run-Test/Idle (1x TMS=0)
+        drive tms=1;
+        drive tdi=0;
+        repeat 5 {
+            at_rate 2.5 MHz {
+                drive tck=0;
+                drive tck=1;
+            }
+        }
+        drive tck=0;
+        drive tms=0;
+        at_rate 2.5 MHz {
+            drive tck=0;
+            drive tck=1;
+        }
+        drive tck=0;
+
+        // 2. Select-DR (1) -> Capture-DR (0) -> Shift-DR (0)
+        drive tms=1;
+        at_rate 2.5 MHz {
+            drive tck=0;
+            drive tck=1;
+        }
+        drive tck=0;
+        drive tms=0;
+        repeat 2 {
+            at_rate 2.5 MHz {
+                drive tck=0;
+                drive tck=1;
+            }
+        }
+        drive tck=0;
+
+        // 3. Shift-DR: Low 16 bits (TMS=0)
+        pull;
+        rx_clear;
+        repeat 16 {
+            at_rate 2.5 MHz {
+                drive tck=0;
+                shift_out tdi;
+                drive tck=1;
+                shift_in tdo;
+            }
+        }
+        drive tck=0;
+        push;
+
+        // 4. Shift-DR: High 15 bits (TMS=0) + Bit 31 (TMS=1 -> Exit1-DR)
+        pull;
+        repeat 15 {
+            at_rate 2.5 MHz {
+                drive tck=0;
+                shift_out tdi;
+                drive tck=1;
+                shift_in tdo;
+            }
+        }
+        drive tck=0;
+        drive tms=1;
+        at_rate 2.5 MHz {
+            drive tck=0;
+            shift_out tdi;
+            drive tck=1;
+            shift_in tdo;
+        }
+        drive tck=0;
+        push;
+
+        // 5. Update-DR (1) -> Run-Test/Idle (0)
+        drive tms=1;
+        at_rate 2.5 MHz {
+            drive tck=0;
+            drive tck=1;
+        }
+        drive tck=0;
+        drive tms=0;
+        at_rate 2.5 MHz {
+            drive tck=0;
+            drive tck=1;
+        }
+        drive tck=0;
+        halt;
+    }
+}

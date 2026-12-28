@@ -167,7 +167,7 @@ class DepGraph:
     pinned_groups: Dict[int, int]  # op_idx -> leader_idx (must occupy same cycle)
 
 
-_OE_DISABLE_OPS = frozenset({"OE_L0_HIZ", "OE_L1_HIZ", "OE_DIFF_HIZ", "OE_ALL_HIZ", "TX_IDLE_DIFF"})
+_OE_DISABLE_OPS = frozenset({"OE_L0_HIZ", "OE_L1_HIZ", "OE_DIFF_HIZ", "OE_ALL_HIZ", "TX_IDLE_DIFF", "SS_L1_HIZ"})
 
 
 def _is_stalling_wait_op(op: MicroOp) -> bool:
@@ -2232,7 +2232,7 @@ def schedule_thread(
     cur_may_be_hiz: Set[int] = {
         lane
         for lane, p in tir.lanes.lane_to_pin.items()
-        if lane in tir.lanes.output_lanes and p.init == "hiz"
+        if lane in tir.lanes.output_lanes and ((tir.lanes.init_oe >> lane) & 1) == 0
     }
     cur_staged_out: Set[int] = {
         lane

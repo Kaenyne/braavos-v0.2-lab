@@ -1,0 +1,90 @@
+// Modbus RTU Industrial Bus (RS-485, 115.2 kbaud 8N1, Hardware CRC-16/Modbus)
+// Bidirectional request/response with dual Burst DMA and dual hardware CRC-16 engines:
+//   - TX thread streams 8-byte Read Holding Registers request with RS-485 DE control
+//   - RX thread captures 7-byte slave response at 6x oversampling
+//   - Both CRC0 (TX) and CRC1 (RX) compute Modbus CRC-16 (poly 0xA001, init 0xFFFF, reflected)
+protocol MODBUS_RTU {
+    clock 60 MHz;
+    bitrate 115200 bps;
+
+    pins {
+        tx: uio[0] push_pull init=1;
+        de: uio[1] push_pull init=0;
+        rx: uio[2] input;
+    }
+
+    crc tx_crc {
+        width = 16;
+        poly = 0xA001;
+        init = 0xFFFF;
+        reflect = true;
+        tap = tx(modbus_tx);
+    }
+
+    crc rx_crc {
+        width = 16;
+        poly = 0xA001;
+        init = 0xFFFF;
+        reflect = true;
+        tap = rx(modbus_rx);
+    }
+
+    dma modbus_tx_dma [ch=0] {
+        thread = modbus_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 8;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma modbus_rx_dma [ch=1] {
+        thread = modbus_rx;
+        dir = rx_to_sram;
+        base = 16;
+        len = 7;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread modbus_tx [mode=tx, bits=8, order=lsb, autopull] {
+        drive tx=1;
+        drive de=0;
+        crc_init;
+        wait_tx;
+        drive de=1;
+        pull;
+        repeat 8 {
+            drive tx=0;
+            repeat 8 {
+                at_rate bitrate {
+                    shift_out tx crc;
+                }
+            }
+            drive tx=1;
+        }
+        drive de=0;
+        halt;
+    }
+
+    thread modbus_rx [mode=rx, bits=8, order=lsb, autopush, oversample=6] {
+        crc_init;
+        repeat 7 {
+            wait_low rx;
+            delay 2 ticks;
+            delay 2 ticks;
+            delay 2 ticks;
+            delay 2 ticks;
+            repeat 8 {
+                shift_in rx crc;
+                delay 2 ticks;
+                delay 2 ticks;
+                delay 1 tick;
+            }
+            wait_high rx;
+        }
+        halt;
+    }
+}

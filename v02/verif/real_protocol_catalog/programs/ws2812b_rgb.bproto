@@ -1,0 +1,36 @@
+// WS2812B Addressable RGB LED Protocol (800 kHz Asymmetric Pulse-Width Coding)
+// Exact 1250 ns bit cell: T0H=400 ns / T0L=850 ns, T1H=800 ns / T1L=450 ns.
+// Streams 2x 24-bit GRB LEDs (48 bits = 3x 16-bit words) via Burst DMA + 55.2 us Reset.
+protocol WS2812B_RGB {
+    clock 60 MHz;
+    bit_time 1250 ns;
+
+    pins {
+        din: uio[0] push_pull init=0;
+    }
+
+    dma led_tx_dma [ch=0] {
+        thread = led_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 3;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread led_tx [mode=tx, bits=16, order=msb, autopull] {
+        drive din=0;
+        wait_tx;
+        pull;
+        repeat 48 {
+            at_rate 1250 ns {
+                pulse din=1 for 400 ns;
+                shift_out din for 400 ns;
+                pulse din=0 for 450 ns;
+            }
+        }
+        pulse din=0 for 55200 ns;
+        halt;
+    }
+}

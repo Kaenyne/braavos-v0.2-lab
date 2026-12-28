@@ -1,0 +1,112 @@
+// SMBus 2.0 Bidirectional Write Byte with Packet Error Checking (PEC CRC-8)
+// Standard 100 kHz open-drain SDA/SCL, Controller + Target on-chip with hardware
+// CRC-8 (poly 0x07, init 0x00) tapping both TX and RX + Pin-CLC STOP trap +
+// Wildcard TCAM zero-cycle hardware ACK reflex + Dual Burst DMA.
+protocol SMBUS_PEC {
+    clock 60 MHz;
+    bitrate 100 kHz;
+
+    pins {
+        sda: uio[0] open_drain;
+        scl: uio[1] open_drain;
+        arm: uio[2] push_pull init=0;
+    }
+
+    crc tx_pec {
+        width = 8;
+        poly = 0x07;
+        init = 0x00;
+        reflect = false;
+        tap = tx(smbus_ctrl);
+    }
+
+    crc rx_pec {
+        width = 8;
+        poly = 0x07;
+        init = 0x00;
+        reflect = false;
+        tap = rx(smbus_tgt);
+    }
+
+    dma smbus_tx_dma [ch=0] {
+        thread = smbus_ctrl;
+        dir = sram_to_tx;
+        base = 0;
+        len = 4;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma smbus_rx_dma [ch=1] {
+        thread = smbus_tgt;
+        dir = rx_to_sram;
+        base = 16;
+        len = 4;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    trigger smbus_stop  = scl & prev(scl) & !prev(sda) & sda sustain 1;
+    trigger smbus_start = scl & prev(scl) &  prev(sda) & !sda sustain 1;
+
+    reflex ack_pull    on (prev(scl)=1, scl=0, arm=1) state 0 -> drive sda=0 hold next_state 1 capture_ts;
+    reflex ack_release on (prev(scl)=1, scl=0)        state 1 -> release sda next_state 0;
+    reflex stop_clear  on (trigger=smbus_stop)                -> release sda next_state 0;
+
+    thread smbus_ctrl [mode=txrx, tx_bits=8, rx_bits=1, order=msb] {
+        crc_init;
+        wait_tx;
+        pulse sda=0 for 1 tick;
+        drive scl=0;
+        repeat 4 {
+            pull;
+            repeat 8 {
+                at_rate 100 kHz {
+                    drive scl=0;
+                    shift_out sda crc;
+                    release scl;
+                    wait_high scl;
+                    drive scl=0;
+                }
+            }
+            release sda;
+            drive scl=0;
+            release scl;
+            wait_high scl;
+            shift_in sda;
+            drive scl=0;
+            push;
+        }
+        drive sda=0;
+        drive scl=0;
+        release scl;
+        wait_high scl;
+        release sda;
+        halt;
+    }
+
+    thread smbus_tgt [mode=rx, bits=8, order=msb, autopush, on_trap=smbus_stop -> stop_handler] {
+        crc_init;
+        wait_high sda;
+        wait_low sda;
+        repeat 4 {
+            repeat 8 {
+                wait_low scl;
+                wait_high scl;
+                shift_in sda crc;
+            }
+            drive arm=1;
+            wait_low scl;
+            wait_high scl;
+            drive arm=0;
+        }
+        wait_high scl;
+        halt;
+        trap stop_handler {
+            drive arm=0;
+            halt;
+        }
+    }
+}

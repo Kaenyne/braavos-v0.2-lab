@@ -1,0 +1,831 @@
+{
+  "schema": "braavos.cdc_audit.v1",
+  "timestamp_utc": "2026-12-28T06:09:32Z",
+  "git_head": "211fc93d29d0011049b8411f0864e278d07f6b01",
+  "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+  "mode": "gatelevel",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "input_source": "tt_um_lucasew0_braavos_v02.v",
+  "netlist_sha256": "bcb8f26ee759d8dcf0a6375b644685172fa4eaa229c1eae4aeab693b81f35c34",
+  "rtl_sha256": null,
+  "summary": {
+    "verdict": "PASS",
+    "total_async_pins_audited": 18,
+    "data_pins_total": 16,
+    "data_pins_pure_2ff_pass": 16,
+    "reset_pins_total": 1,
+    "reset_pins_pass_with_advisory": 1,
+    "unused_pins_total": 1,
+    "unused_pins_zero_sinks": 1,
+    "failures": 0,
+    "advisories": 1,
+    "clk_tree_net_count": 687,
+    "total_cells_in_module": 91027
+  },
+  "pins": [
+    {
+      "pin": "ui_in[0]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49323_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input2(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net5461"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49331_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[8]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17332(sg13cmos5l_dlygate4sd3_1)",
+          "hold9298(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net4769"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[1]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49324_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input3(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net4977"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49332_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[9]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold13728(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6461"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[2]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49325_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input4(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net5116"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49333_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[10]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17337(sg13cmos5l_dlygate4sd3_1)",
+          "hold9303(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6460"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[3]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49326_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input5(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net5489"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49334_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[11]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17338(sg13cmos5l_dlygate4sd3_1)",
+          "hold9311(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net7132"
+          ]
+        },
+        "downstream_sink_count": 4
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[4]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49327_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input6(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net5456"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49335_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[12]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17339(sg13cmos5l_dlygate4sd3_1)",
+          "hold9306(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6458"
+          ]
+        },
+        "downstream_sink_count": 3
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[5]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49328_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input7(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6299"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49336_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_host.byte_in[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17229(sg13cmos5l_dlygate4sd3_1)",
+          "wire4468(sg13cmos5l_buf_8)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_2(sg13cmos5l_antennanp)",
+          "ANTENNA_73(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6457"
+          ]
+        },
+        "downstream_sink_count": 1
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[6]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49329_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input8(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net8206"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49337_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_host.csn",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17227(sg13cmos5l_dlygate4sd3_1)",
+          "wire4467(sg13cmos5l_buf_8)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_72(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6829"
+          ]
+        },
+        "downstream_sink_count": 1
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[7]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49330_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "ui_s1[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input9(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net8984"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49338_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_host.sck",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold16628(sg13cmos5l_dlygate4sd3_1)",
+          "wire4466(sg13cmos5l_buf_8)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6455"
+          ]
+        },
+        "downstream_sink_count": 1
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[0]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49339_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input10(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6454"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49347_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold12343(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6446"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[1]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49340_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input11(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6775"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49348_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17335(sg13cmos5l_dlygate4sd3_1)",
+          "hold9307(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_98(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6445"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[2]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49341_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input12(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6452"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49349_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold12769(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_99(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6383"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[3]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49342_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input13(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6451"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49350_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17341(sg13cmos5l_dlygate4sd3_1)",
+          "hold9334(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6443"
+          ]
+        },
+        "downstream_sink_count": 3
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[4]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49343_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input14(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6703"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49351_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold15675(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_100(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6442"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[5]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49344_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input15(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6449"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49352_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17340(sg13cmos5l_dlygate4sd3_1)",
+          "hold9333(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_151(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6351"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[6]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49345_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input16(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6448"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49353_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17345(sg13cmos5l_dlygate4sd3_1)",
+          "hold9386(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [
+          "ANTENNA_82(sg13cmos5l_antennanp)"
+        ],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6440"
+          ]
+        },
+        "downstream_sink_count": 4
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[7]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "_49346_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "uio_s1[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input17(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6577"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49354_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "u_ext1.pin_in[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17342(sg13cmos5l_dlygate4sd3_1)",
+          "hold9363(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6439"
+          ]
+        },
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "rst_n",
+      "role": "reset",
+      "status": "PASS_WITH_ADVISORY",
+      "stage1_ff": {
+        "cell": "_49355_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "rst_a",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "input1(sg13cmos5l_buf_1)"
+        ],
+        "inverters_before": [
+          "_45082_(sg13cmos5l_inv_1)"
+        ],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net5941"
+          ]
+        }
+      },
+      "stage2_ff": {
+        "cell": "_49356_",
+        "type": "sg13cmos5l_dfrbpq_1",
+        "q_net": "rst",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [
+          "hold17331(sg13cmos5l_dlygate4sd3_1)",
+          "hold9182(sg13cmos5l_dlygate4sd3_1)"
+        ],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": {
+          "port": "RESET_B",
+          "bits": [
+            "net6437"
+          ]
+        },
+        "downstream_sink_count": 2
+      },
+      "combinational_gates_before_s1": 1,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": [
+        "Benign single-input unate inverter (_45082_(sg13cmos5l_inv_1)) before Stage-1 FF (implements active-high `rst_a <= ~rst_n`). Physically glitch-free (1-input unate function), zero bypass fanout; synchronous reset requires >=2 clock cycles of `rst_n == 0` to assert `rst`."
+      ]
+    },
+    {
+      "pin": "ena",
+      "role": "unused_enable",
+      "status": "PASS_UNUSED",
+      "direct_sinks": 0,
+      "note": "Port has zero logical sinks in elaborated netlist (intentionally unused Tiny Tapeout enable)."
+    }
+  ]
+}
