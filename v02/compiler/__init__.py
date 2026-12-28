@@ -30,6 +30,7 @@ from .scheduler import (
     wheel_gap_stats,
 )
 from .timing_verifier import TimingReportEntry, verify_protocol, worst_slots_cycles
+from .superopt import SuperoptConfig, SuperoptReport, superopt_protocol
 
 __all__ = [
     "CompiledProtocol",
@@ -45,6 +46,8 @@ __all__ = [
     "ResourceError",
     "SemanticError",
     "SourceLoc",
+    "SuperoptConfig",
+    "SuperoptReport",
     "SynthesizedCLC",
     "SynthesizedTCAM",
     "TimingError",
@@ -57,6 +60,7 @@ __all__ = [
     "pack_block_dag",
     "parse_bproto",
     "solve_tdm_wheel",
+    "superopt_protocol",
     "synthesize_frontend",
     "synthesize_tdm_wheel",
     "tokenize",

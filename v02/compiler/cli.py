@@ -24,6 +24,11 @@ def main(argv=None) -> int:
     ap.add_argument("--report", action="store_true", help="Print compile and static-timing schedule report")
     ap.add_argument("--bitrate", type=float, default=None, help="Override protocol bitrate in bps")
     ap.add_argument("--clock", type=float, default=None, help="Override system clock in Hz")
+    ap.add_argument(
+        "--superopt",
+        action="store_true",
+        help="Run bounded adversarial VLIW superoptimizer (maximizes timing robustness & concurrency)",
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -31,6 +36,7 @@ def main(argv=None) -> int:
             args.input,
             bitrate_override=args.bitrate,
             clock_override=args.clock,
+            superopt=args.superopt,
         )
     except CompilerError as exc:
         print(f"error: {exc}", file=sys.stderr)

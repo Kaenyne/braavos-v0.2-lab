@@ -4,9 +4,9 @@
 protocol emulator ASIC targeting Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8×4 tiles, `60 MHz`)
 for the [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-> **Frozen Silicon Identity (`v0.3.3`–`v0.3.7`):** All RTL under `src/` and `v02/rtl/` is frozen
+> **Frozen Silicon Identity (`v0.3.3`–`v0.3.8`):** All RTL under `src/` and `v02/rtl/` is frozen
 > at commit `5c15dbb` (`git diff 5c15dbb -- src/ v02/rtl/` is empty; all 10 `v02/rtl/*` files match
-> their promoted copies in `src/` byte-for-byte). Every `v0.3.4`–`v0.3.7` addition is pure
+> their promoted copies in `src/` byte-for-byte). Every `v0.3.4`–`v0.3.8` addition is pure
 > software, compiler, verification, independent auditing, and documentation hardening with **zero
 > RTL changes**.
 
@@ -27,9 +27,10 @@ for the [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet
 
 ## Official Silicon Sign-Off (Frozen `v0.3.3`, Commit `5c15dbb`)
 
-Verified on archived official Tiny Tapeout Cloud CI Runs **`52161333861`** and **`52182769925`**
-(plus subsequent green CI runs on identical frozen `5c15dbb` RTL; LibreLane 3.1.0, IHP-Open-PDK
-`sg13cmos5l`, 8×4 die `1724.16 × 710.64 µm` = `1.225 mm²`):
+Verified on archived official Tiny Tapeout Cloud CI Runs **`52161333861`**, **`52182769925`**, and
+100% green Run **`52387186455`** (`gds` + `precheck` + `gl_test` + `viewer` all green on identical
+frozen `5c15dbb` RTL; LibreLane 3.1.0, IHP-Open-PDK `sg13cmos5l`, 8×4 die `1724.16 × 710.64 µm` =
+`1.225 mm²`):
 
 | Metric | Official Cloud CI Result (`5c15dbb`) |
 |---|---|
@@ -174,11 +175,14 @@ time over RP2350 SPI (Mode 0 on `ui[7:5]`/`uo[7]`):
 
 ---
 
-## Verification Matrix & `v0.3.4`–`v0.3.7` Independent Audits
+## Verification Matrix & `v0.3.4`–`v0.3.8` Independent Audits
 
 | Verification Layer | Verified Result | Artifact / Script |
 |---|---|---|
-| **CI RTL & Compiler Suites** | **`83/83` cocotb RTL tests** (`18/18` live RTL compiler cocotb) + **`136/136` compiler/RTC pytest** (`96` unit + `40` RTC) + `16/16` RP2350 loader tests (`5 MHz` default SCK) + SW/PDN pytest + `30/30` compiler mutants + `39` SAT checks + external decoders (`12/12`), on-chip 10BASE-T responder (`5/5`), 16-protocol catalog (`18/18`), autonomous I2C recovery & crossbar cable discovery demos (`2/2`), `drand` offline verify, CDC & sign-off audits | `.github/workflows/v02_verify.yaml` |
+| **CI RTL & Compiler Suites** | **`83/83` cocotb RTL tests** (`18/18` live RTL compiler cocotb) + **`149/149` compiler/superopt/RTC pytest** (`96` unit + `40` RTC + `13` superopt) + `16/16` RP2350 loader tests (`5 MHz` default SCK) + SW/PDN pytest + `30/30` compiler mutants + `39` SAT checks + external decoders (`12/12`), **`59`-protocol `sigrok`/`tshark` `--spoil` suite (`60/60`)**, on-chip 10BASE-T responder (`5/5`), 16-protocol catalog (`18/18`), autonomous I2C/crossbar demos (`2/2`), model-based fault diagnosis (`5/5`), `drand` offline verify, CDC & sign-off audits | `.github/workflows/v02_verify.yaml` |
+| **`v0.3.8` Bounded Adversarial VLIW Superoptimizer (`--superopt`)** | Opt-in multi-dimensional wheel/`T_DIV`/sample-eye/delay-split superoptimizer gated by Z3 QF_BV + Dual-Bound + RTC (`13/13` pytest, `6/6` live frozen-RTL PASS, `0` OD/contention): live RTL `uart_fd` `115.2k` clock-drift survival **`45.5% → 81.8%` (`+36.4 pp`, `-5.5%..+5.5%` continuous pass, polling jitter `52 → 4` clks `13×`)**; single-port strict-2% admissibility **`5/8 → 8/8` (`100%`)** (rescued `460.8k`, `921.6k` via `[0,1,2,3,2]`, `SPI 3M` exact `0.000%`); **4-port concurrent bundles `1/3 → 3/3` (`100%`, all 3 live RTL PASS)** incl. 4-port heterogeneous UART (`115.2k+230.4k+460.8k+921.6k`) via `[1,3,0,1,3,2]` and 4-port mixed industrial (`UART+SPI+I2C+NRZ`) | `v02/compiler/superopt.py`, `v02/compiler/test_superopt.py`, `v02/verif/results/superopt_v038.json` |
+| **`v0.3.8` `59`-Protocol `.bproto` + Unmodified `sigrok-cli`/`tshark` `--spoil` Suite** | **`59/59` positive decode PASS + `59/59` `--spoil` fault-injection negative controls caught (`60/60` pytest in `43.1s`)** across **`56` genuinely distinct external decoders** (`55` `sigrok-cli 0.7.2` decoders + `tshark 4.2.2` 10BASE-T) compiled from `.bproto` v2 and executed live on frozen `v0.3.3` RTL via Host SPI (`55/59` = **`93.2%` 1× unscaled real-time**; 4 slow multi-ms protocols compile 1× and log exact `scale_factor`; `0` OD violations, `0` contention) | `v02/verif/sigrok_50_pack/catalog_50.py`, `v02/verif/sigrok_50_pack/test_sigrok_50_pack.py`, `v02/verif/sigrok_50_pack/results.json` |
+| **`v0.3.8` Model-Based Hardware Fault Diagnosis Demo** | **`11/11` (`100%`) exact fault localization (`0` false diagnoses, `0` OD/contention, `5/5` pytest in `30.6s`)** on live frozen `v0.3.3` RTL using Shannon information-gain adaptive probe selection across 6 real BRAAVOS hardware probes (OD sense, SPI + HW `CRC0`, CPOL/CPHA, LSB/edge-count, Pin Crossbar `PINSEL`, 60 MHz RLE LA): **`2.36` mean adaptive probes vs `6` exhaustive (`60.6%` reduction)** + **`3/3` closed-loop Diagnose → Self-Heal → `sigrok-cli` Verify** (`WRONG_CPHA`, `STUCK_LOW_SDA`, `SWAPPED_WIRES`) | `v02/verif/test_fault_diagnosis_v038.py`, `v02/verif/results/fault_diagnosis_v038.json` |
 | **`v0.3.7` Autonomous Hardware Showcase Demos** | **`2/2` PASS (`4.80s`)** via `/usr/bin/sigrok-cli` `0.7.2` with **`0` host SPI transactions**: (1) **Hung-I2C Auto-Recovery** — detects stuck-low `SDA`, clocks 9-SCL UM10204 recovery + `STOP` in **`34.80 µs`** (`0` OD violations), retries `Addr 0x50 [0xA5, 0x3C]` transparently; (2) **Hardware Pin-Crossbar Cable Auto-Discovery** — discovers 3 scrambled 4-wire cables (`[2,0,3,1]`, `[3,2,1,0]`, `[1,3,0,2]`) in **`~122 µs`**, self-reprograms `PINSEL`/`T_LANEIN1` on-chip, and exchanges SPI `DE AD BE EF` / `CA FE 12 34` with unmodified VLIW firmware (`0` contention) | `v02/verif/results/autonomous_demos_v037.json`, `v02/verif/test_autonomous_demos_v037.py` |
 | **`v0.3.6`/`v0.3.7` 5-Axis Adversarial Compiler/RTC/SMT Fuzzing Campaign** | **`3,415` adversarial cases + `132` live frozen-RTL checks (`100%` oracle fidelity)**: **uncovered & fixed `22` real software/compiler/RTC bugs** (`BUG-P2A-01..10`, `BUG-P2B-RTC-01..03`, `BUG-P2B-COMP-01..02`, `BUG-P2B-SAFETY-01`, `BUG-P2B-CRASH-01..03`, `BUG-P2B-SMT-01`, plus `v0.3.7` `FLOW_RPT` inside-repeat & multi-step `at_rate` loop padding — `0/5,085` strict loops & `2×229/229` two-step loops) -> re-verified **`0` real bugs**: Axis 1 CFG/OE/Hi-Z (`580` gen, `468/468` PASS, `0` real bugs, `19` intentional reset-Hi-Z packs, `48/48` live RTL); Axis 2 non-uniform wheel/`div`/two-step timing (`1,260` gen, `784/784` PASS, `0` bound/tol/lost-edge violations, `48/48` live RTL `±0` clk); Axis 3 RTC/DMA/FIFO-4 (`0/640` sim & `0/36` live RTL false admits, `36/36` sim==RTL); Axis 4 Z3 SMT (`480` progs, **`469/469` Pass-3 peephole UNSAT**, `0` UNKNOWN); Axis 5 hostile inputs (`0/455` crashes/miscompiles) | `v02/verif/fuzz_compiler_adversarial_v036.py`, `v02/verif/fuzz_rtc_smt_adversarial_v036.py`, `v02/verif/results/fuzz_*_adversarial_v036.json` |
 | **`v0.3.5`/`v0.3.6` Autonomous On-Chip 10BASE-T ARP/ICMP Responder** | **`5/5` PASS** via `/usr/bin/tshark` `4.2.2` (`eth.fcs.status == 1`, `ip.checksum.status == 1`, `icmp.checksum.status == 1`): `244` Byte-Engine words + `5` TX / `14` RX VLIW insns, **`0` host SPI transactions (`0/46,587` session cycles)**, `5` NLPs ignored, on-chip HW `CRC0` RX (`0xDEBB20E3`) + TX FCS-32 + RFC 1071 IPv4/ICMP checksums, `65.08 µs` (`3,905` clks) 64B ARP Reply + `89.25 µs` (`5,355` clks) 74B ICMP Echo Reply (`"BRAAVOS-ONCHIP-PING-OK! v035"`), wrong-IP ARP & 1-bit bad-FCS ARP dropped | `v02/verif/results/eth10_onchip_responder_v035.json`, `v02/verif/test_eth10_onchip_responder.py` |
@@ -228,14 +232,17 @@ make -C v02/test WAVES=0
 make -C v02/test protocols novel dpll_ext chaos paired_dpll hft_real ouch_itch interop WAVES=0
 make -C v02/compiler WAVES=0
 
-# 3. Run Python unit, compiler (96), RTC admission (40), RP2350 loader (16 @ 5 MHz), PDN & floorplan tests
+# 3. Run Python unit, compiler (96), RTC admission (40), superoptimizer (13), RP2350 loader (16 @ 5 MHz), PDN & floorplan tests
 pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/compiler/test_rtc_admission.py \
-          v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
+          v02/compiler/test_superopt.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
 python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
 
-# 4. Run v0.3.5–v0.3.7 autonomous 10BASE-T responder (5/5), autonomous I2C/crossbar demos (2/2), 16-protocol catalog (18/18), & 5-axis adversarial fuzzers
+# 4. Run v0.3.5–v0.3.8 autonomous 10BASE-T responder (5/5), autonomous I2C/crossbar demos (2/2),
+#    model-based fault diagnosis (5/5), 59-protocol sigrok --spoil suite (60/60), 16-protocol catalog (18/18), & 5-axis fuzzers
 pytest -v v02/verif/test_eth10_onchip_responder.py
 pytest -v v02/verif/test_autonomous_demos_v037.py
+pytest -v v02/verif/test_fault_diagnosis_v038.py
+pytest -v v02/verif/sigrok_50_pack/test_sigrok_50_pack.py
 pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
 pytest -v v02/verif/fuzz_compiler_adversarial_v036.py v02/verif/fuzz_rtc_smt_adversarial_v036.py
 

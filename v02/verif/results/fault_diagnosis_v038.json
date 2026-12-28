@@ -1,0 +1,1807 @@
+{
+  "suite": "BRAAVOS v0.3.8 Model-Based Hardware Fault Diagnosis Autonomous Demo (Frozen v0.3.3 RTL)",
+  "methodology": "de Kleer & Williams GDE with Adaptive Shannon Information-Gain Probe Selection",
+  "sys_clk_hz": 60000000,
+  "tools": {
+    "sigrok_cli": "sigrok-cli 0.7.2",
+    "iverilog": "Icarus Verilog version 12.0 (stable) ()"
+  },
+  "summary": {
+    "ground_truth_states_tested": 11,
+    "exact_localizations": 11,
+    "localization_accuracy_pct": 100.0,
+    "false_diagnoses": 0,
+    "mean_adaptive_probes": 2.364,
+    "min_adaptive_probes": 1,
+    "max_adaptive_probes": 4,
+    "exhaustive_scan_probes": 6,
+    "mean_probe_reduction_pct": 60.6,
+    "total_open_drain_violations": 0,
+    "total_contention_cycles": 0,
+    "closed_loop_self_heal_total": 3,
+    "closed_loop_self_heal_passed": 3,
+    "all_pass": true,
+    "elapsed_seconds": 160.461
+  },
+  "probes": {
+    "P1": "Open-drain idle & release sense (Thread 1 OD + PIN_OBS)",
+    "P2": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+    "P3": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
+    "P4": "Hardware LSB-first (T_SHIFT[8]=1) & 9-clock edge-count calibration (Thread 0)",
+    "P5": "Hardware Pin-Crossbar (CSR_PINSEL_BASE) permutation sweep (Thread 0 + PINSEL)",
+    "P6": "Async UART edge-period measurement via 60 MHz RLE Logic Analyzer (SRAM #4)"
+  },
+  "model_verification": {
+    "pass": true,
+    "unique_hypotheses": 13,
+    "all_probes_utilized": [
+      "P1",
+      "P2",
+      "P3",
+      "P4",
+      "P5",
+      "P6"
+    ],
+    "theoretical_mean_probes": 2.364,
+    "theoretical_max_probes": 4,
+    "per_state_optimal_plan": {
+      "HEALTHY": {
+        "probes": [
+          "P2",
+          "P1",
+          "P6"
+        ],
+        "probe_count": 3
+      },
+      "WRONG_CPOL": {
+        "probes": [
+          "P2",
+          "P3"
+        ],
+        "probe_count": 2
+      },
+      "WRONG_CPHA": {
+        "probes": [
+          "P2",
+          "P3"
+        ],
+        "probe_count": 2
+      },
+      "BIT_ORDER_LSB": {
+        "probes": [
+          "P2",
+          "P3",
+          "P4"
+        ],
+        "probe_count": 3
+      },
+      "STUCK_LOW_SDA": {
+        "probes": [
+          "P2",
+          "P1"
+        ],
+        "probe_count": 2
+      },
+      "SWAPPED_WIRES": {
+        "probes": [
+          "P2",
+          "P3",
+          "P4",
+          "P5"
+        ],
+        "probe_count": 4
+      },
+      "DROPPED_CLOCK_EDGE": {
+        "probes": [
+          "P2",
+          "P3",
+          "P4"
+        ],
+        "probe_count": 3
+      },
+      "BAUD_DRIFT_FAST": {
+        "probes": [
+          "P2",
+          "P1",
+          "P6"
+        ],
+        "probe_count": 3
+      },
+      "CRC_BIT_FLIP": {
+        "probes": [
+          "P2"
+        ],
+        "probe_count": 1
+      },
+      "MISSING_PULLUP": {
+        "probes": [
+          "P2",
+          "P1"
+        ],
+        "probe_count": 2
+      },
+      "SHORTED_HIGH_MISO": {
+        "probes": [
+          "P2"
+        ],
+        "probe_count": 1
+      }
+    }
+  },
+  "scenarios": {
+    "HEALTHY": {
+      "ground_truth": "HEALTHY",
+      "diagnosed_fault": "HEALTHY",
+      "diagnosed_hypothesis": "HEALTHY",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P1",
+        "P6"
+      ],
+      "probe_count": 3,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 47957,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_PASS",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x54",
+              "0xD3",
+              "0x6F"
+            ],
+            "hw_crc0_residue": "0x00"
+          },
+          "posterior_entropy_bits": 2.0,
+          "posterior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.0,
+          "prior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "candidate_ig_bits": {
+            "P1": 1.5,
+            "P3": 0.0,
+            "P4": 0.0,
+            "P5": 0.0,
+            "P6": 0.811278
+          },
+          "selected_probe": "P1",
+          "selected_probe_desc": "Open-drain idle & release sense (Thread 1 OD + PIN_OBS)",
+          "selected_ig_bits": 1.5,
+          "observed_outcome": "OD_OK",
+          "hardware_telemetry": {
+            "idle_scl": 1,
+            "idle_sda": 1,
+            "release_scl": 1,
+            "release_sda": 1
+          },
+          "posterior_entropy_bits": 1.0,
+          "posterior_active_faults": [
+            "HEALTHY",
+            "BAUD_DRIFT_FAST"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY",
+            "BAUD_DRIFT_FAST"
+          ]
+        },
+        {
+          "step": 3,
+          "prior_entropy_bits": 1.0,
+          "prior_active_faults": [
+            "HEALTHY",
+            "BAUD_DRIFT_FAST"
+          ],
+          "candidate_ig_bits": {
+            "P3": 0.0,
+            "P4": 0.0,
+            "P5": 0.0,
+            "P6": 1.0
+          },
+          "selected_probe": "P6",
+          "selected_probe_desc": "Async UART edge-period measurement via 60 MHz RLE Logic Analyzer (SRAM #4)",
+          "selected_ig_bits": 1.0,
+          "observed_outcome": "BAUD_NOMINAL",
+          "hardware_telemetry": {
+            "la_rle_words_captured": 14,
+            "uart_bit_cell_clks": [
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60,
+              60
+            ],
+            "nominal_clks_per_bit": 60,
+            "measured_mean_clks_per_bit": 60.0,
+            "measured_baud_drift_pct": 0.0
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "HEALTHY"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY"
+          ]
+        }
+      ]
+    },
+    "WRONG_CPOL": {
+      "ground_truth": "WRONG_CPOL",
+      "diagnosed_fault": "WRONG_CPOL",
+      "diagnosed_hypothesis": "WRONG_CPOL",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P3"
+      ],
+      "probe_count": 2,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 60403,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_FAIL",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x54",
+              "0x53",
+              "0xE6"
+            ],
+            "hw_crc0_residue": "0x00"
+          },
+          "posterior_entropy_bits": 2.6389,
+          "posterior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.6389,
+          "prior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P3": 1.370951,
+            "P4": 1.370951,
+            "P5": 1.038921,
+            "P6": 0.0
+          },
+          "selected_probe": "P3",
+          "selected_probe_desc": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.371,
+          "observed_outcome": "MODE2_PASS",
+          "hardware_telemetry": {
+            "MODE1": {
+              "rx_hex": [
+                "0xA8",
+                "0x71",
+                "0xE0"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": false
+            },
+            "MODE2": {
+              "rx_hex": [
+                "0x54",
+                "0xD3",
+                "0x6F"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": true
+            }
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "WRONG_CPOL"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPOL"
+          ]
+        }
+      ]
+    },
+    "WRONG_CPHA": {
+      "ground_truth": "WRONG_CPHA",
+      "diagnosed_fault": "WRONG_CPHA",
+      "diagnosed_hypothesis": "WRONG_CPHA",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P3"
+      ],
+      "probe_count": 2,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 63455,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_FAIL",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x2A",
+              "0x02",
+              "0xA1"
+            ],
+            "hw_crc0_residue": "0x80"
+          },
+          "posterior_entropy_bits": 2.6389,
+          "posterior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.6389,
+          "prior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P3": 1.370951,
+            "P4": 1.370951,
+            "P5": 1.038921,
+            "P6": 0.0
+          },
+          "selected_probe": "P3",
+          "selected_probe_desc": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.371,
+          "observed_outcome": "MODE1_PASS",
+          "hardware_telemetry": {
+            "MODE1": {
+              "rx_hex": [
+                "0x54",
+                "0xD3",
+                "0x6F"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": true
+            }
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "WRONG_CPHA"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPHA"
+          ]
+        }
+      ]
+    },
+    "BIT_ORDER_LSB": {
+      "ground_truth": "BIT_ORDER_LSB",
+      "diagnosed_fault": "BIT_ORDER_LSB",
+      "diagnosed_hypothesis": "BIT_ORDER_LSB",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P3",
+        "P4"
+      ],
+      "probe_count": 3,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 78957,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_FAIL",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x2A",
+              "0x34",
+              "0x39"
+            ],
+            "hw_crc0_residue": "0xC6"
+          },
+          "posterior_entropy_bits": 2.6389,
+          "posterior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.6389,
+          "prior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P3": 1.370951,
+            "P4": 1.370951,
+            "P5": 1.038921,
+            "P6": 0.0
+          },
+          "selected_probe": "P3",
+          "selected_probe_desc": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.371,
+          "observed_outcome": "MODE_SWEEP_FAIL",
+          "hardware_telemetry": {
+            "MODE1": {
+              "rx_hex": [
+                "0x2A",
+                "0x34",
+                "0x39"
+              ],
+              "hw_crc0_residue": "0xC6",
+              "pass": false
+            },
+            "MODE2": {
+              "rx_hex": [
+                "0x2A",
+                "0xB4",
+                "0xD9"
+              ],
+              "hw_crc0_residue": "0xDE",
+              "pass": false
+            },
+            "MODE3": {
+              "rx_hex": [
+                "0x55",
+                "0xBF",
+                "0xDB"
+              ],
+              "hw_crc0_residue": "0x67",
+              "pass": false
+            }
+          },
+          "posterior_entropy_bits": 2.1133,
+          "posterior_active_faults": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 3,
+          "prior_entropy_bits": 2.1133,
+          "prior_active_faults": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P4": 1.584963,
+            "P5": 1.446617,
+            "P6": 0.0
+          },
+          "selected_probe": "P4",
+          "selected_probe_desc": "Hardware LSB-first (T_SHIFT[8]=1) & 9-clock edge-count calibration (Thread 0)",
+          "selected_ig_bits": 1.585,
+          "observed_outcome": "LSB_PASS",
+          "hardware_telemetry": {
+            "lsb_rx_hex": [
+              "0x54",
+              "0xD3",
+              "0x6F"
+            ],
+            "hw_crc0_residue": "0x00"
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "BIT_ORDER_LSB"
+          ],
+          "posterior_hypotheses": [
+            "BIT_ORDER_LSB"
+          ]
+        }
+      ]
+    },
+    "STUCK_LOW_SDA": {
+      "ground_truth": "STUCK_LOW_SDA",
+      "diagnosed_fault": "STUCK_LOW_SDA",
+      "diagnosed_hypothesis": "STUCK_LOW_SDA",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P1"
+      ],
+      "probe_count": 2,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 51643,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_PASS",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x54",
+              "0xD3",
+              "0x6F"
+            ],
+            "hw_crc0_residue": "0x00"
+          },
+          "posterior_entropy_bits": 2.0,
+          "posterior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.0,
+          "prior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "candidate_ig_bits": {
+            "P1": 1.5,
+            "P3": 0.0,
+            "P4": 0.0,
+            "P5": 0.0,
+            "P6": 0.811278
+          },
+          "selected_probe": "P1",
+          "selected_probe_desc": "Open-drain idle & release sense (Thread 1 OD + PIN_OBS)",
+          "selected_ig_bits": 1.5,
+          "observed_outcome": "SDA_STUCK_LOW",
+          "hardware_telemetry": {
+            "idle_scl": 1,
+            "idle_sda": 0,
+            "release_scl": 1,
+            "release_sda": 0
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "STUCK_LOW_SDA"
+          ],
+          "posterior_hypotheses": [
+            "STUCK_LOW_SDA"
+          ]
+        }
+      ]
+    },
+    "SWAPPED_WIRES": {
+      "ground_truth": "SWAPPED_WIRES",
+      "diagnosed_fault": "SWAPPED_WIRES",
+      "diagnosed_hypothesis": "SWAPPED_WIRES:SWAP_SCLK_CSN",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P3",
+        "P4",
+        "P5"
+      ],
+      "probe_count": 4,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 107657,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_FAIL",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x80",
+              "0x00",
+              "0x00"
+            ],
+            "hw_crc0_residue": "0x0B"
+          },
+          "posterior_entropy_bits": 2.6389,
+          "posterior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.6389,
+          "prior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P3": 1.370951,
+            "P4": 1.370951,
+            "P5": 1.038921,
+            "P6": 0.0
+          },
+          "selected_probe": "P3",
+          "selected_probe_desc": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.371,
+          "observed_outcome": "MODE_SWEEP_FAIL",
+          "hardware_telemetry": {
+            "MODE1": {
+              "rx_hex": [
+                "0x00",
+                "0x00",
+                "0x00"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": false
+            },
+            "MODE2": {
+              "rx_hex": [
+                "0x00",
+                "0x00",
+                "0x00"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": false
+            },
+            "MODE3": {
+              "rx_hex": [
+                "0x00",
+                "0x00",
+                "0x00"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": false
+            }
+          },
+          "posterior_entropy_bits": 2.1133,
+          "posterior_active_faults": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 3,
+          "prior_entropy_bits": 2.1133,
+          "prior_active_faults": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P4": 1.584963,
+            "P5": 1.446617,
+            "P6": 0.0
+          },
+          "selected_probe": "P4",
+          "selected_probe_desc": "Hardware LSB-first (T_SHIFT[8]=1) & 9-clock edge-count calibration (Thread 0)",
+          "selected_ig_bits": 1.585,
+          "observed_outcome": "P4_FAIL",
+          "hardware_telemetry": {
+            "lsb_rx_hex": [
+              "0x01",
+              "0x00",
+              "0x00"
+            ],
+            "edge_cal_b0_9bit": "0x100",
+            "edge_cal_b1_hex": "0x00",
+            "edge_cal_b2_hex": "0x00",
+            "edge_cal_expected_hex": [
+              "0x9E",
+              "0x8B"
+            ],
+            "dropped_edge_recovered": false
+          },
+          "posterior_entropy_bits": 1.585,
+          "posterior_active_faults": [
+            "SWAPPED_WIRES"
+          ],
+          "posterior_hypotheses": [
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN"
+          ]
+        },
+        {
+          "step": 4,
+          "prior_entropy_bits": 1.585,
+          "prior_active_faults": [
+            "SWAPPED_WIRES"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P5": 1.584963,
+            "P6": 0.0
+          },
+          "selected_probe": "P5",
+          "selected_probe_desc": "Hardware Pin-Crossbar (CSR_PINSEL_BASE) permutation sweep (Thread 0 + PINSEL)",
+          "selected_ig_bits": 1.585,
+          "observed_outcome": "XBAR_SWAP_SCLK_CSN",
+          "hardware_telemetry": {
+            "SWAP_SCLK_CSN": {
+              "pin_map_mosi_sclk_miso_csn": [
+                0,
+                3,
+                2,
+                1
+              ],
+              "rx_hex": [
+                "0x54",
+                "0xD3",
+                "0x6F"
+              ],
+              "hw_crc0_residue": "0x00",
+              "pass": true
+            }
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "SWAPPED_WIRES"
+          ],
+          "posterior_hypotheses": [
+            "SWAPPED_WIRES:SWAP_SCLK_CSN"
+          ]
+        }
+      ]
+    },
+    "DROPPED_CLOCK_EDGE": {
+      "ground_truth": "DROPPED_CLOCK_EDGE",
+      "diagnosed_fault": "DROPPED_CLOCK_EDGE",
+      "diagnosed_hypothesis": "DROPPED_CLOCK_EDGE",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P3",
+        "P4"
+      ],
+      "probe_count": 3,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 85825,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_FAIL",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x5A",
+              "0x62",
+              "0x86"
+            ],
+            "hw_crc0_residue": "0xE7"
+          },
+          "posterior_entropy_bits": 2.6389,
+          "posterior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.6389,
+          "prior_active_faults": [
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P3": 1.370951,
+            "P4": 1.370951,
+            "P5": 1.038921,
+            "P6": 0.0
+          },
+          "selected_probe": "P3",
+          "selected_probe_desc": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.371,
+          "observed_outcome": "MODE_SWEEP_FAIL",
+          "hardware_telemetry": {
+            "MODE1": {
+              "rx_hex": [
+                "0x5A",
+                "0x62",
+                "0x86"
+              ],
+              "hw_crc0_residue": "0xE7",
+              "pass": false
+            },
+            "MODE2": {
+              "rx_hex": [
+                "0x5A",
+                "0x22",
+                "0xC2"
+              ],
+              "hw_crc0_residue": "0x67",
+              "pass": false
+            },
+            "MODE3": {
+              "rx_hex": [
+                "0xB4",
+                "0x33",
+                "0xC1"
+              ],
+              "hw_crc0_residue": "0xCE",
+              "pass": false
+            }
+          },
+          "posterior_entropy_bits": 2.1133,
+          "posterior_active_faults": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES:SWAP_SCLK_CSN",
+            "SWAPPED_WIRES:SWAP_MOSI_SCLK",
+            "SWAPPED_WIRES:SWAP_MOSI_CSN",
+            "DROPPED_CLOCK_EDGE"
+          ]
+        },
+        {
+          "step": 3,
+          "prior_entropy_bits": 2.1133,
+          "prior_active_faults": [
+            "BIT_ORDER_LSB",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.0,
+            "P4": 1.584963,
+            "P5": 1.446617,
+            "P6": 0.0
+          },
+          "selected_probe": "P4",
+          "selected_probe_desc": "Hardware LSB-first (T_SHIFT[8]=1) & 9-clock edge-count calibration (Thread 0)",
+          "selected_ig_bits": 1.585,
+          "observed_outcome": "DROPPED_EDGE_CONFIRMED",
+          "hardware_telemetry": {
+            "lsb_rx_hex": [
+              "0x5A",
+              "0xB8",
+              "0xFE"
+            ],
+            "edge_cal_b0_9bit": "0x0B4",
+            "edge_cal_b1_hex": "0x9E",
+            "edge_cal_b2_hex": "0x8B",
+            "edge_cal_expected_hex": [
+              "0x9E",
+              "0x8B"
+            ],
+            "dropped_edge_recovered": true
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "DROPPED_CLOCK_EDGE"
+          ],
+          "posterior_hypotheses": [
+            "DROPPED_CLOCK_EDGE"
+          ]
+        }
+      ]
+    },
+    "BAUD_DRIFT_FAST": {
+      "ground_truth": "BAUD_DRIFT_FAST",
+      "diagnosed_fault": "BAUD_DRIFT_FAST",
+      "diagnosed_hypothesis": "BAUD_DRIFT_FAST",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P1",
+        "P6"
+      ],
+      "probe_count": 3,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 47957,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_PASS",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x54",
+              "0xD3",
+              "0x6F"
+            ],
+            "hw_crc0_residue": "0x00"
+          },
+          "posterior_entropy_bits": 2.0,
+          "posterior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.0,
+          "prior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "candidate_ig_bits": {
+            "P1": 1.5,
+            "P3": 0.0,
+            "P4": 0.0,
+            "P5": 0.0,
+            "P6": 0.811278
+          },
+          "selected_probe": "P1",
+          "selected_probe_desc": "Open-drain idle & release sense (Thread 1 OD + PIN_OBS)",
+          "selected_ig_bits": 1.5,
+          "observed_outcome": "OD_OK",
+          "hardware_telemetry": {
+            "idle_scl": 1,
+            "idle_sda": 1,
+            "release_scl": 1,
+            "release_sda": 1
+          },
+          "posterior_entropy_bits": 1.0,
+          "posterior_active_faults": [
+            "HEALTHY",
+            "BAUD_DRIFT_FAST"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY",
+            "BAUD_DRIFT_FAST"
+          ]
+        },
+        {
+          "step": 3,
+          "prior_entropy_bits": 1.0,
+          "prior_active_faults": [
+            "HEALTHY",
+            "BAUD_DRIFT_FAST"
+          ],
+          "candidate_ig_bits": {
+            "P3": 0.0,
+            "P4": 0.0,
+            "P5": 0.0,
+            "P6": 1.0
+          },
+          "selected_probe": "P6",
+          "selected_probe_desc": "Async UART edge-period measurement via 60 MHz RLE Logic Analyzer (SRAM #4)",
+          "selected_ig_bits": 1.0,
+          "observed_outcome": "BAUD_FAST",
+          "hardware_telemetry": {
+            "la_rle_words_captured": 14,
+            "uart_bit_cell_clks": [
+              52,
+              52,
+              52,
+              52,
+              52,
+              52,
+              52,
+              52,
+              52
+            ],
+            "nominal_clks_per_bit": 60,
+            "measured_mean_clks_per_bit": 52.0,
+            "measured_baud_drift_pct": 15.38
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "BAUD_DRIFT_FAST"
+          ],
+          "posterior_hypotheses": [
+            "BAUD_DRIFT_FAST"
+          ]
+        }
+      ]
+    },
+    "CRC_BIT_FLIP": {
+      "ground_truth": "CRC_BIT_FLIP",
+      "diagnosed_fault": "CRC_BIT_FLIP",
+      "diagnosed_hypothesis": "CRC_BIT_FLIP",
+      "exact_match": true,
+      "probes_executed": [
+        "P2"
+      ],
+      "probe_count": 1,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 40203,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "CRC_FAIL_PAYLOAD_OK",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x54",
+              "0xD3",
+              "0x6E"
+            ],
+            "hw_crc0_residue": "0x07"
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "CRC_BIT_FLIP"
+          ],
+          "posterior_hypotheses": [
+            "CRC_BIT_FLIP"
+          ]
+        }
+      ]
+    },
+    "MISSING_PULLUP": {
+      "ground_truth": "MISSING_PULLUP",
+      "diagnosed_fault": "MISSING_PULLUP",
+      "diagnosed_hypothesis": "MISSING_PULLUP",
+      "exact_match": true,
+      "probes_executed": [
+        "P2",
+        "P1"
+      ],
+      "probe_count": 2,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 42387,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "SPI_M0_PASS",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0x54",
+              "0xD3",
+              "0x6F"
+            ],
+            "hw_crc0_residue": "0x00"
+          },
+          "posterior_entropy_bits": 2.0,
+          "posterior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "posterior_hypotheses": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ]
+        },
+        {
+          "step": 2,
+          "prior_entropy_bits": 2.0,
+          "prior_active_faults": [
+            "HEALTHY",
+            "STUCK_LOW_SDA",
+            "BAUD_DRIFT_FAST",
+            "MISSING_PULLUP"
+          ],
+          "candidate_ig_bits": {
+            "P1": 1.5,
+            "P3": 0.0,
+            "P4": 0.0,
+            "P5": 0.0,
+            "P6": 0.811278
+          },
+          "selected_probe": "P1",
+          "selected_probe_desc": "Open-drain idle & release sense (Thread 1 OD + PIN_OBS)",
+          "selected_ig_bits": 1.5,
+          "observed_outcome": "NO_PULLUP_RETURN",
+          "hardware_telemetry": {
+            "idle_scl": 1,
+            "idle_sda": 1,
+            "release_scl": 1,
+            "release_sda": 0
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "MISSING_PULLUP"
+          ],
+          "posterior_hypotheses": [
+            "MISSING_PULLUP"
+          ]
+        }
+      ]
+    },
+    "SHORTED_HIGH_MISO": {
+      "ground_truth": "SHORTED_HIGH_MISO",
+      "diagnosed_fault": "SHORTED_HIGH_MISO",
+      "diagnosed_hypothesis": "SHORTED_HIGH_MISO",
+      "exact_match": true,
+      "probes_executed": [
+        "P2"
+      ],
+      "probe_count": 1,
+      "exhaustive_probe_count": 6,
+      "final_entropy_bits": 0.0,
+      "total_sim_cycles": 40203,
+      "open_drain_violations": 0,
+      "contention_cycles": 0,
+      "decision_trace": [
+        {
+          "step": 1,
+          "prior_entropy_bits": 3.6035,
+          "prior_active_faults": [
+            "HEALTHY",
+            "WRONG_CPOL",
+            "WRONG_CPHA",
+            "BIT_ORDER_LSB",
+            "STUCK_LOW_SDA",
+            "SWAPPED_WIRES",
+            "DROPPED_CLOCK_EDGE",
+            "BAUD_DRIFT_FAST",
+            "CRC_BIT_FLIP",
+            "MISSING_PULLUP",
+            "SHORTED_HIGH_MISO"
+          ],
+          "candidate_ig_bits": {
+            "P1": 0.865857,
+            "P2": 1.676737,
+            "P3": 0.865857,
+            "P4": 0.865857,
+            "P5": 0.583584,
+            "P6": 0.439497
+          },
+          "selected_probe": "P2",
+          "selected_probe_desc": "Baseline SPI Mode 0 echo + live HW CRC0 check (Thread 0 + CRC0)",
+          "selected_ig_bits": 1.6767,
+          "observed_outcome": "MISO_STUCK_FF",
+          "hardware_telemetry": {
+            "tx_hex": [
+              "0xB2",
+              "0x59",
+              "0x00"
+            ],
+            "rx_hex": [
+              "0xFF",
+              "0xFF",
+              "0xFF"
+            ],
+            "hw_crc0_residue": "0x0F"
+          },
+          "posterior_entropy_bits": 0.0,
+          "posterior_active_faults": [
+            "SHORTED_HIGH_MISO"
+          ],
+          "posterior_hypotheses": [
+            "SHORTED_HIGH_MISO"
+          ]
+        }
+      ]
+    }
+  },
+  "closed_loop_self_heal": {
+    "WRONG_CPHA": {
+      "pass": true,
+      "probes_to_diagnose": [
+        "P2",
+        "P3"
+      ],
+      "rtl_self_heal": {
+        "action": "Switch BRAAVOS Thread 0 entry PC to SPI Mode 1 (CPOL=0, CPHA=1)",
+        "fresh_tx_hex": [
+          "0xC6",
+          "0x39",
+          "0x00"
+        ],
+        "fresh_rx_hex": [
+          "0x54",
+          "0xA7",
+          "0x24"
+        ],
+        "hw_crc0_residue": "0x00",
+        "healed_on_rtl": true
+      },
+      "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=1:bitorder=msb-first:wordsize=8",
+      "expected_mosi_hex": [
+        "0xC6",
+        "0x39",
+        "0x00"
+      ],
+      "decoded_mosi_hex": [
+        "0xC6",
+        "0x39",
+        "0x00"
+      ],
+      "expected_miso_hex": [
+        "0x54",
+        "0xA7",
+        "0x24"
+      ],
+      "decoded_miso_hex": [
+        "0x54",
+        "0xA7",
+        "0x24"
+      ],
+      "sigrok_mosi_raw": [
+        "spi-1: C6",
+        "spi-1: 39",
+        "spi-1: 00"
+      ],
+      "sigrok_miso_raw": [
+        "spi-1: 54",
+        "spi-1: A7",
+        "spi-1: 24"
+      ],
+      "open_drain_violations": 0,
+      "contention_cycles": 0
+    },
+    "STUCK_LOW_SDA": {
+      "pass": true,
+      "probes_to_diagnose": [
+        "P2",
+        "P1"
+      ],
+      "rtl_self_heal": {
+        "action": "Execute NXP UM10204 9-SCL open-drain bus recovery + STOP on Thread 1",
+        "post_recovery_bus_idle": {
+          "scl": 1,
+          "sda": 1
+        },
+        "recovery_scl_clocks_issued": 9,
+        "sda_released_after_scl_rises": 8,
+        "fresh_i2c_addr_hex": "0x50",
+        "fresh_i2c_data_hex": [
+          "0xA5",
+          "0x3C"
+        ],
+        "acks_received": [
+          0,
+          0,
+          0
+        ],
+        "healed_on_rtl": true
+      },
+      "sigrok_decoder": "sigrok-cli -P i2c:scl=scl:sda=sda:address_format=shifted",
+      "sigrok_expected_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "sigrok_decoded_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "sigrok_raw_output": [
+        "i2c-1: Start",
+        "i2c-1: Write",
+        "i2c-1: Address write: 50",
+        "i2c-1: ACK",
+        "i2c-1: Data write: A5",
+        "i2c-1: ACK",
+        "i2c-1: Data write: 3C",
+        "i2c-1: ACK",
+        "i2c-1: Stop"
+      ],
+      "open_drain_violations": 0,
+      "contention_cycles": 0
+    },
+    "SWAPPED_WIRES": {
+      "pass": true,
+      "probes_to_diagnose": [
+        "P2",
+        "P3",
+        "P4",
+        "P5"
+      ],
+      "physical_swapped_pins": {
+        "MOSI": "uio[0]",
+        "SCLK": "uio[3]",
+        "MISO": "uio[2]",
+        "CSN": "uio[1]"
+      },
+      "rtl_self_heal": {
+        "action": "Reprogram hardware CSR_PINSEL_BASE for SWAP_SCLK_CSN (zero VLIW code reload)",
+        "discovered_swap": "SWAP_SCLK_CSN",
+        "reprogrammed_pin_map_mosi_sclk_miso_csn": [
+          0,
+          3,
+          2,
+          1
+        ],
+        "pinsel_csr_readback_hex": [
+          "0x10",
+          "0x13",
+          "0x00",
+          "0x11"
+        ],
+        "fresh_tx_hex": [
+          "0xC6",
+          "0x39",
+          "0x00"
+        ],
+        "fresh_rx_hex": [
+          "0x54",
+          "0xA7",
+          "0x24"
+        ],
+        "hw_crc0_residue": "0x00",
+        "healed_on_rtl": true
+      },
+      "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
+      "expected_mosi_hex": [
+        "0xC6",
+        "0x39",
+        "0x00"
+      ],
+      "decoded_mosi_hex": [
+        "0xC6",
+        "0x39",
+        "0x00"
+      ],
+      "expected_miso_hex": [
+        "0x54",
+        "0xA7",
+        "0x24"
+      ],
+      "decoded_miso_hex": [
+        "0x54",
+        "0xA7",
+        "0x24"
+      ],
+      "sigrok_mosi_raw": [
+        "spi-1: C6",
+        "spi-1: 39",
+        "spi-1: 00"
+      ],
+      "sigrok_miso_raw": [
+        "spi-1: 54",
+        "spi-1: A7",
+        "spi-1: 24"
+      ],
+      "open_drain_violations": 0,
+      "contention_cycles": 0
+    }
+  }
+}

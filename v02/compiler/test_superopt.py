@@ -1,0 +1,1518 @@
+"""
+BRAAVOS v0.3.8 Bounded Adversarial VLIW Superoptimizer (`--superopt`) Test & Live Frozen-RTL Suite.
+
+Verifies:
+  1. Backward compatibility: default `compile_protocol(..., superopt=False)` is 100% unchanged.
+  2. Fail-closed safety: already-optimal protocols remain unchanged; OD/OE safety, Dual-Bound
+     timing, Z3 QF_BV formal proofs, and whole-chip RTC admission gates are enforced.
+  3. Adversarial physical timing gains: RX polling jitter reduction (up to 13x), sample-eye
+     centering, early stop-bit re-arming, multi-bundle delay-split duty balancing, and rescue
+     of baseline-infeasible standard rates & 4-port concurrent workloads.
+  4. Live Frozen-RTL Closed-Loop Proofs (`iverilog` + `vvp` against unmodified
+     `tt_um_lucasew0_braavos_v02` + real IHP behavioral SRAM macros via Host SPI pins only):
+       - Head-to-head Baseline vs `--superopt` UART 115200 bps continuous back-to-back
+         adversarial clock-drift sweep (-5.5% .. +5.5%)
+       - Rescued UART 460.8 kbps & 921.6 kbps live RTL reception under drift + jitter
+       - Rescued SPI Mode 0 @ 3.0 Mbps on [0,1,2,3] with balanced SCLK duty cycle
+       - Live 4-Port Concurrent Heterogeneous UART RX (115.2k + 230.4k + 460.8k + 921.6k)
+       - Live 4-Port Concurrent Mixed Industrial Bundle (UART 460.8k + SPI 3.0M + I2C OD 400k + NRZ 1.5M)
+       - Live 4-Port Concurrent 4x 1.0 Mbps UART RX under +/-4.0% adversarial drift
+
+Usage:
+  pytest -v v02/compiler/test_superopt.py
+  python3 v02/compiler/test_superopt.py   # runs full benchmark & updates v02/verif/results/superopt_v038.json
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import math
+import os
+from pathlib import Path
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import pytest
+
+_COMP_DIR = Path(__file__).resolve().parent
+_V02_DIR = _COMP_DIR.parent
+_REPO_ROOT = _V02_DIR.parent
+_EX_DIR = _COMP_DIR / "examples"
+_SW_DIR = _V02_DIR / "sw"
+_RTL_DIR = _V02_DIR / "rtl"
+_V01_SRC = _REPO_ROOT / "src"
+_SRAM_DIR = _REPO_ROOT / "test" / "sram_model"
+_RESULTS_JSON = _V02_DIR / "verif" / "results" / "superopt_v038.json"
+
+for _p in (str(_REPO_ROOT), str(_SW_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import v02_defs as D  # noqa: E402
+from v02.compiler import (  # noqa: E402
+    CompiledProtocol,
+    SuperoptConfig,
+    TimingError,
+    compile_file,
+    compile_protocol,
+)
+from v02.compiler.cli import main as cli_main  # noqa: E402
+from v02.compiler.superopt import simulate_thread_words  # noqa: E402
+
+
+# =============================================================================
+# Reusable Benchmark `.bproto` Specifications (Single-Port & 4-Port Concurrent)
+# =============================================================================
+SPI_3MHZ_BPROTO = """
+protocol SPI_MODE0_3MHZ {
+    clock 60 MHz;
+    bitrate 3000000 bps;
+
+    pins {
+        mosi: uio[0] push_pull init=0;
+        sclk: uio[1] push_pull init=0;
+        miso: uio[2] input;
+        csn:  uio[3] push_pull init=1;
+    }
+
+    thread spi_master [mode=txrx, bits=8, order=msb] {
+        drive csn=0;
+        do {
+            pull;
+            repeat 8 {
+                at_rate bitrate {
+                    drive sclk=0; shift_out mosi;
+                    drive sclk=1; shift_in miso;
+                }
+            }
+            drive sclk=0;
+            push;
+        } while tx_not_empty;
+        drive csn=1;
+        halt;
+    }
+}
+"""
+
+I2C_400KHZ_BPROTO = """
+protocol I2C_OD_400KHZ {
+    clock 60 MHz;
+    bitrate 400 kHz;
+
+    pins {
+        sda: uio[0] open_drain;
+        scl: uio[1] open_drain;
+    }
+
+    thread i2c_ctrl [mode=txrx, tx_bits=8, rx_bits=1, order=msb] {
+        pulse sda=0 for 1 tick; drive scl=0;
+        do {
+            pull;
+            repeat 8 {
+                at_rate bitrate { drive scl=0; shift_out sda; release scl; wait_high scl; drive scl=0; }
+            }
+            release sda; drive scl=0; release scl; wait_high scl;
+            shift_in sda;
+            drive scl=0; push;
+        } while tx_not_empty;
+        drive sda=0; drive scl=0; release scl; wait_high scl; release sda; halt;
+    }
+}
+"""
+
+QUAD_UART_HETERO_BPROTO = """
+protocol QUAD_UART_HETERO_RX {
+    clock 60 MHz;
+
+    pins {
+        rx0: uio[0] input;
+        rx1: uio[1] input;
+        rx2: uio[2] input;
+        rx3: uio[3] input;
+    }
+
+    thread uart_115k [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx0; delay 13 ticks; repeat 8 { at_rate 115200 bps { shift_in rx0; } } wait_high rx0; }
+    }
+    thread uart_230k [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx1; delay 13 ticks; repeat 8 { at_rate 230400 bps { shift_in rx1; } } wait_high rx1; }
+    }
+    thread uart_460k [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx2; delay 13 ticks; repeat 8 { at_rate 460800 bps { shift_in rx2; } } wait_high rx2; }
+    }
+    thread uart_921k [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx3; delay 13 ticks; repeat 8 { at_rate 921600 bps { shift_in rx3; } } wait_high rx3; }
+    }
+}
+"""
+
+QUAD_UART_1MBPS_BPROTO = """
+protocol QUAD_UART_1MBPS_RX {
+    clock 60 MHz;
+    bitrate 1000000 bps;
+
+    pins {
+        rx0: uio[0] input;
+        rx1: uio[1] input;
+        rx2: uio[2] input;
+        rx3: uio[3] input;
+    }
+
+    thread u0 [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx0; delay 13 ticks; repeat 8 { at_rate bitrate { shift_in rx0; } } wait_high rx0; }
+    }
+    thread u1 [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx1; delay 13 ticks; repeat 8 { at_rate bitrate { shift_in rx1; } } wait_high rx1; }
+    }
+    thread u2 [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx2; delay 13 ticks; repeat 8 { at_rate bitrate { shift_in rx2; } } wait_high rx2; }
+    }
+    thread u3 [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx3; delay 13 ticks; repeat 8 { at_rate bitrate { shift_in rx3; } } wait_high rx3; }
+    }
+}
+"""
+
+MIXED_4PORT_IND_BPROTO = """
+protocol MIXED_4PORT_INDUSTRIAL {
+    clock 60 MHz;
+
+    pins {
+        urx:  uio[0] input;
+        mosi: uio[1] push_pull init=0;
+        sclk: uio[2] push_pull init=0;
+        miso: uio[3] input;
+        sda:  uio[4] open_drain;
+        scl:  uio[5] open_drain;
+        nrz:  uio[6] push_pull init=0;
+    }
+
+    thread uart_rx [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low urx; delay 13 ticks; repeat 8 { at_rate 460800 bps { shift_in urx; } } wait_high urx; }
+    }
+
+    thread spi_m [mode=txrx, bits=8, order=msb] {
+        do {
+            pull;
+            repeat 8 {
+                at_rate 3000000 bps {
+                    drive sclk=0; shift_out mosi;
+                    drive sclk=1; shift_in miso;
+                }
+            }
+            drive sclk=0; push;
+        } while tx_not_empty;
+        halt;
+    }
+
+    thread i2c_m [mode=txrx, tx_bits=8, rx_bits=1, order=msb] {
+        pulse sda=0 for 1 tick; drive scl=0;
+        do {
+            pull;
+            repeat 8 {
+                at_rate 400 kHz { drive scl=0; shift_out sda; release scl; wait_high scl; drive scl=0; }
+            }
+            release sda; drive scl=0; release scl; wait_high scl; shift_in sda; drive scl=0; push;
+        } while tx_not_empty;
+        drive sda=0; drive scl=0; release scl; wait_high scl; release sda; halt;
+    }
+
+    thread nrz_tx [mode=tx, bits=8, order=msb] {
+        pull;
+        repeat 8 {
+            at_rate 1500000 bps {
+                shift_out nrz;
+            }
+        }
+        halt;
+    }
+}
+"""
+
+
+# =============================================================================
+# Live Frozen-RTL Harness (`iverilog` + `vvp` against `tt_um_lucasew0_braavos_v02`)
+# =============================================================================
+_TB_LIVE_RTL_VERILOG = r"""`default_nettype none
+`timescale 1ns / 1ps
+
+module tb_superopt_live ();
+  reg        clk;
+  reg        rst_n;
+  reg        ena;
+  reg  [7:0] ui_in;
+  reg  [7:0] uio_ext_low;
+  reg  [7:0] uio_ext_oe;
+  reg  [7:0] uio_ext_val;
+
+  wire [7:0] uio_in;
+  wire [7:0] uo_out;
+  wire [7:0] uio_out;
+  wire [7:0] uio_oe;
+  wire [7:0] uio_contention;
+
+  wire [7:0] chip_drv = (uio_oe & uio_out) | ~uio_oe;
+  wire [7:0] ext_drv  = (uio_ext_oe & uio_ext_val) | (~uio_ext_oe & ~uio_ext_low);
+
+  assign uio_in         = chip_drv & ext_drv;
+  assign uio_contention = uio_oe & uio_ext_oe;
+
+  tt_um_lucasew0_braavos_v02 user_project (
+      .ui_in  (ui_in),
+      .uo_out (uo_out),
+      .uio_in (uio_in),
+      .uio_out(uio_out),
+      .uio_oe (uio_oe),
+      .ena    (ena),
+      .clk    (clk),
+      .rst_n  (rst_n)
+  );
+
+  // 60 MHz clock (half period = 8.334 ns)
+  initial clk = 1'b0;
+  always #8.334 clk = ~clk;
+
+  // Host SPI Mode 0 tasks matching src/braavos_host_spi.v (ui_in[7]=SCK, [6]=CSN, [5]=MOSI, uo_out[7]=MISO)
+  task spi_byte_w;
+    input [7:0] tx_b;
+    integer bi;
+    begin
+      for (bi = 7; bi >= 0; bi = bi - 1) begin
+        ui_in[5] = tx_b[bi];
+        repeat (2) @(posedge clk);
+        ui_in[7] = 1'b1;
+        repeat (2) @(posedge clk);
+        ui_in[7] = 1'b0;
+      end
+    end
+  endtask
+
+  task spi_byte_r;
+    input  [7:0] tx_b;
+    output [7:0] rx_b;
+    integer bi;
+    begin
+      rx_b = 8'd0;
+      for (bi = 7; bi >= 0; bi = bi - 1) begin
+        ui_in[5] = tx_b[bi];
+        repeat (4) @(posedge clk);
+        rx_b = {rx_b[6:0], uo_out[7]};
+        ui_in[7] = 1'b1;
+        repeat (4) @(posedge clk);
+        ui_in[7] = 1'b0;
+      end
+    end
+  endtask
+
+  task spi_write16;
+    input [15:0] addr;
+    input [15:0] data;
+    begin
+      ui_in[6] = 1'b0;
+      repeat (2) @(posedge clk);
+      spi_byte_w(8'h02);
+      spi_byte_w(addr[15:8]);
+      spi_byte_w(addr[7:0]);
+      spi_byte_w(data[15:8]);
+      spi_byte_w(data[7:0]);
+      repeat (2) @(posedge clk);
+      ui_in[6] = 1'b1;
+      repeat (2) @(posedge clk);
+    end
+  endtask
+
+  task spi_read16;
+    input  [15:0] addr;
+    output [15:0] data;
+    reg [7:0] dummy, hi, lo;
+    begin
+      ui_in[6] = 1'b0;
+      repeat (4) @(posedge clk);
+      spi_byte_r(8'h03, dummy);
+      spi_byte_r(addr[15:8], dummy);
+      spi_byte_r(addr[7:0], dummy);
+      spi_byte_r(8'h00, dummy);
+      spi_byte_r(8'h00, hi);
+      spi_byte_r(8'h00, lo);
+      repeat (4) @(posedge clk);
+      ui_in[6] = 1'b1;
+      repeat (4) @(posedge clk);
+      data = {hi, lo};
+    end
+  endtask
+
+  // Dynamic testbench buffers
+  reg [1023:0] init_file;
+  reg [1023:0] wave_file;
+  reg [1023:0] read_file;
+  reg [1023:0] trace_file;
+  integer      run_clks;
+  integer      od_mask;
+  integer      trace_mask;
+
+  integer      fd, r, cyc, od_viol, cont_viol;
+  reg [15:0]   cmd_addr, cmd_data, rval;
+
+  // Event queue for external wire stimulus (up to 4096 transitions)
+  integer      ev_cyc [0:4095];
+  reg [7:0]    ev_oe  [0:4095];
+  reg [7:0]    ev_val [0:4095];
+  reg [7:0]    ev_low [0:4095];
+  integer      ev_cnt, ev_idx;
+
+  integer      t_ev_cyc, t_oe, t_val, t_low;
+  integer      trace_fd;
+  reg          mon_en;
+  integer      mon_cyc;
+  reg [7:0]    prev_out, prev_oe;
+
+  // Continuous cycle-exact pin, OD-safety, and contention monitor (captures from G_CTRL start)
+  always @(posedge clk) begin
+    if (mon_en) begin
+      #1;
+      if (((uio_oe & uio_out) & od_mask[7:0]) != 8'd0)
+        od_viol = od_viol + 1;
+      if (uio_contention != 8'd0)
+        cont_viol = cont_viol + 1;
+      if (trace_fd != 0 && trace_mask != 0) begin
+        if (mon_cyc == 0 || ((uio_out & trace_mask[7:0]) !== prev_out) || ((uio_oe & trace_mask[7:0]) !== prev_oe)) begin
+          prev_out = uio_out & trace_mask[7:0];
+          prev_oe  = uio_oe  & trace_mask[7:0];
+          $fwrite(trace_fd, "%0d %02x %02x\n", mon_cyc, prev_out, prev_oe);
+        end
+      end
+      mon_cyc = mon_cyc + 1;
+    end
+  end
+
+  initial begin
+    ena         = 1'b1;
+    rst_n       = 1'b0;
+    ui_in       = 8'h40; // CSN = 1
+    uio_ext_low = 8'h00;
+    uio_ext_oe  = 8'h00;
+    uio_ext_val = 8'h00;
+    run_clks    = 2000;
+    od_mask     = 0;
+    trace_mask  = 0;
+    od_viol     = 0;
+    cont_viol   = 0;
+    ev_cnt      = 0;
+    ev_idx      = 0;
+    trace_fd    = 0;
+    mon_en      = 1'b0;
+    mon_cyc     = 0;
+
+    if (!$value$plusargs("RUN_CLKS=%d", run_clks)) run_clks = 2000;
+    if (!$value$plusargs("OD_MASK=%h", od_mask)) od_mask = 0;
+    if (!$value$plusargs("TRACE_MASK=%h", trace_mask)) trace_mask = 0;
+
+    // Load wire events if provided
+    if ($value$plusargs("WAVE_FILE=%s", wave_file)) begin
+      fd = $fopen(wave_file, "r");
+      if (fd != 0) begin
+        while (!$feof(fd) && ev_cnt < 4096) begin
+          r = $fscanf(fd, "%d %h %h %h\n", t_ev_cyc, t_oe, t_val, t_low);
+          if (r == 4) begin
+            ev_cyc[ev_cnt] = t_ev_cyc;
+            ev_oe[ev_cnt]  = t_oe[7:0];
+            ev_val[ev_cnt] = t_val[7:0];
+            ev_low[ev_cnt] = t_low[7:0];
+            ev_cnt = ev_cnt + 1;
+          end
+        end
+        $fclose(fd);
+      end
+    end
+
+    if ($value$plusargs("TRACE_FILE=%s", trace_file)) begin
+      trace_fd = $fopen(trace_file, "w");
+    end
+
+    // Reset DUT
+    repeat (10) @(posedge clk);
+    rst_n = 1'b1;
+    repeat (6) @(posedge clk);
+
+    // Apply initial external pin state (event at cycle 0) before starting threads
+    while (ev_idx < ev_cnt && ev_cyc[ev_idx] <= 0) begin
+      uio_ext_oe  = ev_oe[ev_idx];
+      uio_ext_val = ev_val[ev_idx];
+      uio_ext_low = ev_low[ev_idx];
+      ev_idx = ev_idx + 1;
+    end
+
+    // Load compiled protocol over real Host SPI interface
+    if ($value$plusargs("INIT_FILE=%s", init_file)) begin
+      fd = $fopen(init_file, "r");
+      if (fd == 0) begin
+        $display("ERROR: cannot open INIT_FILE");
+        $finish;
+      end
+      while (!$feof(fd)) begin
+        r = $fscanf(fd, "%h %h\n", cmd_addr, cmd_data);
+        if (r == 2) begin
+          if (cmd_addr == 16'h8080 && (cmd_data & 16'h000f) != 16'h0000) begin
+            mon_en = 1'b1;
+          end
+          spi_write16(cmd_addr, cmd_data);
+        end
+      end
+      $fclose(fd);
+    end
+    mon_en = 1'b1;
+
+    // Run live 60 MHz execution, driving wire events every clock
+    for (cyc = 1; cyc <= run_clks; cyc = cyc + 1) begin
+      while (ev_idx < ev_cnt && ev_cyc[ev_idx] <= cyc) begin
+        uio_ext_oe  = ev_oe[ev_idx];
+        uio_ext_val = ev_val[ev_idx];
+        uio_ext_low = ev_low[ev_idx];
+        ev_idx = ev_idx + 1;
+      end
+      @(posedge clk);
+    end
+
+    mon_en = 1'b0;
+    if (trace_fd != 0) $fclose(trace_fd);
+
+    $display("STAT od_viol=%0d cont_viol=%0d", od_viol, cont_viol);
+
+    // Readback CSRs / RX FIFOs via real Host SPI
+    if ($value$plusargs("READ_FILE=%s", read_file)) begin
+      fd = $fopen(read_file, "r");
+      if (fd != 0) begin
+        while (!$feof(fd)) begin
+          r = $fscanf(fd, "%h\n", cmd_addr);
+          if (r == 1) begin
+            spi_read16(cmd_addr, rval);
+            $display("READ %04x %04x", cmd_addr, rval);
+          end
+        end
+        $fclose(fd);
+      end
+    end
+
+    $finish;
+  end
+endmodule
+"""
+
+
+_VVP_BINARY_CACHE: Optional[Path] = None
+
+
+def _get_live_rtl_vvp() -> Path:
+    """Compile unmodified frozen `tt_um_lucasew0_braavos_v02` + IHP SRAMs once via `iverilog`."""
+    global _VVP_BINARY_CACHE
+    if _VVP_BINARY_CACHE is not None and _VVP_BINARY_CACHE.exists():
+        return _VVP_BINARY_CACHE
+
+    iverilog = shutil.which("iverilog")
+    vvp = shutil.which("vvp")
+    if not iverilog or not vvp:
+        pytest.skip("iverilog/vvp not installed")
+
+    import hashlib
+    tb_hash = hashlib.sha256(_TB_LIVE_RTL_VERILOG.encode("utf-8")).hexdigest()[:12]
+    build_dir = Path(tempfile.gettempdir()) / "braavos_superopt_live_rtl_v038"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    tb_path = build_dir / f"tb_superopt_live_{tb_hash}.v"
+    vvp_path = build_dir / f"tb_superopt_live_{tb_hash}.vvp"
+    if not vvp_path.exists():
+        tb_path.write_text(_TB_LIVE_RTL_VERILOG, encoding="utf-8")
+
+        sources = [
+            _SRAM_DIR / "RM_IHPSG13_1P_512x16_c2_bm_bist.v",
+            _SRAM_DIR / "RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+            _V01_SRC / "braavos_host_spi.v",
+            _V01_SRC / "braavos_fifo.v",
+            _V01_SRC / "braavos_crc.v",
+            _V01_SRC / "braavos_byte_engine.v",
+            _V01_SRC / "sram_bb.v",
+            _RTL_DIR / "braavos_v02_barrel_core.v",
+            _RTL_DIR / "braavos_v02_pin_fe.v",
+            _RTL_DIR / "braavos_v02_la_fuzzer.v",
+            _RTL_DIR / "braavos_v02_dpll.v",
+            _RTL_DIR / "ext1_pin_glitch_filter.v",
+            _RTL_DIR / "ext2_thread_xbar_dma.v",
+            _RTL_DIR / "ext3_tcam_auto_fuzzer.v",
+            _RTL_DIR / "braavos_pair.v",
+            _RTL_DIR / "braavos_v02_top.v",
+            tb_path,
+        ]
+        cmd = [
+            iverilog,
+            "-g2005",
+            "-DFUNCTIONAL",
+            "-DSIM",
+            f"-I{_RTL_DIR}",
+            "-o",
+            str(vvp_path),
+            *[str(s) for s in sources],
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(f"iverilog failed:\n{res.stdout}\n{res.stderr}")
+    _VVP_BINARY_CACHE = vvp_path
+    return vvp_path
+
+
+def run_compiled_on_live_rtl(
+    proto: CompiledProtocol,
+    *,
+    run_clks: int,
+    tx_prefill: Optional[Dict[int, Sequence[int]]] = None,
+    wire_events: Sequence[Tuple[int, int, int, int]] = (),
+    read_addrs: Sequence[int] = (),
+    od_mask: int = 0,
+    trace_mask: int = 0,
+) -> Dict[str, Any]:
+    """Load `CompiledProtocol` over real Host SPI onto frozen RTL and execute `run_clks` cycles."""
+    vvp_path = _get_live_rtl_vvp()
+    with tempfile.TemporaryDirectory(prefix="braavos_so_run_") as tmp:
+        tdir = Path(tmp)
+        init_f = tdir / "init.txt"
+        wave_f = tdir / "wave.txt"
+        read_f = tdir / "read.txt"
+        trace_f = tdir / "trace.txt"
+
+        # Glitch-free Host SPI load sequence (matches rp2350_loader & test_compiler_rtl.py)
+        init_ops: List[Tuple[int, int]] = []
+        init_ops.append((D.csr_addr(D.G_CTRL), (0xF << 4) | (1 << 9)))
+        init_ops.append((D.csr_addr(D.TCAM_CTRL), (1 << 4) | (1 << 5)))
+
+        tdm_cfg, w0, w1 = D.pack_wheel(proto.wheel)
+        init_ops.append((D.csr_addr(D.TDM_WHEEL0), w0 & 0xFFFF))
+        init_ops.append((D.csr_addr(D.TDM_WHEEL1), w1 & 0xFFFF))
+        init_ops.append((D.csr_addr(D.TDM_CFG), tdm_cfg & 0xFFFF))
+
+        for tid, tb in sorted(proto.threads.items()):
+            base_code = D.code_addr_lo(tid, 0)
+            for idx_u16, u16 in enumerate(tb.words_u16):
+                init_ops.append((base_code + idx_u16, u16 & 0xFFFF))
+            pc_cfg = ((tb.trap_pc & 0x7F) << 8) | (tb.start_pc & 0x7F)
+            init_ops.append((D.thr_csr(tid, D.T_PC_CFG), pc_cfg))
+            init_ops.append((D.thr_csr(tid, D.T_DIV), tb.div & 0xFFFF))
+            init_ops.append((D.thr_csr(tid, D.T_SHIFT), tb.shift & 0xFFFF))
+            init_ops.append((D.thr_csr(tid, D.T_LANECFG), tb.lanecfg & 0xFFFF))
+            init_ops.append((D.thr_csr(tid, D.T_LANEIN0), tb.lanein0 & 0xFFFF))
+            init_ops.append((D.thr_csr(tid, D.T_LANEIN1), tb.lanein1 & 0xFFFF))
+
+        for pin_idx, en, tid, lane in proto.pinsel:
+            init_ops.append((D.csr_addr(D.PINSEL_BASE + pin_idx), D.pinsel_val(en, tid, lane)))
+
+        for crc_idx, cfg, poly, init in proto.crcs:
+            cbase = D.CRC0_BASE if crc_idx == 0 else D.CRC1_BASE
+            for k, val in enumerate(
+                (cfg, poly & 0xFFFF, (poly >> 16) & 0xFFFF, init & 0xFFFF, (init >> 16) & 0xFFFF, init & 0xFFFF, (init >> 16) & 0xFFFF)
+            ):
+                init_ops.append((D.csr_addr(cbase + k), val & 0xFFFF))
+
+        for idx, lut, in_cfg, cfg in proto.clcs:
+            init_ops.append((D.clc_csr(idx, 0), lut & 0xFFFF))
+            init_ops.append((D.clc_csr(idx, 1), in_cfg & 0xFFFF))
+            init_ops.append((D.clc_csr(idx, 2), cfg & 0xFFFF))
+
+        for rule, val, mask, act in proto.tcam_rules:
+            init_ops.append((D.tcam_csr(rule, 0), val & 0xFFFF))
+            init_ops.append((D.tcam_csr(rule, 1), mask & 0xFFFF))
+            init_ops.append((D.tcam_csr(rule, 2), act & 0xFFFF))
+        if proto.tcam_ctrl is not None:
+            init_ops.append((D.csr_addr(D.TCAM_CTRL), proto.tcam_ctrl & 0xFFFF))
+
+        for csr_off, csr_val in getattr(proto, "ext_csr_writes", ()):
+            init_ops.append((D.csr_addr(csr_off), csr_val & 0xFFFF))
+
+        if tx_prefill:
+            for tid, words in sorted(tx_prefill.items()):
+                for w in words:
+                    init_ops.append((D.thr_csr(tid, D.T_TXDATA), w & 0xFFFF))
+
+        # Start all active threads simultaneously
+        init_ops.append((D.csr_addr(D.G_CTRL), proto.thread_mask))
+
+        init_f.write_text("\n".join(f"{a:04x} {d:04x}" for a, d in init_ops) + "\n", encoding="utf-8")
+        wave_f.write_text(
+            "\n".join(f"{c} {oe:02x} {val:02x} {low:02x}" for c, oe, val, low in sorted(wire_events)) + "\n",
+            encoding="utf-8",
+        )
+        read_f.write_text("\n".join(f"{a:04x}" for a in read_addrs) + "\n", encoding="utf-8")
+
+        cmd = [
+            "vvp",
+            str(vvp_path),
+            f"+INIT_FILE={init_f}",
+            f"+WAVE_FILE={wave_f}",
+            f"+READ_FILE={read_f}",
+            f"+TRACE_FILE={trace_f}",
+            f"+RUN_CLKS={run_clks}",
+            f"+OD_MASK={od_mask:02x}",
+            f"+TRACE_MASK={trace_mask:02x}",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(f"vvp failed:\n{res.stdout}\n{res.stderr}")
+
+        od_viol = -1
+        cont_viol = -1
+        reads: List[Tuple[int, int]] = []
+        for line in res.stdout.splitlines():
+            parts = line.strip().split()
+            if not parts:
+                continue
+            if parts[0] == "STAT":
+                for kv in parts[1:]:
+                    k, v = kv.split("=")
+                    if k == "od_viol":
+                        od_viol = int(v)
+                    elif k == "cont_viol":
+                        cont_viol = int(v)
+            elif parts[0] == "READ" and len(parts) == 3:
+                try:
+                    rv = int(parts[2], 16)
+                except ValueError:
+                    rv = -1  # Empty/uninitialized FIFO readback (X/Z)
+                reads.append((int(parts[1], 16), rv))
+
+        trace: List[Tuple[int, int, int]] = []
+        if trace_mask and trace_f.exists():
+            for line in trace_f.read_text(encoding="utf-8").splitlines():
+                p = line.strip().split()
+                if len(p) == 3:
+                    trace.append((int(p[0]), int(p[1], 16), int(p[2], 16)))
+
+        return {
+            "od_viol": od_viol,
+            "cont_viol": cont_viol,
+            "reads": reads,
+            "trace": trace,
+        }
+
+
+def build_uart_rx_wire_events(
+    channels: Dict[int, Dict[str, Any]],
+    *,
+    clock_hz: float = 60_000_000.0,
+) -> Tuple[List[Tuple[int, int, int, int]], int]:
+    """Generate multi-channel adversarial UART wire events `(cyc, ext_oe, ext_val, ext_low)`.
+
+    Each entry in `channels[pin_idx]` specifies:
+      `{"bytes": [...], "baud": ..., "drift_pct": ..., "jitter_clks": ..., "start_cyc": ..., "seed": ...}`
+    Supports back-to-back zero-gap streaming with drift & deterministic per-edge jitter.
+    """
+    oe_mask = 0
+    for pin_idx in channels:
+        oe_mask |= 1 << pin_idx
+
+    # Collect per-pin transition schedules: (cycle, pin_idx, new_val)
+    raw_transitions: List[Tuple[int, int, int]] = []
+    max_end = 500
+    for pin_idx, cfg in sorted(channels.items()):
+        baud = float(cfg["baud"])
+        drift_pct = float(cfg.get("drift_pct", 0.0))
+        jit_clks = int(cfg.get("jitter_clks", 0))
+        start_cyc = int(cfg.get("start_cyc", 120))
+        seed = int(cfg.get("seed", 100 + pin_idx))
+        data_bytes = list(cfg["bytes"])
+        rng = random.Random(seed)
+
+        t_nom = clock_hz / baud
+        t_bit = t_nom / (1.0 + drift_pct / 100.0)
+
+        # Build full bit sequence: continuous zero-gap 8N1 frames (start=0, 8 LSB-first, stop=1)
+        bit_seq: List[int] = []
+        for b in data_bytes:
+            bit_seq.append(0)
+            for k in range(8):
+                bit_seq.append((b >> k) & 1)
+            bit_seq.append(1)
+
+        prev_v = 1
+        for idx, bv in enumerate(bit_seq):
+            if bv != prev_v:
+                j = rng.randint(-jit_clks, jit_clks) if jit_clks > 0 else 0
+                cyc = max(1, int(round(start_cyc + idx * t_bit)) + j)
+                raw_transitions.append((cyc, pin_idx, bv))
+                prev_v = bv
+        end_cyc = int(math.ceil(start_cyc + (len(bit_seq) + 2) * t_bit)) + 150
+        max_end = max(max_end, end_cyc)
+
+    # Merge transitions chronologically into combined 8-bit `ext_val`
+    raw_transitions.sort(key=lambda x: x[0])
+    cur_val = oe_mask  # all UART RX lines idle HIGH
+    events: List[Tuple[int, int, int, int]] = [(0, oe_mask, cur_val, 0)]
+    i = 0
+    while i < len(raw_transitions):
+        c = raw_transitions[i][0]
+        while i < len(raw_transitions) and raw_transitions[i][0] == c:
+            _, pin_idx, bv = raw_transitions[i]
+            if bv:
+                cur_val |= 1 << pin_idx
+            else:
+                cur_val &= ~(1 << pin_idx)
+            i += 1
+        events.append((c, oe_mask, cur_val, 0))
+    return events, max_end
+
+
+def decode_spi_mode0_from_trace(
+    trace: Sequence[Tuple[int, int, int]],
+    *,
+    mosi_pin: int,
+    sclk_pin: int,
+    n_bytes: int,
+) -> Dict[str, Any]:
+    """Decode SPI Mode 0 MOSI bytes, SCLK period, and low/high duty-cycle balance from live RTL pin trace."""
+    bits: List[int] = []
+    rise_cycs: List[int] = []
+    fall_cycs: List[int] = []
+    prev_sclk = (trace[0][1] >> sclk_pin) & 1 if trace else 0
+    for cyc, out_v, _oe_v in trace[1:]:
+        sclk = (out_v >> sclk_pin) & 1
+        if sclk == 1 and prev_sclk == 0:
+            rise_cycs.append(cyc)
+            bits.append((out_v >> mosi_pin) & 1)
+        elif sclk == 0 and prev_sclk == 1:
+            fall_cycs.append(cyc)
+        prev_sclk = sclk
+
+    decoded: List[int] = []
+    for k in range(min(n_bytes, len(bits) // 8)):
+        val = 0
+        for b in range(8):
+            val = (val << 1) | bits[k * 8 + b]
+        decoded.append(val)
+
+    periods = [rise_cycs[i + 1] - rise_cycs[i] for i in range(len(rise_cycs) - 1)]
+    high_widths = []
+    low_widths = []
+    for i, rc in enumerate(rise_cycs):
+        # Next falling edge after rc
+        next_f = [fc for fc in fall_cycs if fc > rc]
+        if next_f:
+            high_widths.append(next_f[0] - rc)
+            if i + 1 < len(rise_cycs):
+                low_widths.append(rise_cycs[i + 1] - next_f[0])
+
+    return {
+        "bytes": decoded,
+        "periods": periods,
+        "high_widths": high_widths,
+        "low_widths": low_widths,
+        "min_period": min(periods) if periods else 0,
+        "max_period": max(periods) if periods else 0,
+    }
+
+
+def decode_i2c_od_from_trace(
+    trace: Sequence[Tuple[int, int, int]],
+    *,
+    sda_pin: int,
+    scl_pin: int,
+) -> Dict[str, Any]:
+    """Decode open-drain I2C START, data byte, SCL period, and STOP directly from live RTL `uio_oe` pins."""
+    # Open-drain bus level: pin is LOW iff chip asserts oe=1 (since chip drives out=0 for OD)
+    def _line(oe_v: int, pin: int) -> int:
+        return 0 if ((oe_v >> pin) & 1) else 1
+
+    starts = 0
+    stops = 0
+    bits: List[int] = []
+    scl_rises: List[int] = []
+    if not trace:
+        return {"starts": 0, "stops": 0, "bytes": [], "scl_periods": []}
+    prev_sda = _line(trace[0][2], sda_pin)
+    prev_scl = _line(trace[0][2], scl_pin)
+    for cyc, _out_v, oe_v in trace[1:]:
+        sda = _line(oe_v, sda_pin)
+        scl = _line(oe_v, scl_pin)
+        if prev_scl == 1 and scl == 1:
+            if prev_sda == 1 and sda == 0:
+                starts += 1
+            elif prev_sda == 0 and sda == 1:
+                stops += 1
+        if prev_scl == 0 and scl == 1:
+            scl_rises.append(cyc)
+            bits.append(sda)
+        prev_sda, prev_scl = sda, scl
+
+    # Every 9 bits = 8 data bits + 1 ACK bit
+    decoded = []
+    for k in range(len(bits) // 9):
+        val = 0
+        for b in range(8):
+            val = (val << 1) | bits[k * 9 + b]
+        decoded.append(val)
+    periods = [scl_rises[i + 1] - scl_rises[i] for i in range(min(7, max(0, len(scl_rises) - 1)))]
+    return {"starts": starts, "stops": stops, "bytes": decoded, "scl_periods": periods}
+
+
+# =============================================================================
+# 1. Backward Compatibility, CLI, & Fail-Closed Safety Tests
+# =============================================================================
+def test_default_compile_100pct_unchanged() -> None:
+    """Default `compile_file(..., superopt=False)` must remain bit-for-bit unchanged."""
+    for path in sorted(glob.glob(str(_EX_DIR / "*.bproto"))):
+        c_default = compile_file(path)
+        c_explicit = compile_file(path, superopt=False)
+        assert c_default.wheel == c_explicit.wheel
+        assert c_default.csr_writes == c_explicit.csr_writes
+        assert "superopt" not in c_default.metadata
+        for tid in c_default.threads:
+            assert c_default.threads[tid].words32 == c_explicit.threads[tid].words32
+            assert c_default.threads[tid].div == c_explicit.threads[tid].div
+
+
+def test_cli_superopt_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI `--superopt --report` must succeed and emit superoptimizer telemetry."""
+    rc = cli_main([str(_EX_DIR / "uart_fd.bproto"), "--superopt", "--report"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Bounded Adversarial Superoptimizer (--superopt)" in out
+    assert "IMPROVED" in out
+
+
+def test_fail_closed_already_optimal_protocols() -> None:
+    """Already-optimal protocols must remain unchanged (`improved=False`) with all gates green."""
+    for fname in ("eth_10baset_fd.bproto", "ws2812b.bproto", "asym_4thr_wheel.bproto", "spi_mode0.bproto", "i2c_tcam_clc.bproto"):
+        p = str(_EX_DIR / fname)
+        base = compile_file(p)
+        opt = compile_file(p, superopt=True)
+        so = opt.metadata["superopt"]
+        assert so["improved"] is False, f"expected {fname} to stay fail-closed on optimal baseline"
+        assert opt.wheel == base.wheel
+        for tid in base.threads:
+            assert opt.threads[tid].words32 == base.threads[tid].words32
+        gates = so["verification_gates"]
+        assert gates["dual_bound_timing_ok"] is True
+        assert gates["pin_safety_od_ok"] is True
+        assert gates["z3_formal_ok"] is True
+        assert gates["rtc_admitted"] is True
+
+
+# =============================================================================
+# 2. Single-Port & Multi-Port Superoptimization Unit + Z3 + RTC Tests
+# =============================================================================
+def test_uart_115200_eye_centering_and_polling_jitter() -> None:
+    """`--superopt` slashes UART RX polling jitter 13x (52 -> 4 clks) and centers the sampling eye."""
+    opt = compile_file(str(_EX_DIR / "uart_fd.bproto"), superopt=True)
+    so = opt.metadata["superopt"]
+    assert so["improved"] is True
+    assert so["rescued_from_infeasible"] is False
+
+    base_rx = so["baseline_metrics"]["per_thread"]["1"]
+    opt_rx = so["selected_metrics"]["per_thread"]["1"]
+    assert base_rx["polling_jitter_clks"] == 52
+    assert opt_rx["polling_jitter_clks"] == 4
+    assert opt_rx["minimax_drift_pct"] > base_rx["minimax_drift_pct"] + 1.0
+    assert opt_rx["edge_jitter_margin_pct_ui"] > base_rx["edge_jitter_margin_pct_ui"] + 5.0
+    assert abs(opt_rx["eye_bias_clks"]) < abs(base_rx["eye_bias_clks"]) / 5.0
+    assert opt_rx["compound_survival_pct"] >= base_rx["compound_survival_pct"]
+
+    gates = so["verification_gates"]
+    assert gates["dual_bound_timing_ok"] is True
+    assert gates["functional_equiv_ok"] is True
+    assert gates["z3_formal_ok"] is True
+    assert gates["rtc_admitted"] is True
+    assert any("qf_bv_rx_eye_t1" in t for t in gates["z3_details"]["theorems"])
+
+
+def test_uart_standard_baud_sweep_rescue() -> None:
+    """Baseline fails 460.8k & 921.6k under +/-2% tol; `--superopt` rescues 6/6 standard rates."""
+    baud_rates = (115200, 230400, 460800, 921600, 1000000, 1500000)
+    base_ok = 0
+    opt_ok = 0
+    rescued = []
+    for br in baud_rates:
+        try:
+            compile_file(str(_EX_DIR / "uart_fd.bproto"), bitrate_override=br, strict_rate_tol_pct=2.0)
+            base_ok += 1
+        except TimingError:
+            pass
+        cs = compile_file(
+            str(_EX_DIR / "uart_fd.bproto"),
+            bitrate_override=br,
+            strict_rate_tol_pct=2.0,
+            superopt=True,
+        )
+        so = cs.metadata["superopt"]
+        assert so["selected_metrics"]["max_rate_err_pct"] <= 2.0 + 1e-6
+        assert so["selected_metrics"]["min_adversarial_drift_pct"] >= 4.5
+        assert so["verification_gates"]["z3_formal_ok"] is True
+        assert so["verification_gates"]["rtc_admitted"] is True
+        opt_ok += 1
+        if so["rescued_from_infeasible"]:
+            rescued.append(br)
+
+    assert base_ok == 4
+    assert opt_ok == 6
+    assert set(rescued) == {460800, 921600}
+
+
+def test_spi_3mhz_and_i2c_400khz_delay_split_rescue() -> None:
+    """SPI 3.0 Mbps on [0,1,2,3] & I2C OD 400 kHz fail baseline (+/-2%) and are rescued to 0.00% error."""
+    # SPI Mode 0 @ 3.0 Mbps on fixed [0,1,2,3]
+    with pytest.raises(TimingError):
+        compile_protocol(SPI_3MHZ_BPROTO, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0)
+
+    spi_opt = compile_protocol(
+        SPI_3MHZ_BPROTO,
+        wheel_override=[0, 1, 2, 3],
+        strict_rate_tol_pct=2.0,
+        superopt=True,
+    )
+    so_spi = spi_opt.metadata["superopt"]
+    assert so_spi["rescued_from_infeasible"] is True
+    assert so_spi["selected_metrics"]["max_rate_err_pct"] == pytest.approx(0.0, abs=1e-6)
+    # Balanced 8/12 clks (duty_balance = 8/10 = 0.80) vs naive 4/16 (0.40)!
+    assert so_spi["selected_metrics"]["min_duty_balance"] >= 0.79
+    assert so_spi["verification_gates"]["z3_formal_ok"] is True
+    assert so_spi["verification_gates"]["rtc_admitted"] is True
+
+    # I2C OD @ 400 kHz: baseline picks d=2 flush wheel [0,1,0,2] with +1.33% error;
+    # --superopt upgrades to zero-bubble d=3 wheel [0,1,2] with EXACT 0.000% error!
+    i2c_base = compile_protocol(I2C_400KHZ_BPROTO, strict_rate_tol_pct=2.0)
+    assert abs(i2c_base.timing_reports[0].error_pct) > 1.0
+    i2c_opt = compile_protocol(I2C_400KHZ_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    so_i2c = i2c_opt.metadata["superopt"]
+    assert so_i2c["improved"] is True
+    assert so_i2c["selected_metrics"]["max_rate_err_pct"] == pytest.approx(0.0, abs=1e-6)
+    assert so_i2c["verification_gates"]["pin_safety_od_ok"] is True
+    assert so_i2c["verification_gates"]["z3_formal_ok"] is True
+    assert so_i2c["verification_gates"]["rtc_admitted"] is True
+
+
+def test_4port_concurrent_bundles_superoptimized() -> None:
+    """4-port concurrent workloads: rescue infeasible bundles and strictly improve marginal ones."""
+    # Infeasible under baseline -> rescued by --superopt
+    for name, src in (
+        ("quad_uart_hetero", QUAD_UART_HETERO_BPROTO),
+        ("mixed_4port_ind", MIXED_4PORT_IND_BPROTO),
+    ):
+        with pytest.raises(TimingError):
+            compile_protocol(src, strict_rate_tol_pct=2.0)
+
+        opt = compile_protocol(src, strict_rate_tol_pct=2.0, superopt=True)
+        so = opt.metadata["superopt"]
+        assert so["rescued_from_infeasible"] is True, name
+        assert len(opt.threads) == 4
+        assert 4 <= len(opt.wheel) <= 8
+        assert so["selected_metrics"]["max_rate_err_pct"] <= 2.0 + 1e-6
+        assert so["selected_metrics"]["min_adversarial_drift_pct"] >= 4.0
+        assert so["verification_gates"]["z3_formal_ok"] is True
+        assert so["verification_gates"]["rtc_admitted"] is True
+        assert so["verification_gates"]["functional_equiv_ok"] is True
+
+    # Marginal under baseline (6-slot asymmetric wheel, 6-clk poll, +/-4.17% drift) ->
+    # --superopt upgrades to compact symmetric [0,1,2,3] (4-clk poll, +/-5.47% drift!)
+    q1m_opt = compile_protocol(QUAD_UART_1MBPS_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    so_1m = q1m_opt.metadata["superopt"]
+    assert so_1m["improved"] is True
+    assert q1m_opt.wheel == [0, 1, 2, 3]
+    assert so_1m["selected_metrics"]["max_polling_jitter_clks"] < so_1m["baseline_metrics"]["max_polling_jitter_clks"]
+    assert so_1m["selected_metrics"]["min_adversarial_drift_pct"] > so_1m["baseline_metrics"]["min_adversarial_drift_pct"] + 1.0
+    assert so_1m["verification_gates"]["z3_formal_ok"] is True
+    assert so_1m["verification_gates"]["rtc_admitted"] is True
+
+
+# =============================================================================
+# 3. Live Frozen-RTL Closed-Loop Verification (`iverilog` + `vvp`)
+# =============================================================================
+def test_live_rtl_uart_115200_adversarial_drift_head_to_head() -> None:
+    """Head-to-head Baseline vs `--superopt` on LIVE frozen `braavos_v02_top.v` across -5.5%..+5.5% drift."""
+    base = compile_file(str(_EX_DIR / "uart_fd.bproto"))
+    opt = compile_file(str(_EX_DIR / "uart_fd.bproto"), superopt=True)
+
+    payload = [0x55, 0xAA, 0xA5, 0x3C]
+    # Sweep adversarial clock drift including high positive & negative stress points
+    drifts = (-5.5, -5.0, -4.5, 0.0, 4.5, 5.0, 5.5)
+    base_passes = 0
+    opt_passes = 0
+
+    for d_pct in drifts:
+        # Worst-case phase offset: inject start edge right after a polling tick (start_cyc=121)
+        events, run_clks = build_uart_rx_wire_events(
+            {1: {"bytes": payload, "baud": 115200, "drift_pct": d_pct, "jitter_clks": 0, "start_cyc": 121}}
+        )
+        read_addrs = [D.thr_csr(1, D.T_RXDATA)] * len(payload)
+
+        res_b = run_compiled_on_live_rtl(base, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+        got_b = [v & 0xFF for _, v in res_b["reads"]]
+        if got_b == payload and res_b["cont_viol"] == 0:
+            base_passes += 1
+
+        res_o = run_compiled_on_live_rtl(opt, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+        got_o = [v & 0xFF for _, v in res_o["reads"]]
+        assert res_o["cont_viol"] == 0
+        if got_o == payload:
+            opt_passes += 1
+
+    # `--superopt` MUST achieve 7/7 (100%) live RTL pass across -5.5%..+5.5% back-to-back streaming
+    # and strictly beat baseline (which loses back-to-back lock at +4.5%..+5.5%!)
+    assert opt_passes == len(drifts), f"superopt got {opt_passes}/{len(drifts)}"
+    assert opt_passes > base_passes, f"expected superopt ({opt_passes}) > baseline ({base_passes})"
+
+
+def test_live_rtl_uart_460800_and_921600_rescued() -> None:
+    """Rescued UART 460.8k & 921.6k pass 100% LIVE on frozen RTL under +/-3.5% drift + edge jitter."""
+    payload = [0x55, 0xAA, 0xA5, 0x3C]
+    for br, jit in ((460800, 4), (921600, 2)):
+        opt = compile_file(
+            str(_EX_DIR / "uart_fd.bproto"),
+            bitrate_override=br,
+            strict_rate_tol_pct=2.0,
+            superopt=True,
+        )
+        for drift_pct in (-3.5, 0.0, +3.5):
+            events, run_clks = build_uart_rx_wire_events(
+                {1: {"bytes": payload, "baud": br, "drift_pct": drift_pct, "jitter_clks": jit, "start_cyc": 130}}
+            )
+            read_addrs = [D.thr_csr(1, D.T_RXDATA)] * len(payload)
+            res = run_compiled_on_live_rtl(opt, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+            got = [v & 0xFF for _, v in res["reads"]]
+            assert res["cont_viol"] == 0
+            assert got == payload, f"UART {br} @ {drift_pct:+.1f}% drift: got {[hex(x) for x in got]}"
+
+
+def test_live_rtl_spi_3mhz_balanced_duty() -> None:
+    """Rescued SPI Mode 0 @ 3.0 Mbps runs LIVE on frozen RTL with exact 20-clk period & balanced 8/12 SCLK."""
+    opt = compile_protocol(
+        SPI_3MHZ_BPROTO,
+        wheel_override=[0, 1, 2, 3],
+        strict_rate_tol_pct=2.0,
+        superopt=True,
+    )
+    tx_bytes = [0xDE, 0xAD, 0xBE]
+    # Drive constant 0xA5 pattern on MISO (uio[2])? Simpler: drive MISO=1 for verify + decode MOSI!
+    res = run_compiled_on_live_rtl(
+        opt,
+        run_clks=1500,
+        tx_prefill={0: tx_bytes},
+        wire_events=[(0, 1 << 2, 1 << 2, 0)],
+        read_addrs=[D.thr_csr(0, D.T_RXDATA)] * len(tx_bytes),
+        trace_mask=0x0F,
+    )
+    assert res["cont_viol"] == 0
+    dec = decode_spi_mode0_from_trace(res["trace"], mosi_pin=0, sclk_pin=1, n_bytes=len(tx_bytes))
+    assert dec["bytes"] == tx_bytes
+    # Intra-byte SCLK period must be EXACTLY 20 clocks (3.000 MHz) with balanced 8/12 clk duty!
+    intra_periods = [p for p in dec["periods"] if p <= 24]
+    assert intra_periods and all(p == 20 for p in intra_periods), f"unexpected SPI periods: {dec['periods']}"
+    assert min(dec["low_widths"]) >= 8 and min(dec["high_widths"]) >= 8, f"unbalanced SCLK: {dec}"
+    assert [v & 0xFF for _, v in res["reads"]] == [0xFF] * len(tx_bytes)
+
+
+def test_live_rtl_4port_heterogeneous_uart_concurrent() -> None:
+    """4 simultaneous UART RX ports (115.2k, 230.4k, 460.8k, 921.6k) pass LIVE on frozen RTL under drift+jitter."""
+    opt = compile_protocol(QUAD_UART_HETERO_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    p0 = [0x12, 0x34, 0x56]
+    p1 = [0x55, 0xAA, 0x0F]
+    p2 = [0xA5, 0x3C, 0xC3]
+    p3 = [0xDE, 0xAD, 0x42]
+    events, run_clks = build_uart_rx_wire_events(
+        {
+            0: {"bytes": p0, "baud": 115200, "drift_pct": +3.0, "jitter_clks": 12, "start_cyc": 120},
+            1: {"bytes": p1, "baud": 230400, "drift_pct": -3.0, "jitter_clks": 6,  "start_cyc": 135},
+            2: {"bytes": p2, "baud": 460800, "drift_pct": +3.0, "jitter_clks": 3,  "start_cyc": 150},
+            3: {"bytes": p3, "baud": 921600, "drift_pct": -3.0, "jitter_clks": 1,  "start_cyc": 165},
+        }
+    )
+    read_addrs = (
+        [D.thr_csr(0, D.T_RXDATA)] * 3
+        + [D.thr_csr(1, D.T_RXDATA)] * 3
+        + [D.thr_csr(2, D.T_RXDATA)] * 3
+        + [D.thr_csr(3, D.T_RXDATA)] * 3
+    )
+    res = run_compiled_on_live_rtl(opt, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+    vals = [v & 0xFF for _, v in res["reads"]]
+    assert res["cont_viol"] == 0
+    assert vals[0:3] == p0
+    assert vals[3:6] == p1
+    assert vals[6:9] == p2
+    assert vals[9:12] == p3
+
+
+def test_live_rtl_4port_mixed_industrial_concurrent() -> None:
+    """4 simultaneous heterogeneous protocols (UART 460.8k + SPI 3M + I2C OD 400k + NRZ 1.5M) LIVE on frozen RTL."""
+    opt = compile_protocol(MIXED_4PORT_IND_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    uart_bytes = [0xA5, 0x3C, 0x55]
+    spi_bytes = [0xCA, 0xFE]
+    i2c_bytes = [0xA0, 0x5A]
+    nrz_byte = [0x96]
+
+    events, uart_end = build_uart_rx_wire_events(
+        {0: {"bytes": uart_bytes, "baud": 460800, "drift_pct": +3.0, "jitter_clks": 3, "start_cyc": 120}}
+    )
+    # Also drive MISO (uio[3]) HIGH continuously without contention
+    merged_events = [(c, oe | (1 << 3), val | (1 << 3), low) for c, oe, val, low in events]
+    run_clks = max(uart_end, 5000)
+
+    read_addrs = [D.thr_csr(0, D.T_RXDATA)] * 3 + [D.thr_csr(1, D.T_RXDATA)] * 2
+    res = run_compiled_on_live_rtl(
+        opt,
+        run_clks=run_clks,
+        tx_prefill={1: spi_bytes, 2: i2c_bytes, 3: nrz_byte},
+        wire_events=merged_events,
+        read_addrs=read_addrs,
+        od_mask=(1 << 4) | (1 << 5),  # Strict hardware OD check on SDA (uio[4]) and SCL (uio[5])!
+        trace_mask=0x7E,              # Trace uio[1..6] (SPI + I2C + NRZ)
+    )
+    assert res["od_viol"] == 0, f"open-drain violation detected on live RTL: {res['od_viol']}"
+    assert res["cont_viol"] == 0, f"bus contention detected on live RTL: {res['cont_viol']}"
+
+    # 1. Thread 0: UART RX 460.8k under +3% drift + jitter
+    vals = [v & 0xFF for _, v in res["reads"]]
+    assert vals[0:3] == uart_bytes
+
+    # 2. Thread 1: SPI Mode 0 @ 3.0 Mbps with exact 20-clk period and 10/10 (50/50!) SCLK duty!
+    spi_dec = decode_spi_mode0_from_trace(res["trace"], mosi_pin=1, sclk_pin=2, n_bytes=2)
+    assert spi_dec["bytes"] == spi_bytes
+    intra_p = [p for p in spi_dec["periods"] if p <= 24]
+    assert intra_p and all(p == 20 for p in intra_p)
+    assert all(w == 10 for w in spi_dec["high_widths"][:7])
+    assert vals[3:5] == [0xFF, 0xFF]
+
+    # 3. Thread 2: I2C OD @ 400.0 kHz (exact 150-clk SCL period, START, data bytes, STOP, 0 OD viols!)
+    i2c_dec = decode_i2c_od_from_trace(res["trace"], sda_pin=4, scl_pin=5)
+    assert i2c_dec["starts"] >= 1 and i2c_dec["stops"] >= 1
+    assert i2c_dec["bytes"] == i2c_bytes
+    assert i2c_dec["scl_periods"] and all(p == 150 for p in i2c_dec["scl_periods"]), f"I2C SCL periods: {i2c_dec['scl_periods']}"
+
+
+def test_live_rtl_4port_1mbps_uart_concurrent() -> None:
+    """4 simultaneous 1.0 Mbps UART RX ports pass LIVE on frozen RTL under +/-4.0% drift."""
+    opt = compile_protocol(QUAD_UART_1MBPS_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    payloads = [[0x55, 0xAA, 0x11], [0xA5, 0x3C, 0x22], [0x0F, 0xF0, 0x33], [0xDE, 0xAD, 0x44]]
+    drifts = (-4.0, +4.0, -3.5, +3.5)
+    events, run_clks = build_uart_rx_wire_events(
+        {
+            tid: {"bytes": payloads[tid], "baud": 1_000_000, "drift_pct": drifts[tid], "jitter_clks": 1, "start_cyc": 110 + 7 * tid}
+            for tid in range(4)
+        }
+    )
+    read_addrs = [D.thr_csr(tid, D.T_RXDATA) for tid in range(4) for _ in range(3)]
+    res = run_compiled_on_live_rtl(opt, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+    vals = [v & 0xFF for _, v in res["reads"]]
+    assert res["cont_viol"] == 0
+    for tid in range(4):
+        assert vals[tid * 3 : (tid + 1) * 3] == payloads[tid]
+
+
+# =============================================================================
+# Full Benchmark Generator -> `v02/verif/results/superopt_v038.json`
+# =============================================================================
+def run_full_benchmark_suite(write_json: bool = True) -> Dict[str, Any]:
+    """Run complete Before vs After + Live Frozen-RTL benchmark suite and emit JSON report."""
+    t_start = time.perf_counter()
+    results: Dict[str, Any] = {
+        "suite": "braavos_v038_bounded_adversarial_vliw_superopt",
+        "clock_hz": 60_000_000.0,
+        "rtl_target": "tt_um_lucasew0_braavos_v02 (frozen v0.3.3 RTL + IHP 512x16 SRAM behavioral models)",
+        "zero_rtl_changes": True,
+        "single_port_benchmarks": [],
+        "multi_port_4thread_benchmarks": [],
+        "live_rtl_head_to_head_uart_115200": {},
+        "live_rtl_verification_summary": [],
+        "example_regression_audit": [],
+    }
+
+    # 1. All 10 repository examples audit (fail-closed + uart_fd improvement)
+    for path in sorted(glob.glob(str(_EX_DIR / "*.bproto"))):
+        fname = os.path.basename(path)
+        cs = compile_file(path, superopt=True)
+        so = cs.metadata["superopt"]
+        results["example_regression_audit"].append(
+            {
+                "file": fname,
+                "improved": so["improved"],
+                "baseline_wheel": so["baseline_metrics"]["wheel"],
+                "superopt_wheel": so["selected_metrics"]["wheel"],
+                "baseline_drift_pct": so["baseline_metrics"]["min_adversarial_drift_pct"],
+                "superopt_drift_pct": so["selected_metrics"]["min_adversarial_drift_pct"],
+                "baseline_poll_clks": so["baseline_metrics"]["max_polling_jitter_clks"],
+                "superopt_poll_clks": so["selected_metrics"]["max_polling_jitter_clks"],
+                "baseline_insns": so["baseline_metrics"]["total_vliw_insns"],
+                "superopt_insns": so["selected_metrics"]["total_vliw_insns"],
+                "z3_formal_ok": so["verification_gates"]["z3_formal_ok"],
+                "rtc_admitted": so["verification_gates"]["rtc_admitted"],
+                "elapsed_ms": so["elapsed_ms"],
+            }
+        )
+
+    # 2. Single-port challenging rates (UART 115.2k..1.5M, SPI 3.0M on [0,1,2,3], I2C OD 400k)
+    uart_path = str(_EX_DIR / "uart_fd.bproto")
+    for br in (115200, 230400, 460800, 921600, 1000000, 1500000):
+        base_ok = True
+        try:
+            compile_file(uart_path, bitrate_override=br, strict_rate_tol_pct=2.0)
+        except TimingError:
+            base_ok = False
+        cs = compile_file(uart_path, bitrate_override=br, strict_rate_tol_pct=2.0, superopt=True)
+        so = cs.metadata["superopt"]
+        bm = so["baseline_metrics"]
+        sm = so["selected_metrics"]
+        results["single_port_benchmarks"].append(
+            {
+                "benchmark": f"uart_fd_{br}bps",
+                "baseline_admissible": base_ok,
+                "superopt_admissible": True,
+                "rescued": so["rescued_from_infeasible"],
+                "baseline_wheel": bm["wheel"] if bm else None,
+                "superopt_wheel": sm["wheel"],
+                "baseline_rx_poll_clks": bm["per_thread"]["1"]["polling_jitter_clks"] if bm else None,
+                "superopt_rx_poll_clks": sm["per_thread"]["1"]["polling_jitter_clks"],
+                "baseline_rx_drift_pct": bm["per_thread"]["1"]["minimax_drift_pct"] if bm else 0.0,
+                "superopt_rx_drift_pct": sm["per_thread"]["1"]["minimax_drift_pct"],
+                "baseline_rx_eye_pct_ui": bm["per_thread"]["1"]["edge_jitter_margin_pct_ui"] if bm else 0.0,
+                "superopt_rx_eye_pct_ui": sm["per_thread"]["1"]["edge_jitter_margin_pct_ui"],
+                "baseline_mc_survival_pct": bm["min_compound_survival_pct"] if bm else 0.0,
+                "superopt_mc_survival_pct": sm["min_compound_survival_pct"],
+                "max_rate_err_pct": sm["max_rate_err_pct"],
+                "z3_formal_ok": so["verification_gates"]["z3_formal_ok"],
+                "rtc_admitted": so["verification_gates"]["rtc_admitted"],
+                "elapsed_ms": so["elapsed_ms"],
+            }
+        )
+
+    for bname, bsrc, wov in (
+        ("spi_mode0_3mhz_w4", SPI_3MHZ_BPROTO, [0, 1, 2, 3]),
+        ("i2c_od_400khz", I2C_400KHZ_BPROTO, None),
+    ):
+        base_ok = True
+        try:
+            compile_protocol(bsrc, wheel_override=wov, strict_rate_tol_pct=2.0)
+        except TimingError:
+            base_ok = False
+        cs = compile_protocol(bsrc, wheel_override=wov, strict_rate_tol_pct=2.0, superopt=True)
+        so = cs.metadata["superopt"]
+        sm = so["selected_metrics"]
+        results["single_port_benchmarks"].append(
+            {
+                "benchmark": bname,
+                "baseline_admissible": base_ok,
+                "superopt_admissible": True,
+                "rescued": so["rescued_from_infeasible"],
+                "superopt_wheel": sm["wheel"],
+                "max_rate_err_pct": sm["max_rate_err_pct"],
+                "min_duty_balance": sm["min_duty_balance"],
+                "superopt_drift_pct": sm["min_adversarial_drift_pct"],
+                "superopt_mc_survival_pct": sm["min_compound_survival_pct"],
+                "z3_formal_ok": so["verification_gates"]["z3_formal_ok"],
+                "rtc_admitted": so["verification_gates"]["rtc_admitted"],
+                "elapsed_ms": so["elapsed_ms"],
+            }
+        )
+
+    # 3. 4-Port Concurrent Benchmarks
+    for bname, bsrc in (
+        ("quad_uart_hetero_115k_230k_460k_921k", QUAD_UART_HETERO_BPROTO),
+        ("quad_uart_1mbps_4port", QUAD_UART_1MBPS_BPROTO),
+        ("mixed_4port_uart460k_spi3m_i2c400k_nrz1m5", MIXED_4PORT_IND_BPROTO),
+    ):
+        base_ok = True
+        base_err = None
+        try:
+            compile_protocol(bsrc, strict_rate_tol_pct=2.0)
+        except TimingError as exc:
+            base_ok = False
+            base_err = str(exc).splitlines()[0]
+        cs = compile_protocol(bsrc, strict_rate_tol_pct=2.0, superopt=True)
+        so = cs.metadata["superopt"]
+        sm = so["selected_metrics"]
+        results["multi_port_4thread_benchmarks"].append(
+            {
+                "benchmark": bname,
+                "threads": 4,
+                "baseline_admissible": base_ok,
+                "baseline_error": base_err,
+                "superopt_admissible": True,
+                "rescued": so["rescued_from_infeasible"],
+                "superopt_wheel": sm["wheel"],
+                "total_vliw_insns": sm["total_vliw_insns"],
+                "max_rate_err_pct": sm["max_rate_err_pct"],
+                "min_adversarial_drift_pct": sm["min_adversarial_drift_pct"],
+                "min_edge_jitter_pct_ui": sm["min_edge_jitter_pct_ui"],
+                "min_duty_balance": sm["min_duty_balance"],
+                "max_polling_jitter_clks": sm["max_polling_jitter_clks"],
+                "min_compound_survival_pct": sm["min_compound_survival_pct"],
+                "per_thread": sm["per_thread"],
+                "z3_formal_ok": so["verification_gates"]["z3_formal_ok"],
+                "rtc_admitted": so["verification_gates"]["rtc_admitted"],
+                "elapsed_ms": so["elapsed_ms"],
+            }
+        )
+
+    # 4. Live Frozen-RTL Head-to-Head UART 115200 Adversarial Clock-Drift Sweep (-6.0%..+6.0%)
+    base_u = compile_file(uart_path)
+    opt_u = compile_file(uart_path, superopt=True)
+    payload = [0x55, 0xAA, 0xA5, 0x3C]
+    sweep_drifts = [-6.0, -5.5, -5.0, -4.5, -4.0, 0.0, +4.0, +4.5, +5.0, +5.5, +6.0]
+    sweep_rows = []
+    b_pass_cnt = 0
+    o_pass_cnt = 0
+    for dp in sweep_drifts:
+        ev, rclks = build_uart_rx_wire_events(
+            {1: {"bytes": payload, "baud": 115200, "drift_pct": dp, "jitter_clks": 0, "start_cyc": 121}}
+        )
+        raddrs = [D.thr_csr(1, D.T_RXDATA)] * len(payload)
+        rb = run_compiled_on_live_rtl(base_u, run_clks=rclks, wire_events=ev, read_addrs=raddrs)
+        ro = run_compiled_on_live_rtl(opt_u, run_clks=rclks, wire_events=ev, read_addrs=raddrs)
+        b_ok = [v & 0xFF for _, v in rb["reads"]] == payload
+        o_ok = [v & 0xFF for _, v in ro["reads"]] == payload
+        b_pass_cnt += int(b_ok)
+        o_pass_cnt += int(o_ok)
+        sweep_rows.append({"drift_pct": dp, "baseline_rtl_pass": b_ok, "superopt_rtl_pass": o_ok})
+
+    results["live_rtl_head_to_head_uart_115200"] = {
+        "payload_hex": [f"0x{b:02X}" for b in payload],
+        "mode": "4-byte continuous zero-gap back-to-back streaming on frozen tt_um_lucasew0_braavos_v02",
+        "baseline_pass_count": b_pass_cnt,
+        "superopt_pass_count": o_pass_cnt,
+        "total_points": len(sweep_drifts),
+        "baseline_survival_pct": round(100.0 * b_pass_cnt / len(sweep_drifts), 2),
+        "superopt_survival_pct": round(100.0 * o_pass_cnt / len(sweep_drifts), 2),
+        "gain_pp": round(100.0 * (o_pass_cnt - b_pass_cnt) / len(sweep_drifts), 2),
+        "sweep": sweep_rows,
+    }
+
+    # 5. Live Frozen-RTL Pass Proofs for Rescued & 4-Port Concurrent Benchmarks
+    live_proofs = []
+
+    # 5a. Rescued UART 460.8k & 921.6k
+    for br, jit in ((460800, 4), (921600, 2)):
+        opt = compile_file(uart_path, bitrate_override=br, strict_rate_tol_pct=2.0, superopt=True)
+        ok_all = True
+        for dp in (-3.5, 0.0, +3.5):
+            ev, rclks = build_uart_rx_wire_events(
+                {1: {"bytes": payload, "baud": br, "drift_pct": dp, "jitter_clks": jit, "start_cyc": 130}}
+            )
+            r = run_compiled_on_live_rtl(opt, run_clks=rclks, wire_events=ev, read_addrs=[D.thr_csr(1, D.T_RXDATA)] * 4)
+            ok_all = ok_all and ([v & 0xFF for _, v in r["reads"]] == payload) and (r["cont_viol"] == 0)
+        live_proofs.append({"name": f"uart_fd_{br}bps_drift_3p5pct_jitter", "rtl_pass": ok_all, "wheel": opt.wheel})
+
+    # 5b. Rescued SPI 3.0M
+    spi_opt = compile_protocol(SPI_3MHZ_BPROTO, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0, superopt=True)
+    r_spi = run_compiled_on_live_rtl(
+        spi_opt, run_clks=1500, tx_prefill={0: [0xDE, 0xAD, 0xBE]}, wire_events=[(0, 4, 4, 0)], trace_mask=0x0F
+    )
+    dec_spi = decode_spi_mode0_from_trace(r_spi["trace"], mosi_pin=0, sclk_pin=1, n_bytes=3)
+    live_proofs.append(
+        {
+            "name": "spi_mode0_3mhz_w4_balanced_duty",
+            "rtl_pass": dec_spi["bytes"] == [0xDE, 0xAD, 0xBE] and min(dec_spi["low_widths"]) >= 8,
+            "wheel": spi_opt.wheel,
+            "sclk_period_clks": dec_spi["min_period"],
+            "sclk_low_clks": min(dec_spi["low_widths"]),
+            "sclk_high_clks": min(dec_spi["high_widths"]),
+        }
+    )
+
+    # 5c. 4-Port Heterogeneous UART RX live RTL
+    q_opt = compile_protocol(QUAD_UART_HETERO_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    qp = [[0x12, 0x34, 0x56], [0x55, 0xAA, 0x0F], [0xA5, 0x3C, 0xC3], [0xDE, 0xAD, 0x42]]
+    q_ev, q_clks = build_uart_rx_wire_events(
+        {
+            0: {"bytes": qp[0], "baud": 115200, "drift_pct": +3.0, "jitter_clks": 12, "start_cyc": 120},
+            1: {"bytes": qp[1], "baud": 230400, "drift_pct": -3.0, "jitter_clks": 6,  "start_cyc": 135},
+            2: {"bytes": qp[2], "baud": 460800, "drift_pct": +3.0, "jitter_clks": 3,  "start_cyc": 150},
+            3: {"bytes": qp[3], "baud": 921600, "drift_pct": -3.0, "jitter_clks": 1,  "start_cyc": 165},
+        }
+    )
+    q_r = run_compiled_on_live_rtl(
+        q_opt, run_clks=q_clks, wire_events=q_ev, read_addrs=[D.thr_csr(t, D.T_RXDATA) for t in range(4) for _ in range(3)]
+    )
+    q_vals = [v & 0xFF for _, v in q_r["reads"]]
+    live_proofs.append(
+        {
+            "name": "4port_hetero_uart_115k_230k_460k_921k_drift_3pct",
+            "rtl_pass": all(q_vals[t * 3 : (t + 1) * 3] == qp[t] for t in range(4)) and q_r["cont_viol"] == 0,
+            "wheel": q_opt.wheel,
+        }
+    )
+
+    # 5d. 4-Port Mixed Industrial Bundle live RTL
+    m_opt = compile_protocol(MIXED_4PORT_IND_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    m_ev, m_clks = build_uart_rx_wire_events(
+        {0: {"bytes": [0xA5, 0x3C, 0x55], "baud": 460800, "drift_pct": +3.0, "jitter_clks": 3, "start_cyc": 120}}
+    )
+    m_ev = [(c, oe | 8, val | 8, low) for c, oe, val, low in m_ev]
+    m_r = run_compiled_on_live_rtl(
+        m_opt,
+        run_clks=max(m_clks, 5000),
+        tx_prefill={1: [0xCA, 0xFE], 2: [0xA0, 0x5A], 3: [0x96]},
+        wire_events=m_ev,
+        read_addrs=[D.thr_csr(0, D.T_RXDATA)] * 3 + [D.thr_csr(1, D.T_RXDATA)] * 2,
+        od_mask=(1 << 4) | (1 << 5),
+        trace_mask=0x7E,
+    )
+    m_vals = [v & 0xFF for _, v in m_r["reads"]]
+    m_spi = decode_spi_mode0_from_trace(m_r["trace"], mosi_pin=1, sclk_pin=2, n_bytes=2)
+    m_i2c = decode_i2c_od_from_trace(m_r["trace"], sda_pin=4, scl_pin=5)
+    live_proofs.append(
+        {
+            "name": "4port_mixed_uart460k_spi3m_i2c400k_nrz1m5",
+            "rtl_pass": (
+                m_r["od_viol"] == 0
+                and m_r["cont_viol"] == 0
+                and m_vals[0:3] == [0xA5, 0x3C, 0x55]
+                and m_spi["bytes"] == [0xCA, 0xFE]
+                and m_i2c["bytes"] == [0xA0, 0x5A]
+            ),
+            "wheel": m_opt.wheel,
+            "od_violations": m_r["od_viol"],
+            "spi_sclk_clks": m_spi["min_period"],
+            "i2c_scl_clks": m_i2c["scl_periods"][0] if m_i2c["scl_periods"] else 0,
+        }
+    )
+
+    # 5e. 4-Port 1 Mbps UART live RTL
+    u1m_opt = compile_protocol(QUAD_UART_1MBPS_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    u1m_p = [[0x55, 0xAA, 0x11], [0xA5, 0x3C, 0x22], [0x0F, 0xF0, 0x33], [0xDE, 0xAD, 0x44]]
+    u1m_ev, u1m_clks = build_uart_rx_wire_events(
+        {t: {"bytes": u1m_p[t], "baud": 1_000_000, "drift_pct": (-4.0 if t % 2 == 0 else +4.0), "jitter_clks": 1, "start_cyc": 110 + 7 * t} for t in range(4)}
+    )
+    u1m_r = run_compiled_on_live_rtl(
+        u1m_opt, run_clks=u1m_clks, wire_events=u1m_ev, read_addrs=[D.thr_csr(t, D.T_RXDATA) for t in range(4) for _ in range(3)]
+    )
+    u1m_vals = [v & 0xFF for _, v in u1m_r["reads"]]
+    live_proofs.append(
+        {
+            "name": "4port_uart_1mbps_drift_4pct",
+            "rtl_pass": all(u1m_vals[t * 3 : (t + 1) * 3] == u1m_p[t] for t in range(4)) and u1m_r["cont_viol"] == 0,
+            "wheel": u1m_opt.wheel,
+        }
+    )
+
+    results["live_rtl_verification_summary"] = live_proofs
+    results["summary"] = {
+        "single_port_baseline_admissible": sum(1 for x in results["single_port_benchmarks"] if x["baseline_admissible"]),
+        "single_port_superopt_admissible": sum(1 for x in results["single_port_benchmarks"] if x["superopt_admissible"]),
+        "single_port_total": len(results["single_port_benchmarks"]),
+        "multi_port_4thr_baseline_admissible": sum(1 for x in results["multi_port_4thread_benchmarks"] if x["baseline_admissible"]),
+        "multi_port_4thr_superopt_admissible": sum(1 for x in results["multi_port_4thread_benchmarks"] if x["superopt_admissible"]),
+        "multi_port_4thr_total": len(results["multi_port_4thread_benchmarks"]),
+        "live_rtl_proofs_passed": sum(1 for x in live_proofs if x["rtl_pass"]),
+        "live_rtl_proofs_total": len(live_proofs),
+        "uart_115200_live_rtl_baseline_survival_pct": results["live_rtl_head_to_head_uart_115200"]["baseline_survival_pct"],
+        "uart_115200_live_rtl_superopt_survival_pct": results["live_rtl_head_to_head_uart_115200"]["superopt_survival_pct"],
+        "uart_115200_live_rtl_gain_pp": results["live_rtl_head_to_head_uart_115200"]["gain_pp"],
+        "total_benchmark_elapsed_s": round(time.perf_counter() - t_start, 2),
+    }
+
+    if write_json:
+        _RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
+        _RESULTS_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+
+    return results
+
+
+if __name__ == "__main__":
+    report = run_full_benchmark_suite(write_json=True)
+    print(json.dumps(report["summary"], indent=2))
