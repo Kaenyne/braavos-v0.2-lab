@@ -1930,7 +1930,7 @@ def test_v2_peephole_preserves_disjoint_tx_slot_ops():
     assert any("tx=C1" in ln for ln in dis), f"TX_C1 clobbered by cross-bundle merge: {dis}"
 
 
-def test_regression_codex_0013_hard_gap_witness():
+def test_regression_hard_gap_witness_0013():
     """Constrained 3-thread wheel witness (t0 max_gap=2, t1 min_share=1/3, t2 max_gap=7) compiles cleanly."""
     from v02.compiler import synthesize_tdm_wheel, wheel_gap_stats
 
@@ -2459,6 +2459,279 @@ def test_regression_w13c_04_05_06_nonuniform_divpad_and_dmin_flush():
         else:
             delay_slots += 1
     assert delay_slots == 13, f"Expected exact 13 slots on d_min=2, got {delay_slots}: {dis[wait_idx:rpt_idx+1]}"
+
+
+# =============================================================================
+# 12. v0.3.4 Timing Verifier Regressions (BUG-TV-01, BUG-TV-02, BUG-TV-03)
+# =============================================================================
+def test_regression_bug_tv_01_rpt_1inst_flush_turbo():
+    """BUG-TV-01: timing_verifier models RTL ex_rpt_1inst_flush (+2 clks) on d_min==1, div==0, body_len==1 FLOW_RPT."""
+    # 1. Region 0 (at_rate 60 MHz = 1.0 clk) merged with FLOW_RPT(body_len=1, count=5) takes 3 clks on RTL -> MUST reject!
+    src_reject = """
+    protocol BUG_TV01_REJECT {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            at_rate 60 MHz { toggle tx; }
+            at_rate 10 MHz {
+                repeat 5 { toggle tx; }
+            }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(TimingError, match="requires 3 cycles"):
+        compile_protocol(src_reject)
+
+    # 2. Single region containing FLOW_RPT(body_len=1, count=5) + body needs 3 + 5*1 = 8 clks on d_min==1, div==0
+    src_in_region = """
+    protocol BUG_TV01_IN_REGION {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, step_rate=60 MHz] {
+            at_rate 10 MHz {
+                drive tx=1;
+                repeat 5 { toggle tx; }
+            }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(TimingError, match="requires 8 cycles"):
+        compile_protocol(src_in_region)
+
+    comp_8 = compile_protocol(src_in_region.replace("10 MHz", "7.5 MHz"))
+    assert comp_8.wheel == [0, 0, 0, 0] and comp_8.threads[0].div == 0
+    assert comp_8.timing_reports[0].achieved_cycles == 8
+
+    # 3. 15 MHz (4 clks) absorbs dly=1 into FLOW_RPT without double-flush or post-RPT NOP
+    src_pad = """
+    protocol BUG_TV01_PAD {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, step_rate=60 MHz] {
+            at_rate 15 MHz { toggle tx; }
+            at_rate 10 MHz { repeat 5 { toggle tx; } }
+            halt;
+        }
+    }
+    """
+    comp_pad = compile_protocol(src_pad)
+    assert comp_pad.threads[0].div == 0
+    assert comp_pad.timing_reports[0].achieved_cycles == 4
+    assert comp_pad.timing_reports[1].achieved_cycles == 6
+    # Word 0 must keep FLOW_RPT adjacent to Word 1 (no NOP inserted between FLOW_RPT and its 1-inst body)
+    assert "rpt 1, 5" in comp_pad.threads[0].disassembly[0]
+    assert "dly=1" in comp_pad.threads[0].disassembly[0]
+    assert "tx=TOG" in comp_pad.threads[0].disassembly[1]
+
+    # 4. body_len=2 on d_min==1, div==0 does NOT trigger ex_rpt_1inst_flush -> 60 MHz (1 clk) passes!
+    src_len2 = """
+    protocol BUG_TV01_LEN2 {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, step_rate=60 MHz] {
+            at_rate 60 MHz { toggle tx; }
+            at_rate 30 MHz {
+                repeat 3 {
+                    drive tx=1;
+                    drive tx=0;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    comp_len2 = compile_protocol(src_len2)
+    assert comp_len2.timing_reports[0].achieved_cycles == 1
+
+
+def test_regression_bug_tv_02_nonuniform_wheel_min_path_cycles():
+    """BUG-TV-02: min_path_cycles uses wheel-phase-aware min flush & best_slots_cycles on non-uniform wheels."""
+    from v02.compiler.timing_verifier import best_slots_cycles
+
+    assert best_slots_cycles([3, 2], 1) == 2
+    assert best_slots_cycles([3, 2], 2) == 5
+    assert best_slots_cycles([3, 2], 3) == 7
+    assert best_slots_cycles([3, 4], 8) == 28
+
+    # Non-uniform wheel [0,1,2,0,3] (gaps=[3,2], d_min=2, d_max=3) with div=1 single-toggle loop:
+    # Executing the branch on the gap=3 slot incurs 0 flush -> 2 slots = 5 clks (old verifier reported min=6 > 5!)
+    src_div1 = """
+    protocol BUG_TV02_DIV1 {
+        clock 60 MHz;
+        pins {
+            p0: uio[0] push_pull init=0;
+            p1: uio[1] push_pull init=0;
+            p2: uio[2] push_pull init=0;
+            p3: uio[3] push_pull init=0;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, div=1] {
+            loop {
+                at_rate 7.5 MHz { toggle p0; }
+            }
+        }
+        thread t1 [mode=tx, bits=8, order=msb] { loop { toggle p1; } }
+        thread t2 [mode=tx, bits=8, order=msb] { loop { toggle p2; } }
+        thread t3 [mode=tx, bits=8, order=msb] { loop { toggle p3; } }
+    }
+    """
+    comp1 = compile_protocol(src_div1, wheel_override=[0, 1, 2, 0, 3])
+    rep1 = comp1.timing_reports[0]
+    assert comp1.threads[0].div == 1
+    assert rep1.min_path_cycles == 5
+    # Phase-exact bound on gaps=[3,2], div=1: phase 0 takes 2 slots (3+2=5 clks);
+    # phase 1 flushes once and takes 3 slots starting at gap=2 (2+3+2=7 clks; 8 is unreachable).
+    assert rep1.worst_case_cycles == 7
+    assert rep1.min_path_cycles <= 5 <= rep1.worst_case_cycles
+
+    # Same wheel [0,1,2,0,3] with div=0 two-step loop: min = 2 slots = 5 clks, worst = 3 slots = 8 clks
+    src_div0 = src_div1.replace("div=1", "div=0").replace("toggle p0;", "drive p0=1; drive p0=0;")
+    comp0 = compile_protocol(src_div0, wheel_override=[0, 1, 2, 0, 3])
+    rep0 = comp0.timing_reports[0]
+    assert comp0.threads[0].div == 0
+    assert rep0.min_path_cycles == 5
+    assert rep0.worst_case_cycles == 8
+
+
+def test_regression_bug_tv_03_oversample_nonuniform_exact_span():
+    """BUG-TV-03: oversample tick-grid check uses exact circular wheel span instead of floored wheel_d."""
+    src_exact = """
+    protocol BUG_TV03_EXACT {
+        clock 60 MHz;
+        pins {
+            p0: uio[0] input;
+            p1: uio[1] push_pull init=0;
+            p2: uio[2] push_pull init=0;
+            p3: uio[3] push_pull init=0;
+        }
+        thread t0 [mode=rx, bits=8, order=lsb, autopush, oversample=4] {
+            loop {
+                at_rate 2.142857 MHz {
+                    delay 3 ticks;
+                    shift_in p0;
+                }
+            }
+        }
+        thread t1 [mode=tx, bits=8, order=msb] { loop { toggle p1; } }
+        thread t2 [mode=tx, bits=8, order=msb] { loop { toggle p2; } }
+        thread t3 [mode=tx, bits=8, order=msb] { loop { toggle p3; } }
+    }
+    """
+    # wheel [0,1,2,0,3,1,2] has t0 gaps=[3,4] (avg=3.5 clks/slot); div=1, os=4 => 8 slots = exact 28 clks/bit (0.00% err)
+    comp = compile_protocol(src_exact, wheel_override=[0, 1, 2, 0, 3, 1, 2])
+    rep = comp.timing_reports[0]
+    assert rep.achieved_cycles == 28
+    assert rep.min_path_cycles == 28
+    assert rep.worst_case_cycles == 28
+    assert abs(rep.error_pct) < 0.01
+    assert rep.two_sided_ok is True
+
+    # Outward soundness check: 2.5 MHz (24 clks/bit) must be REJECTED (old floored wheel_d=3 falsely thought 24==24!)
+    with pytest.raises(TimingError):
+        compile_protocol(src_exact.replace("2.142857 MHz", "2.5 MHz"), wheel_override=[0, 1, 2, 0, 3, 1, 2])
+
+
+def test_regression_nonuniform_wheel_div_gt0_phase_exact_rx_step_bound():
+    """Non-uniform wheel div>0 RX step bound: gaps=[1,5] incurs 0 if_killed_by_ex flushes (270 clks -> reject),
+    while gaps=[4,2]/[2,4] phase-locks into exact [288, 292] clks/bit (within +/-2% of 289.72 clks)."""
+    from v02.compiler.frontend import parse_bproto
+    from v02.compiler.ir import lower_protocol
+    from v02.compiler.scheduler import schedule_thread, solve_tdm_wheel
+    from v02.compiler.timing_verifier import (
+        _compute_region_phase_bounds,
+        _wheel_max_flush_slots,
+        verify_and_finalize_thread,
+    )
+
+    assert _wheel_max_flush_slots([1, 5], div=8) == 0
+    assert _wheel_max_flush_slots([2, 4], div=8) == 1
+    assert _wheel_max_flush_slots([4, 2], div=8) == 1
+
+    src = """
+    protocol NONUNIF_RX_207K {
+        clock 60 MHz;
+        bitrate 207100 bps;
+        pins {
+            tx: uio[0] push_pull init=1;
+            rx: uio[1] input;
+        }
+        thread async_tx [mode=tx, bits=6, order=msb, autopull] {
+            wait_tx;
+            pull;
+            do {
+                drive tx=0;
+                repeat 6 {
+                    at_rate 207100 bps {
+                        shift_out tx;
+                    }
+                }
+                drive tx=1;
+            } while tsr_has;
+            halt;
+        }
+        thread async_rx [mode=rx, bits=6, order=msb, autopush, oversample=10] {
+            loop {
+                wait_low rx;
+                delay 13 ticks;
+                repeat 6 {
+                    at_rate 207100 bps {
+                        shift_in rx;
+                    }
+                }
+                wait_high rx;
+            }
+        }
+    }
+    """
+
+    # 1. All 5 cyclic-representative wheels where RX (tid=1) has gaps=[1,5]:
+    #    No slot exists at clock offset +2, so div>0 if_killed_by_ex NEVER fires.
+    #    Old verifier falsely added +1 flush/branch (reporting 294 clks while RTL ran at 270 clks).
+    for bad_wheel in (
+        [0, 1, 1, 0, 2, 2],
+        [0, 1, 1, 2, 2, 2],
+        [0, 2, 1, 1, 2, 2],
+        [0, 2, 2, 1, 1, 2],
+        [0, 2, 2, 2, 1, 1],
+    ):
+        with pytest.raises(TimingError):
+            compile_protocol(src, wheel_override=bad_wheel, strict_rate_tol_pct=2.0)
+
+    # 2. Direct verifier check: even if a caller forces div=8 on gaps=[1,5], phase-exact
+    #    evaluation computes exact [270, 270] clks (-6.81%) and rejects it cleanly.
+    from v02.compiler.ir import validate_pins
+    from v02.compiler.lut_synth import synthesize_frontend
+
+    ast = parse_bproto(src)
+    pins = validate_pins(ast, src)
+    tids = {td.name: i for i, td in enumerate(ast.threads)}
+    fe = synthesize_frontend(ast, pins, tids, src)
+    pir = lower_protocol(ast, fe, pins, tids, src)
+    wsol = solve_tdm_wheel(pir, wheel_override=[0, 1, 2, 0, 2, 1], strict_rate_tol_pct=2.0)
+    st_rx = schedule_thread(pir.threads[1], wsol, ast.clock_hz, ast.bitrate_hz)
+    assert st_rx.div == 8
+    r_start = next(i for i, it in enumerate(st_rx.items) if it.kind == "rate_start")
+    r_end = next(i for i, it in enumerate(st_rx.items) if it.kind == "rate_end")
+    sub_rx = st_rx.items[r_start + 1 : r_end]
+    assert _compute_region_phase_bounds(sub_rx, [1, 5], 8)[:3] == (270, 270, 270)
+    assert _compute_region_phase_bounds(sub_rx, [4, 2], 8)[:3] == (288, 288, 292)
+
+    st_rx.wheel = [0, 1, 1, 0, 2, 2]
+    st_rx.d_min = 1
+    st_rx.d_max = 5
+    st_rx.wheel_gaps = [1, 5]
+    with pytest.raises(TimingError, match="270 cycles"):
+        verify_and_finalize_thread(pir.threads[1], st_rx, pir, strict_rate_tol_pct=2.0)
+
+    # 3. Valid gaps=[4,2] wheel [0,1,2,0,2,1]: compiles cleanly and reports exact phase span [288, 292]
+    comp_ok = compile_protocol(src, wheel_override=[0, 1, 2, 0, 2, 1], strict_rate_tol_pct=2.0)
+    rx_rep = next(r for r in comp_ok.timing_reports if r.tid == 1)
+    assert rx_rep.min_path_cycles == 288
+    assert rx_rep.worst_case_cycles == 292
+    assert rx_rep.achieved_cycles == 292
+    assert rx_rep.two_sided_ok is True
+
 
 
 

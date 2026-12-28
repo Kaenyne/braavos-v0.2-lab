@@ -588,6 +588,38 @@ class ThreadFlowSpec:
     startup_delay_clks: int = 0             # Extra hold-off before service begins (e.g., crossbar kick delay)
     min_word_spacing_clks: Optional[float] = None
     max_service_words: Optional[int] = None  # One-shot service cap (e.g. non-wrapping DMA descriptor length)
+    hard_deadline_tx: bool = False          # True for non-blocking TX_PULL deadlines (no WAIT_TX stall tolerance)
+    initial_tx_prefill: Optional[int] = None  # Optional explicit TX prefill override (0..4); defaults to prefill_words
+    first_tx_demand_cycle: Optional[int] = None  # Cycle of first non-blocking TX_PULL relative to service launch t=0
+
+    def __post_init__(self) -> None:
+        if self.hard_deadline_tx and self.direction != "tx":
+            raise ValueError(
+                f"Flow '{self.name}': hard_deadline_tx=True is only valid for direction='tx' "
+                f"(got {self.direction!r})"
+            )
+        if self.first_tx_demand_cycle is not None and self.first_tx_demand_cycle < 0:
+            raise ValueError(
+                f"Flow '{self.name}': first_tx_demand_cycle must be >= 0, got {self.first_tx_demand_cycle}"
+            )
+        if self.initial_tx_prefill is not None:
+            if self.prefill_words != 0 and self.initial_tx_prefill != self.prefill_words:
+                raise ValueError(
+                    f"Flow '{self.name}': conflicting prefill_words={self.prefill_words} "
+                    f"and initial_tx_prefill={self.initial_tx_prefill}"
+                )
+            if not (0 <= self.initial_tx_prefill <= FIFO_DEPTH):
+                raise ValueError(
+                    f"Flow '{self.name}': initial_tx_prefill must be in [0, {FIFO_DEPTH}], "
+                    f"got {self.initial_tx_prefill}"
+                )
+
+    def effective_tx_prefill(self) -> int:
+        """Return the effective initial TX FIFO prefill count Q_0 in words."""
+        val = self.prefill_words if self.initial_tx_prefill is None else self.initial_tx_prefill
+        if not (0 <= val <= FIFO_DEPTH):
+            raise ValueError(f"Flow '{self.name}': TX prefill must be in [0, {FIFO_DEPTH}], got {val}")
+        return int(val)
 
     def effective_word_period_clks(self, clock_hz: float) -> float:
         if self.word_period_clks is not None:
@@ -629,6 +661,19 @@ class CrcClaim:
     name: str = ""
 
 
+VALID_DMA_ARB_MODES: Tuple[str, ...] = ("rtl_rr", "strict_priority")
+
+
+def _validate_dma_arb_mode(mode: Any) -> str:
+    """Validate DMA arbitration mode, rejecting unknown or mistyped values."""
+    if not isinstance(mode, str) or mode not in VALID_DMA_ARB_MODES:
+        valid_str = ", ".join(repr(m) for m in VALID_DMA_ARB_MODES)
+        raise ValueError(
+            f"Invalid dma_arb_mode {mode!r}; expected one of ({valid_str})"
+        )
+    return mode
+
+
 @dataclass(frozen=True)
 class Sram3WorkloadProfile:
     """Whole-chip BRAAVOS v0.3 workload & resource contention specification."""
@@ -643,6 +688,9 @@ class Sram3WorkloadProfile:
     la_sram4_burst_clks: int = 0            # Optional LA RLE write burst blocking SRAM #4
     la_sram4_period_clks: Optional[int] = None
     dma_arb_mode: str = "rtl_rr"            # "rtl_rr" (exact v0.3.3 RTL) or "strict_priority" (DMA0>DMA1)
+
+    def __post_init__(self) -> None:
+        _validate_dma_arb_mode(self.dma_arb_mode)
 
 
 # =============================================================================
@@ -671,9 +719,11 @@ class FlowAdmissionResult:
     stable: bool
     admitted: bool
     reason: str
+    hard_deadline_tx: bool = False
+    hard_deadline_ok: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        d: Dict[str, Any] = {
             "tid": self.tid,
             "name": self.name,
             "direction": self.direction,
@@ -692,6 +742,40 @@ class FlowAdmissionResult:
             "service_rate_mwps": round(self.service_rate_mwps, 6),
             "stable": self.stable,
             "admitted": self.admitted,
+            "reason": self.reason,
+        }
+        if self.hard_deadline_tx:
+            d["hard_deadline_tx"] = True
+            d["hard_deadline_ok"] = self.hard_deadline_ok
+        return d
+
+
+@dataclass(frozen=True)
+class HardDeadlineTxSupplyReport:
+    """Exact pre-edge visible-supply check result for hard-deadline non-blocking TX pulls."""
+
+    safe: bool
+    initial_prefill: int
+    total_demands: int
+    miss_count: int
+    first_miss_index: Optional[int]
+    first_miss_cycle: Optional[int]
+    first_miss_demanded: int
+    first_miss_visible_supply: int
+    min_slack_words: int
+    reason: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "safe": self.safe,
+            "initial_prefill": self.initial_prefill,
+            "total_demands": self.total_demands,
+            "miss_count": self.miss_count,
+            "first_miss_index": self.first_miss_index,
+            "first_miss_cycle": self.first_miss_cycle,
+            "first_miss_demanded": self.first_miss_demanded,
+            "first_miss_visible_supply": self.first_miss_visible_supply,
+            "min_slack_words": self.min_slack_words,
             "reason": self.reason,
         }
 
@@ -730,6 +814,9 @@ class Sram3BusSummary:
     beta_dma0_rate_mcps: float
     beta_dma1_rate_mcps: float
     dma_arb_mode: str
+
+    def __post_init__(self) -> None:
+        _validate_dma_arb_mode(self.dma_arb_mode)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -879,6 +966,120 @@ def verify_crc_mutex(claims: Sequence[CrcClaim]) -> CrcMutexReport:
     )
 
 
+def verify_hard_deadline_tx_supply(
+    demand_cycles: Sequence[int],
+    dma_supply_cycles: Sequence[int],
+    initial_prefill: int = 0,
+    *,
+    push_visibility_clks: int = FIFO_PUSH_VISIBILITY_CLKS,
+) -> HardDeadlineTxSupplyReport:
+    """Verify exact pre-edge visible TX FIFO supply for non-blocking hard-deadline pulls.
+
+    In `src/braavos_fifo.v`, a synchronous TX FIFO push on rising edge `s` updates
+    `cnt` / `!empty` after that clock edge, so the pushed word is visible to a
+    non-blocking `TX_PULL` only on strictly later cycles `t >= s + push_visibility_clks`
+    (`s < t` when `push_visibility_clks == 1`). Unlike elastic blocking `WAIT_TX` flows
+    that stall until DMA pushes word 0, a non-blocking `TX_PULL` on an empty FIFO
+    immediately underflows at the demand edge.
+
+    Checks at every pre-edge demand cycle `t`:
+      `initial_prefill + supplied_strictly_before(t) >= demanded_up_to(t)`
+    where `supplied_strictly_before(t) = #{s in dma_supply_cycles : s + push_visibility_clks <= t}`.
+    """
+    if initial_prefill < 0:
+        raise ValueError(f"initial_prefill must be >= 0, got {initial_prefill}")
+    if push_visibility_clks < 1:
+        raise ValueError(f"push_visibility_clks must be >= 1, got {push_visibility_clks}")
+
+    demands = sorted(int(t) for t in demand_cycles)
+    supplies = sorted(int(s) for s in dma_supply_cycles)
+    n_dem = len(demands)
+    if n_dem == 0:
+        return HardDeadlineTxSupplyReport(
+            safe=True,
+            initial_prefill=int(initial_prefill),
+            total_demands=0,
+            miss_count=0,
+            first_miss_index=None,
+            first_miss_cycle=None,
+            first_miss_demanded=0,
+            first_miss_visible_supply=int(initial_prefill),
+            min_slack_words=int(initial_prefill),
+            reason="PASS: 0 hard-deadline TX demands",
+        )
+
+    miss_count = 0
+    first_miss_idx: Optional[int] = None
+    first_miss_cyc: Optional[int] = None
+    first_miss_dem = 0
+    first_miss_vis = 0
+    min_slack: Optional[int] = None
+
+    sup_ptr = 0
+    n_sup = len(supplies)
+    for idx, t in enumerate(demands):
+        while sup_ptr < n_sup and supplies[sup_ptr] + push_visibility_clks <= t:
+            sup_ptr += 1
+        demanded = idx + 1
+        visible = int(initial_prefill) + sup_ptr
+        slack = visible - demanded
+        if min_slack is None or slack < min_slack:
+            min_slack = slack
+        if visible < demanded:
+            miss_count += 1
+            if first_miss_idx is None:
+                first_miss_idx = idx
+                first_miss_cyc = t
+                first_miss_dem = demanded
+                first_miss_vis = visible
+
+    assert min_slack is not None
+    if miss_count == 0:
+        return HardDeadlineTxSupplyReport(
+            safe=True,
+            initial_prefill=int(initial_prefill),
+            total_demands=n_dem,
+            miss_count=0,
+            first_miss_index=None,
+            first_miss_cycle=None,
+            first_miss_demanded=0,
+            first_miss_visible_supply=0,
+            min_slack_words=min_slack,
+            reason=(
+                f"PASS: hard-deadline non-blocking TX pre-edge supply holds across all "
+                f"{n_dem} demand(s) (prefill={initial_prefill}, min_slack={min_slack} words)"
+            ),
+        )
+
+    deficit = first_miss_dem - first_miss_vis
+    if initial_prefill == 0:
+        reason = (
+            f"REJECT: hard-deadline non-blocking TX requires prefill >= 1 or waiting pull "
+            f"(first miss idx={first_miss_idx} @ t={first_miss_cyc} clks: "
+            f"demanded={first_miss_dem} > visible_supply={first_miss_vis}, deficit={deficit} word(s))"
+        )
+    else:
+        req_prefill = initial_prefill + deficit
+        reason = (
+            f"REJECT: hard-deadline non-blocking TX pre-edge supply deficit "
+            f"(prefill={initial_prefill} insufficient; first miss idx={first_miss_idx} @ "
+            f"t={first_miss_cyc} clks: demanded={first_miss_dem} > visible_supply={first_miss_vis}; "
+            f"requires prefill >= {req_prefill} or waiting pull)"
+        )
+    return HardDeadlineTxSupplyReport(
+        safe=False,
+        initial_prefill=int(initial_prefill),
+        total_demands=n_dem,
+        miss_count=miss_count,
+        first_miss_index=first_miss_idx,
+        first_miss_cycle=first_miss_cyc,
+        first_miss_demanded=first_miss_dem,
+        first_miss_visible_supply=first_miss_vis,
+        min_slack_words=min_slack,
+        reason=reason,
+    )
+
+
 def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     """Run exact discrete-time Real-Time Calculus whole-chip resource admission analysis.
 
@@ -890,6 +1091,7 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
       3. Per-flow exact worst-case delay `D_max = sup_{t >= 0} inf{tau : alpha^u(t) <= beta^l(t+tau)}`.
       4. CRC0/CRC1 2-unit resource mutex verification.
     """
+    _validate_dma_arb_mode(profile.dma_arb_mode)
     H = int(profile.horizon_clks)
     f_clk = float(profile.clock_hz)
     clk_ns = 1e9 / f_clk
@@ -1001,7 +1203,7 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             if has_dma0
             else beta_dma_sram4_pool
         )
-    else:
+    elif profile.dma_arb_mode == "strict_priority":
         # Strict-priority residual service hierarchy: Host > BE > DMA0 > DMA1
         beta_dma0_sram3_cyc = beta_dma_sram3_pool
         beta_dma1_sram3_cyc = (
@@ -1015,6 +1217,9 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             if has_dma0
             else beta_dma_sram4_pool
         )
+    else:
+        _validate_dma_arb_mode(profile.dma_arb_mode)
+        raise AssertionError("unreachable")
 
     # 5. Evaluate each thread flow against its exact service curve and FIFO limit
     flow_results: List[FlowAdmissionResult] = []
@@ -1130,6 +1335,8 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             and active_arr_rate > uncapped_srv_rate + 1e-12
         )
 
+        hard_deadline_ok: Optional[bool] = None
+        hd_reason = ""
         if fl.direction == "rx":
             safe_thresh = FIFO_SAFE_BACKLOG  # 3 (exact braavos_fifo.v full && pop drop at 4!)
             naive_thresh = FIFO_NAIVE_BACKLOG
@@ -1139,10 +1346,45 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             if fl.service_agent in ("none", "prefill_only"):
                 safe_thresh = FIFO_DEPTH
         else:
-            safe_thresh = fl.prefill_words if fl.service_agent in ("prefill_only", "none") else max(fl.prefill_words, FIFO_SAFE_BACKLOG)
+            eff_prefill = fl.effective_tx_prefill()
+            safe_thresh = eff_prefill if fl.service_agent in ("prefill_only", "none") else max(eff_prefill, FIFO_SAFE_BACKLOG)
             naive_thresh = max(safe_thresh, FIFO_NAIVE_BACKLOG)
+            if fl.hard_deadline_tx:
+                first_demand = 0 if fl.first_tx_demand_cycle is None else int(fl.first_tx_demand_cycle)
+                if first_demand > H:
+                    hard_deadline_ok = False
+                    hd_reason = (
+                        f"REJECT: hard-deadline non-blocking TX first_tx_demand_cycle={first_demand} "
+                        f"exceeds evaluation horizon H={H} clks"
+                    )
+                else:
+                    alpha_hd = fl.arrival_curve(H - first_demand + 1, f_clk)
+                    demand_cycles: List[int] = []
+                    for dt in range(1, H - first_demand + 2):
+                        delta_d = alpha_hd[dt] - alpha_hd[dt - 1]
+                        if delta_d > 0:
+                            demand_cycles.extend([first_demand + dt - 1] * delta_d)
+                    push_offset = 0 if fl.service_agent == "be" else FIFO_PUSH_VISIBILITY_CLKS
+                    supply_cycles: List[int] = []
+                    for t_s in range(1, H + 1):
+                        delta_s = beta_words[t_s] - beta_words[t_s - 1]
+                        if delta_s > 0:
+                            supply_cycles.extend([t_s - push_offset] * delta_s)
+                    hd_rep = verify_hard_deadline_tx_supply(
+                        demand_cycles,
+                        supply_cycles,
+                        initial_prefill=eff_prefill,
+                    )
+                    hard_deadline_ok = hd_rep.safe
+                    hd_reason = hd_rep.reason
 
-        admitted_flow = (b_max <= safe_thresh) and stable and (not horizon_truncated) and (not descriptor_short)
+        admitted_flow = (
+            (b_max <= safe_thresh)
+            and stable
+            and (not horizon_truncated)
+            and (not descriptor_short)
+            and (hard_deadline_ok is not False)
+        )
         naive_false_admit = (
             (not admitted_flow)
             and stable
@@ -1153,7 +1395,8 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         )
 
         if admitted_flow:
-            reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words)"
+            hd_tag = ", hard-deadline pre-edge supply verified" if fl.hard_deadline_tx else ""
+            reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words{hd_tag})"
         elif descriptor_short:
             demand_desc = "unbounded" if fl.total_words is None else f"{fl.total_words} words"
             reason = (
@@ -1181,6 +1424,9 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                 f"REJECT: unstable rate (arrival {active_arr_rate * mcps:.3f} Mw/s > "
                 f"residual service {srv_rate * mcps:.3f} Mw/s, B_max={b_max} over H={H})"
             )
+            violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+        elif hard_deadline_ok is False:
+            reason = hd_reason
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
         else:
             extra = " [braavos_fifo.v full&&pop drops push at cnt==4!]" if b_max == 4 and fl.direction == "rx" else ""
@@ -1213,6 +1459,8 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                 stable=stable and (not descriptor_short),
                 admitted=admitted_flow,
                 reason=reason,
+                hard_deadline_tx=fl.hard_deadline_tx,
+                hard_deadline_ok=hard_deadline_ok,
             )
         )
 
@@ -1684,7 +1932,10 @@ def analyze_compiled_protocol(
         if be_profile is not None
         else (sram3_profile.byte_engine if sram3_profile is not None else ByteEngineProfile())
     )
-    eff_arb = sram3_profile.dma_arb_mode if sram3_profile is not None else dma_arb_mode
+    _validate_dma_arb_mode(dma_arb_mode)
+    eff_arb = _validate_dma_arb_mode(
+        sram3_profile.dma_arb_mode if sram3_profile is not None else dma_arb_mode
+    )
     eff_horizon = sram3_profile.horizon_clks if sram3_profile is not None else horizon_clks
 
     # Build ThreadFlowSpec list from compiled threads + ALL DMA & BE bindings (no silent masking!)
@@ -2025,6 +2276,7 @@ __all__ = [
     "FIFO_PUSH_VISIBILITY_CLKS",
     "FIFO_SAFE_BACKLOG",
     "FlowAdmissionResult",
+    "HardDeadlineTxSupplyReport",
     "HostSpiTrafficProfile",
     "NUM_CRC_UNITS",
     "NUM_DMA_CHANNELS",
@@ -2033,6 +2285,7 @@ __all__ = [
     "Sram3BusSummary",
     "Sram3WorkloadProfile",
     "ThreadFlowSpec",
+    "VALID_DMA_ARB_MODES",
     "add_curves",
     "analyze_compiled_protocol",
     "backlog_bound",
@@ -2048,5 +2301,6 @@ __all__ = [
     "rr_two_channel_service_curve",
     "scale_service_to_words",
     "verify_crc_mutex",
+    "verify_hard_deadline_tx_supply",
     "zero_curve",
 ]

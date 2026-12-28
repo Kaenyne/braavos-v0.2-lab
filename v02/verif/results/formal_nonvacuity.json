@@ -1,0 +1,122 @@
+{
+  "suite": "BRAAVOS v0.3.4 Exhaustive Illegal Opcode & Formal Non-Vacuity Suite",
+  "rtl_target": "v02/rtl/ and src/ (frozen v0.3.3, zero repo RTL modifications)",
+  "mutation_sandbox": "/tmp/v034_nonvacuity",
+  "test_05a_illegal_opcode_sweep": {
+    "status": "PASS",
+    "vliw_barrel_core_sweep": {
+      "encodings_tested": 658,
+      "x_propagation_errors": 0,
+      "open_drain_violations": 0,
+      "pipeline_hang_errors": 0,
+      "elapsed_s": 1.92
+    },
+    "byte_engine_sweep": {
+      "encodings_tested": 401,
+      "x_propagation_errors": 0,
+      "reserved_nop_errors": 0,
+      "halt_errors": 0,
+      "elapsed_s": 0.19
+    }
+  },
+  "test_05b_formal_nonvacuity_mutations": {
+    "status": "PASS",
+    "total_mutants": 10,
+    "baselines_passed": 10,
+    "mutants_caught": 10,
+    "catch_rate_pct": 100.0,
+    "wall_s": 138.71,
+    "mutants": [
+      {
+        "id": "M01_od_core_interlock",
+        "engine": "Yosys MiniSAT",
+        "proof": "proof1a_od_core_unbounded",
+        "planted_bug": "Remove `& ~od_m` open-drain Hi-Z interlock on lane_out_flat",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 81.63
+      },
+      {
+        "id": "M02_od_pinfe_tcam_mux",
+        "engine": "Yosys MiniSAT",
+        "proof": "proof1b_od_pinfe_tcam_unbounded",
+        "planted_bug": "Invert TCAM hold override polarity (~ovr_hold_out), driving HIGH when OD-safe ovr_hold_out==0",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 28.68
+      },
+      {
+        "id": "M03_diff_manchester_pair",
+        "engine": "Yosys MiniSAT",
+        "proof": "proof2_diff_manchester_v02_bmc36",
+        "planted_bug": "Invert TX_DIFF_PEEK lane 1 polarity to create common-mode (1,1)/(0,0) violation",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 138.63
+      },
+      {
+        "id": "M04_tdm_3slot_hazard",
+        "engine": "Yosys MiniSAT",
+        "proof": "proof5_tdm_3slot_zero_hazard",
+        "planted_bug": "Off-by-one wheel_idx wrap collapses 3-slot wheel to d_min=2 causing EX->IF hazard",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 95.69
+      },
+      {
+        "id": "M05_active_thread_isolation",
+        "engine": "Yosys MiniSAT (Thread Isolation BMC10)",
+        "proof": "proof1a_halted_thread_non_interference",
+        "planted_bug": "Cross-thread state leak: active T1 EX commit leaks next_x into isolated T0's t_x[0]",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 107.31
+      },
+      {
+        "id": "M06_pin_crossbar_isolation",
+        "engine": "Yosys MiniSAT",
+        "proof": "proof2b_pin_crossbar_unbounded_allstates",
+        "planted_bug": "OR T1 lane 0 output into T0-mapped physical pin fe_uio_out[0]",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 19.54
+      },
+      {
+        "id": "M07_dma_wrap_termination_cap",
+        "engine": "yosys-smtbmc + Z3",
+        "proof": "ext2_dma_v033_props Theorem 3 (wrap cap)",
+        "planted_bug": "Suppress dma_issue_rem decrement when dma_wrap==1 (infinite wrap burst / conservation breach)",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 24.27
+      },
+      {
+        "id": "M08_dma_rr_fairness_kinduction",
+        "engine": "yosys-smtbmc + Z3 (k-induction & BMC)",
+        "proof": "ext2_dma_v033_props Theorem 2 (RR fairness)",
+        "planted_bug": "Freeze rr_prio <= 0 instead of toggling, starving CH1 under simultaneous contention",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 10.02
+      },
+      {
+        "id": "M09_z3_timed_tv_peephole",
+        "engine": "Z3 QF_BV Timed Translation Validation",
+        "proof": "smt_timed_tv.verify_pair (Theorem 2)",
+        "planted_bug": "Drop 1 delay slot (dly: 1 -> 0) in optimized VLIW bundle (functionally equal, timing broken by -4 clks)",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 0.12
+      },
+      {
+        "id": "M10_rtc_fifo_boundary_and_crc_mutex",
+        "engine": "RTC Network Calculus + CRC Mutex Verifier",
+        "proof": "rtc_admission.evaluate_rtc_admission + verify_crc_mutex",
+        "planted_bug": "Exceed 4-entry RX FIFO boundary (5 words unserviced -> backlog=5 > 4) + dual-thread CRC0 collision",
+        "baseline_passed": true,
+        "mutant_caught": true,
+        "elapsed_s": 0.16
+      }
+    ]
+  }
+}

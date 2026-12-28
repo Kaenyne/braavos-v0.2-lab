@@ -1,0 +1,40 @@
+// DALI Lighting Bus (IEC 62386-101) — 1200 bps Manchester Bi-Phase
+// Idle HIGH; Start bit '1' (low->high) + 16-bit Forward Frame MSB-first
+// (8-bit address + 8-bit command/arc) + 2 Stop bits (idle HIGH >= 1666.67 us).
+// Manchester polarity: '1' = 416.67 us LOW then 416.67 us HIGH,
+//                      '0' = 416.67 us HIGH then 416.67 us LOW.
+protocol DALI_IEC62386 {
+    clock 60 MHz;
+    bitrate 1200 bps;
+
+    pins {
+        bus: uio[0] push_pull init=1;
+    }
+
+    thread dali_tx [mode=tx, bits=16, order=msb] {
+        drive bus=1;
+        wait_tx;
+        pull;
+        // Start bit '1' (low->high, 2 half-bits = 833.33 us)
+        at_rate bitrate {
+            drive bus=0;
+            drive bus=1;
+        }
+        // 16-bit Forward Frame (MSB-first)
+        repeat 16 {
+            at_rate bitrate {
+                shift_out_manchester bus;
+            }
+        }
+        // 2 Stop bits: immediate idle HIGH for 4 half-bits (1666.67 us), zero bubble
+        at_rate bitrate {
+            drive bus=1;
+            drive bus=1;
+        }
+        at_rate bitrate {
+            drive bus=1;
+            drive bus=1;
+        }
+        halt;
+    }
+}

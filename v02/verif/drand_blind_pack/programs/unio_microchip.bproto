@@ -1,0 +1,99 @@
+// Microchip UNI/O Single-Wire Bus (DS22067) — 50 kbps IEEE 802.3 Manchester
+// Half-bit = 10 us, quarter-bit step = 5 us (step_rate = 200 kHz).
+// Open-drain SCIO with external pull-up gives zero-bubble, zero-contention Hi-Z
+// turnaround on SAK windows. Each Manchester bit uses exact 10 us Phase 1 + 10 us
+// Phase 2 (peek + 1 tick, inv + 1 tick; TX FIFO carries bitwise-inverted 9-bit words
+// so IEEE 802.3 polarity '1' = low->high and '0' = high->low has 0.000% skew).
+// Sequence: Start Header low pulse (THDR = 10 us >= 5 us) + 3 byte frames:
+//   1. Start Header 0x55 + MAK=1 + NoSAK (master Hi-Z, bus floats high -> 0b11)
+//   2. Device Address (0xA0) + MAK=1 + SAK (master Hi-Z, slave drives '1' -> 0b01)
+//   3. Command (0x05) + NoMAK=0 + SAK (master Hi-Z, slave drives '1' -> 0b01)
+// SAK sampled at exact mid-half-bit (+5 us and +15 us) with zero bus contention.
+protocol UNIO_MICROCHIP {
+    clock 60 MHz;
+    bitrate 50 kbps;
+
+    pins {
+        scio: uio[0] open_drain;
+    }
+
+    dma unio_tx_dma [ch=0] {
+        thread = unio_master;
+        dir = sram_to_tx;
+        base = 0;
+        len = 3;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma unio_rx_dma [ch=1] {
+        thread = unio_master;
+        dir = rx_to_sram;
+        base = 16;
+        len = 3;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread unio_master [mode=txrx, tx_bits=9, rx_bits=2, order=msb, autopull, autopush, step_rate=200 kHz] {
+        release scio;
+        wait_tx;
+        pull;
+        // Start Header low pulse THDR = 10 us (>= 5 us per DS22067)
+        drive scio=0;
+        drive scio=0;
+
+        // Frame 1: Start Header 0x55 + MAK=1 (9 bits Manchester) + NoSAK window
+        repeat 9 {
+            at_rate bitrate {
+                shift_out scio peek;
+                delay 1 tick;
+                shift_out scio inv;
+                delay 1 tick;
+            }
+        }
+        at_rate bitrate {
+            release scio;
+            release scio; shift_in scio;
+            release scio;
+            release scio; shift_in scio;
+        }
+
+        // Frame 2: Device Address 0xA0 + MAK=1 (9 bits Manchester) + SAK window
+        repeat 9 {
+            at_rate bitrate {
+                shift_out scio peek;
+                delay 1 tick;
+                shift_out scio inv;
+                delay 1 tick;
+            }
+        }
+        at_rate bitrate {
+            release scio;
+            release scio; shift_in scio;
+            release scio;
+            release scio; shift_in scio;
+        }
+
+        // Frame 3: Command 0x05 + NoMAK=0 (9 bits Manchester) + SAK window
+        repeat 9 {
+            at_rate bitrate {
+                shift_out scio peek;
+                delay 1 tick;
+                shift_out scio inv;
+                delay 1 tick;
+            }
+        }
+        at_rate bitrate {
+            release scio;
+            release scio; shift_in scio;
+            release scio;
+            release scio; shift_in scio;
+        }
+
+        release scio;
+        halt;
+    }
+}

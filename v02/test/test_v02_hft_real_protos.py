@@ -19,15 +19,19 @@ Part 1 — Weird Real-World Protocols (Outside Jane Street's list):
   5. LIN Bus 2.x (Auto)     (100 kbps Fast Mode: 14-bit dominant BREAK + 0x55 Sync with live
                              HW DPLL0 +1.69% baud-drift lock + P0/P1 PID + Enhanced Checksum)
 
-Part 2 — HFT-Specific Adversarial Protocols (60 MHz Digital I/O):
-  6. IEEE 1588v2 L2 PTP     (Full 14-byte Layer-2 Ethernet header + all 16 bits of EtherType
+Part 2 — Custom Framed Low-Latency Reflex & Hardware-Timestamping Benchmarks (60 MHz Digital I/O):
+  NOTE: Tests 6 and 7 are custom 4-bit parallel / pre-staged framed low-latency kill-switch
+  (50.0 ns / 3-clock deterministic reflex) and 0-jitter hardware timestamping benchmarks over
+  BRAAVOS's digital pins — NOT full exchange TCP/UDP network stacks or 10GbE PHYs.
+  6. IEEE 1588v2 L2 PTP     (Pre-staged 14-byte Layer-2 Ethernet header + all 16 bits of EtherType
                              0x88F7 validated on-chip via Pin-CLC0..2 + Thread 0 + 6-rule TCAM;
                              rejects IPv4 0x0800, 1-bit-off 0x88E7, & PTP Follow_Up decoys;
                              timestamps Sync msgType 0x0 at 16.67 ns res with 0.00 ns jitter)
-  7. NASDAQ ITCH/OUCH Risk  (Two-tier hybrid risk engine: Tier-1 deterministic 50.0 ns [3-cyc]
-                             TCAM hardware Kill-Switch on Shares >= 0x8000 + Tier-2 on-chip
-                             16-bit Byte-Engine exact numeric risk limit Shares > 25,000 across
-                             all 4 data bits [passes 1,000 & 24,576; rejects 25,088 on-chip])
+  7. Framed Risk Kill-Switch (Custom 4-bit parallel / pre-staged ITCH/OUCH-style binary risk
+                             benchmark: Tier-1 deterministic 50.0 ns [3-cyc] TCAM hardware
+                             Kill-Switch on Shares >= 0x8000 + Tier-2 on-chip 16-bit Byte-Engine
+                             exact numeric limit Shares > 25,000 [passes 1,000 & 24,576;
+                             rejects 25,088 on-chip])
   8. IEEE 802.3 MDIO Cl.22  (2.500 MHz MDC; 32b 1s preamble + ST + OP + PHYAD + REGAD +
                              bidirectional Hi-Z turnaround TA + 16b data; Write + Readback +
                              BMSR Read with 0 bus contention cycles on every clock)
@@ -40,8 +44,8 @@ Part 2 — HFT-Specific Adversarial Protocols (60 MHz Digital I/O):
 
 Part 3 — True 4-Thread Simultaneous Concurrency:
  11. 4-Thread Live Overlap  (T0 UART 1.50 Mbps DMA TX + T1 Full-Duplex SPI 1.875 MHz +
-                             T2 Bidirectional MDIO Read 2.50 MHz [0 contention] + T3 ITCH/OUCH
-                             Risk-Filter w/ 50.0 ns TCAM Kill-Switch firing mid-flight; 0 crosstalk)
+                             T2 Bidirectional MDIO Read 2.50 MHz [0 contention] + T3 framed
+                             risk-filter w/ 50.0 ns TCAM Kill-Switch firing mid-flight; 0 crosstalk)
 """
 
 from __future__ import annotations

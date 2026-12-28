@@ -1,0 +1,935 @@
+{
+  "campaign": "v0.3.4_post_layout_sdf_3corner",
+  "frozen_design": {
+    "release": "v0.3.3",
+    "git_commit": "5c15dbb",
+    "ci_gds_run_id": "52182769925",
+    "top_module": "tt_um_lucasew0_braavos_v02",
+    "pdk": "ihp-sg13cmos5l",
+    "pdk_version": "e73adb4045731ddec21634146d536380057f6a26",
+    "target_clock_mhz": 60.0,
+    "target_period_ns": 16.667
+  },
+  "simulator": {
+    "tool": "Icarus Verilog 13.0",
+    "flags": [
+      "-g2005",
+      "-gspecify",
+      "-ginterconnect",
+      "-Tmax/-Ttyp/-Tmin"
+    ],
+    "sdf_annotation_method": "$sdf_annotate (100% of active cell IOPATHs + all 4 SRAM macro vector IOPATHs + top-level clock-tree & I/O INTERCONNECTs)"
+  },
+  "netlist_stats": {
+    "total_orig_cells": 91027,
+    "stripped_zero_port_physical_cells": 45334,
+    "active_cells": 45693,
+    "top_level_clk_io_cells": 703,
+    "bucketed_cells": 44990,
+    "submodules": 225,
+    "flop_count": 4210
+  },
+  "sta_reference": {
+    "slow": {
+      "fmax_mhz": 64.816,
+      "setup_ws_ns": 1.2388,
+      "hold_ws_ns": 0.7268,
+      "setup_vios": 0,
+      "hold_vios": 0
+    },
+    "typ": {
+      "fmax_mhz": 102.246,
+      "setup_ws_ns": 6.8867,
+      "hold_ws_ns": 0.3336,
+      "setup_vios": 0,
+      "hold_vios": 0
+    },
+    "fast": {
+      "fmax_mhz": 152.666,
+      "setup_ws_ns": 9.6757,
+      "hold_ws_ns": 0.1155,
+      "setup_vios": 0,
+      "hold_vios": 0
+    }
+  },
+  "sdf_annotation_stats": {
+    "slow": {
+      "total_orig_interconnects": 89679,
+      "annotated_top_clk_io_interconnects": 703,
+      "annotated_cells": 41231,
+      "annotated_iopaths": 131288,
+      "sram_a_clk_to_a_dout": {
+        "u_be_sram": {
+          "rise_min_ns": 6.31,
+          "rise_typ_ns": 6.397,
+          "rise_max_ns": 6.398,
+          "fall_min_ns": 6.196,
+          "fall_typ_ns": 6.266,
+          "fall_max_ns": 6.267
+        },
+        "u_core__u_code_sram_hi": {
+          "rise_min_ns": 6.301,
+          "rise_typ_ns": 6.351,
+          "rise_max_ns": 6.353,
+          "fall_min_ns": 6.186,
+          "fall_typ_ns": 6.229,
+          "fall_max_ns": 6.23
+        },
+        "u_core__u_code_sram_lo": {
+          "rise_min_ns": 6.307,
+          "rise_typ_ns": 6.355,
+          "rise_max_ns": 6.357,
+          "fall_min_ns": 6.192,
+          "fall_typ_ns": 6.231,
+          "fall_max_ns": 6.233
+        },
+        "u_la_fuzz__u_la_sram": {
+          "rise_min_ns": 6.318,
+          "rise_typ_ns": 6.378,
+          "rise_max_ns": 6.379,
+          "fall_min_ns": 6.203,
+          "fall_typ_ns": 6.252,
+          "fall_max_ns": 6.253
+        }
+      }
+    },
+    "typ": {
+      "total_orig_interconnects": 89679,
+      "annotated_top_clk_io_interconnects": 703,
+      "annotated_cells": 41231,
+      "annotated_iopaths": 131288,
+      "sram_a_clk_to_a_dout": {
+        "u_be_sram": {
+          "rise_min_ns": 3.772,
+          "rise_typ_ns": 3.824,
+          "rise_max_ns": 3.825,
+          "fall_min_ns": 3.708,
+          "fall_typ_ns": 3.749,
+          "fall_max_ns": 3.749
+        },
+        "u_core__u_code_sram_hi": {
+          "rise_min_ns": 3.765,
+          "rise_typ_ns": 3.795,
+          "rise_max_ns": 3.796,
+          "fall_min_ns": 3.701,
+          "fall_typ_ns": 3.726,
+          "fall_max_ns": 3.726
+        },
+        "u_core__u_code_sram_lo": {
+          "rise_min_ns": 3.769,
+          "rise_typ_ns": 3.797,
+          "rise_max_ns": 3.798,
+          "fall_min_ns": 3.705,
+          "fall_typ_ns": 3.727,
+          "fall_max_ns": 3.728
+        },
+        "u_la_fuzz__u_la_sram": {
+          "rise_min_ns": 3.776,
+          "rise_typ_ns": 3.812,
+          "rise_max_ns": 3.813,
+          "fall_min_ns": 3.712,
+          "fall_typ_ns": 3.741,
+          "fall_max_ns": 3.741
+        }
+      }
+    },
+    "fast": {
+      "total_orig_interconnects": 89679,
+      "annotated_top_clk_io_interconnects": 703,
+      "annotated_cells": 41231,
+      "annotated_iopaths": 131288,
+      "sram_a_clk_to_a_dout": {
+        "u_be_sram": {
+          "rise_min_ns": 2.328,
+          "rise_typ_ns": 2.36,
+          "rise_max_ns": 2.36,
+          "fall_min_ns": 2.292,
+          "fall_typ_ns": 2.317,
+          "fall_max_ns": 2.317
+        },
+        "u_core__u_code_sram_hi": {
+          "rise_min_ns": 2.312,
+          "rise_typ_ns": 2.331,
+          "rise_max_ns": 2.332,
+          "fall_min_ns": 2.276,
+          "fall_typ_ns": 2.292,
+          "fall_max_ns": 2.292
+        },
+        "u_core__u_code_sram_lo": {
+          "rise_min_ns": 2.315,
+          "rise_typ_ns": 2.332,
+          "rise_max_ns": 2.334,
+          "fall_min_ns": 2.279,
+          "fall_typ_ns": 2.292,
+          "fall_max_ns": 2.293
+        },
+        "u_la_fuzz__u_la_sram": {
+          "rise_min_ns": 2.33,
+          "rise_typ_ns": 2.353,
+          "rise_max_ns": 2.353,
+          "fall_min_ns": 2.294,
+          "fall_typ_ns": 2.312,
+          "fall_max_ns": 2.313
+        }
+      }
+    }
+  },
+  "corner_delay_comparison_60mhz": {
+    "miso_uo_out7_avg_ns": {
+      "fast": 1.105,
+      "typ": 1.634,
+      "slow": 2.553,
+      "delta_slow_minus_fast_ns": 1.448,
+      "ratio_slow_over_fast": 2.31
+    },
+    "uio_protocol_pins_avg_ns": {
+      "fast": 1.86,
+      "typ": 2.861,
+      "slow": 4.638,
+      "delta_slow_minus_fast_ns": 2.778,
+      "ratio_slow_over_fast": 2.494
+    },
+    "sram_a_clk_to_a_dout_avg_ns": {
+      "fast": 2.318,
+      "typ": 3.799,
+      "slow": 6.361,
+      "delta_slow_minus_fast_ns": 4.043,
+      "ratio_slow_over_fast": 2.744
+    },
+    "strictly_monotonic_slow_gt_typ_gt_fast": true
+  },
+  "negative_control_overclock": {
+    "slow_100mhz_10ns_failed": true,
+    "slow_125mhz_8ns_failed": true,
+    "fast_100mhz_10ns_passed": true,
+    "sdf_timing_active_proven": true
+  },
+  "runs": {
+    "slow_60mhz": {
+      "job": "slow_60mhz",
+      "corner": "slow",
+      "corner_name": "nom_slow_1p08V_125C",
+      "voltage_v": 1.08,
+      "temp_c": 125.0,
+      "tflag": "-Tmax",
+      "period_ns": 16.667,
+      "freq_mhz": 59.999,
+      "compile_ok": true,
+      "compile_s": 6.8,
+      "sim_s": 305.93,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sdf_sample_messages": [],
+      "tests": {
+        "T1_HOST_SPI_SRAMS": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "be": "0xa55a",
+            "lo": "0x1234",
+            "hi": "0xdead",
+            "la": "0xcafe",
+            "tmr_delta": "396"
+          }
+        },
+        "T2_UART_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]"
+          }
+        },
+        "T3_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]"
+          }
+        },
+        "T4_I2C_FULL_TCAM": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam_stat": "0x018f",
+            "clc_stat": "0x0030"
+          }
+        },
+        "T5_MULTITHREAD_DMA_TCAM_LA": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dma": "[0x1234,0xabcd]",
+            "kill_cyc": "2",
+            "tcam": "0x41cf",
+            "t0ctrl": "0x0396",
+            "la_stat": "0x204b",
+            "la_w0": "0xffff"
+          }
+        },
+        "T6_RANDINIT_SEED1337": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "x_leak_cycles": "0"
+          }
+        }
+      },
+      "summary": {
+        "period_ns": 16.667,
+        "pass_count": 6,
+        "total_tests": 6,
+        "cycles_checked": 61200,
+        "x_leak_cycles": 0,
+        "miso_edges": 160,
+        "miso_min_ns": 2.518,
+        "miso_max_ns": 2.588,
+        "miso_avg_ns": 2.553,
+        "uio_edges": 227,
+        "uio_min_ns": 3.329,
+        "uio_max_ns": 5.538,
+        "uio_avg_ns": 4.638,
+        "sram_edges": 54,
+        "sram_min_ns": 6.27,
+        "sram_max_ns": 6.4,
+        "sram_avg_ns": 6.361
+      },
+      "stderr_head": ""
+    },
+    "typ_60mhz": {
+      "job": "typ_60mhz",
+      "corner": "typ",
+      "corner_name": "nom_typ_1p20V_25C",
+      "voltage_v": 1.2,
+      "temp_c": 25.0,
+      "tflag": "-Ttyp",
+      "period_ns": 16.667,
+      "freq_mhz": 59.999,
+      "compile_ok": true,
+      "compile_s": 6.71,
+      "sim_s": 327.83,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sdf_sample_messages": [],
+      "tests": {
+        "T1_HOST_SPI_SRAMS": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "be": "0xa55a",
+            "lo": "0x1234",
+            "hi": "0xdead",
+            "la": "0xcafe",
+            "tmr_delta": "396"
+          }
+        },
+        "T2_UART_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]"
+          }
+        },
+        "T3_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]"
+          }
+        },
+        "T4_I2C_FULL_TCAM": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam_stat": "0x018f",
+            "clc_stat": "0x0030"
+          }
+        },
+        "T5_MULTITHREAD_DMA_TCAM_LA": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dma": "[0x1234,0xabcd]",
+            "kill_cyc": "2",
+            "tcam": "0x41cf",
+            "t0ctrl": "0x0396",
+            "la_stat": "0x204b",
+            "la_w0": "0xffff"
+          }
+        },
+        "T6_RANDINIT_SEED1337": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "x_leak_cycles": "0"
+          }
+        }
+      },
+      "summary": {
+        "period_ns": 16.667,
+        "pass_count": 6,
+        "total_tests": 6,
+        "cycles_checked": 61200,
+        "x_leak_cycles": 0,
+        "miso_edges": 160,
+        "miso_min_ns": 1.609,
+        "miso_max_ns": 1.659,
+        "miso_avg_ns": 1.634,
+        "uio_edges": 227,
+        "uio_min_ns": 2.04,
+        "uio_max_ns": 3.397,
+        "uio_avg_ns": 2.861,
+        "sram_edges": 54,
+        "sram_min_ns": 3.75,
+        "sram_max_ns": 3.82,
+        "sram_avg_ns": 3.799
+      },
+      "stderr_head": ""
+    },
+    "fast_60mhz": {
+      "job": "fast_60mhz",
+      "corner": "fast",
+      "corner_name": "nom_fast_1p32V_m40C",
+      "voltage_v": 1.32,
+      "temp_c": -40.0,
+      "tflag": "-Tmin",
+      "period_ns": 16.667,
+      "freq_mhz": 59.999,
+      "compile_ok": true,
+      "compile_s": 6.5,
+      "sim_s": 307.01,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sdf_sample_messages": [],
+      "tests": {
+        "T1_HOST_SPI_SRAMS": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "be": "0xa55a",
+            "lo": "0x1234",
+            "hi": "0xdead",
+            "la": "0xcafe",
+            "tmr_delta": "396"
+          }
+        },
+        "T2_UART_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]"
+          }
+        },
+        "T3_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]"
+          }
+        },
+        "T4_I2C_FULL_TCAM": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam_stat": "0x018f",
+            "clc_stat": "0x0030"
+          }
+        },
+        "T5_MULTITHREAD_DMA_TCAM_LA": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dma": "[0x1234,0xabcd]",
+            "kill_cyc": "2",
+            "tcam": "0x41cf",
+            "t0ctrl": "0x0396",
+            "la_stat": "0x204b",
+            "la_w0": "0xffff"
+          }
+        },
+        "T6_RANDINIT_SEED1337": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "x_leak_cycles": "0"
+          }
+        }
+      },
+      "summary": {
+        "period_ns": 16.667,
+        "pass_count": 6,
+        "total_tests": 6,
+        "cycles_checked": 61200,
+        "x_leak_cycles": 0,
+        "miso_edges": 160,
+        "miso_min_ns": 1.095,
+        "miso_max_ns": 1.115,
+        "miso_avg_ns": 1.105,
+        "uio_edges": 227,
+        "uio_min_ns": 1.317,
+        "uio_max_ns": 2.192,
+        "uio_avg_ns": 1.86,
+        "sram_edges": 54,
+        "sram_min_ns": 2.29,
+        "sram_max_ns": 2.33,
+        "sram_avg_ns": 2.318
+      },
+      "stderr_head": ""
+    },
+    "slow_100mhz_negctrl": {
+      "job": "slow_100mhz_negctrl",
+      "corner": "slow",
+      "corner_name": "nom_slow_1p08V_125C",
+      "voltage_v": 1.08,
+      "temp_c": 125.0,
+      "tflag": "-Tmax",
+      "period_ns": 10.0,
+      "freq_mhz": 100.0,
+      "compile_ok": true,
+      "compile_s": 6.83,
+      "sim_s": 328.75,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sdf_sample_messages": [],
+      "tests": {
+        "T1_HOST_SPI_SRAMS": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "be": "0xa55a",
+            "lo": "0x1234",
+            "hi": "0xdead",
+            "la": "0xcafe",
+            "tmr_delta": "396"
+          }
+        },
+        "T2_UART_1P5M": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "rx": "[0x22,0x22]"
+          }
+        },
+        "T3_SPI_MODE0": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "rx": "[0x45,0x45]"
+          }
+        },
+        "T4_I2C_FULL_TCAM": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "od_vio": "0",
+            "rx": "[0x4e,0x4e]",
+            "tcam_stat": "0x0000",
+            "clc_stat": "0x0020"
+          }
+        },
+        "T5_MULTITHREAD_DMA_TCAM_LA": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "dma": "[0xabcd,0x0000]",
+            "kill_cyc": "2",
+            "tcam": "0x4000",
+            "t0ctrl": "0x029a",
+            "la_stat": "0x3200",
+            "la_w0": "0xffff"
+          }
+        },
+        "T6_RANDINIT_SEED1337": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "x_leak_cycles": "0"
+          }
+        }
+      },
+      "summary": {
+        "period_ns": 10.0,
+        "pass_count": 2,
+        "total_tests": 6,
+        "cycles_checked": 61200,
+        "x_leak_cycles": 0,
+        "miso_edges": 158,
+        "miso_min_ns": 2.518,
+        "miso_max_ns": 2.588,
+        "miso_avg_ns": 2.553,
+        "uio_edges": 774,
+        "uio_min_ns": 3.489,
+        "uio_max_ns": 5.538,
+        "uio_avg_ns": 5.01,
+        "sram_edges": 17,
+        "sram_min_ns": 6.27,
+        "sram_max_ns": 6.4,
+        "sram_avg_ns": 6.354
+      },
+      "stderr_head": ""
+    },
+    "slow_125mhz_negctrl": {
+      "job": "slow_125mhz_negctrl",
+      "corner": "slow",
+      "corner_name": "nom_slow_1p08V_125C",
+      "voltage_v": 1.08,
+      "temp_c": 125.0,
+      "tflag": "-Tmax",
+      "period_ns": 8.0,
+      "freq_mhz": 125.0,
+      "compile_ok": true,
+      "compile_s": 6.54,
+      "sim_s": 311.84,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sdf_sample_messages": [],
+      "tests": {
+        "T1_HOST_SPI_SRAMS": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "id": "0xc402",
+            "be": "0xX5Xa",
+            "lo": "0xxxxx",
+            "hi": "0xxxxx",
+            "la": "0xXXXe",
+            "tmr_delta": "388"
+          }
+        },
+        "T2_UART_1P5M": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "rx": "[0x20,0x20]"
+          }
+        },
+        "T3_SPI_MODE0": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "rx": "[0x45,0x45]"
+          }
+        },
+        "T4_I2C_FULL_TCAM": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "od_vio": "0",
+            "rx": "[0x00,0x00]",
+            "tcam_stat": "0x0000",
+            "clc_stat": "0x0000"
+          }
+        },
+        "T5_MULTITHREAD_DMA_TCAM_LA": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "dma": "[0x00X0,0x0000]",
+            "kill_cyc": "0",
+            "tcam": "0x0000",
+            "t0ctrl": "0x0009",
+            "la_stat": "0x2009",
+            "la_w0": "0xXxXX"
+          }
+        },
+        "T6_RANDINIT_SEED1337": {
+          "passed": false,
+          "raw": {
+            "pass": "0",
+            "id": "0xc402",
+            "x_leak_cycles": "288"
+          }
+        }
+      },
+      "summary": {
+        "period_ns": 8.0,
+        "pass_count": 0,
+        "total_tests": 6,
+        "cycles_checked": 61200,
+        "x_leak_cycles": 288,
+        "miso_edges": 115,
+        "miso_min_ns": 2.518,
+        "miso_max_ns": 2.588,
+        "miso_avg_ns": 2.553,
+        "uio_edges": 22,
+        "uio_min_ns": 3.489,
+        "uio_max_ns": 5.538,
+        "uio_avg_ns": 4.019,
+        "sram_edges": 8,
+        "sram_min_ns": 6.27,
+        "sram_max_ns": 6.4,
+        "sram_avg_ns": 6.335
+      },
+      "stderr_head": ""
+    },
+    "fast_100mhz_contrast": {
+      "job": "fast_100mhz_contrast",
+      "corner": "fast",
+      "corner_name": "nom_fast_1p32V_m40C",
+      "voltage_v": 1.32,
+      "temp_c": -40.0,
+      "tflag": "-Tmin",
+      "period_ns": 10.0,
+      "freq_mhz": 100.0,
+      "compile_ok": true,
+      "compile_s": 6.92,
+      "sim_s": 331.82,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sdf_sample_messages": [],
+      "tests": {
+        "T1_HOST_SPI_SRAMS": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "be": "0xa55a",
+            "lo": "0x1234",
+            "hi": "0xdead",
+            "la": "0xcafe",
+            "tmr_delta": "396"
+          }
+        },
+        "T2_UART_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]"
+          }
+        },
+        "T3_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]"
+          }
+        },
+        "T4_I2C_FULL_TCAM": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam_stat": "0x018f",
+            "clc_stat": "0x0030"
+          }
+        },
+        "T5_MULTITHREAD_DMA_TCAM_LA": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dma": "[0x1234,0xabcd]",
+            "kill_cyc": "2",
+            "tcam": "0x41cf",
+            "t0ctrl": "0x0396",
+            "la_stat": "0x204b",
+            "la_w0": "0xffff"
+          }
+        },
+        "T6_RANDINIT_SEED1337": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "id": "0xc402",
+            "x_leak_cycles": "0"
+          }
+        }
+      },
+      "summary": {
+        "period_ns": 10.0,
+        "pass_count": 6,
+        "total_tests": 6,
+        "cycles_checked": 61200,
+        "x_leak_cycles": 0,
+        "miso_edges": 160,
+        "miso_min_ns": 1.095,
+        "miso_max_ns": 1.115,
+        "miso_avg_ns": 1.105,
+        "uio_edges": 227,
+        "uio_min_ns": 1.317,
+        "uio_max_ns": 2.192,
+        "uio_avg_ns": 1.86,
+        "sram_edges": 54,
+        "sram_min_ns": 2.29,
+        "sram_max_ns": 2.33,
+        "sram_avg_ns": 2.318
+      },
+      "stderr_head": ""
+    }
+  },
+  "magic_104_illegal_overlap_audit": {
+    "available": true,
+    "cif_scale_um_per_unit": 0.005,
+    "metrics_magic_illegal_overlap_count": 104,
+    "metrics_route_drc_errors": 0,
+    "metrics_lvs_errors": 0,
+    "parsed_marker_count": 104,
+    "inside_sram_macros_count": 104,
+    "outside_sram_macros_count": 0,
+    "all_100pct_inside_sram_macros": true,
+    "unique_feedback_messages": [
+      "feedback add \"Illegal overlap between obsm4 and metal4 (types do not connect)\" medium"
+    ],
+    "per_sram_macro": [
+      {
+        "instance": "u_be_sram",
+        "orientation": "FS",
+        "bbox_um": [
+          1352.16,
+          3.78,
+          1588.96,
+          195.12
+        ],
+        "overlap_count": 24,
+        "y_bands_um": [
+          [
+            149.915,
+            154.28
+          ],
+          [
+            154.27,
+            156.035
+          ]
+        ],
+        "macro_rel_y_bands_um": [
+          [
+            146.135,
+            150.5
+          ],
+          [
+            150.49,
+            152.255
+          ]
+        ]
+      },
+      {
+        "instance": "u_core.u_code_sram_hi",
+        "orientation": "N",
+        "bbox_um": [
+          3.36,
+          396.9,
+          240.16,
+          588.24
+        ],
+        "overlap_count": 28,
+        "y_bands_um": [
+          [
+            435.985,
+            441.28
+          ],
+          [
+            441.27,
+            442.105
+          ]
+        ],
+        "macro_rel_y_bands_um": [
+          [
+            39.085,
+            44.38
+          ],
+          [
+            44.37,
+            45.205
+          ]
+        ]
+      },
+      {
+        "instance": "u_core.u_code_sram_lo",
+        "orientation": "FS",
+        "bbox_um": [
+          3.36,
+          3.78,
+          240.16,
+          195.12
+        ],
+        "overlap_count": 28,
+        "y_bands_um": [
+          [
+            149.915,
+            154.28
+          ],
+          [
+            154.27,
+            156.035
+          ]
+        ],
+        "macro_rel_y_bands_um": [
+          [
+            146.135,
+            150.5
+          ],
+          [
+            150.49,
+            152.255
+          ]
+        ]
+      },
+      {
+        "instance": "u_la_fuzz.u_la_sram",
+        "orientation": "N",
+        "bbox_um": [
+          1352.16,
+          396.9,
+          1588.96,
+          588.24
+        ],
+        "overlap_count": 24,
+        "y_bands_um": [
+          [
+            435.985,
+            441.28
+          ],
+          [
+            441.27,
+            442.105
+          ]
+        ],
+        "macro_rel_y_bands_um": [
+          [
+            39.085,
+            44.38
+          ],
+          [
+            44.37,
+            45.205
+          ]
+        ]
+      }
+    ],
+    "outside_boxes_um": []
+  },
+  "verdict": {
+    "nominal_3corner_60mhz_all_pass": true,
+    "delays_strictly_monotonic": true,
+    "negative_control_proven": true,
+    "fast_100mhz_contrast_pass": true,
+    "magic_overlaps_100pct_in_srams": true,
+    "overall_pass": true,
+    "total_wall_s": 359.0
+  }
+}

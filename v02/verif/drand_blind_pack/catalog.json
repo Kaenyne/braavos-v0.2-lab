@@ -1,0 +1,490 @@
+{
+  "catalog_version": "1.0",
+  "description": "24 genuine, published real-world hardware protocols not implemented in v02/examples/ or v02/compiler/examples/, frozen prior to public drand beacon sampling.",
+  "chip_clock_hz": 60000000,
+  "protocols": [
+    {
+      "id": "lin_2_1",
+      "name": "LIN 2.1 (ISO 17987)",
+      "standard": "ISO 17987-3 / LIN 2.1",
+      "category": "automotive_async",
+      "wires": 1,
+      "pin_mode": "open_drain_or_push_pull",
+      "bitrate_bps": 19200,
+      "bit_time_us": 52.0833,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8N1_with_break",
+      "polarity": "idle_high_dominant_low",
+      "framing": "Sync Break (>=13 dominant low bit times, >=677 us) + Break Delimiter (>=1 high bit) + Sync Field 0x55 (8N1 LSB) + Protected ID (6-bit ID + P0/P1 parity) + 2..8 data bytes + Enhanced Checksum (carry-folded inverted sum over PID+data)",
+      "timing_tolerance_pct": 2.0,
+      "oracle_rules": [
+        "Verify Sync Break low pulse >= 13 * T_bit (677 us) and Break Delimiter >= 1 * T_bit (52.08 us)",
+        "Decode 8N1 LSB-first UART bytes at 19200 bps within +/-2% bit timing",
+        "Verify Sync byte == 0x55",
+        "Verify PID parity bits P0 = ID0^ID1^ID2^ID4 and P1 = ~(ID1^ID3^ID4^ID5)",
+        "Verify LIN 2.1 enhanced checksum over PID + payload bytes == 0xFF when summed with carry folding"
+      ]
+    },
+    {
+      "id": "sony_sirc",
+      "name": "Sony SIRC 12-bit Infrared",
+      "standard": "Sony SIRC-12 (40 kHz baseband envelope)",
+      "category": "ir_pulse_width",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 833.33,
+      "bit_time_us": 1200.0,
+      "bit_order": "lsb",
+      "line_coding": "PWM_baseband_envelope",
+      "polarity": "active_high_envelope_idle_low",
+      "framing": "Start AGC burst 2400 us high + 600 us low space, followed by 12 bits LSB-first (7-bit command + 5-bit device address): logic '0' = 600 us high + 600 us low, logic '1' = 1200 us high + 600 us low",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify AGC start pulse high width == 2400 us (+/-5%) followed by 600 us low space (+/-5%)",
+        "Decode exactly 12 data pulses: '0' = 600 us high, '1' = 1200 us high, separated by 600 us low spaces (+/-5%)",
+        "Reconstruct 7-bit command (bits 0..6 LSB-first) and 5-bit address (bits 7..11 LSB-first) matching expected frame"
+      ]
+    },
+    {
+      "id": "rc5_ir",
+      "name": "Philips RC-5 Manchester Infrared",
+      "standard": "Philips RC-5 (36 kHz baseband envelope)",
+      "category": "ir_manchester",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 562.43,
+      "bit_time_us": 1778.0,
+      "bit_order": "msb",
+      "line_coding": "Manchester_bi_phase",
+      "polarity": "idle_low_envelope",
+      "framing": "14-bit MSB-first frame: S1=1, S2=1 (or field bit), Toggle (1 bit), Address (5 bits), Command (6 bits); half-bit = 889 us; logic '1' = low-to-high mid-bit transition, logic '0' = high-to-low mid-bit transition",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify half-bit symbol intervals are integer multiples of 889 us (+/-5%)",
+        "Decode Manchester mid-bit transitions: low->high == '1', high->low == '0'",
+        "Verify 14 bits decoded MSB-first with S1=1, S2=1 and exact Toggle, 5-bit Address, and 6-bit Command"
+      ]
+    },
+    {
+      "id": "midi_31250",
+      "name": "MIDI 1.0 Serial",
+      "standard": "MMA MIDI 1.0 Detailed Specification",
+      "category": "audio_async",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 31250,
+      "bit_time_us": 32.0,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8N1",
+      "polarity": "idle_high_start_low",
+      "framing": "31250 bps (+/-1%) 8N1 LSB-first (1 start=0, 8 data, 1 stop=1): 3-byte Channel Voice message (Status byte MSB=1 e.g. 0x90 Note On, Data1 MSB=0 note, Data2 MSB=0 velocity)",
+      "timing_tolerance_pct": 1.0,
+      "oracle_rules": [
+        "Verify exact 31250 bps bit period (32.0 us +/-1%)",
+        "Verify 10-bit 8N1 framing (start=0, 8 LSB-first data bits, stop=1) for every byte",
+        "Verify status byte bit 7 == 1, data bytes bit 7 == 0, and exact 3-byte MIDI payload"
+      ]
+    },
+    {
+      "id": "dmx512a",
+      "name": "DMX512-A Lighting Control",
+      "standard": "ANSI E1.11-2008 (DMX512-A)",
+      "category": "lighting_async",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 250000,
+      "bit_time_us": 4.0,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8N2_with_break_mab",
+      "polarity": "idle_high_break_low",
+      "framing": "BREAK (>=88 us active low) + Mark After Break MAB (>=8 us high) + 250 kbaud 8N2 LSB-first slots (1 start=0, 8 data, 2 stop=1): Start Code 0x00 + DMX channel slots",
+      "timing_tolerance_pct": 2.0,
+      "oracle_rules": [
+        "Verify BREAK low duration >= 88 us and MAB high duration >= 8 us",
+        "Verify 250 kbaud bit period (4.0 us +/-2%)",
+        "Verify 11-bit 8N2 framing (start=0, 8 LSB-first bits, 2 stop bits=1) for Start Code 0x00 and all channel bytes"
+      ]
+    },
+    {
+      "id": "dali_iec62386",
+      "name": "DALI Lighting Bus",
+      "standard": "IEC 62386-101",
+      "category": "lighting_manchester",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 1200,
+      "bit_time_us": 833.333,
+      "bit_order": "msb",
+      "line_coding": "Manchester_bi_phase",
+      "polarity": "idle_high",
+      "framing": "1200 bps Manchester (half-bit 416.67 us): 1 Start bit ('1' = low->high) + 16-bit Forward Frame MSB-first (8-bit address + 8-bit command/arc) + 2 Stop bits (idle high >= 1666.67 us); '1' = low->high, '0' = high->low",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify half-bit time == 416.67 us (+/-5%) per IEC 62386-101",
+        "Verify start bit is '1' (low->high transition from idle high)",
+        "Decode 16 MSB-first Manchester bits and verify >= 1666.67 us idle-high stop condition"
+      ]
+    },
+    {
+      "id": "i2s_philips",
+      "name": "Philips I2S Stereo Audio",
+      "standard": "Philips I2S Bus Specification (1986/1996)",
+      "category": "audio_sync",
+      "wires": 3,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 1536000,
+      "bit_time_us": 0.651,
+      "bit_order": "msb",
+      "line_coding": "NRZ_sync_1bclk_delay",
+      "polarity": "sdata_change_falling_bclk_sample_rising_bclk",
+      "framing": "3 wires: BCLK (1.536 MHz for 48 kHz 16-bit stereo), WS/LRCLK (0=Left, 1=Right), SDATA; WS changes on falling BCLK 1 BCLK period BEFORE MSB of each 16-bit signed word; SDATA sampled on rising BCLK",
+      "timing_tolerance_pct": 3.0,
+      "oracle_rules": [
+        "Verify BCLK frequency near 1.536 MHz (+/-3%) with clean setup/hold on rising BCLK",
+        "Verify Philips 1-BCLK delay: MSB appears on the SECOND rising BCLK after WS edge (1 dummy/LSB clock after WS transition)",
+        "Verify exact 16-bit Left (WS=0) and Right (WS=1) audio sample words decoded MSB-first"
+      ]
+    },
+    {
+      "id": "sensirion_sht1x",
+      "name": "Sensirion SHT1x 2-Wire Serial",
+      "standard": "Sensirion SHT1x/SHT7x Datasheet",
+      "category": "sensor_sync_2wire",
+      "wires": 2,
+      "pin_mode": "open_drain_data_push_pull_sck",
+      "bitrate_bps": 100000,
+      "bit_time_us": 10.0,
+      "bit_order": "msb",
+      "line_coding": "NRZ_sync_custom_start",
+      "polarity": "sck_idle_low_sample_rising",
+      "framing": "Transmission Start sequence (DATA high->low while SCK=1, SCK=0, SCK=1, DATA low->high while SCK=1, SCK=0) + 8-bit MSB-first command (e.g. 0x03 Measure Temp, 0x05 Measure RH) clocked on rising SCK + 9th clock open-drain ACK cycle",
+      "timing_tolerance_pct": 10.0,
+      "oracle_rules": [
+        "Verify exact SHT1x Transmission Start glitch-free waveform sequence on SCK/DATA",
+        "Sample 8 MSB-first command bits on rising SCK and verify command byte",
+        "Verify open-drain release of DATA during 9th SCK ACK slot (no push-pull contention) and capture peer ACK"
+      ]
+    },
+    {
+      "id": "tm1637",
+      "name": "TM1637 2-Wire LED Controller",
+      "standard": "Titan Micro TM1637 Datasheet",
+      "category": "display_sync_2wire",
+      "wires": 2,
+      "pin_mode": "open_drain",
+      "bitrate_bps": 200000,
+      "bit_time_us": 5.0,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_sync_start_stop_lsb",
+      "polarity": "idle_high_sample_rising_clk",
+      "framing": "START (DIO falling while CLK=1) + LSB-first 8-bit command/data bytes sampled on rising CLK + 9th clock open-drain ACK + STOP (DIO rising while CLK=1)",
+      "timing_tolerance_pct": 10.0,
+      "oracle_rules": [
+        "Verify valid START (DIO high->low while CLK high) and STOP (DIO low->high while CLK high)",
+        "Decode 8-bit LSB-first bytes on rising CLK edges (contrasting with I2C MSB-first)",
+        "Verify open-drain DIO release on every 9th ACK clock and verify peer ACK low capture"
+      ]
+    },
+    {
+      "id": "max7219",
+      "name": "MAX7219 16-Bit Serial LED Driver",
+      "standard": "Analog Devices / Maxim MAX7219 Datasheet",
+      "category": "display_sync_3wire",
+      "wires": 3,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 5000000,
+      "bit_time_us": 0.2,
+      "bit_order": "msb",
+      "line_coding": "NRZ_sync_framed_16b",
+      "polarity": "clk_idle_low_cs_active_low",
+      "framing": "LOAD/CS pulled low + 16-bit MSB-first word [D15..D12=don't-care, D11..D8=4-bit register address, D7..D0=8-bit data] clocked into DIN on rising CLK + LOAD/CS pulsed high after 16th rising CLK to latch",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify CS/LOAD is low throughout all 16 rising CLK edges and rises cleanly after the 16th bit",
+        "Verify CLK frequency <= 10 MHz with clean DIN setup/hold around rising CLK",
+        "Verify exact 16-bit register/data frames latched on each rising CS/LOAD edge"
+      ]
+    },
+    {
+      "id": "apa102_dotstar",
+      "name": "APA102 DotStar 2-Wire RGB LED",
+      "standard": "APA102 / SK9822 Datasheet",
+      "category": "led_sync_2wire",
+      "wires": 2,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 2000000,
+      "bit_time_us": 0.5,
+      "bit_order": "msb",
+      "line_coding": "NRZ_sync_2wire",
+      "polarity": "cki_idle_low_sample_rising",
+      "framing": "32-bit Start Frame (0x00000000) + N x 32-bit LED Frames ([111b header | 5-bit global brightness, 8-bit Blue, 8-bit Green, 8-bit Red] MSB-first) + 32-bit End Frame (0xFFFFFFFF)",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Sample SDI on every rising CKI edge MSB-first",
+        "Verify 32-bit Start Frame == 0x00000000",
+        "Verify each 32-bit LED frame has top 3 header bits == 111b and exact Brightness/B/G/R bytes",
+        "Verify 32-bit End Frame == 0xFFFFFFFF"
+      ]
+    },
+    {
+      "id": "wiegand_26",
+      "name": "Wiegand-26 Access Control",
+      "standard": "SIA Standard 26-bit Wiegand Format (H10301)",
+      "category": "security_dual_pulse",
+      "wires": 2,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 500,
+      "bit_time_us": 2000.0,
+      "bit_order": "msb",
+      "line_coding": "dual_wire_active_low_pulse",
+      "polarity": "idle_high_active_low_pulse",
+      "framing": "26 bits MSB-first on DATA0 (for '0') and DATA1 (for '1'): 50 us active-low pulse on exactly one line per bit, 2000 us bit interval; bit0=even parity(bits 1..12), bits 1..8=facility code, bits 9..24=card number, bit25=odd parity(bits 13..24)",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify DATA0 and DATA1 are NEVER simultaneously low (mutual exclusion)",
+        "Verify every active-low pulse width is 50 us (+/-5%) and pulse-to-pulse interval is 2000 us (+/-5%)",
+        "Decode 26 bits and verify leading even parity over bits 1..12, trailing odd parity over bits 13..24, and exact facility/card values"
+      ]
+    },
+    {
+      "id": "microwire_93c46",
+      "name": "Microwire 93C46 3-Wire EEPROM",
+      "standard": "National Semiconductor Microwire / 93C46B (x16 org)",
+      "category": "memory_sync_3wire",
+      "wires": 4,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 1000000,
+      "bit_time_us": 1.0,
+      "bit_order": "msb",
+      "line_coding": "NRZ_sync_active_high_cs",
+      "polarity": "cs_active_high_sk_idle_low",
+      "framing": "CS active HIGH + 1-bit Start ('1') + 2-bit Opcode (e.g. 10b=READ, 01b=WRITE) + 6-bit Address (x16 org) + 16-bit Data MSB-first clocked on rising SK + CS low to terminate",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify CS is active HIGH throughout transaction and low between transactions",
+        "Verify Start bit == 1, 2-bit Opcode, and 6-bit Address on DI at rising SK edges",
+        "Verify 16-bit data word (TX on WRITE or RX after dummy 0 bit on READ) matches expected value"
+      ]
+    },
+    {
+      "id": "smbus_pec",
+      "name": "SMBus 2.0 with PEC CRC-8",
+      "standard": "SMBus Specification v2.0/v3.0",
+      "category": "system_mgmt_open_drain",
+      "wires": 2,
+      "pin_mode": "open_drain",
+      "bitrate_bps": 100000,
+      "bit_time_us": 10.0,
+      "bit_order": "msb",
+      "line_coding": "NRZ_open_drain_i2c_with_pec",
+      "polarity": "open_drain_idle_high",
+      "framing": "START + 7-bit target addr + W(0) + ACK + 8-bit Command + ACK + 8-bit Data + ACK + 8-bit PEC (CRC-8 poly 0x07, init 0x00 over addr_w, cmd, data) + ACK + STOP at 100 kHz",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify open-drain electrical compliance (no push-pull high drive on SDA/SCL) and 100 kHz SCL timing (+/-5%)",
+        "Verify START, 4 MSB-first bytes with ACK release slots, and STOP",
+        "Independently compute CRC-8 (poly 0x07, init 0x00) over [addr_w, cmd, data] and verify PEC byte matches"
+      ]
+    },
+    {
+      "id": "apple_sdq",
+      "name": "Apple SDQ Single-Wire Protocol",
+      "standard": "Apple SDQ / HDQ-derived single-wire serial",
+      "category": "single_wire_pwm",
+      "wires": 1,
+      "pin_mode": "open_drain",
+      "bitrate_bps": 71428.57,
+      "bit_time_us": 14.0,
+      "bit_order": "lsb",
+      "line_coding": "PWM_open_drain",
+      "polarity": "idle_high_active_low_pulse",
+      "framing": "Break >= 40 us low + Recovery >= 10 us high + LSB-first bytes at 14 us/bit: logic '0' = 10 us low + 4 us high, logic '1' = 2 us low + 12 us high; packet payload + CRC-8",
+      "timing_tolerance_pct": 8.0,
+      "oracle_rules": [
+        "Verify open-drain compliance (idle high via pull-up, never push-pull high)",
+        "Verify Break low >= 40 us and recovery >= 10 us",
+        "Decode each bit from low pulse width ('1' ~ 2 us, '0' ~ 10 us, period ~ 14 us +/-8%) LSB-first and verify payload + CRC-8"
+      ]
+    },
+    {
+      "id": "nintendo_joybus",
+      "name": "Nintendo Joybus (N64 / GameCube)",
+      "standard": "Nintendo Joybus 1-Wire Protocol",
+      "category": "gaming_single_wire",
+      "wires": 1,
+      "pin_mode": "open_drain",
+      "bitrate_bps": 250000,
+      "bit_time_us": 4.0,
+      "bit_order": "msb",
+      "line_coding": "PWM_open_drain_4us",
+      "polarity": "idle_high_active_low_pulse",
+      "framing": "4.0 us/bit MSB-first open-drain: logic '0' = 3.0 us low + 1.0 us high, logic '1' = 1.0 us low + 3.0 us high; console stop bit = 1.0 us low + release high; e.g. 24-bit GameCube poll command 0x400302 + stop",
+      "timing_tolerance_pct": 8.0,
+      "oracle_rules": [
+        "Verify open-drain electrical safety (never push-pull high)",
+        "Verify every data bit has 4.0 us period (+/-8%) with low pulse 3.0 us ('0') or 1.0 us ('1') (+/-8%)",
+        "Verify trailing console stop bit (1.0 us low then idle high) and exact MSB-first command bytes"
+      ]
+    },
+    {
+      "id": "dht22_am2302",
+      "name": "DHT22 / AM2302 Single-Wire Sensor",
+      "standard": "Aosong AM2302 / DHT22 Datasheet",
+      "category": "sensor_single_wire_pwm",
+      "wires": 1,
+      "pin_mode": "open_drain",
+      "bitrate_bps": 10000,
+      "bit_time_us": 100.0,
+      "bit_order": "msb",
+      "line_coding": "PWM_high_width_open_drain",
+      "polarity": "idle_high",
+      "framing": "Sensor response: 80 us low + 80 us high, followed by 40 bits MSB-first (16-bit RH + 16-bit Temp + 8-bit checksum): each bit = 50 us low + 26-28 us high ('0') or 70 us high ('1'), ending with 50 us low release",
+      "timing_tolerance_pct": 10.0,
+      "oracle_rules": [
+        "Verify 80 us low + 80 us high response preamble (+/-10%)",
+        "Verify all 40 bits have ~50 us low prefix and distinguish '0' (~27 us high) vs '1' (~70 us high) (+/-10%)",
+        "Verify 8-bit additive checksum == (RH_hi + RH_lo + T_hi + T_lo) & 0xFF and exact RH/Temp values"
+      ]
+    },
+    {
+      "id": "sent_j2716",
+      "name": "SENT Automotive Sensor Protocol",
+      "standard": "SAE J2716 (Single Edge Nibble Transmission)",
+      "category": "automotive_nibble_pwm",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 16667,
+      "bit_time_us": 60.0,
+      "bit_order": "msb",
+      "line_coding": "nibble_pulse_width_3us_tick",
+      "polarity": "idle_high_falling_edge_to_falling_edge",
+      "framing": "Tick time UT = 3.0 us; Falling-edge-to-falling-edge periods: Sync/Cal = 56 ticks (5 low + 51 high), Status nibble + 6 Data nibbles + 4-bit CRC nibble (each nibble = 12 + value ticks: 5 low + (7 + value) high, value 0..15) + trailing falling pulse; CRC-4 poly x^4+x^3+x^2+1 (0x1D), seed 5, padded 0 nibble",
+      "timing_tolerance_pct": 3.0,
+      "oracle_rules": [
+        "Measure Sync pulse falling-to-falling period == 56 * 3 us = 168 us (+/-3%) and derive UT = T_sync / 56",
+        "Verify every low pulse >= 4 ticks (~5 ticks = 15 us) and decode 8 nibbles via round(T_nibble / UT) - 12 in 0..15 within +/-3%",
+        "Independently verify SAE J2716 4-bit CRC (poly 0x1D, seed 5, trailing 0 nibble) over the 6 data nibbles"
+      ]
+    },
+    {
+      "id": "spdif_bmc",
+      "name": "S/PDIF Bi-Phase Mark Audio",
+      "standard": "IEC 60958-3 (S/PDIF Consumer)",
+      "category": "audio_bmc_highspeed",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 3072000,
+      "bit_time_us": 0.32552,
+      "bit_order": "lsb",
+      "line_coding": "Bi_Phase_Mark_6_144MHz_UI",
+      "polarity": "transition_encoded",
+      "framing": "48 kHz stereo = 3.072 Mbps data (6.144 MHz UI half-bit = 162.76 ns); 32-bit subframe = 4-bit BMC-violation Preamble (B=11101000, M=11100010, W=11100100 in 8 UIs) + 24-bit audio LSB-first + V, U, C, P (even parity over bits 4..31); BMC: transition at every bit boundary, mid-bit transition for '1', none for '0'",
+      "timing_tolerance_pct": 3.0,
+      "oracle_rules": [
+        "Verify half-bit UI duration near 162.76 ns (+/-3% / exact 60 MHz quantized tolerance check)",
+        "Detect valid IEC 60958 preamble violation pattern (3-UI run) identifying B/M/W subframe",
+        "Decode 28 BMC bits (24-bit audio + V/U/C/P) and verify even parity over bits 4..31"
+      ]
+    },
+    {
+      "id": "iso7816_t0",
+      "name": "ISO 7816-3 Smartcard T=0",
+      "standard": "ISO/IEC 7816-3 (Fi=372, Di=1, 3.5712 MHz)",
+      "category": "smartcard_async",
+      "wires": 1,
+      "pin_mode": "open_drain",
+      "bitrate_bps": 9600,
+      "bit_time_us": 104.1667,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8E2_open_drain",
+      "polarity": "idle_high_direct_convention",
+      "framing": "1 ETU = 104.17 us (9600 bps) half-duplex open-drain I/O: 1 start bit (0) + 8 data bits LSB-first + 1 even parity bit + 2 guard/stop bits (1); ATR direct convention begins with TS=0x3B, T0, historical bytes",
+      "timing_tolerance_pct": 2.0,
+      "oracle_rules": [
+        "Verify open-drain compliance on I/O line (never push-pull high)",
+        "Verify 1 ETU bit time == 104.17 us (+/-2%) and 12-ETU 8E2 character framing (start=0, 8 LSB bits, even parity, >=2 stop=1)",
+        "Verify even parity on every byte and exact ATR header TS=0x3B + T0 + payload bytes"
+      ]
+    },
+    {
+      "id": "mbus_en13757",
+      "name": "M-Bus Meter Bus (EN 13757-2)",
+      "standard": "EN 13757-2 / IEC 870-5-2",
+      "category": "metering_async",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 2400,
+      "bit_time_us": 416.6667,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8E1",
+      "polarity": "idle_high_start_low",
+      "framing": "2400 bps 8E1 LSB-first (1 start=0, 8 data, 1 even parity, 1 stop=1): Short Frame = [0x10 Start, C-field, A-field, CS=(C+A)&0xFF, 0x16 Stop]",
+      "timing_tolerance_pct": 2.0,
+      "oracle_rules": [
+        "Verify 2400 bps bit period (416.67 us +/-2%)",
+        "Verify 11-bit 8E1 framing and valid even parity bit on every byte",
+        "Verify Short Frame delimiters (0x10 start, 0x16 stop) and checksum CS == (C + A) & 0xFF"
+      ]
+    },
+    {
+      "id": "modbus_rtu",
+      "name": "Modbus RTU Industrial Serial",
+      "standard": "Modbus Over Serial Line v1.02",
+      "category": "industrial_async",
+      "wires": 1,
+      "pin_mode": "push_pull",
+      "bitrate_bps": 115200,
+      "bit_time_us": 8.6806,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8N1_with_crc16",
+      "polarity": "idle_high_start_low",
+      "framing": "115200 bps 8N1 LSB-first: [1B Slave Addr, 1B Function Code (e.g. 0x03 Read Holding Regs), 2B Start Addr BE, 2B Reg Count BE, 2B CRC-16/Modbus LE (poly 0xA001 reflected, init 0xFFFF)]",
+      "timing_tolerance_pct": 2.0,
+      "oracle_rules": [
+        "Verify 115200 bps bit period (8.68 us +/-2%) and 8N1 LSB-first framing for all 8 bytes",
+        "Verify inter-byte gap < 1.5 character times (no premature frame break)",
+        "Independently compute CRC-16/Modbus (poly 0xA001, init 0xFFFF) over bytes 0..5 and verify bytes 6..7 match little-endian"
+      ]
+    },
+    {
+      "id": "nmea0183_rs422",
+      "name": "NMEA-0183 Marine GPS over RS-422",
+      "standard": "NMEA 0183 v4.10 / TIA/EIA-422-B",
+      "category": "marine_diff_async",
+      "wires": 2,
+      "pin_mode": "push_pull_differential",
+      "bitrate_bps": 4800,
+      "bit_time_us": 208.3333,
+      "bit_order": "lsb",
+      "line_coding": "NRZ_8N1_differential_RS422",
+      "polarity": "diff_idle_mark_A_high_B_low",
+      "framing": "4800 bps 8N1 LSB-first over complementary RS-422 pair (A/B): ASCII sentence '$<payload>*<HH>\\r\\n' where HH is uppercase hex XOR checksum of all characters strictly between '$' and '*'",
+      "timing_tolerance_pct": 2.0,
+      "oracle_rules": [
+        "Verify differential lines A and B remain strictly complementary throughout active frame",
+        "Verify 4800 bps bit period (208.33 us +/-2%) and 8N1 LSB-first framing",
+        "Verify ASCII sentence starts with '$', ends with '*HH\\r\\n', and XOR checksum matches HH"
+      ]
+    },
+    {
+      "id": "unio_microchip",
+      "name": "Microchip UNI/O Single-Wire Bus",
+      "standard": "Microchip UNI/O Bus Specification (DS22067)",
+      "category": "memory_single_wire_manchester",
+      "wires": 1,
+      "pin_mode": "push_pull_with_tristate_sak",
+      "bitrate_bps": 50000,
+      "bit_time_us": 20.0,
+      "bit_order": "msb",
+      "line_coding": "Manchester_IEEE802_3_with_MAK_SAK",
+      "polarity": "idle_high_standby",
+      "framing": "50 kbps Manchester (half-bit 10 us, IEEE 802.3: '1'=low->high, '0'=high->low): Start Header pulse (low >= 5 us + 0x55 calibration byte) + 10-bit words (8 data bits MSB-first + MAK bit driven by master + SAK bit driven by slave with master Hi-Z)",
+      "timing_tolerance_pct": 5.0,
+      "oracle_rules": [
+        "Verify Start Header low pulse (>=5 us) followed by Manchester 0x55 calibration byte at 50 kbps (10 us half-bit +/-5%)",
+        "Decode 8-bit MSB-first Manchester bytes + MAK bit (1=continue, 0=NoMAK end)",
+        "Verify master tristates SCIO during SAK bit window (no bus contention) and verify slave SAK='1' acknowledgement"
+      ]
+    }
+  ]
+}

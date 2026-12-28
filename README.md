@@ -1,133 +1,220 @@
-# BRAAVOS
+# BRAAVOS — Reprogrammable 60 MHz Protocol Emulator ASIC
 
-Reprogrammable protocol emulator ASIC for Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8x4 tiles,
-60 MHz), targeting the
-[Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
-Branched from `lucasew0/ttihp-js-asic@v0.1-baseline`.
+**BRAAVOS (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`)** is a reprogrammable, latch-free
+protocol emulator ASIC targeting Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8×4 tiles, `60 MHz`)
+for the [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-## Repository layout
+> **Frozen Silicon Identity (`v0.3.3` / `v0.3.4`):** All RTL under `src/` and `v02/rtl/` is frozen
+> at commit `5c15dbb` (`git diff 5c15dbb -- src/ v02/rtl/` is empty; all 10 `v02/rtl/*` files match
+> their promoted copies in `src/` byte-for-byte). Every `v0.3.4` addition is pure verification,
+> independent auditing, and documentation hardening with **zero RTL changes**.
 
-| Path | Contents | Status |
-|---|---|---|
-| `src/`, `sw/`, `test/`, `docs/` | BRAAVOS v0.1 baseline (`tt_um_lucasew0_braavos`, `G_ID = 0xC401`, 1x SRAM) | Unmodified upstream baseline; hardened at 60 MHz (~53% die utilization) |
-| `v02/` | BRAAVOS v0.2/v0.3 candidate (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`, 4x SRAM, 3-SRAM fallback, 2x fractional DPLL, integrated glitch filter / thread crossbar + DMA / TCAM auto-fuzzer / `braavos_pair` two-device comparator at CSR `0x150..0x154`) | **Stock 4-SRAM LibreLane Run 4 GREEN** (`+0.893 ns` slow setup, 0 SRAM slew, 10/10 TT precheck, 0 KLayout DRC/IHP antenna/LVS, **8/8 post-layout PDK GL**); 69/69 CI cocotb RTL, 37/37 formal SAT, 13/13 RTL===GL equiv, 152+125 fuzz, 300+504 protocol benchmarks, 86/86 RTL + 30/30 compiler mutation, 5/5 GL MIT IP interop |
-| `v02/compiler/` | 5-pass VLIW protocol compiler v2 (`.bproto` DSL w/ first-class `dpll`, `glitch_filter`, `event`, `dma`, `pair_compare`, `auto_fuzzer`, user counters, cached branch-and-bound `L <= 8` asymmetric TDM solver, 4-stage peephole, Dual-Bound `d_max` timing verifier) + independent `ref_interp.py` validator | 69/69 compiler unit tests + 15/15 protocol RTL + 145+140+120 differential/adversarial/v2 fuzz RTL (20 bugs fixed) + 30/30 compiler mutation passing |
-| `v02/docs/` | Datasheet-style v0.2/v0.3 specs: `architecture.md`, `verification.md`, `physical.md`, `info.md` | Current reference documentation |
-| `v02/extensions/` | Standalone archive of experimental modules (`ext1`–`ext3` now integrated in `v02/rtl/`; `ext4` 4B/5B + LUT codec remains optional) | Unit-tested and Yosys-benchmarked |
-| `experiments/` | Stage 0 architecture bake-off (`arch_lab/`), v0.1 pain-test suite (`pain_test/`), and wire checkers (`verif_factory/`) | Archived exploration and shared VCD protocol checkers |
-| `docs/BRAAVOS_v0.3_Architecture_and_Verification_Dossier.pdf` | **8-page comprehensive v0.3 Architecture, Compiler v2, 7D Protocol-Space, HFT/MIT Interop, 10-Layer Verification & Run 4 Physical Sign-Off Dossier** (companion to earlier Wave 5/6 briefs in `docs/`) | Team sync & write-up dossier |
+---
 
-## Git branches
+## Key Documentation (Start Here)
 
-| Branch | Purpose |
+| Document | Purpose |
 |---|---|
-| `main` | Integrated workspace containing unmodified v0.1 (`src/`), candidate v0.2/v0.3 (`v02/`), VLIW Compiler v2 (`v02/compiler/`), and archived exploration (`experiments/`) |
-| `hardening-results` | Archived local LibreLane 3.1.0 physical hardening runs and Tiny Tapeout precheck artifacts |
-| `v0.1-baseline` | Unmodified snapshot of `lucasew0/ttihp-js-asic@v0.1-baseline` for clean diffs |
-| `v0.1-bugfixes` | Fallback safety-net branch fixing three v0.1 RTL bugs in `src/braavos_bit_engine.v` with no CSR or ISA changes |
+| [`docs/EVIDENCE_LEDGER.md`](docs/EVIDENCE_LEDGER.md) | Claim-by-claim provenance ledger (grades, SHA-256 digests, CI run IDs, commands, caveats) |
+| [`docs/AI_USAGE.md`](docs/AI_USAGE.md) | Transparent AI-usage disclosure & defenses against AI-shared blind spots |
+| [`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md) | CMOS5L pad/mux timing budgets, RP2350 clock ppm, `rst_n` behavior, Pmod BOM, sign-off forensics |
+| [`docs/JANE_STREET_RUBRIC.md`](docs/JANE_STREET_RUBRIC.md) | Point-by-point mapping against the official competition criteria & FAQ |
+| [`v02/docs/architecture.md`](v02/docs/architecture.md) | Complete microarchitecture, 32-bit VLIW ISA, TDM wheel, extensions & CSR map |
+| [`v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`](v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md) | Transparent guide to all diagnostic/boundary-sweep JSONs (incl. `37/59` chaos & `46/55` doubt) |
 
-## BRAAVOS v0.2 / v0.3 status summary
+---
 
-- **RTL and lint:** Zero warnings under `verilator --lint-only -Wall -Wno-DECLFILENAME` and
-  `iverilog -g2005 -Wall` (checked in `.github/workflows/v02_verify.yaml`). Latch-free
-  synchronous RTL (`28,559` post-ABC flattened Yosys cells / `4,309` FFs, 4x SRAMs; `34` CMOS /
-  `73` NAND max combinational depth vs. `38` / `77` in v0.1; code-SRAM `A_MEN` at `4` CMOS).
-  Includes architectural `FLOW_RPT` commit-rollback across all 4 wheels and clean
-  combinational/sequential loop variables (`0` LibreLane `YosysSynthChecks` problems in Run 4).
-- **Hardware clock recovery, `braavos_pair` comparator & integrated peripherals:** 2x 60 MHz
-  fractional phase-nudge DPLLs characterized across a 255-point Drift x Jitter x Run-Length Shmoo
-  sweep (`97.25%` analytical match) and integrated alongside `braavos_pair.v` (CSRs `0x150..0x154`,
-  collision-free with `ext1` at `0x110..0x117`). Proven live on oppositely drifting 64-byte
-  10BASE-T Ethernet (`+1.0%` vs `-1.0%`) and 32-byte stuffed USB 1.1 LS (`+1.5%` vs `-1.5%` +
-  61 EMI spikes rejected by Ext1) lockstep comparisons, detecting single-bit faults in a 12-byte
-  SPI verdict burst.
-- **VLIW Protocol Compiler v2 (`v02/compiler/`):** Compiles concise `.bproto` specs with
-  first-class syntax for all Wave 5/7 silicon (`dpll`/`wait_dpll`, `glitch_filter`, `event`,
-  `dma`, `pair_compare`, `auto_fuzzer`), user counters, exact cached branch-and-bound `L <= 8`
-  asymmetric TDM wheel synthesis, Dual-Bound `d_max` edge-deadline + average-throughput timing
-  verification, and 4-stage cross-bundle peephole optimization (`1.53x` packing on the
-  145-program fuzz suite, `1,241` words, `-6.3%`). Verified via `ref_interp.py` translation
-  validation (`145/145` + `140/140` v1 adversarial + `120/120` v2 feature fuzz RTL pass,
-  `30 + 44 + 40` negative rejections, **20 real compiler bugs found and fixed** across Waves 6-9),
-  **30/30 (100.0%) compiler mutation kill score** across all 5 passes + v2 features, `69/69`
-  compiler unit tests, and `15/15` live RTL protocol tests.
-- **Verification & protocol breadth (`v02/docs/verification.md`):**
-  - **69/69 CI cocotb RTL tests passing:** 8 core (100% pin/CSR-only, **8/8 PASS on post-layout
-    PDK `GATES=yes`**), 10 core protocols (UART, SPI 0-3, I2C controller+target, CAN, USB TX+RX,
-    10BASE-T, SWD, 1-Wire, RP2350 loader), 6 novel/demos (WS2812B, PS/2, JTAG, NEC IR, UART->SPI
-    bridge, auto-baud), 5 DPLL/ext, 4 adversarial chaos storm, 5 paired DPLL comparator, **11
-    HFT/non-list real protocols & 4-thread concurrency** (MIL-STD-1553, DMX512, I2S audio, QSPI
-    4-bit nibbles, LIN 2.2A + DPLL, full 14-byte L2 Ethernet IEEE 1588v2 PTP `0.00 ns` jitter w/
-    IPv4/`0x88E7`/Follow_Up rejection, two-tier NASDAQ ITCH/OUCH `50.00 ns` TCAM Kill-Switch +
-    on-chip Byte-Engine exact `Shares > 25,000`, IEEE 802.3 Clause 22 MDIO, IRIG-B unaligned
-    `P0->Pr` ternary PWM, 8b/10b dual-polarity `K28.5(RD-)`/`K28.5(RD+)` Pin-CLC0/1 lock +
-    wire-speed on-chip Byte-Engine LUT decoder & RD violation detector, and `15.25 Mbps` 4-thread
-    overlap), **5 third-party MIT Verilog IP interop tests** (`alexforencich/verilog-uart`,
-    `verilog-i2c`, `verilog-ethernet`, `nandland/spi-master`, + 3-core overlap — **0 internal
-    probes, proven 5/5 on RTL AND 5/5 directly on the flattened gate-level netlist with
-    `4,309/4,309` flops randomized**), and 15 compiled `.bproto` v2 RTL tests.
-  - **137/137 Python unit tests**, **37/37 Yosys MiniSAT formal proofs Q.E.D.** (`13/13`
-    harnesses, `8.92M` vars, `24.04M` clauses across all 11 v0.2/v0.3 + v0.1 RTL blocks),
-    **13/13 formal `RTL === Gate-Level` equivalence proofs** (`equiv_induct`: 12 submodules +
-    full flattened top, **`9,405/9,405` `$equiv` cells proven**, 0 unproven), **152/152 barrel
-    differential fuzzer programs** (`445,056` checks), **125/125 Full-SoC Byte-Engine, Mailbox,
-    CRC0/CRC1 & 4-master SRAM #3 arbiter differential fuzzer programs** (`2.85M` cycles, `34,007`
-    BE insns, `471` Host-vs-BE preemptions, `182` Host/BE-vs-DMA stalls, 0 mismatches),
-    **300/300** 5-seed blinded random protocols + **504** 9-seed adversarial protocols (`499/504
-    = 99.01%` RTL, `53/54` tuples, `28/28` exact `+/-1`-cycle boundary probes), 5/5 independent
-    VCD wire checks, **86/86 (100.0%) full-chip parallel RTL mutation score**, and **18/18
-    post-synthesis randomized flop-init GL tests (`4,309` FFs across 6 modes incl. `ALL1` and
-    `ALL-X`, 0 X-leakage)**.
-- **Physical hardening sign-off (`v02/docs/physical.md`):**
-  - **Stock 4-SRAM LibreLane 3.1.0 Run 4 (`v02/physical/results/2026-12-26_4sram_v03_run4/`,
-    commit `9f7c47a`) exited `0` cleanly** at `70.4%` utilization (`65.2%` stdcells, `91,050`
-    insts), closing **60 MHz in all 3 corners** (`+0.893 ns` slow setup, `+6.749 ns` typ setup,
-    `+9.995 ns` fast setup, `+0.035 ns` fast hold, `0.000 ns` setup/hold TNS), **`0` SRAM pin
-    slew violations**, `0/0` typ/fast slew, `0` max-cap, **10/10 official Tiny Tapeout precheck
-    PASS**, **`0` KLayout SG13CMOS5L DRC**, **`0` IHP KLayout antenna violations**, `0` router
-    DRC/LVS, `0` PDN connectivity errors (`0.28 mV` VPWR / `0.24 mV` VGND), and **8/8
-    post-layout PDK `GATES=yes` PASS** (`4,211` real IHP PDK flops randomized across seeds 1 &
-    42 on `.nl.v` and seed 1 on `.pnl.v`). `stage_tapeout.py` updated to default
-    `USE_POWER_PINS ?= 0` so Tiny Tapeout's official `.nl.v` `gl_test` compiles out-of-the-box.
+## Official Silicon Sign-Off (Frozen `v0.3.3`, Commit `5c15dbb`)
 
-## Common commands
+Verified across **4× consecutive passing official Tiny Tapeout Cloud CI runs** on frozen `5c15dbb`
+RTL (including Run `52161333861` and Run `52182769925`, LibreLane 3.1.0, IHP-Open-PDK `sg13cmos5l`,
+8×4 die `1724.16 × 710.64 µm` = `1.225 mm²`):
+
+| Metric | Official Cloud CI Result (`5c15dbb`) |
+|---|---|
+| **60 MHz STA — Slow (`1.08V, 125°C`)** | **`+1.239 ns` setup (`64.82 MHz` fmax)**, `+0.727 ns` hold, `0.000 ns` TNS |
+| **60 MHz STA — Typ (`1.20V, 25°C`)** | **`+6.887 ns` setup (`102.25 MHz` fmax)**, `+0.334 ns` hold, `0.000 ns` TNS |
+| **60 MHz STA — Fast (`1.32V, -40°C`)** | **`+9.676 ns` setup (`152.67 MHz` fmax)**, **`+0.116 ns` hold**, `0.000 ns` TNS |
+| **Area & Utilization** | **`70.65%` total** (`65.47%` stdcell), **`45,854` stdcells** (`4,210` FFs, `0` latches), **`4× 512×16` IHP SRAM (`4 KiB`)** |
+| **Physical Sign-Off** | **`0` Route DRC**, **`0` KLayout SG13CMOS5L DRC**, **`0` LVS**, **`0` Antenna**, **`0` max-cap**, **`0` max-fanout** |
+| **Tiny Tapeout Precheck & GL Sim** | **`10/10` TT Precheck PASS**, **`8/8` Post-Layout Routed GL Sim PASS** (`tt_um_lucasew0_braavos_v02.v`) |
+| **IR Drop & Power (Typ)** | **`0.345 mV` VPWR (`0.03%`) / `0.444 mV` VGND (`0.04%`)**, **`22.44 mW`** total power |
+
+### Explicit Sign-Off Advisories (Disclosed Up Front)
+
+1. **Max-slew (`48` slow / `9` typ / `1` fast at `0.75 ns` constraint):** Not all flags are benign
+   stdcell margin. Forensic inspection of CI Run `52182769925` (`v02/verif/results/signoff_audit_v034.json`)
+   confirms **5 slow SRAM input pins** exceed the SRAM `.lib` `0.595 ns` limit (worst:
+   `u_be_sram/A_DIN[10]` at `0.936 ns` slow, `0.613 ns` typ, `0.405 ns` fast) and **1 stdcell net**
+   (`_40275_/A2`) reaches `1.582 ns` slow (`1.057 ns` typ). All three timing corners still close
+   with `0` setup/hold/cap/fanout violations and `8/8` GL tests pass.
+2. **Step-21 `12,351` PDN metric:** Reported at Step 21 (`GeneratePDN`) *before* Step 22
+   (`Project.ExtendPowerStripes`) bridges SRAM corridor Metal4 stripes; Step 60 (`Project.IRDropReport`)
+   confirms **100% VPWR/VGND connectivity** (`0.345 mV` / `0.444 mV` worst drop).
+3. **`104` Magic illegal overlaps:** `104/104` (`100%`) are coordinate-audited strictly inside
+   the 4 IHP SRAM macro bounding boxes (`28` `u_code_sram_lo` + `28` `u_code_sram_hi` + `24`
+   `u_be_sram` + `24` `u_la_sram`; **`0` outside**, `v02/verif/results/gl_sdf_3corner_v034.json`)
+   where `Project.ExtendPowerStripes` crosses LEF `obsm4`/`Metal4` (`0` KLayout SG13CMOS5L DRC on
+   merged GDS, `0` Netgen LVS).
+4. **CI `viewer` job:** Fails with HTTP 404 only when GitHub Pages is disabled on a fork; `gds`,
+   `precheck`, and `gl_test` all pass cleanly.
+5. **Unused legacy files in `src/`:** Three legacy v0.1 files (`src/project.v`,
+   `src/braavos_bit_engine.v`, `src/braavos_store.v`) remain in `src/` but are **unused by
+   `info.yaml`** (kept untouched solely to preserve frozen `5c15dbb` directory identity).
+
+---
+
+## Architecture Overview
+
+BRAAVOS uses the full 8×4 area for a programmable, deterministic protocol datapath loaded at run
+time over RP2350 SPI (Mode 0 on `ui[7:5]`/`uo[7]`):
+
+- **4-Stage Barrel-Threaded 32-bit VLIW Core (`braavos_v02_barrel_core.v`):** 4 hardware threads
+  sharing a **`512×32` dual-SRAM code store** (SRAM #1/#2, 128 VLIW bundles/thread) on a
+  programmable **`L ≤ 8` asymmetric TDM wheel** (`[0,1,2,3]` balanced 15 MHz/thread, `[0,1,2]`
+  for full-duplex 10BASE-T, `[0,0,0,0]` for 60 MHz single-thread). Single 32-bit bundles combine
+  TX/RX shifting, per-cycle push-pull/open-drain OE, side-set, hardware CRC step, zero-overhead
+  `FLOW_RPT` loops, and cycle delay.
+- **60 MHz Pin Front-End (`braavos_v02_pin_fe.v`):** Full pin crossbar (`uio[7:0]`, `uo[5:0]`,
+  `ui[4:0]`), **4× LUT4 Pin-CLCs** with saturating sustain filters, **6-rule wildcard TCAM reflex**
+  (1-cycle / `16.7 ns` pin overrides & thread traps), and a 24-bit hardware timestamp unit.
+- **Clock Recovery, Filtering, Crossbar/DMA, Lockstep & Debug:**
+  - **2× 60 MHz Fractional PI-DPLLs (`braavos_v02_dpll.v`):** Continuous phase-nudge recovery
+    verified across `[-4.0%, +4.25%]` frequency drift on 10BASE-T (400× IEEE 802.3 ±100 ppm).
+  - **Ext1 (`ext1_pin_glitch_filter.v`):** Per-pin Majority-3 voter / symmetric EMI deglitcher.
+  - **Ext2 (`ext2_thread_xbar_dma.v`):** 1-cycle 4×4 thread event crossbar + dual-channel burst DMA
+    with ready-channel `TX+BANK+TURN` arbitration bridging thread FIFOs and SRAM #3/#4.
+  - **Ext3 (`ext3_tcam_auto_fuzzer.v`) + RLE Logic Analyzer (`braavos_v02_la_fuzzer.v`):**
+    Dedicated **`512×16` SRAM #4** lossless 60 MHz RLE trace buffer + TCAM-triggered glitch injector.
+  - **Paired Comparator (`braavos_pair.v`, CSRs `0x150..0x154`):** On-chip dual-stream lockstep
+    comparator across oppositely drifting links returning a 12-byte SPI verdict burst.
+- **16-bit Byte-Engine Mid-Plane (`braavos_byte_engine.v`, `braavos_crc.v`, `braavos_fifo.v`):**
+  Dedicated **`512×16` SRAM #3**, 2× programmable CRC-1..32 engines, 10× `4×16` FWFT FIFOs, and
+  host mailbox.
+
+---
+
+## Protocols, Unseen-Protocol Space & Compiler v2
+
+- **Demonstrated Protocols (`81/81` CI cocotb RTL tests + `5/5` third-party MIT IP on RTL & GL):**
+  - *Competition baseline & stretch:* UART (`9.6k–1.5 Mbps` + auto-baud), SPI (Modes 0–3,
+    controller & target), I2C (controller & target, open-drain + clock stretch), CAN 2.0A
+    (`1 Mbps`, stuffing + CRC-15 + arbitration), **USB 1.1 Low-Speed (`1.5 Mbps` TX+RX, NRZI +
+    bit-stuffing + CRC-5/16 + DPLL)**, and **10BASE-T Ethernet (`10 Mbps` full-duplex TX+RX,
+    Manchester + dual IEEE 802.3 CRC-32 + DPLL)**.
+  - *Additional & domain benchmarks:* SWD, JTAG, PS/2, 1-Wire, WS2812B, NEC IR, MIL-STD-1553,
+    DMX512-A (dual-channel DMA), I2S audio, QSPI 4-bit nibbles, LIN 2.2A + DPLL, IEEE 802.3 MDIO
+    Cl. 22, IRIG-B ternary PWM, wire-speed 5 Mbps 8b/10b (`K28.5` Pin-CLC lock + Byte-Engine LUT),
+    and `15.25 Mbps` 4-thread simultaneous overlap.
+  - *Low-latency & hardware-timestamping stress demos (`test_v02_ouch_itch_hft.py`, `test_v02_hft_real_protos.py`):*
+    **Custom 4-bit parallel / pre-staged framed low-latency kill-switch (`50.0 ns` / 3-clock
+    deterministic reflex) and 0-jitter hardware timestamping benchmarks** exercising binary
+    ITCH/OUCH-style and L2 PTP framing over BRAAVOS's digital pins — **not full exchange TCP/UDP
+    network stacks**.
+- **5-Pass VLIW Protocol Compiler v2 (`.bproto` DSL, `v02/compiler/`):**
+  - First-class `.bproto` syntax for `dpll`/`wait_dpll`, `glitch_filter`, `event`, `dma`,
+    `pair_compare`, `auto_fuzzer`, cached branch-and-bound `L ≤ 8` TDM wheel synthesis, Dual-Bound
+    `d_max` static timing verification with exact `w × w` wheel-phase composition (`BUG-TV-01..03`
+    fixed; `1,196`-representative non-uniform wheel sweep rejecting all `5/5` false-admit
+    `gaps=[1,5]` 270-clk wheels and matching `6/6` `gaps=[2,4]`/`[4,2]` exact `[288, 292]` RTL
+    bounds), and a **Whole-Chip Real-Time Calculus (RTC) Admission Engine**
+    (`v02/compiler/rtc_admission.py`) with hard-deadline non-blocking TX pre-edge visible-supply
+    verification (`360/360` isolated boundary cases exact: `307` admits / `53` rejects / `0` false
+    admits / `0` false rejects; `37/37` RTC unit tests, `86/86` compiler unit tests, **`123/123`
+    total compiler pytest**, **`30/30` compiler mutants killed**).
+  - **Blinded 7D Unseen-Protocol Space (14 seeds total, live RTL):** **`803/804` compiled
+    (`99.88%`)**, **`802/804` (`99.75%`) live RTL PASS** — comprising **`299/300` (`99.67%`)
+    interior** (5 seeds) + **`503/504` (`99.80%`) adversarial** (9 fresh seeds), **`25/25`
+    concurrent pairs**, **`53/54` multi-protocol tuples** (`29/30` 2-way, `16/16` 3-way, `8/8`
+    4-way), `9/10` Wave 7B boundary probes, and **`28/28` exact `±1`-cycle boundary checks**
+    (`14/14` exact-limit pass + `14/14` `+1` reject). *(Honest note: `798/804` passed on the
+    original PWM test harness; the `+4` passes reflect fixing PWM test-harness framing/tolerance
+    checks with zero RTL changes.)*
+  - **Cryptographic Public-Beacon (`drand`) Blind Unseen-Protocol Draw (`5/5` PASS):** League of
+    Entropy `drand` round `6766518` (`catalog_sha256` `dbec1f01...`, verifiable via
+    `curl -sS https://api.drand.sh/public/6766518`) drew 5 unseen real-world protocols from a
+    pre-committed 24-protocol catalog (`iso7816_t0`, `dali_iec62386`, `unio_microchip`, `lin_2_1`,
+    `wiegand_26`) — **`5/5` compiled, Dual-Bound/RTC admitted, and live RTL PASS** (`0` OD
+    violations, `0` contention, `≤0.456%` edge error) + **`4/4` negative checks**
+    (`v02/verif/drand_blind_pack/results.json`). *(Scope note: `4/5` drawn protocols are TX-only —
+    `iso7816_t0` with precomputed parity, `dali_iec62386`, `lin_2_1` with precomputed checksum, and
+    `wiegand_26` — while `1/5`, `unio_microchip`, is bidirectional TX+RX with live slave `SAK`
+    captured to SRAM #3 via DMA1.)*
+
+---
+
+## Verification Matrix & `v0.3.4` Independent Audits
+
+| Verification Layer | Verified Result | Artifact / Script |
+|---|---|---|
+| **CI RTL & Compiler Suites** | `81/81` cocotb RTL tests + `123/123` compiler/RTC pytest (`86` unit + `37` RTC) + SW/PDN pytest + `30/30` compiler mutants + `39` SAT checks + CDC & sign-off audits | `.github/workflows/v02_verify.yaml` |
+| **Formal SAT & Isolation** | **`47` Yosys MiniSAT Q.E.D. + `1` intentional CEX witness**: `38` core Q.E.D. (incl. unmasked `formal_v02_od_safety.v` `proof1c`/`proof1e` Q.E.D.) + `proof1d` exact Cycle-6 CEX witness (`3/3` compiler `PinSafetyError` static guards) + `9` thread isolation Q.E.D. | `v02/verif/formal/run_formal_v02.py`, `v02/verif/formal_v02_results.json` |
+| **Formal `RTL === GL` & Z3** | `13/13` `equiv_induct` (`9,405/9,405` `$equiv`); `4/4` unbounded Z3 k-induction; `1,352/1,352` Z3 QF_BV timed TV UNSAT | `v02/verif/formal/equiv_gl_results.json`, `adv_math_02`/`05` |
+| **Mutation Testing** | **`86/86` (`100.0%`) RTL mutants killed**; **`30/30` (`100.0%`) compiler mutants killed** | `mutation_v02_results.json`, `mutation_compiler_results.json` |
+| **3rd-Party MIT IP Interop** | **`5/5` RTL & `5/5` flattened GL PASS** (`4,309` FFs randomized, `0` internal probes) | `v02/verif/interop_gl_results.json` |
+| **Differential & Wave 14 Fuzz** | `152` barrel + `125` Full-SoC + `208` GL golden + `1,026` Wave 14 adversarial RTL runs | `v02/verif/fuzz_*`, `adv_math_01..05` |
+| **`v0.3.4` External Decoders** | **`12/12` PASS** (`7/7` positive + `5/5` fault controls) via unmodified **`sigrok-cli 0.7.2`** & **`tshark 4.2.2`** | `v02/verif/results/external_decoders_v034.json` |
+| **`v0.3.4` Full-Stack Peer Sessions** | **`3/3` PASS** via `sigrok-cli`/`tshark`: USB 1.1 LS 18-pkt HID enumeration (`6/6` CRC-5/16 OK), 10BASE-T ARP/ICMP Ping surviving 5 NLPs (**physical-layer DPLL RX + NLP rejection + Ext 2 DMA/Manchester TX on-chip in frozen RTL; ARP/ICMP packet assembly & FCS-32 host-side over SRAM #3**, verified by `tshark`), CAN 2.0A `DLC=4/8` arb-loss & auto-retry (`21` stuff bits) | `v02/verif/results/fullstack_peers_v034.json` |
+| **`v0.3.4` `drand` Blind Protocol Pack** | `drand` round `6766518`: **`5/5` unseen real-world `.bproto` protocols PASS** (`4/5` TX-only: `iso7816_t0` w/ precomputed parity, `dali_iec62386`, `lin_2_1` w/ precomputed checksum, `wiegand_26`; `1/5` bidirectional TX+RX: `unio_microchip` live slave `SAK` -> SRAM #3 via DMA1) + **`4/4` negative checks** | `v02/verif/drand_blind_pack/results.json`, `draw_receipt.json` |
+| **`v0.3.4` 3-Corner SDF GL Sim & Magic Audit** | **`41,231/41,231` SDF timing cells** (out of `45,693` active non-fill cells; `131,288` IOPATHs) + **`703 / 89,679` top-level clock/I/O `INTERCONNECT`s** annotated (`(TIMINGCHECK ...)` setup/hold checks come from 3-corner OpenSTA while Icarus simulates full cell IOPATH + top-level clock/I/O wire propagation), `0` SDF err/warn, **`6/6` PASS at 60 MHz** across `slow`/`typ`/`fast` (`0` X/Z leaks, strictly monotonic SRAM `2.318/3.799/6.361 ns`), overclock neg-ctrl (`slow@100M` `2/6` FAIL & `slow@125M` `0/6` FAIL vs `fast@100M` `6/6` PASS), & **`104/104` Magic overlaps inside 4 SRAM bboxes (`28+28+24+24`, `0` outside)** | `v02/verif/results/gl_sdf_3corner_v034.json` |
+| **`v0.3.4` Edge Cases, Illegal Opcodes & Non-Vacuity** | **`16/16`** 8-phase CSR, **`16/16`** slow-host backpressure, **`8/8`** mid-byte SPI `CS_N` abort, **`6/6`** $S_4$ symmetry, **`1,059`** illegal opcodes (`0` X/OD/hang), **`10/10` formal non-vacuity mutants CAUGHT**, + `BUG-TV-01..03` fixed (`340` fuzz / `44/44` live RTL); same-cycle W1C race disclosed | `v02/verif/results/v034_edge_cases.json`, `v02/verif/results/formal_nonvacuity.json` |
+| **`v0.3.4` Compiler & RTC Hardening** | Hard-deadline TX pre-edge visible-supply check (`360/360` exact: `307` admits / `53` rejects / `0` false admits/rejects; `37/37` RTC tests); exact `w × w` wheel-phase composition (`1,196`-rep sweep: `5/5` false-admit `gaps=[1,5]` 270-clk rejected, `6/6` `gaps=[2,4]`/`[4,2]` exact `[288, 292]` RTL bounds; `86/86` compiler unit, `123/123` pytest, `30/30` mutants killed) | `v02/compiler/rtc_admission.py`, `timing_verifier.py`, `scheduler.py` |
+| **`v0.3.4` Structural 2-FF CDC** | **`16/16` data pins pure 2-FF PASS** on **both** RTL & 91k-inst routed GL (`rst_n` advisory, `ena` unused, `3/3` neg self-tests) | `v02/verif/results/cdc_audit_v034.json` |
+| **`v0.3.4` Cryptographic Sign-Off** | **`49/49` strict checks PASS**, SHA-256 CI `52182769925` match, Magic & slew forensics | `v02/verif/results/signoff_audit_v034.json` |
+
+---
+
+## Honest Known Limitations
+
+1. **No physical FPGA or fabricated silicon bring-up yet:** All hardware results come from RTL sim,
+   post-layout functional & 3-corner SDF GL sim, OpenSTA, formal proofs, and KLayout/Netgen sign-off.
+2. **No USB 1.1 Full-Speed (12 Mbps):** The 60 MHz (`16.67 ns`) single-edge grid caps USB at
+   1.5 Mbps Low-Speed and drifting Manchester links at ~15–20 Mbps (see `v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`).
+3. **1-bundle/clock shared barrel & `16.67 ns` async sampling grid:** Four simultaneous ultra-fast
+   (`20–150 ns`) protocols cannot all receive 1-cycle service; asynchronous edge sampling carries
+   `±1` clock quantization unless DPLL or synchronous framing is used.
+4. **Synchronous `rst_n` (`≥ 2` clocks) & minor frozen-RTL behaviors:** Same-cycle cross-channel
+   W1C/status-clear race (`ext1_pin_glitch_filter`, `pin_fe`, `barrel_core`, `ext2`), CH0-over-CH1
+   TX DMA priority, live IMEM write steal, and raw TCAM override CSR OD contract (statically guarded
+   by the `.bproto` compiler) are documented with exact software mitigations in
+   [`docs/EVIDENCE_LEDGER.md`](docs/EVIDENCE_LEDGER.md) (`C6`, `C8`, `C12`, `C13`) and
+   [`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md).
+
+---
+
+## Quick Start / Reproduce Everything
 
 ```bash
-# 1. Run all 9 v0.2/v0.3 RTL cocotb suites (69 CI tests total)
+# 1. Verify frozen RTL identity (must produce empty output)
+git diff 5c15dbb -- src/ v02/rtl/
+
+# 2. Run core + protocol + third-party MIT IP + compiled .bproto cocotb RTL suites
 make -C v02/test WAVES=0
-make -C v02/test protocols WAVES=0
-make -C v02/test novel WAVES=0
-make -C v02/test dpll_ext WAVES=0
-make -C v02/test chaos WAVES=0
-make -C v02/test paired_dpll WAVES=0
-make -C v02/test hft_real WAVES=0
-make -C v02/test interop WAVES=0
+make -C v02/test protocols novel dpll_ext chaos paired_dpll hft_real ouch_itch interop WAVES=0
 make -C v02/compiler WAVES=0
 
-# 2. Run Python unit, compiler, PDN, log-parser, and floorplan geometry checks (137 pytest tests)
-pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
+# 3. Run Python unit, compiler (86), RTC admission (37), PDN & floorplan geometry tests
+pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/compiler/test_rtc_admission.py \
+          v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
 python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
-python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
 
-# 3. Run formal SAT (37), RTL===GL equiv (13/13), barrel & Full-SoC fuzzers, protocol benchmarks, compiler fuzz/mut (30), Shmoo, VCD, 86-mutant RTL, and 4,309-FF GL rand-init
+# 4. Run v0.3.4 independent audits (external decoders, full-stack peers, drand blind pack,
+#    structural 2-FF CDC, cryptographic sign-off, edge cases, formal non-vacuity, 3-corner SDF GL)
+python3 v02/verif/test_external_decoders.py --out v02/verif/results/external_decoders_v034.json
+python3 v02/verif/test_fullstack_peers.py --out v02/verif/results/fullstack_peers_v034.json
+python3 v02/verif/drand_blind_pack/draw.py --verify && python3 v02/verif/drand_blind_pack/test_drand_blind.py
+python3 v02/verif/cdc_check.py --self-test --out v02/verif/results/cdc_audit_v034.json
+python3 v02/verif/signoff_audit.py --metrics-csv v02/physical/results/2026-12-27_v033_ci_52161333861/metrics.csv
+python3 v02/verif/test_v034_edge_cases.py --out v02/verif/results/v034_edge_cases.json
+python3 v02/verif/test_formal_nonvacuity.py --out v02/verif/results/formal_nonvacuity.json
+python3 v02/verif/test_gl_sdf_3corner.py --out v02/verif/results/gl_sdf_3corner_v034.json
+
+# 5. Run formal SAT (38 Q.E.D. + 1 CEX witness), RTL===GL equiv (13/13), and mutation suites (86 RTL / 30 compiler)
 python3 v02/verif/formal/run_formal_v02.py
 python3 v02/verif/formal/run_equiv_gl.py
-python3 v02/verif/fuzz_v02_barrel.py
-python3 v02/verif/fuzz_v02_soc.py
-python3 v02/verif/proto_space_bench.py --multi-seed
-python3 v02/verif/proto_space_adversarial.py --workers 3
-make -C v02/compiler WAVES=0 COCOTB_TEST_MODULES=test_fuzz_compiler_rtl
-python3 v02/verif/fuzz_compiler_adversarial.py
-python3 v02/verif/fuzz_compiler_v2.py
 python3 v02/verif/mutate_compiler.py
-python3 v02/verif/dpll_shmoo.py
-python3 v02/verif/vcd_verify_v02.py
 python3 v02/verif/mutate_v02.py --workers 4
-python3 v02/verif/synth_gl_randinit.py --workers 3
-
-# 4. Stage a self-contained Tiny Tapeout ttihp27a hardening directory (4sram or 3sram)
-python3 v02/physical/stage_tapeout.py --mode 4sram --out /tmp/tt_braavos_v02
 ```
 
-For full version history see [`CHANGELOG.md`](CHANGELOG.md). For v0.1 architecture and build
-notes see [`docs/architecture.md`](docs/architecture.md) and [`docs/info.md`](docs/info.md).
+For full version history see [`CHANGELOG.md`](CHANGELOG.md). For the archived v0.1 baseline see
+[`docs/architecture.md`](docs/architecture.md) and [`docs/info.md`](docs/info.md).

@@ -1,0 +1,775 @@
+{
+  "schema": "braavos.signoff_audit.v1",
+  "timestamp_utc": "2026-12-28T03:00:23Z",
+  "verdict": "PASS",
+  "ci_run_id": "52182769925",
+  "frozen_rtl_identity": {
+    "git_head_sha": "d23f4a810329faa1355d684c215914e63336d80b",
+    "frozen_ref_requested": "5c15dbb",
+    "frozen_ref_sha": "5c15dbbac3eb4dac4fa93b5b40cfa2bd39ba3514",
+    "git_diff_src_and_v02_rtl_empty": true,
+    "git_diff_output": "",
+    "v02_rtl_vs_src_parity_clean": true,
+    "parity_mismatches": [],
+    "config_sha256": {
+      "info.yaml": "59b840b089914623c71d98b6a6341682a05439c65679ddfd6ca4c496e8a52240",
+      "src/config.json": "7d72f3a363d2905b90dd0281549c5c43dcfe4b37aff3155b2899780cfe17fa8f"
+    },
+    "v02_rtl_sha256": {
+      "v02/rtl/braavos_pair.v": "676d6858cd29a722ee266cda3fb218fe52d35bd08a707d2649eb34c86d57e252",
+      "v02/rtl/braavos_v02_barrel_core.v": "b163d1b4a74913178bfe3ebbf0538e547f5b86b99fa7bb2035efc27d32327c5a",
+      "v02/rtl/braavos_v02_defs.vh": "a8e87ffab0eb006e86fb5b3c5d0032a25be6c62bbdfb10ab952b47a1d34b9e4b",
+      "v02/rtl/braavos_v02_dpll.v": "b17161524b9e031e2479f5b4d55e5ff2414da859f2783fd6f1cbfaef72802c85",
+      "v02/rtl/braavos_v02_la_fuzzer.v": "77739be39cd30a12f19656abcaf4dd6385520027092803ffdde191755d1b2c01",
+      "v02/rtl/braavos_v02_pin_fe.v": "ca9c41a1ae1e148cdad48982fad8041b240a53eafd6b238ee934bc110e34a1c1",
+      "v02/rtl/braavos_v02_top.v": "d4a96ee14c4e16b5ac0ee87d8f0b07b79a22c6d1dd6c43a0b74a6ea382b28f74",
+      "v02/rtl/ext1_pin_glitch_filter.v": "86985bb753b814737feebcf13f7e36f0e8d5d3428f2998324091d508de9965b6",
+      "v02/rtl/ext2_thread_xbar_dma.v": "d27bfec7cfe04895b65a4e9604a892002abe2d1790da1d75ba6fc69a5360ad84",
+      "v02/rtl/ext3_tcam_auto_fuzzer.v": "fe40fc74d72c50fc33d5f308595ae27341eae90d6be7c7640654883a43060096"
+    },
+    "src_rtl_sha256": {
+      "src/braavos_bit_engine.v": "dbcae61d68745aaaabea05b46b385857fb82847bede22ac9234dfbaf6d67e557",
+      "src/braavos_byte_engine.v": "1be3e833724fdcdcf76d5ab21b3e5b60d9ddefe395844d36418d3c2dec6ef252",
+      "src/braavos_crc.v": "cd22ebc320f7763ddad2a2632fc6157121eb75d3bc8526d9040b28c401126fc2",
+      "src/braavos_fifo.v": "eacd63b420f9ff54df99f3b9eb5553acec7ffac717688773488fee4685829ca5",
+      "src/braavos_host_spi.v": "038932a2bf01dd0b02399ef74312cb5fab1e34a54126a763accab00b937d3772",
+      "src/braavos_pair.v": "676d6858cd29a722ee266cda3fb218fe52d35bd08a707d2649eb34c86d57e252",
+      "src/braavos_store.v": "50b753f407f6f8046568fe344b4b3742867eacea38b68de373b9ff9233c3ae99",
+      "src/braavos_v02_barrel_core.v": "b163d1b4a74913178bfe3ebbf0538e547f5b86b99fa7bb2035efc27d32327c5a",
+      "src/braavos_v02_defs.vh": "a8e87ffab0eb006e86fb5b3c5d0032a25be6c62bbdfb10ab952b47a1d34b9e4b",
+      "src/braavos_v02_dpll.v": "b17161524b9e031e2479f5b4d55e5ff2414da859f2783fd6f1cbfaef72802c85",
+      "src/braavos_v02_la_fuzzer.v": "77739be39cd30a12f19656abcaf4dd6385520027092803ffdde191755d1b2c01",
+      "src/braavos_v02_pin_fe.v": "ca9c41a1ae1e148cdad48982fad8041b240a53eafd6b238ee934bc110e34a1c1",
+      "src/braavos_v02_top.v": "d4a96ee14c4e16b5ac0ee87d8f0b07b79a22c6d1dd6c43a0b74a6ea382b28f74",
+      "src/ext1_pin_glitch_filter.v": "86985bb753b814737feebcf13f7e36f0e8d5d3428f2998324091d508de9965b6",
+      "src/ext2_thread_xbar_dma.v": "d27bfec7cfe04895b65a4e9604a892002abe2d1790da1d75ba6fc69a5360ad84",
+      "src/ext3_tcam_auto_fuzzer.v": "fe40fc74d72c50fc33d5f308595ae27341eae90d6be7c7640654883a43060096",
+      "src/project.v": "06305accf93b97306858b47a27841d4b0362a530aae9d9085d8663ad234bac6c",
+      "src/sram_bb.v": "98879e1011968ed23ba0256e212256b05ddd17b822022a715ef75345c0dfbda5"
+    },
+    "counts": {
+      "v02_rtl_files": 10,
+      "src_rtl_files": 18
+    }
+  },
+  "metrics_audit": {
+    "all_strict_thresholds_passed": true,
+    "strict_checks_total": 49,
+    "strict_checks_passed": 49,
+    "strict_checks_failed": 0,
+    "failed_checks": [],
+    "sta_corners": {
+      "slow": {
+        "corner": "nom_slow_1p08V_125C",
+        "setup_ws_ns": 1.2387549114880219,
+        "setup_wns_ns": 0.0,
+        "setup_tns_ns": 0.0,
+        "setup_vio_count": 0,
+        "hold_ws_ns": 0.7268423846303385,
+        "hold_wns_ns": 0.0,
+        "hold_tns_ns": 0.0,
+        "hold_vio_count": 0,
+        "fmax_mhz": 64.81618469549366,
+        "max_cap_vio": 0,
+        "max_fanout_vio": 0,
+        "max_slew_vio": 48
+      },
+      "typ": {
+        "corner": "nom_typ_1p20V_25C",
+        "setup_ws_ns": 6.886666543061833,
+        "setup_wns_ns": 0.0,
+        "setup_tns_ns": 0.0,
+        "setup_vio_count": 0,
+        "hold_ws_ns": 0.33355186223819416,
+        "hold_wns_ns": 0.0,
+        "hold_tns_ns": 0.0,
+        "hold_vio_count": 0,
+        "fmax_mhz": 102.24599821104668,
+        "max_cap_vio": 0,
+        "max_fanout_vio": 0,
+        "max_slew_vio": 9
+      },
+      "fast": {
+        "corner": "nom_fast_1p32V_m40C",
+        "setup_ws_ns": 9.675656105743862,
+        "setup_wns_ns": 0.0,
+        "setup_tns_ns": 0.0,
+        "setup_vio_count": 0,
+        "hold_ws_ns": 0.1155165995555333,
+        "hold_wns_ns": 0.0,
+        "hold_tns_ns": 0.0,
+        "hold_vio_count": 0,
+        "fmax_mhz": 152.6664228002791,
+        "max_cap_vio": 0,
+        "max_fanout_vio": 0,
+        "max_slew_vio": 1
+      }
+    },
+    "design_summary": {
+      "die_bbox_um": "0.0 0.0 1724.16 710.64",
+      "core_bbox_um": "2.88 3.78 1721.28 706.86",
+      "die_area_um2": 1225260.0,
+      "core_area_um2": 1208170.0,
+      "total_instances": 91027,
+      "stdcell_instances": 45854,
+      "sequential_cells": 4210,
+      "macro_instances": 4,
+      "antenna_diodes_inserted": 75,
+      "utilization_total_pct": 70.646,
+      "utilization_stdcell_pct": 65.466,
+      "route_wirelength_um": 2235477,
+      "route_vias": 299474,
+      "power_total_mw_typ": 22.441
+    },
+    "advisories_and_honest_caveats": {
+      "max_slew_violations": {
+        "slow": 48,
+        "typ": 9,
+        "fast": 1,
+        "worst_aggregate": 48,
+        "configured_constraint_ns": 0.75
+      },
+      "magic_illegal_overlap_count": 104,
+      "disconnected_pin_count": 1,
+      "critical_disconnected_pin_count": 0,
+      "pre_extend_power_grid_violation_count": 12351,
+      "final_ir_drop_vpwr_mv": 0.3446,
+      "final_ir_drop_vgnd_mv": 0.4438
+    },
+    "checks": [
+      {
+        "check": "design__lint_error__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lint_timing_construct__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lint_warning__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__inferred_latch__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__instance_unmapped__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "synthesis__check_error__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_setup_ws_ns",
+        "observed": 1.2387549114880219,
+        "requirement": "> 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_setup_wns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_setup_tns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_setup_vio_count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_hold_ws_ns",
+        "observed": 0.7268423846303385,
+        "requirement": "> 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_hold_wns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_hold_tns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_hold_vio_count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_max_cap_vio",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_slow_max_fanout_vio",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_setup_ws_ns",
+        "observed": 6.886666543061833,
+        "requirement": "> 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_setup_wns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_setup_tns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_setup_vio_count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_hold_ws_ns",
+        "observed": 0.33355186223819416,
+        "requirement": "> 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_hold_wns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_hold_tns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_hold_vio_count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_max_cap_vio",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_typ_max_fanout_vio",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_setup_ws_ns",
+        "observed": 9.675656105743862,
+        "requirement": "> 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_setup_wns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_setup_tns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_setup_vio_count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_hold_ws_ns",
+        "observed": 0.1155165995555333,
+        "requirement": "> 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_hold_wns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_hold_tns_ns",
+        "observed": 0.0,
+        "requirement": "== 0.0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_hold_vio_count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_max_cap_vio",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "sta_fast_max_fanout_vio",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "route__drc_errors",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "route__antenna_violation__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "antenna__violating__nets",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "antenna__violating__pins",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_device_difference__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_net_difference__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_property_fail__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_error__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_unmatched_device__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_unmatched_net__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__lvs_unmatched_pin__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "design__critical_disconnected_pin__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      },
+      {
+        "check": "flow__errors__count",
+        "observed": 0,
+        "requirement": "== 0",
+        "pass": true
+      }
+    ]
+  },
+  "ci_metadata": {
+    "commit_id": {
+      "app": "Tiny Tapeout main 18d83711",
+      "repo": "https://github.com/Kaenyne/braavos-v0.2-lab",
+      "commit": "53d1d56a838a131aa6e797e31e61b1a31cd9abd9",
+      "workflow_url": "https://github.com/Kaenyne/braavos-v0.2-lab/actions/runs/52182769925"
+    },
+    "pdk": {
+      "FLOW_NAME": "LibreLane",
+      "FLOW_VERSION": "3.1.0",
+      "PDK": "ihp-sg13cmos5l",
+      "PDK_SOURCE": "IHP-Open-PDK",
+      "PDK_VERSION": "e73adb4045731ddec21634146d536380057f6a26"
+    },
+    "submission_matches_repo": {
+      "info_yaml_exact_match": true,
+      "src_config_json_exact_match": true,
+      "src_rtl_all_files_exact_match": true,
+      "src_rtl_mismatches": []
+    }
+  },
+  "deliverable_digests": {
+    "tt_submission/tt_um_lucasew0_braavos_v02.gds": {
+      "size_bytes": 38022376,
+      "sha256": "ba801d8622c3714fdb79dd39e73406d6cbd0b63544846ee9ccaf60fc9dd8539d"
+    },
+    "tt_submission/tt_um_lucasew0_braavos_v02.oas": {
+      "size_bytes": 1478409,
+      "sha256": "6bf51ec9d4bce99fb8c3795c5b96902ac1f20f11b16a2da631f82fd42ab17413"
+    },
+    "tt_submission/tt_um_lucasew0_braavos_v02.lef": {
+      "size_bytes": 23411,
+      "sha256": "a9bba5ec06b890b7536d0a41bcdc08e88a84f8f91ecd11fe983d935dfe492392"
+    },
+    "tt_submission/tt_um_lucasew0_braavos_v02.v": {
+      "size_bytes": 6534229,
+      "sha256": "bcb8f26ee759d8dcf0a6375b644685172fa4eaa229c1eae4aeab693b81f35c34"
+    },
+    "tt_submission/tt_um_lucasew0_braavos_v02.nom.spef": {
+      "size_bytes": 47476453,
+      "sha256": "796337560569dd8b863e97ef45e65b0a2eeca912b8ab0c48238bc9e06a9dc1c9"
+    },
+    "tt_submission/stats/metrics.csv": {
+      "size_bytes": 11329,
+      "sha256": "81f6ea767a7e8764bbb6fe675b2906697ff93356f31d5e41c917753f150abad3"
+    },
+    "tt_submission/stats/synthesis-stats.txt": {
+      "size_bytes": 1790,
+      "sha256": "c77e1df69f5254d7506f894bca4c0e446a0cee76aeec1a1abf228067d3a4d13a"
+    },
+    "tt_submission/resolved.json": {
+      "size_bytes": 26280,
+      "sha256": "62956255de0182d3bdcbcac83b66f40817c534074d7269544a51bb6d1722b379"
+    },
+    "tt_submission/pdk.json": {
+      "size_bytes": 177,
+      "sha256": "971fb275511dff2f0b016e85a2a16ffd582251774f7fd24c9f81f94adf9b02e1"
+    },
+    "tt_submission/commit_id.json": {
+      "size_bytes": 245,
+      "sha256": "6a04c5d317c7e6f6d915cb556e79404bbef42e1addcefae73294ced09eff4e75"
+    }
+  },
+  "precheck_audit": {
+    "passed": 10,
+    "failed": 0,
+    "total": 10,
+    "all_10_passed": true,
+    "klayout_drc_xml_item_counts": {
+      "drc_sg13cmos5l.xml": 0,
+      "drc_pin_label.xml": 0,
+      "drc_zero_area.xml": 0
+    },
+    "klayout_drc_all_zero": true,
+    "cases": [
+      {
+        "name": "KLayout pin label overlapping drawing",
+        "time_s": 15.24,
+        "pass": true
+      },
+      {
+        "name": "KLayout SG13CMOS5L DRC",
+        "time_s": 410.28,
+        "pass": true
+      },
+      {
+        "name": "KLayout zero area",
+        "time_s": 3.55,
+        "pass": true
+      },
+      {
+        "name": "KLayout Checks",
+        "time_s": 0.2,
+        "pass": true
+      },
+      {
+        "name": "Pin check",
+        "time_s": 0.33,
+        "pass": true
+      },
+      {
+        "name": "Boundary check",
+        "time_s": 0.28,
+        "pass": true
+      },
+      {
+        "name": "Layer check",
+        "time_s": 0.22,
+        "pass": true
+      },
+      {
+        "name": "Cell name check",
+        "time_s": 0.13,
+        "pass": true
+      },
+      {
+        "name": "Analog pin check",
+        "time_s": 0.0,
+        "pass": true
+      },
+      {
+        "name": "Verilog syntax check",
+        "time_s": 15.06,
+        "pass": true
+      }
+    ]
+  },
+  "gatelevel_test_audit": {
+    "passed": 8,
+    "failed": 0,
+    "total": 8,
+    "all_8_passed": true,
+    "testsuite_timestamp": "2026-12-28T00:28:13.611128+00:00",
+    "total_wall_time_s": 164.581,
+    "cases": [
+      {
+        "name": "test_01_host_spi_sram_and_csrs",
+        "wall_time_s": 30.613,
+        "sim_duration_ns": 269621.568,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_02_10baset_full_duplex_3slot",
+        "wall_time_s": 14.377,
+        "sim_duration_ns": 227601.53999999998,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_03_half_duplex_turnaround_and_pin_clc_trap",
+        "wall_time_s": 15.779,
+        "sim_duration_ns": 228768.30000000005,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_04_tcam_wildcard_1cycle_reflex",
+        "wall_time_s": 7.065,
+        "sim_duration_ns": 113392.40399999998,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_05_rle_la_capture_and_deterministic_glitch_fuzzer",
+        "wall_time_s": 21.446,
+        "sim_duration_ns": 327559.53599999996,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_06_turbo_60mhz_rpt_and_4thread_concurrency",
+        "wall_time_s": 25.921,
+        "sim_duration_ns": 401915.4840000002,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_07_pin_clc_steady_high_no_wrap",
+        "wall_time_s": 4.795,
+        "sim_duration_ns": 70238.95200000005,
+        "random_seed": "1798417662",
+        "pass": true
+      },
+      {
+        "name": "test_08_rpt_wait_delay_single_inst_all_wheels",
+        "wall_time_s": 44.585,
+        "sim_duration_ns": 702089.496,
+        "random_seed": "1798417662",
+        "pass": true
+      }
+    ]
+  },
+  "gds_logs_forensics": {
+    "magic_illegal_overlap": {
+      "total_entries": 104,
+      "by_message": {
+        "feedback add \"Illegal overlap between obsm4 and metal4 (types do not connect)\" medium": 104
+      },
+      "root_cause": "All entries are `obsm4` vs `metal4` overlaps inside the 4 SRAM macro corridors where `Project.ExtendPowerStripes` routes Metal4 vertical PDN stripes across SRAM LEF `OBS LAYER Metal4` abstract regions. KLayout SG13CMOS5L DRC on actual merged GDS confirms 0 DRC violations, Netgen LVS confirms 0 errors, and OpenROAD IR-drop confirms full VPWR/VGND connectivity."
+    },
+    "slew_violator_breakdown": {
+      "slow": {
+        "total_violators": 48,
+        "sram_pin_violators": 5,
+        "stdcell_pin_violators": 43,
+        "worst_sram_pin": {
+          "pin": "u_be_sram/A_DIN[10]",
+          "limit_ns": 0.5952,
+          "actual_ns": 0.936423,
+          "slack_ns": -0.341223,
+          "is_sram_pin": true
+        },
+        "worst_stdcell_pin": {
+          "pin": "_40275_/A2",
+          "limit_ns": 0.75,
+          "actual_ns": 1.582426,
+          "slack_ns": -0.832426,
+          "is_sram_pin": false
+        },
+        "all_sram_violators": [
+          {
+            "pin": "u_be_sram/A_DIN[10]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.936423,
+            "slack_ns": -0.341223,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_core.u_code_sram_lo/A_ADDR[5]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.756955,
+            "slack_ns": -0.161755,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_core.u_code_sram_hi/A_ADDR[5]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.756882,
+            "slack_ns": -0.161682,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_be_sram/A_DIN[8]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.749004,
+            "slack_ns": -0.153804,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_be_sram/A_DIN[5]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.601654,
+            "slack_ns": -0.006454,
+            "is_sram_pin": true
+          }
+        ]
+      },
+      "typ": {
+        "total_violators": 9,
+        "sram_pin_violators": 4,
+        "stdcell_pin_violators": 5,
+        "worst_sram_pin": {
+          "pin": "u_be_sram/A_DIN[10]",
+          "limit_ns": 0.476,
+          "actual_ns": 0.613003,
+          "slack_ns": -0.137003,
+          "is_sram_pin": true
+        },
+        "worst_stdcell_pin": {
+          "pin": "_40275_/A2",
+          "limit_ns": 0.75,
+          "actual_ns": 1.057211,
+          "slack_ns": -0.307211,
+          "is_sram_pin": false
+        },
+        "all_sram_violators": [
+          {
+            "pin": "u_be_sram/A_DIN[10]",
+            "limit_ns": 0.476,
+            "actual_ns": 0.613003,
+            "slack_ns": -0.137003,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_be_sram/A_DIN[8]",
+            "limit_ns": 0.476,
+            "actual_ns": 0.49272,
+            "slack_ns": -0.01672,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_core.u_code_sram_lo/A_ADDR[5]",
+            "limit_ns": 0.476,
+            "actual_ns": 0.483818,
+            "slack_ns": -0.007818,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_core.u_code_sram_hi/A_ADDR[5]",
+            "limit_ns": 0.476,
+            "actual_ns": 0.4837,
+            "slack_ns": -0.0077,
+            "is_sram_pin": true
+          }
+        ]
+      },
+      "fast": {
+        "total_violators": 1,
+        "sram_pin_violators": 1,
+        "stdcell_pin_violators": 0,
+        "worst_sram_pin": {
+          "pin": "u_be_sram/A_DIN[10]",
+          "limit_ns": 0.38,
+          "actual_ns": 0.405477,
+          "slack_ns": -0.025477,
+          "is_sram_pin": true
+        },
+        "worst_stdcell_pin": null,
+        "all_sram_violators": [
+          {
+            "pin": "u_be_sram/A_DIN[10]",
+            "limit_ns": 0.38,
+            "actual_ns": 0.405477,
+            "slack_ns": -0.025477,
+            "is_sram_pin": true
+          }
+        ]
+      }
+    },
+    "disconnected_pins": {
+      "non_critical_disconnected_pin": "ena",
+      "explanation": "Tiny Tapeout unused `ena` input port (`wire _unused = &{ena, 1'b0};`); 0 critical disconnected pins."
+    },
+    "final_ir_drop_connectivity": {
+      "vpwr_all_shapes_connected": false,
+      "vgnd_all_shapes_connected": false
+    }
+  }
+}

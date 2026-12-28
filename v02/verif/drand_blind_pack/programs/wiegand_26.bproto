@@ -1,0 +1,64 @@
+// Wiegand-26 Access Control Protocol (SIA Standard H10301)
+// Dual-wire active-low pulse: DATA0 pulses low 50 us for '0', DATA1 pulses low 50 us for '1',
+// bit interval = 2000 us (500 bps: 50 us active-low pulse + 1950 us idle-high across 1900 us
+// pulse + 50 us loop-back branch). Mutual exclusion guaranteed by complementary shift_out
+// across two lockstep threads fed via dual Burst DMA channels from the same 26-bit payload.
+protocol WIEGAND_26 {
+    clock 60 MHz;
+    bitrate 500 bps;
+
+    pins {
+        d0: uio[0] push_pull init=1;
+        d1: uio[1] push_pull init=1;
+    }
+
+    dma d0_dma [ch=0] {
+        thread = wiegand_d0;
+        dir = sram_to_tx;
+        base = 0;
+        len = 2;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    dma d1_dma [ch=1] {
+        thread = wiegand_d1;
+        dir = sram_to_tx;
+        base = 0;
+        len = 2;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread wiegand_d0 [mode=tx, bits=13, order=msb, autopull, step_rate=20 kHz] {
+        counter n [Y] = 25;
+        drive d0=1;
+        wait_tx;
+        pull;
+        do {
+            at_rate bitrate {
+                shift_out d0;
+                pulse d0=1 for 1900 us;
+            }
+        } while dec_nz(n);
+        drive d0=1;
+        halt;
+    }
+
+    thread wiegand_d1 [mode=tx, bits=13, order=msb, autopull, step_rate=20 kHz] {
+        counter n [Y] = 25;
+        drive d1=1;
+        wait_tx;
+        pull;
+        do {
+            at_rate bitrate {
+                shift_out d1 inv;
+                pulse d1=1 for 1900 us;
+            }
+        } while dec_nz(n);
+        drive d1=1;
+        halt;
+    }
+}

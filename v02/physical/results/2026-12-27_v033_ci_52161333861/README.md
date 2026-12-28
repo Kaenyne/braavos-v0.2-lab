@@ -19,7 +19,7 @@ Official Tiny Tapeout `ttihp27a` (`sg13cmos5l`, 8×4 tiles, 4× 512×16 IHP SRAM
 | Typical Setup Slack (`nom_typ_1p20V_25C`, 60 MHz) | **+6.887 ns** (`WNS = 0.000 ns`, `TNS = 0.000 ns`) | **MET** |
 | Fast Setup Slack (`nom_fast_1p32V_m40C`, 60 MHz) | **+9.676 ns** (`WNS = 0.000 ns`, `TNS = 0.000 ns`) | **MET** |
 | Worst Hold Slack (`nom_fast_1p32V_m40C`) | **+0.116 ns** (`WNS = 0.000 ns`, `TNS = 0.000 ns`) | **MET** |
-| Max Slew Violations (slow / typ / fast) | **48 / 9 / 1** | Clean (down from 1,849 in Run 3) |
+| Max Slew Violations (slow / typ / fast) | **48 / 9 / 1** | **Advisory** (down from 1,849 in Run 3; includes 5 slow / 4 typ / 1 fast SRAM input pin slews — worst `u_be_sram/A_DIN[10]` at `0.936 ns` slow — plus stdcell `_40275_/A2` at `1.582 ns` slow; see `README.md` & `docs/EVIDENCE_LEDGER.md` C4) |
 | Max Fanout / Max Cap Violations | **0 / 0** | **CLEAN** |
 | Routing DRC Errors | **0** | **CLEAN** |
 | KLayout SG13CMOS5L DRC Violations | **0** | **CLEAN** |

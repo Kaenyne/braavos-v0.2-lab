@@ -1,0 +1,606 @@
+{
+  "schema": "braavos.cdc_audit.v1",
+  "timestamp_utc": "2026-12-28T02:58:37Z",
+  "git_head": "d23f4a810329faa1355d684c215914e63336d80b",
+  "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+  "mode": "rtl",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "input_source": "v02/rtl/*.v + shared src/ primitives",
+  "netlist_sha256": null,
+  "rtl_sha256": {
+    "src/sram_bb.v": "98879e1011968ed23ba0256e212256b05ddd17b822022a715ef75345c0dfbda5",
+    "src/braavos_host_spi.v": "038932a2bf01dd0b02399ef74312cb5fab1e34a54126a763accab00b937d3772",
+    "src/braavos_fifo.v": "eacd63b420f9ff54df99f3b9eb5553acec7ffac717688773488fee4685829ca5",
+    "src/braavos_crc.v": "cd22ebc320f7763ddad2a2632fc6157121eb75d3bc8526d9040b28c401126fc2",
+    "src/braavos_byte_engine.v": "1be3e833724fdcdcf76d5ab21b3e5b60d9ddefe395844d36418d3c2dec6ef252",
+    "v02/rtl/braavos_v02_barrel_core.v": "b163d1b4a74913178bfe3ebbf0538e547f5b86b99fa7bb2035efc27d32327c5a",
+    "v02/rtl/braavos_v02_pin_fe.v": "ca9c41a1ae1e148cdad48982fad8041b240a53eafd6b238ee934bc110e34a1c1",
+    "v02/rtl/braavos_v02_la_fuzzer.v": "77739be39cd30a12f19656abcaf4dd6385520027092803ffdde191755d1b2c01",
+    "v02/rtl/braavos_v02_dpll.v": "b17161524b9e031e2479f5b4d55e5ff2414da859f2783fd6f1cbfaef72802c85",
+    "v02/rtl/ext1_pin_glitch_filter.v": "86985bb753b814737feebcf13f7e36f0e8d5d3428f2998324091d508de9965b6",
+    "v02/rtl/ext2_thread_xbar_dma.v": "d27bfec7cfe04895b65a4e9604a892002abe2d1790da1d75ba6fc69a5360ad84",
+    "v02/rtl/ext3_tcam_auto_fuzzer.v": "fe40fc74d72c50fc33d5f308595ae27341eae90d6be7c7640654883a43060096",
+    "v02/rtl/braavos_pair.v": "676d6858cd29a722ee266cda3fb218fe52d35bd08a707d2649eb34c86d57e252",
+    "v02/rtl/braavos_v02_top.v": "d4a96ee14c4e16b5ac0ee87d8f0b07b79a22c6d1dd6c43a0b74a6ea382b28f74"
+  },
+  "summary": {
+    "verdict": "PASS",
+    "total_async_pins_audited": 18,
+    "data_pins_total": 16,
+    "data_pins_pure_2ff_pass": 16,
+    "reset_pins_total": 1,
+    "reset_pins_pass_with_advisory": 1,
+    "unused_pins_total": 1,
+    "unused_pins_zero_sinks": 1,
+    "failures": 0,
+    "advisories": 1,
+    "clk_tree_net_count": 1,
+    "total_cells_in_module": 10313
+  },
+  "pins": [
+    {
+      "pin": "ui_in[0]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[1]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[2]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[3]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[4]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[5]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 8
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[6]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 14
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "ui_in[7]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27312",
+        "type": "$dff",
+        "q_net": "ui_s1[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27310",
+        "type": "$dff",
+        "q_net": "ui_s2[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 3
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[0]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[0]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[1]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[1]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[2]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[2]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[3]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[3]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[4]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[4]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[5]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[5]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[6]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[6]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "uio_in[7]",
+      "role": "data",
+      "status": "PASS",
+      "stage1_ff": {
+        "cell": "$procdff$27313",
+        "type": "$dff",
+        "q_net": "uio_s1[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27311",
+        "type": "$dff",
+        "q_net": "uio_s2[7]",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 7
+      },
+      "combinational_gates_before_s1": 0,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": []
+    },
+    {
+      "pin": "rst_n",
+      "role": "reset",
+      "status": "PASS_WITH_ADVISORY",
+      "stage1_ff": {
+        "cell": "$procdff$27315",
+        "type": "$dff",
+        "q_net": "rst_a",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [
+          "$not$v02/rtl/braavos_v02_top.v:45$5589($not)"
+        ],
+        "antenna_diodes": [],
+        "reset_pin": null
+      },
+      "stage2_ff": {
+        "cell": "$procdff$27314",
+        "type": "$dff",
+        "q_net": "rst",
+        "clk_on_top_clk_tree": true,
+        "buffers_before": [],
+        "inverters_before": [],
+        "antenna_diodes": [],
+        "reset_pin": null,
+        "downstream_sink_count": 1623
+      },
+      "combinational_gates_before_s1": 1,
+      "combinational_gates_between_s1_s2": 0,
+      "bypass_fanout_detected": false,
+      "issues": [],
+      "advisories": [
+        "Benign single-input unate inverter ($not$v02/rtl/braavos_v02_top.v:45$5589($not)) before Stage-1 FF (implements active-high `rst_a <= ~rst_n`). Physically glitch-free (1-input unate function), zero bypass fanout; synchronous reset requires >=2 clock cycles of `rst_n == 0` to assert `rst`."
+      ]
+    },
+    {
+      "pin": "ena",
+      "role": "unused_enable",
+      "status": "PASS_UNUSED",
+      "direct_sinks": 0,
+      "note": "Port has zero logical sinks in elaborated netlist (intentionally unused Tiny Tapeout enable)."
+    }
+  ],
+  "negative_self_tests": {
+    "all_caught": true,
+    "cases": [
+      {
+        "case": "comb_before_s1",
+        "expected_fail_pin": "ui_in[0]",
+        "observed_verdict": "FAIL",
+        "observed_pin_status": "FAIL",
+        "caught": true
+      },
+      {
+        "case": "bypass_from_s1",
+        "expected_fail_pin": "ui_in[3]",
+        "observed_verdict": "FAIL",
+        "observed_pin_status": "FAIL",
+        "caught": true
+      },
+      {
+        "case": "single_ff_only",
+        "expected_fail_pin": "uio_in[2]",
+        "observed_verdict": "FAIL",
+        "observed_pin_status": "FAIL",
+        "caught": true
+      }
+    ]
+  }
+}

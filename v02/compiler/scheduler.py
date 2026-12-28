@@ -1138,11 +1138,13 @@ def solve_tdm_wheel(
                 os_hz = _thread_oversample_target_hz(tir, proto_bitrate)
                 if os_hz is not None:
                     M = tir.decl.oversample
-                    # On d_min < 3 with div > 0, oversampled repeat pad+loop has (M - 2) taken branches/bit (L6)
-                    os_branch_extra = (M - 2) * d if (d_min < 3 and M >= 4) else 0
+                    # On wheels with a +2 clock self-slot (`_wheel_div_br_flush_slots == 1`) and div > 0,
+                    # oversampled repeat pad+loop has up to (M - 2) taken branches/bit incurring +1 slot (L6)
+                    div_br_fl = _wheel_div_br_flush_slots(wheel, tid, d_min)
+                    os_branch_extra = (M - 2) * d * div_br_fl if M >= 4 else 0
                     target_step = max(float(d), (clock_hz / os_hz - os_branch_extra) / M)
                     divs[tid] = max(0, int(round(target_step / d)) - 1)
-                    if divs[tid] == 0 and d_min < 3:
+                    if divs[tid] == 0 and div_br_fl > 0:
                         # Recompute without div>0 stall if div==0
                         target_step0 = clock_hz / (os_hz * M)
                         divs[tid] = max(0, int(round(target_step0 / d)) - 1)
@@ -1161,6 +1163,7 @@ def solve_tdm_wheel(
             d_max = d_maxs[tid]
             gaps = wheel_gaps[tid]
             rate_reqs, exp_durs = t_reqs[tid]
+            div_br_fl = _wheel_div_br_flush_slots(wheel, tid, d_min)
 
             if tid not in divs:
                 if exp_durs:
@@ -1181,7 +1184,7 @@ def solve_tdm_wheel(
                         divs[tid] = matched_div
                     else:
                         eff_d = d_max if d_max > d_min else d
-                        br_pen = 1 if (d_min < 3 and has_br) else 0
+                        br_pen = div_br_fl if has_br else 0
                         per_bundle = max(0.0, target_clks - br_pen * eff_d) / max(1, min_b)
                         cand_div = max(0, int(round(per_bundle / eff_d)) - 1)
                         if (
@@ -1233,7 +1236,7 @@ def solve_tdm_wheel(
                     total_err_ns += err_clks * (1e9 / clock_hz)
                 elif tir.decl.oversample is not None:
                     M = tir.decl.oversample
-                    os_branch_extra = (M - 2) * d if (d_min < 3 and divs[tid] > 0 and M >= 4) else 0
+                    os_branch_extra = (M - 2) * d * div_br_fl if (divs[tid] > 0 and M >= 4) else 0
                     actual_bit_clks = eff_sc * M + os_branch_extra
                     err_clks = abs(actual_bit_clks - target_clks)
                     os_tol = 2.0 if strict_rate_tol_pct is None else min(2.0, strict_rate_tol_pct)
@@ -1249,7 +1252,7 @@ def solve_tdm_wheel(
                         if divs[tid] == 0:
                             branch_pen_slots = ((3 - d_min) + d_min - 1) // d_min
                         else:
-                            branch_pen_slots = 1
+                            branch_pen_slots = div_br_fl
                     else:
                         branch_pen_slots = 0
                     est_slots = min_b * (divs[tid] + 1) + branch_pen_slots

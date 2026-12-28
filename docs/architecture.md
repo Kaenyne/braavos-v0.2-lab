@@ -196,8 +196,8 @@ The SRAM macro is 236.8 x 191.3 um (about 4.5 % of the area).
 
 ## 9. Verification
 
-cocotb on Icarus (RTL and gate level), reusing the SPI and I2C wire checkers from the
-`codex/bus-protocol-checker` branch as scoreboards; a Python golden model of both ISAs for
+cocotb on Icarus (RTL and gate level), reusing standalone SPI and I2C bus protocol wire checkers
+as scoreboards; a Python golden model of both ISAs for
 constrained-random differential testing; SymbiYosys properties (OD never drives 1, FIFOs
 never overflow or reorder, reflex fires within one tick, stuff replay preserves data);
 gate-level simulation with the IHP SRAM model.

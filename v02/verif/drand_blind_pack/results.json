@@ -1,0 +1,366 @@
+{
+  "schema_version": "1.0",
+  "all_passed": true,
+  "drawn_count": 5,
+  "compiled_pass_count": 5,
+  "rtc_admitted_count": 5,
+  "rtl_pass_count": 5,
+  "negative_checks_passed": 4,
+  "negative_checks_total": 4,
+  "total_elapsed_s": 513.68,
+  "drand_commitment": {
+    "catalog_sha256": "dbec1f016d40bf99a740aa6369508d949999aff8ebd1e13a51a2fd8b3302d548",
+    "round": 6766518,
+    "randomness": "2ee4bfd3a47d2232f3ff6c281ff4c0db1160180f780b5d1d45295b23dbca4e29",
+    "signature": "a02dc106d0819145ffde87de2f11567ebe95ea1b4d855b38dc7e52d4463abf94b1b75b3dc837848442baabc9d821c4c1198be1835492790412361a75367045de9a5108e42991e4421ec031be11bbaf8745d7481328228c6e970a34b1579b2400",
+    "verify_curl": "curl -sS https://api.drand.sh/public/6766518",
+    "seed_sha256": "77567542440258c7b3531af22d5b4987d41da3fba8431e3750fed9ea4039695f",
+    "drawn_protocols": [
+      "iso7816_t0",
+      "dali_iec62386",
+      "unio_microchip",
+      "lin_2_1",
+      "wiegand_26"
+    ]
+  },
+  "protocols": {
+    "iso7816_t0": {
+      "compile": {
+        "source_file": "programs/iso7816_t0.bproto",
+        "source_sha256": "92d5c551997112e0b638243626fe45f7778cb1122b0fd13cec0d5d22eeb68297",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 7,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "timing_regions": 1,
+        "max_timing_skew_pct": 0.016,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_max_d_max_clks": 1,
+        "rtc_violations": []
+      },
+      "rtl": {
+        "protocol": "iso7816_t0",
+        "rtl_pass": true,
+        "expected_atr": [
+          "0x3B",
+          "0x90",
+          "0x11",
+          "0x00"
+        ],
+        "dma0_stat": "0x4004",
+        "oracle": {
+          "decoded_bytes": [
+            59,
+            144,
+            17,
+            0
+          ],
+          "decoded_hex": [
+            "0x3B",
+            "0x90",
+            "0x11",
+            "0x00"
+          ],
+          "inter_char_etus": [
+            11.999,
+            11.999,
+            11.999
+          ],
+          "max_edge_err_pct": 0.008,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "negative_check": {
+          "name": "iso7816_corrupted_even_parity_live_rtl",
+          "rejected": true,
+          "reason": "ISO 7816-3 even parity error on byte#2 (data=0x11, parity=1, ones=3)"
+        },
+        "sim_elapsed_s": 122.33
+      }
+    },
+    "dali_iec62386": {
+      "compile": {
+        "source_file": "programs/dali_iec62386.bproto",
+        "source_sha256": "0cb23df68561a087dfa64fa885056a429f4e3dc4a22ee5bf300ef9176f1a884d",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 10,
+        "ext_csr_count": 0,
+        "dma_channels": 0,
+        "timing_regions": 4,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_max_d_max_clks": 0,
+        "rtc_violations": []
+      },
+      "rtl": {
+        "protocol": "dali_iec62386",
+        "rtl_pass": true,
+        "expected_word16": "0xFEC8",
+        "oracle": {
+          "start_bit": 1,
+          "decoded_word16": 65224,
+          "decoded_hex": "0xFEC8",
+          "address": 254,
+          "command": 200,
+          "max_edge_err_pct": 0.008,
+          "stop_idle_us": 1844.16,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 185.73
+      }
+    },
+    "unio_microchip": {
+      "compile": {
+        "source_file": "programs/unio_microchip.bproto",
+        "source_sha256": "4192c41476653a076e7563d18a34952aa03ff679185c161b44db58f222c4962d",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 28,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "timing_regions": 6,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_max_d_max_clks": 2,
+        "rtc_violations": []
+      },
+      "rtl": {
+        "protocol": "unio_microchip",
+        "rtl_pass": true,
+        "expected_frames": [
+          {
+            "byte": "0x55",
+            "mak": 1
+          },
+          {
+            "byte": "0xA0",
+            "mak": 1
+          },
+          {
+            "byte": "0x05",
+            "mak": 0
+          }
+        ],
+        "chip_rx_sak_codes": [
+          3,
+          1,
+          1
+        ],
+        "dma0_stat": "0x4003",
+        "dma1_stat": "0x4003",
+        "oracle": {
+          "thdr_us": 10.001,
+          "frames": [
+            {
+              "byte": 85,
+              "byte_hex": "0x55",
+              "mak": 1,
+              "sak_halves": [
+                1,
+                1
+              ],
+              "sak_code": 3,
+              "master_oe_during_sak": [
+                0,
+                0
+              ]
+            },
+            {
+              "byte": 160,
+              "byte_hex": "0xA0",
+              "mak": 1,
+              "sak_halves": [
+                0,
+                1
+              ],
+              "sak_code": 1,
+              "master_oe_during_sak": [
+                0,
+                0
+              ]
+            },
+            {
+              "byte": 5,
+              "byte_hex": "0x05",
+              "mak": 0,
+              "sak_halves": [
+                0,
+                1
+              ],
+              "sak_code": 1,
+              "master_oe_during_sak": [
+                0,
+                0
+              ]
+            }
+          ],
+          "max_edge_err_pct": 0.456,
+          "open_drain_violations": 0,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 10.46
+      }
+    },
+    "lin_2_1": {
+      "compile": {
+        "source_file": "programs/lin_2_1.bproto",
+        "source_sha256": "3cb01b46727e43aca1588e150e002d1b8c5d6f18cf3be8cde3b0a8f0beeda454",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 11,
+        "ext_csr_count": 3,
+        "dma_channels": 1,
+        "timing_regions": 3,
+        "max_timing_skew_pct": 0.032,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_max_d_max_clks": 1,
+        "rtc_violations": []
+      },
+      "rtl": {
+        "protocol": "lin_2_1",
+        "rtl_pass": true,
+        "expected_frame": [
+          "0x55",
+          "0x1A",
+          "0x12",
+          "0x34",
+          "0x56",
+          "0x78",
+          "0xD0"
+        ],
+        "dma0_stat": "0x4007",
+        "oracle": {
+          "break_bits": 14.996,
+          "delimiter_bits": 2.999,
+          "sync_hex": "0x55",
+          "frame_id": 26,
+          "pid_hex": "0x1A",
+          "data_bytes": [
+            18,
+            52,
+            86,
+            120
+          ],
+          "data_hex": [
+            "0x12",
+            "0x34",
+            "0x56",
+            "0x78"
+          ],
+          "checksum_hex": "0xD0",
+          "max_edge_err_pct": 0.024,
+          "contention_events": 0
+        },
+        "negative_check": {
+          "name": "lin21_corrupted_enhanced_checksum_live_rtl",
+          "rejected": true,
+          "reason": "LIN 2.1 enhanced checksum mismatch: got 0xD1, expected 0xD0"
+        },
+        "sim_elapsed_s": 113.53
+      }
+    },
+    "wiegand_26": {
+      "compile": {
+        "source_file": "programs/wiegand_26.bproto",
+        "source_sha256": "cb73210bffcc5b25fcef251a0a224505f6d377cd2ab06708266b5ac90e309d7a",
+        "compile_pass": true,
+        "dual_bound_ok": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 2,
+        "vliw_words": 14,
+        "ext_csr_count": 6,
+        "dma_channels": 2,
+        "timing_regions": 2,
+        "max_timing_skew_pct": 0.0,
+        "rtc_admitted": true,
+        "rtc_max_b_max": 1,
+        "rtc_max_d_max_clks": 2,
+        "rtc_violations": []
+      },
+      "rtl": {
+        "protocol": "wiegand_26",
+        "rtl_pass": true,
+        "expected_frame26": "0x0B4792B",
+        "expected_facility": 90,
+        "expected_card_id": 15509,
+        "dma0_stat": "0x4002",
+        "dma1_stat": "0x4002",
+        "oracle": {
+          "pulse_count": 26,
+          "frame26_hex": "0x0B4792B",
+          "facility_code": 90,
+          "card_id": 15509,
+          "even_parity_ok": true,
+          "odd_parity_ok": true,
+          "mutual_exclusion_violations": 0,
+          "max_pulse_err_pct": 0.008,
+          "max_interval_err_pct": 0.0088,
+          "contention_events": 0
+        },
+        "sim_elapsed_s": 513.44
+      }
+    }
+  },
+  "negative_checks": [
+    {
+      "name": "compiler_open_drain_push_pull_rejection",
+      "rejected": true,
+      "error_type": "PinSafetyError",
+      "reason": "bad_od.bproto:7:13: [pin_safety] open-drain safety violation: cannot push-pull drive 'io=1' on open_drain pin (use 'release io' instead)"
+    },
+    {
+      "name": "compiler_dual_bound_timing_overshoot_rejection",
+      "rejected": true,
+      "error_type": "TimingError",
+      "reason": "bad_timing.bproto:9:17: [timing] thread 't0': at_rate bitrate budget is 120000.00 cycles (2000000.0 ns), but scheduled path requires 123000 cycles (2050000.0 ns) \u2014 overshoot of +3000.00 cycles (+50000.0 ns, +2.5%)"
+    },
+    {
+      "name": "iso7816_corrupted_even_parity_live_rtl",
+      "rejected": true,
+      "reason": "ISO 7816-3 even parity error on byte#2 (data=0x11, parity=1, ones=3)"
+    },
+    {
+      "name": "lin21_corrupted_enhanced_checksum_live_rtl",
+      "rejected": true,
+      "reason": "LIN 2.1 enhanced checksum mismatch: got 0xD1, expected 0xD0"
+    }
+  ]
+}

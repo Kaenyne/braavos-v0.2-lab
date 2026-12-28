@@ -1,0 +1,290 @@
+{
+  "suite": "Independent Off-the-Shelf External Protocol Decoder Verification (Track V2)",
+  "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02, live iverilog VCD)",
+  "tools": {
+    "sigrok_cli": "sigrok-cli 0.7.2",
+    "tshark": "TShark (Wireshark) 4.2.2 (Git v4.2.2 packaged as 4.2.2-1.1build3).",
+    "iverilog": "Icarus Verilog version 12.0 (stable) ()"
+  },
+  "summary": {
+    "positive_passed": 7,
+    "positive_total": 7,
+    "negative_controls_passed": 5,
+    "negative_controls_total": 5,
+    "total_passed": 12,
+    "total_tests": 12,
+    "all_pass": true,
+    "elapsed_s": 8.77
+  },
+  "results": {
+    "uart_1p5mbps_8n1": {
+      "pass": true,
+      "decoder": "sigrok-cli -P uart",
+      "baudrate": 1500000,
+      "expected_hex": [
+        "0xDE",
+        "0xAD",
+        "0xBE",
+        "0xEF"
+      ],
+      "decoded_hex": [
+        "0xDE",
+        "0xAD",
+        "0xBE",
+        "0xEF"
+      ],
+      "warnings": [],
+      "vcd_cycles": 15946
+    },
+    "spi_mode0_full_duplex": {
+      "pass": true,
+      "decoder": "sigrok-cli -P spi (cpol=0, cpha=0)",
+      "expected_mosi_hex": [
+        "0xA5",
+        "0x3C",
+        "0x96"
+      ],
+      "decoded_mosi_hex": [
+        "0xA5",
+        "0x3C",
+        "0x96"
+      ],
+      "expected_miso_hex": [
+        "0x5A",
+        "0xC3",
+        "0x69"
+      ],
+      "decoded_miso_hex": [
+        "0x5A",
+        "0xC3",
+        "0x69"
+      ],
+      "contention_cycles": 0,
+      "vcd_cycles": 10079
+    },
+    "spi_mode3_full_duplex": {
+      "pass": true,
+      "decoder": "sigrok-cli -P spi (cpol=1, cpha=1)",
+      "expected_mosi_hex": [
+        "0x12",
+        "0x8F",
+        "0xD4"
+      ],
+      "decoded_mosi_hex": [
+        "0x12",
+        "0x8F",
+        "0xD4"
+      ],
+      "expected_miso_hex": [
+        "0xE1",
+        "0x47",
+        "0x3B"
+      ],
+      "decoded_miso_hex": [
+        "0xE1",
+        "0x47",
+        "0x3B"
+      ],
+      "contention_cycles": 0,
+      "vcd_cycles": 10079
+    },
+    "i2c_controller_target_tcam_od": {
+      "pass": true,
+      "decoder": "sigrok-cli -P i2c",
+      "expected_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "decoded_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "open_drain_violations": 0,
+      "vcd_cycles": 36367
+    },
+    "can20a_1mbps_stuffing_crc15": {
+      "pass": true,
+      "decoder": "sigrok-cli -P can (1 Mbps)",
+      "expected_id_hex": "0x03E",
+      "expected_dlc": 1,
+      "expected_data_hex": "0x00",
+      "expected_crc15_hex": "0x6A9F",
+      "decoded_fields": [
+        "Start of frame",
+        "Identifier: 62 (0x3e)",
+        "Identifier extension bit: standard frame",
+        "Reserved bit 0: 0",
+        "Remote transmission request: data frame",
+        "Data length code: 1",
+        "Data byte 0: 0x00",
+        "CRC-15 sequence: 0x6a9f",
+        "CRC delimiter: 1",
+        "ACK slot: ACK",
+        "ACK delimiter: 1",
+        "End of frame"
+      ],
+      "stuff_bits_decoded": 5,
+      "warnings": [],
+      "open_drain_violations": 0,
+      "vcd_cycles": 52069
+    },
+    "usb11_ls_1p5mbps_nrzi_crc16": {
+      "pass": true,
+      "decoder": "sigrok-cli -P usb_signalling,usb_packet (low-speed)",
+      "expected_payload_hex": "FF7E",
+      "expected_crc16_hex": "0x9F3F",
+      "decoded_packet_annotations": [
+        "SYNC: 00000001",
+        "PID: DATA0",
+        "Databyte: FF",
+        "Databyte: 7E",
+        "CRC16: 0x9F3F",
+        "DATA0 [ FF 7E ]",
+        "SYNC: 00000001",
+        "PID: ACK",
+        "ACK"
+      ],
+      "crc16_ok_annotations": [
+        "CRC16: 0x9F3F"
+      ],
+      "crc16_err_annotations": [],
+      "eop_count": 2,
+      "stuff_bit_count": 3,
+      "errors": [],
+      "contention_cycles": 0,
+      "vcd_cycles": 35866
+    },
+    "eth10baset_10mbps_ipv4_udp_tshark": {
+      "pass": true,
+      "decoder": "tshark -o eth.fcs:Always -o eth.check_fcs:TRUE",
+      "preamble_sfd_hex": "55555555555555d5",
+      "frame_bytes_len": 64,
+      "active_cycles": 3474,
+      "tp_idl_cycles": 18,
+      "clean_eof_hiz": true,
+      "eth_src": "02:42:ac:11:00:01",
+      "eth_dst": "02:42:ac:11:00:02",
+      "eth_type": "0x0800",
+      "eth_fcs": "0x4a259ed9",
+      "eth_fcs_status": "1",
+      "ip_src": "192.168.10.1",
+      "ip_dst": "192.168.10.2",
+      "ip_checksum_status": "1",
+      "udp_srcport": "12345",
+      "udp_dstport": "54321",
+      "udp_checksum_status": "1",
+      "udp_payload_hex": "42524141564f532d563033342d4f4b21000a",
+      "expected_fcs_wire_hex": "0x4a259ed9",
+      "expected_fcs_crc32_le": "0xd99e254a"
+    },
+    "neg_uart_1bit_and_15pct_skew": {
+      "pass": true,
+      "bit_corrupt_caught": true,
+      "corrupted_decoded_hex": [
+        "0xDF",
+        "0xAD",
+        "0xBE",
+        "0xEF"
+      ],
+      "expected_clean_hex": [
+        "0xDE",
+        "0xAD",
+        "0xBE",
+        "0xEF"
+      ],
+      "baud_skew_15pct_caught": true,
+      "skew_plus15pct_baudrate": 1724999,
+      "skew_plus15pct_decoded_hex": [
+        "0xBE",
+        "0x5D",
+        "0x7E",
+        "0xDF"
+      ],
+      "skew_minus10pct_baudrate": 1350000,
+      "skew_minus10pct_decoded_hex": [
+        "0xEE",
+        "0x33",
+        "0xBB"
+      ],
+      "skew_frame_error_warnings": [
+        "uart-1: Frame error"
+      ]
+    },
+    "neg_eth10baset_1bit_bad_fcs": {
+      "pass": true,
+      "flipped_byte_offset": 44,
+      "eth_fcs_status": "0",
+      "udp_checksum_status": "0",
+      "fcs_incorrect_detected": true
+    },
+    "neg_spi_cpha_mismatch": {
+      "pass": true,
+      "wrong_decoder_mode": "CPOL=0, CPHA=1 on Mode 0 capture",
+      "expected_clean_mosi_hex": [
+        "0xA5",
+        "0x3C",
+        "0x96"
+      ],
+      "wrong_phase_mosi_hex": [
+        "0x4B",
+        "0x78",
+        "0x2C"
+      ],
+      "expected_clean_miso_hex": [
+        "0x5A",
+        "0xC3",
+        "0x69"
+      ],
+      "wrong_phase_miso_hex": [
+        "0x5A",
+        "0xC3",
+        "0x69"
+      ]
+    },
+    "neg_i2c_dropped_ack": {
+      "pass": true,
+      "decoded_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "NACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "nack_detected": true
+    },
+    "neg_usb11_ls_1bit_crc16_err": {
+      "pass": true,
+      "decoded_packet_annotations": [
+        "SYNC: 00000001",
+        "PID: DATA0",
+        "Databyte: EB",
+        "Databyte: FD",
+        "Databyte: 00",
+        "CRC16 ERROR: 0x9F3F",
+        "DATA0 [ EB FD 00 ]",
+        "SYNC: 00000001",
+        "PID: ACK",
+        "ACK"
+      ],
+      "crc16_error_detected": true
+    }
+  }
+}

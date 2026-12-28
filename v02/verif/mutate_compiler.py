@@ -693,6 +693,36 @@ if not has_same_cycle:
     print("KILLED_BY=stage1_shift_crc_same_cycle:CRC_TX_detached_from_TX_TSR")
     sys.exit(17)
 
+# 3f. 2-open-drain-pin arb_check Lane-0 binding check (M06_IR_ARB_LANE0):
+#     scl declared first, sda with arb_check declared second. Because general open-drain pins
+#     prefer Lane 0 over Lane 1 (BUG-W14D-02), breaking `if usage.arb_pins:` causes scl to take
+#     Lane 0 and forces sda onto Lane 1, failing arb_check Lane-0 binding.
+arb2_src = (
+    "protocol ARB_TWO_OD {\n"
+    "    clock 60 MHz;\n"
+    "    pins {\n"
+    "        scl: uio[0] open_drain;\n"
+    "        sda: uio[1] open_drain;\n"
+    "    }\n"
+    "    thread t0 [div=0] {\n"
+    "        drive scl=0;\n"
+    "        drive sda=0;\n"
+    "        release scl;\n"
+    "        release sda;\n"
+    "        arb_check sda;\n"
+    "        halt;\n"
+    "    }\n"
+    "}\n"
+)
+try:
+    carb2 = compile_protocol(arb2_src)
+except Exception as exc:
+    print(f"KILLED_BY=stage1_arb_lane0_2od:{exc}")
+    sys.exit(19)
+if carb2.threads[0].lane_map.get(0) != "sda":
+    print(f"KILLED_BY=stage1_arb_lane0_2od:lane0={carb2.threads[0].lane_map.get(0)}!=sda")
+    sys.exit(19)
+
 # 2b. Run 40 Compiler v2 negative cases (infeasible L<=8 wheels, counter exhaustion, peripheral limits)
 from v02.verif.fuzz_compiler_v2 import run_v2_negative_suite
 neg_v2 = run_v2_negative_suite()

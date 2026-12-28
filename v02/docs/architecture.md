@@ -1,6 +1,6 @@
-# BRAAVOS v0.2: barrel-threaded protocol emulator (architecture spec)
+# BRAAVOS v0.2 / v0.3: barrel-threaded protocol emulator (architecture spec)
 
-Status: release candidate (RTL and simulation complete; LibreLane place-and-route pending).
+Status: frozen silicon RTL (`v0.3.3`, commit `5c15dbb`; 4× consecutive passing official Tiny Tapeout Cloud CI runs incl. `52161333861` & `52182769925` — 60 MHz 3-corner closure, 10/10 precheck, 0 KLayout DRC/LVS/Antenna, 8/8 post-layout GL sim).
 Target: Tiny Tapeout `ttihp27a`, IHP SG13CMOS5L, 8x4 tiles, 60 MHz, 4x `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros (with 3-SRAM fallback).
 Top-level module: `tt_um_lucasew0_braavos_v02` (`G_ID = 0xC402`).
 
@@ -232,38 +232,66 @@ with uniform 2-cycle read latency across SRAMs and CSRs.
 | `0x80C0-0x80CF` | 4x Pin-CLC (`0xC0 + 4*c`), `CLC_STAT` (`0xCF`) | Pin front-end |
 | `0x80D0-0x80E9` | 6-rule TCAM (`0xD0 + 4*r`), `TCAM_CTRL` (`0xE8`), `TCAM_STAT` (`0xE9`) | Pin front-end |
 | `0x8100-0x810A` | RLE LA (`0x100..0x104`), glitch fuzzer (`0x108..0x10A`) | LA / fuzzer |
+| `0x8110-0x8117` | Ext1 pin glitch filter (`BYPASS`, `MAJ3_EN`, `DEGL_EN`, `THRESH0..2`, `GLITCH_CNT/FLG`) | `u_ext1` (`ext1_pin_glitch_filter.v`) |
+| `0x8120-0x812C` | Ext2 4x4 thread event crossbar (`0x120..0x122`) + Dual-Ch burst DMA (`0x123..0x12C`) | `u_ext2` (`ext2_thread_xbar_dma.v`) |
+| `0x8130-0x8136` | Ext3 TCAM/CLC-triggered autonomous compliance fuzzer | `u_ext3` (`ext3_tcam_auto_fuzzer.v`) |
+| `0x8140-0x814E` | 2× 60 MHz fractional PI-DPLLs (`DPLL0` `0x140..0x146`, `DPLL1` `0x148..0x14E`) | `u_dpll` (`braavos_v02_dpll.v`) |
+| `0x8150-0x8154` | Two-device lockstep comparator (`PAIR_CTRL`, `STATUS`, `COUNT`, `FIRST`, `SECOND`) | `u_pair` (`braavos_pair.v`) |
 
 Per-thread CSR offsets (`0x8000 + 0x20 * tid`): `+0x00 T_CTRL`, `+0x01 T_PC_CFG`, `+0x02 T_DIV`,
 `+0x03 T_SHIFT`, `+0x04 T_LANECFG`, `+0x05 T_LANEIN0`, `+0x06 T_LANEIN1`, `+0x07 T_TXDATA`,
 `+0x08 T_RXDATA`, `+0x09 T_XREG`, `+0x0A T_YREG`, `+0x0B T_STATUS`. Full bit-field definitions
 live in `v02/spec/isa_spec.py` and `v02/sw/v02_defs.py`.
 
-## 10. Area and logic-depth estimate
+## 10. Verified Post-PnR Area, Timing, and Sign-Off (`5c15dbb`)
 
-Measured with Yosys 0.33 (`v02/synth_check.ys` and `v02/physical/audit_timing_depth.ys`,
-`RM_IHPSG13_1P_512x16_c2_bm_bist` blackboxed). Area utilization is calibrated linearly against
-v0.1's known post-P&R 48.5% standard-cell utilization on `ttihp27a` 8x4 tiles.
+The pre-PnR Yosys estimate from early v0.2 bring-up has been superseded by official Tiny Tapeout
+`ttihp27a` Cloud CI hardening (`LibreLane 3.1.0`, `IHP-Open-PDK sg13cmos5l`, 8×4 tiles
+`1724.16 × 710.64 µm`, `16.667 ns` / 60 MHz clock) across 4× consecutive passing runs on frozen
+`v0.3.3` RTL (`5c15dbb`, incl. Run `52161333861` and Run `52182769925`):
 
-| Metric | BRAAVOS v0.1 (`src/`) | BRAAVOS v0.2 (`v02/rtl/`) |
+| Metric | BRAAVOS v0.1 (`src/`, baseline) | BRAAVOS v0.3.3 (`5c15dbb`, Cloud CI PnR) |
 |---|---:|---:|
-| Total Yosys cells (excl. SRAMs) | 47,133 | 33,820 |
-| Combinational gates (`NAND + NOT`) | 42,020 | 30,387 |
-| Flip-flops | 2,873 | 3,433 |
-| Latches | 2,240 | 0 |
-| Weighted gate equivalents (GE) | 56,654 | 43,240 |
-| `512x16` SRAM macros | 1 (4.5% die) | 4 (18.0% die) |
-| Estimated 8x4 die utilization (pre-P&R) | 53.0% (measured P&R) | ~55.0% (est.) |
-| Top max combinational depth (`ltp -noff`, CMOS / NAND) | 38 / 77 | 30 / 63 |
-| Worst SRAM-input depth (CMOS / NAND) | 1 / — | 11 / 23 (`A_ADDR`) |
-| Code-SRAM `A_MEN` depth (CMOS / NAND) | 1 / — | 4 / 8 |
+| Standard-cell instances | — | `45,854` (`91,027` total incl. fill + macros) |
+| Sequential cells (FFs) | `2,873` | `4,210` |
+| Inferred latches | `2,240` | `0` |
+| `512×16` IHP SRAM macros | `1` (`1 KiB`) | `4` (`4 KiB`) |
+| Total / stdcell die utilization | `53.0%` / `48.5%` | `70.65%` / `65.47%` |
+| 60 MHz STA setup WS (slow / typ / fast) | — | `+1.239 ns` (`64.82 MHz`) / `+6.887 ns` / `+9.676 ns` |
+| 60 MHz STA hold WS (fast / typ / slow) | — | `+0.116 ns` / `+0.334 ns` / `+0.727 ns` |
+| DRC / LVS / Antenna / Precheck / GL | — | `0` Route & KLayout DRC, `0` LVS, `0` Ant, `10/10` Precheck, `8/8` GL |
+| IR drop (VPWR / VGND) & typ power | — | `0.345 mV` / `0.444 mV`, `22.44 mW` |
 
-Still to confirm in LibreLane place-and-route: actual post-P&R utilization, 3-corner static
-timing at 60 MHz, routing congestion around the 4 SRAM macros, and static IR drop. See
-`v02/docs/physical.md`.
+Full cryptographic sign-off provenance and explicitly disclosed advisories (`48/9/1` max-slew
+count at `0.75 ns` incl. 5 slow SRAM pins, Step-21 `12,351` pre-extension PDN vs Step-60 100%
+connectivity, and `104/104` benign SRAM LEF `obsm4`/`Metal4` Magic overlaps) are documented in
+[`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) and
+[`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md).
 
-## 11. Standalone extensions (`v02/extensions/`)
+## 11. Integrated v0.3 Extensions and Standalone Archive
 
-Four standalone experimental modules (`ext1_pin_glitch_filter.v`, `ext2_thread_xbar_dma.v`,
-`ext3_tcam_auto_fuzzer.v`, `ext4_stream_codec_lut.v`) live in `v02/extensions/`. They are not
-instantiated in `v02/rtl/braavos_v02_top.v` and remain isolated until baseline v0.2 closes
-LibreLane timing and routing. See `v02/extensions/README.md`.
+In frozen `v0.3.3` (`5c15dbb`), the following hardware modules are **instantiated and active**
+inside `v02/rtl/braavos_v02_top.v` (and promoted byte-for-byte into `src/`):
+
+- **`u_ext1` (`ext1_pin_glitch_filter.v`, CSRs `0x8110..0x8117`):** Per-pin 60 MHz Majority-3
+  voter and symmetric EMI deglitcher (defaults to 0-cycle bypass on reset).
+- **`u_ext2` (`ext2_thread_xbar_dma.v`, CSRs `0x8120..0x812C`):** 1-cycle 4×4 thread event
+  crossbar + dual-channel autonomous burst DMA with `v0.3.3` ready-channel `TX+BANK+TURN`
+  arbitration bridging thread FIFOs and SRAM #3/#4.
+- **`u_ext3` (`ext3_tcam_auto_fuzzer.v`, CSRs `0x8130..0x8136`):** TCAM/Pin-CLC-triggered
+  autonomous compliance fuzzer with simultaneous RLE logic analyzer trigger (`ext3_la_trig`).
+- **`u_dpll` (`braavos_v02_dpll.v`, CSRs `0x8140..0x814E`):** Dual 60 MHz continuous fractional
+  phase-nudge PI-DPLLs for hardware clock recovery (`[-4.0%, +4.25%]` tracking verified on 10BASE-T).
+- **`u_pair` (`braavos_pair.v`, CSRs `0x8150..0x8154`):** Two-device lockstep stream comparator
+  comparing Thread 0 and Thread 1 RX streams on-chip and returning a 12-byte SPI verdict burst.
+
+> **Honest Note on Unused Diagnostic Outputs:** Two auxiliary top-level status wires —
+> `ext1_glitch_evt` (from `u_ext1.glitch_event_o`) and `ext3_fuzz_active` (from
+> `u_ext3.fuzz_active_o`) — are explicitly tied to `_unused_top` in `v02/rtl/braavos_v02_top.v:618-620`
+> (alongside `ena` and internal CSR hit/diagnostic signals). Both subsystems remain fully
+> observable and testable via software CSRs (`CSR_EXT1_GLITCH_CNT` `0x8116`,
+> `CSR_EXT1_GLITCH_FLG` `0x8117`, and `CSR_EXT3_STAT` `0x8135`).
+
+`v02/extensions/` retains standalone reference copies of `ext1`–`ext3` plus the optional
+`ext4_stream_codec_lut.v` (4B/5B + LUT codec), which is **not** instantiated in `braavos_v02_top.v`.
+See `v02/extensions/README.md`.

@@ -67,12 +67,15 @@ def run_yosys_syntax(script: str, cwd: Path) -> Dict[str, object]:
     }
 
 
-def run_yosys_sat(script: str, cwd: Path) -> Dict[str, object]:
+def run_yosys_sat(script: str, cwd: Path, expect_cex: bool = False) -> Dict[str, object]:
     t0 = time.monotonic()
     p = subprocess.run(["yosys", "-p", script], cwd=cwd, capture_output=True, text=True)
     out = p.stdout + "\n" + p.stderr
     cex = "model found: FAIL!" in out
-    proven = (p.returncode == 0) and ("no model found: SUCCESS!" in out) and (not cex)
+    if expect_cex:
+        proven = (p.returncode == 0) and cex
+    else:
+        proven = (p.returncode == 0) and ("no model found: SUCCESS!" in out) and (not cex)
     lines = [ln.rstrip() for ln in out.splitlines()]
     verdict_lines = [
         ln.strip() for ln in lines
@@ -165,17 +168,27 @@ def main() -> int:
             }
             print(f"[syntax] {name:<32s} {'PASS' if ok else 'FAIL'} ({r['elapsed_s']}s)")
 
-    def run_proof(key: str, proof_group: str, prop_desc: str, method: str, script: str) -> None:
+    def run_proof(
+        key: str,
+        proof_group: str,
+        prop_desc: str,
+        method: str,
+        script: str,
+        expect_cex: bool = False,
+    ) -> None:
         if only_set and key not in only_set:
             return
-        r = run_yosys_sat(script, formal_dir)
+        r = run_yosys_sat(script, formal_dir, expect_cex=expect_cex)
         results["sat_proofs"][key] = {
             "proof_group": proof_group,
             "property": prop_desc,
             "method": method,
             **r,
         }
-        status = "PROVEN (Q.E.D.)" if r["proven"] else ("CEX (FAIL)" if r["counterexample_found"] else "ERROR")
+        if expect_cex:
+            status = "CEX WITNESS OK" if r["proven"] else "NO CEX (FAIL)"
+        else:
+            status = "PROVEN (Q.E.D.)" if r["proven"] else ("CEX (FAIL)" if r["counterexample_found"] else "ERROR")
         print(
             f"[SAT] {key:<38s} {status:<16s} "
             f"vars={r['sat_vars']:,} clauses={r['sat_clauses']:,} ({r['elapsed_s']}s)"
@@ -224,20 +237,49 @@ def main() -> int:
         p1b_script,
     )
 
-    # 1c: Sequential BMC on combined core + pin_fe + TCAM with arbitrary symbolic CSR writes & TCAM firings
+    # 1c (Proof A): Unmasked Core + Pin-FE + TCAM with explicit formal `assume` on host CSR interface
     rst_8 = " ".join(f"-set-at {t} rst 0" for t in range(2, 9))
     p1c_script = (
-        f"read_verilog {inc} {stub} {fifo_v} {core_v} {fe_v} {formal_dir / 'formal_v02_od_safety.v'}; "
-        "hierarchy -check -top formal_v02_od_safety; proc; flatten; memory; opt; "
-        f"sat -verify -ignore_unknown_cells -seq 8 -set-init-zero -set-at 1 rst 1 {rst_8} "
-        "-prove prop_core_od_safe 1 -prove prop_fe_od_safe 1"
+        f"read_verilog -formal {inc} {stub} {fifo_v} {core_v} {fe_v} {formal_dir / 'formal_v02_od_safety.v'}; "
+        "prep -top formal_v02_od_safety; flatten; memory; opt; "
+        f"sat -verify -ignore_unknown_cells -set-assumes -prove-asserts -seq 8 -set-init-zero -set-at 1 rst 1 {rst_8}"
     )
     run_proof(
         "proof1c_od_combined_bmc8",
         "Proof 1: Open-Drain Electrical Safety",
-        "Combined braavos_v02_barrel_core + braavos_v02_pin_fe + TCAM override: !(fe_uio_oe[i] & fe_uio_out[i]) across arbitrary symbolic instructions, CSR writes, & TCAM firings",
-        "Yosys MiniSAT sequential BMC depth=8 on formal_v02_od_safety",
+        "Proof A (UNMASKED, explicit host CSR assume): braavos_v02_barrel_core + braavos_v02_pin_fe under arbitrary VLIW instructions, threads, TDM wheels, crossbar routes, & DMA activity ==> !(fe_uio_oe & fe_uio_out) on every OD-configured pin",
+        "Yosys MiniSAT sequential BMC depth=8 (-formal -set-assumes -prove-asserts) on unmasked formal_v02_od_safety",
         p1c_script,
+    )
+
+    # 1d (Proof B): Honest Counterexample Witness when host override CSR is unconstrained
+    rst_6 = " ".join(f"-set-at {t} rst 0" for t in range(2, 7))
+    p1d_script = (
+        f"read_verilog -formal -DUNCONSTRAINED_OVERRIDE_CSR {inc} {stub} {fifo_v} {core_v} {fe_v} {formal_dir / 'formal_v02_od_safety.v'}; "
+        "prep -top formal_v02_od_safety; flatten; memory; opt; "
+        f"sat -falsify -ignore_unknown_cells -set-assumes -prove-asserts -seq 6 -set-init-zero -set-at 1 rst 1 {rst_6}"
+    )
+    run_proof(
+        "proof1d_od_override_cex_witness",
+        "Proof 1: Open-Drain Electrical Safety",
+        "Proof B (HONEST CEX WITNESS, unconstrained override CSR): proves Yosys SAT finds exact push-pull-high TCAM override violation on an OD-configured pin if software violates CSR contract (enforced statically by .bproto compiler)",
+        "Yosys MiniSAT sequential BMC depth=6 (-formal -DUNCONSTRAINED_OVERRIDE_CSR -falsify) on formal_v02_od_safety",
+        p1d_script,
+        expect_cex=True,
+    )
+
+    # 1e: Full-chain (Core + Pin-FE + LA Fuzzer + Ext3 Auto-Fuzzer) unmasked with explicit CSR assumes
+    p1e_script = (
+        f"read_verilog -formal -DFORMAL_INCLUDE_FUZZERS {inc} {stub} {fifo_v} {core_v} {fe_v} {la_v} {ext3_v} {formal_dir / 'formal_v02_od_safety.v'}; "
+        "prep -top formal_v02_od_safety; flatten; memory; opt; "
+        f"sat -verify -ignore_unknown_cells -set-assumes -prove-asserts -seq 6 -set-init-zero -set-at 1 rst 1 {rst_6}"
+    )
+    run_proof(
+        "proof1e_od_fullchain_fuzzers_bmc6",
+        "Proof 1: Open-Drain Electrical Safety",
+        "Proof A Full-Chain (UNMASKED Core + Pin-FE + LA Fuzzer + Ext3 Auto-Fuzzer with explicit CSR assumes): !(top_uio_oe & top_uio_out) on every OD-configured pin",
+        "Yosys MiniSAT sequential BMC depth=6 (-formal -DFORMAL_INCLUDE_FUZZERS -set-assumes -prove-asserts)",
+        p1e_script,
     )
 
     # -------------------------------------------------------------------------

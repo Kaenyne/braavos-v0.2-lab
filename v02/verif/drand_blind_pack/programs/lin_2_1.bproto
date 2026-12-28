@@ -1,0 +1,52 @@
+// LIN 2.1 Automotive Serial Bus (ISO 17987-3) — 19.2 kbps
+// Sync Break (14 dominant low bits >= 13 bits) + Break Delimiter (>= 1 high bit) +
+// 7-byte 8N1 LSB-first frame streamed autonomously from SRAM #3 via Ext 2 Burst DMA:
+//   Sync (0x55) + Protected ID (PID) + 4 Data Bytes + Enhanced Checksum.
+protocol LIN_2_1 {
+    clock 60 MHz;
+    bitrate 19200 bps;
+
+    pins {
+        lin: uio[0] push_pull init=1;
+    }
+
+    dma lin_tx_dma [ch=0] {
+        thread = lin_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 7;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread lin_tx [mode=tx, bits=8, order=lsb, autopull] {
+        drive lin=1;
+        wait_tx;
+        // Sync Break: 14 dominant low bit times (729.17 us >= 677.1 us)
+        repeat 14 {
+            at_rate bitrate {
+                drive lin=0;
+            }
+        }
+        // Break Delimiter: 2 recessive high bit times (104.17 us >= 52.08 us)
+        repeat 2 {
+            at_rate bitrate {
+                drive lin=1;
+            }
+        }
+        // Stream 7-byte LIN 2.1 frame (Sync + PID + 4 Data + Enhanced Checksum)
+        pull;
+        repeat 7 {
+            drive lin=0;
+            repeat 8 {
+                at_rate bitrate {
+                    shift_out lin;
+                }
+            }
+            drive lin=1;
+        }
+        drive lin=1;
+        halt;
+    }
+}

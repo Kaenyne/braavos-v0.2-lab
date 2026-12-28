@@ -1,0 +1,163 @@
+{
+  "suite": "Full-Stack Real-World Peer Protocol Verification Suite (v0.3.4)",
+  "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02, live iverilog VCD)",
+  "tools": {
+    "sigrok_cli": "sigrok-cli 0.7.2",
+    "tshark": "TShark (Wireshark) 4.2.2 (Git v4.2.2 packaged as 4.2.2-1.1build3).",
+    "iverilog": "Icarus Verilog version 12.0 (stable) ()"
+  },
+  "summary": {
+    "sessions_passed": 3,
+    "sessions_total": 3,
+    "all_pass": true,
+    "elapsed_s": 10.92
+  },
+  "sessions": {
+    "usb11_ls_hid_enumeration": {
+      "pass": true,
+      "decoder": "sigrok-cli -P usb_signalling,usb_packet (low-speed @ 1.500 Mbps)",
+      "total_packets": 18,
+      "pid_sequence": [
+        "SETUP",
+        "DATA0",
+        "ACK",
+        "IN",
+        "DATA1",
+        "ACK",
+        "OUT",
+        "DATA1",
+        "ACK",
+        "SETUP",
+        "DATA0",
+        "ACK",
+        "IN",
+        "DATA1",
+        "ACK",
+        "IN",
+        "DATA0",
+        "ACK"
+      ],
+      "packets": [
+        "SETUP ADDR 0 EP 0",
+        "DATA0 [ 80 06 00 01 00 00 08 00 ]",
+        "ACK",
+        "IN ADDR 0 EP 0",
+        "DATA1 [ 12 01 10 01 00 00 00 08 ]",
+        "ACK",
+        "OUT ADDR 0 EP 0",
+        "DATA1 [ ]",
+        "ACK",
+        "SETUP ADDR 0 EP 0",
+        "DATA0 [ 00 05 05 00 00 00 00 00 ]",
+        "ACK",
+        "IN ADDR 0 EP 0",
+        "DATA1 [ ]",
+        "ACK",
+        "IN ADDR 5 EP 1",
+        "DATA0 [ 01 FF 7E 01 ]",
+        "ACK"
+      ],
+      "crc5_ok_count": 6,
+      "crc5_err_count": 0,
+      "crc16_ok_count": 6,
+      "crc16_err_count": 0,
+      "crc16_ok_annotations": [
+        "CRC16: 0x94EB",
+        "CRC16: 0x7711",
+        "CRC16: 0x0000",
+        "CRC16: 0xA1EA",
+        "CRC16: 0x0000",
+        "CRC16: 0x772E"
+      ],
+      "eop_count": 18,
+      "stuff_bit_count": 2,
+      "contention_cycles": 0,
+      "vcd_cycles": 104689
+    },
+    "eth10baset_arp_icmp_responder": {
+      "pass": true,
+      "decoder": "tshark -o eth.fcs:Always -o eth.check_fcs:TRUE -o ip.check_checksum:TRUE",
+      "nlps_ignored_cleanly": 5,
+      "pcap_path": "/tmp/v034_peers/eth_arp_icmp_replies.pcap",
+      "arp_reply": {
+        "frame_len": 64,
+        "preamble_sfd_hex": "55555555555555d5",
+        "tp_idl_cycles": 18,
+        "clean_eof_hiz": true,
+        "eth_fcs": "0xf2d33814",
+        "eth_fcs_status": "1",
+        "arp_opcode": "2",
+        "arp_src_mac": "02:42:ac:11:00:01",
+        "arp_src_ip": "192.168.10.1",
+        "arp_dst_mac": "02:42:ac:11:00:02",
+        "arp_dst_ip": "192.168.10.2"
+      },
+      "icmp_echo_reply": {
+        "frame_len": 74,
+        "preamble_sfd_hex": "55555555555555d5",
+        "tp_idl_cycles": 18,
+        "clean_eof_hiz": true,
+        "eth_fcs": "0x6c977165",
+        "eth_fcs_status": "1",
+        "ip_src": "192.168.10.1",
+        "ip_dst": "192.168.10.2",
+        "ip_checksum_status": "1",
+        "icmp_type": "0",
+        "icmp_code": "0",
+        "icmp_checksum_status": "1",
+        "icmp_ident": "4919",
+        "icmp_seq": "1",
+        "payload_ascii": "BRAAVOS-V034-10BASET-PING-OK"
+      },
+      "contention_cycles": 0,
+      "vcd_cycles": 47550
+    },
+    "can20a_multibyte_arb_retry": {
+      "pass": true,
+      "decoder": "sigrok-cli -P can (1.000 Mbps)",
+      "frames_decoded": 4,
+      "frames": [
+        {
+          "role": "peer_win_dlc4",
+          "id_hex": "0x105",
+          "dlc": 4,
+          "data_hex": "AA5500FF",
+          "crc15_hex": "0x11F6",
+          "ack": true,
+          "eof": true
+        },
+        {
+          "role": "braavos_retry_dlc4",
+          "id_hex": "0x321",
+          "dlc": 4,
+          "data_hex": "1234FF00",
+          "crc15_hex": "0x7FB6",
+          "ack": true,
+          "eof": true
+        },
+        {
+          "role": "peer_win_dlc8",
+          "id_hex": "0x105",
+          "dlc": 8,
+          "data_hex": "0102030405060708",
+          "crc15_hex": "0x737E",
+          "ack": true,
+          "eof": true
+        },
+        {
+          "role": "braavos_retry_dlc8",
+          "id_hex": "0x321",
+          "dlc": 8,
+          "data_hex": "DEADBEEF00FF55AA",
+          "crc15_hex": "0x66E5",
+          "ack": true,
+          "eof": true
+        }
+      ],
+      "stuff_bits_decoded": 21,
+      "open_drain_violations": 0,
+      "warnings": [],
+      "vcd_cycles": 80043
+    }
+  }
+}

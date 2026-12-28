@@ -1,5 +1,12 @@
 """
-BRAAVOS v0.3.2 — Rigorous Live-RTL NASDAQ ITCH 5.0 & OUCH 5.0 HFT Verification Suite.
+BRAAVOS v0.3.2 — Custom Framed Binary ITCH 5.0 / OUCH 5.0 Low-Latency Reflex &
+Hardware-Timestamping Benchmark Suite.
+
+SCOPE NOTE: These 6 tests are custom 4-bit parallel / pre-staged framed protocol-emulator
+latency, deterministic kill-switch (50.0 ns / 3-clock), DMA, and 0-jitter hardware-timestamping
+benchmarks carrying binary ITCH 5.0 / OUCH 5.0 payloads over BRAAVOS's synchronous digital pins
+(custom SOF/LEN/CRC-32 framing). They are NOT a full exchange TCP/UDP network stack (no 10GbE
+PHY, IP/UDP/TCP, MoldUDP64, or SoupBinTCP).
 
 All 6 tests run live on unmodified `tt_um_lucasew0_braavos_v02` RTL + behavioral IHP 512x16
 SRAM macros in `iverilog` + `cocotb` at 60 MHz (16.6667 ns/clk nominal, 16.668 ns sim period).

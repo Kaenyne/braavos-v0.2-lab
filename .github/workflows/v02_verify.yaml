@@ -13,6 +13,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
 
       - name: Install HDL toolchain (verilator, iverilog, yosys)
         shell: bash
@@ -124,6 +125,14 @@ jobs:
         shell: bash
         run: yosys -s v02/synth_check.ys
 
-      - name: Run formal SAT verification (37/37 Q.E.D.)
+      - name: Run v0.3.4 structural 2-FF CDC & frozen-RTL sign-off audits
         shell: bash
-        run: python3 v02/verif/formal/run_formal_v02.py
+        run: |
+          python3 v02/verif/cdc_check.py --self-test --out /tmp/ci_cdc_audit.json
+          python3 v02/verif/signoff_audit.py \
+            --metrics-csv v02/physical/results/2026-12-27_v033_ci_52161333861/metrics.csv \
+            --out /tmp/ci_signoff_audit.json
+
+      - name: Run formal SAT verification (38 Q.E.D. + 1 CEX witness)
+        shell: bash
+        run: python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json

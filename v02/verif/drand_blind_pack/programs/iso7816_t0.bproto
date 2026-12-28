@@ -1,0 +1,41 @@
+// ISO/IEC 7816-3 Smartcard T=0 Protocol (9600 bps, 1 ETU = 104.167 us)
+// Half-duplex open-drain I/O, direct convention (LSB-first), 8E2 framing:
+//   1 start bit (0) + 8 data bits (LSB) + 1 even parity bit + 2 guard/stop bits (1, Hi-Z)
+// Streams a 4-byte ISO 7816-3 Answer-To-Reset (ATR) frame autonomously via Ext 2 Burst DMA.
+protocol ISO7816_T0 {
+    clock 60 MHz;
+    bitrate 9600 bps;
+
+    pins {
+        io: uio[0] open_drain;
+    }
+
+    dma iso_tx_dma [ch=0] {
+        thread = iso_tx;
+        dir = sram_to_tx;
+        base = 0;
+        len = 4;
+        sram = be;
+        wrap = false;
+        trigger = immediate;
+    }
+
+    thread iso_tx [mode=tx, bits=9, order=lsb, autopull] {
+        release io;
+        wait_tx;
+        pull;
+        repeat 4 {
+            drive io=0;
+            repeat 9 {
+                at_rate bitrate {
+                    shift_out io;
+                }
+            }
+            // 2 stop/guard ETUs (open-drain released to Hi-Z -> pulled high)
+            release io;
+            release io;
+        }
+        release io;
+        halt;
+    }
+}

@@ -1017,5 +1017,291 @@ def test_wave14_compiler_and_dual_tx_rtc_regressions():
     assert rep_same_tx_be.admitted is False, rep_same_tx_be.format_report()
 
 
+def test_invalid_dma_arb_mode_raises_value_error():
+    """Any dma_arb_mode outside ('rtl_rr', 'strict_priority') must raise a clear ValueError."""
+    from types import SimpleNamespace
+    from v02.compiler import compile_protocol
+
+    bad_modes = ("round_robin", "typo", "RTL_RR", "strict", "", "rr", None, 0)
+    for bad in bad_modes:
+        with pytest.raises(ValueError, match="Invalid dma_arb_mode"):
+            RTC.Sram3WorkloadProfile(name="bad_profile", dma_arb_mode=bad)  # type: ignore[arg-type]
+
+        with pytest.raises(ValueError, match="Invalid dma_arb_mode"):
+            RTC.Sram3BusSummary(
+                host_util_pct=0.0,
+                be_util_pct=0.0,
+                dma0_util_pct=0.0,
+                dma1_util_pct=0.0,
+                total_util_pct=0.0,
+                beta_host_rate_mcps=60.0,
+                beta_be_rate_mcps=60.0,
+                beta_dma0_rate_mcps=60.0,
+                beta_dma1_rate_mcps=60.0,
+                dma_arb_mode=bad,  # type: ignore[arg-type]
+            )
+
+        # Defense-in-depth: even a duck-typed profile bypassing Sram3WorkloadProfile.__post_init__
+        # must be rejected by evaluate_rtc_admission instead of falling through to strict_priority.
+        fake_prof = SimpleNamespace(
+            name="duck_bad",
+            clock_hz=RTC.DEFAULT_CLOCK_HZ,
+            horizon_clks=64,
+            host=RTC.HostSpiTrafficProfile(),
+            byte_engine=RTC.ByteEngineProfile(),
+            flows=(),
+            crc_claims=(),
+            la_sram4_burst_clks=0,
+            la_sram4_period_clks=None,
+            dma_arb_mode=bad,
+        )
+        with pytest.raises(ValueError, match="Invalid dma_arb_mode"):
+            RTC.evaluate_rtc_admission(fake_prof)  # type: ignore[arg-type]
+
+    comp = compile_protocol(
+        "protocol ArbCheck { clock 60 MHz; pins { p: uio[0] push_pull init=0; } thread t0 { halt; } }"
+    )
+    for bad in ("round_robin", "typo", ""):
+        with pytest.raises(ValueError, match="Invalid dma_arb_mode"):
+            RTC.analyze_compiled_protocol(comp, dma_arb_mode=bad)
+
+
+def test_verify_hard_deadline_tx_supply_pre_edge_semantics():
+    """Standalone pre-edge TX supply verifier enforces strict `s + 1 <= t` FIFO visibility."""
+    # Empty demands are trivially safe
+    r_empty = RTC.verify_hard_deadline_tx_supply([], [1, 2], initial_prefill=0)
+    assert r_empty.safe is True
+    assert r_empty.total_demands == 0
+    assert r_empty.miss_count == 0
+
+    # Crossbar-triggered DMA pushes word 0 at +2; non-blocking TX_PULL at +0 with prefill=0 misses
+    r_miss0 = RTC.verify_hard_deadline_tx_supply([0], [2], initial_prefill=0)
+    assert r_miss0.safe is False
+    assert r_miss0.miss_count == 1
+    assert r_miss0.first_miss_index == 0
+    assert r_miss0.first_miss_cycle == 0
+    assert r_miss0.first_miss_demanded == 1
+    assert r_miss0.first_miss_visible_supply == 0
+    assert "hard-deadline non-blocking TX requires prefill >= 1 or waiting pull" in r_miss0.reason
+
+    # Same-edge push/pull collision: push at t=1 is NOT visible before posedge 1 (braavos_fifo.v)
+    r_same_edge = RTC.verify_hard_deadline_tx_supply([1], [1], initial_prefill=0)
+    assert r_same_edge.safe is False
+    assert r_same_edge.first_miss_cycle == 1
+
+    # Prefill=1 covers t=0, but back-to-back demand at t=1 misses push at t=1 (visible only at t=2)
+    r_prefill1_miss = RTC.verify_hard_deadline_tx_supply([0, 1, 2, 3], [1, 2, 3, 4], initial_prefill=1)
+    assert r_prefill1_miss.safe is False
+    assert r_prefill1_miss.first_miss_index == 1
+    assert r_prefill1_miss.first_miss_cycle == 1
+    assert r_prefill1_miss.first_miss_demanded == 2
+    assert r_prefill1_miss.first_miss_visible_supply == 1
+
+    # Prefill=2 or delaying first demand to t=2 (strictly after push at t=1) is safe
+    r_prefill2 = RTC.verify_hard_deadline_tx_supply([0, 1, 2, 3], [1, 2, 3, 4], initial_prefill=2)
+    assert r_prefill2.safe is True
+    assert r_prefill2.min_slack_words == 0
+
+    r_delayed = RTC.verify_hard_deadline_tx_supply([2, 3, 4, 5], [1, 2, 3, 4], initial_prefill=0)
+    assert r_delayed.safe is True
+    assert r_delayed.min_slack_words == 0
+    assert r_delayed.to_dict()["safe"] is True
+
+
+def test_hard_deadline_tx_crossbar_startup_and_elastic_distinction():
+    """Distinguish elastic blocking WAIT_TX (admitted) from non-blocking hard-deadline TX (rejected without prefill)."""
+    # Crossbar event at t=0 -> DMA issues read at +1, pushes at +2, visible at +3
+    fl_elastic = RTC.ThreadFlowSpec(
+        tid=0,
+        name="tx_elastic",
+        direction="tx",
+        word_bits=16,
+        word_period_clks=4.0,
+        total_words=1,
+        wheel_d_min=4,
+        wheel_d_max=4,
+        service_agent="dma0",
+        sram_sel=0,
+        prefill_words=0,
+        startup_delay_clks=1,
+        max_service_words=1,
+        hard_deadline_tx=False,
+    )
+    rep_el = RTC.evaluate_rtc_admission(RTC.Sram3WorkloadProfile(horizon_clks=64, flows=(fl_elastic,)))
+    assert rep_el.admitted is True
+
+    # Same profile with hard_deadline_tx=True and demand at t=0 must be REJECTED
+    fl_hard_no_prefill = RTC.ThreadFlowSpec(
+        tid=0,
+        name="tx_hard_no_prefill",
+        direction="tx",
+        word_bits=16,
+        word_period_clks=4.0,
+        total_words=1,
+        wheel_d_min=4,
+        wheel_d_max=4,
+        service_agent="dma0",
+        sram_sel=0,
+        initial_tx_prefill=0,
+        startup_delay_clks=1,
+        max_service_words=1,
+        hard_deadline_tx=True,
+        first_tx_demand_cycle=0,
+    )
+    rep_hd0 = RTC.evaluate_rtc_admission(RTC.Sram3WorkloadProfile(horizon_clks=64, flows=(fl_hard_no_prefill,)))
+    assert rep_hd0.admitted is False
+    assert rep_hd0.flows[0].hard_deadline_tx is True
+    assert rep_hd0.flows[0].hard_deadline_ok is False
+    assert "hard-deadline non-blocking TX requires prefill >= 1 or waiting pull" in rep_hd0.flows[0].reason
+
+    # Prefill=1 recovers hard-deadline admission at t=0
+    fl_hard_prefill1 = RTC.ThreadFlowSpec(
+        tid=0,
+        name="tx_hard_prefill1",
+        direction="tx",
+        word_bits=16,
+        word_period_clks=4.0,
+        total_words=1,
+        wheel_d_min=4,
+        wheel_d_max=4,
+        service_agent="dma0",
+        sram_sel=0,
+        initial_tx_prefill=1,
+        startup_delay_clks=1,
+        max_service_words=1,
+        hard_deadline_tx=True,
+        first_tx_demand_cycle=0,
+    )
+    rep_hd1 = RTC.evaluate_rtc_admission(RTC.Sram3WorkloadProfile(horizon_clks=64, flows=(fl_hard_prefill1,)))
+    assert rep_hd1.admitted is True
+    assert rep_hd1.flows[0].hard_deadline_ok is True
+
+    # Splitting event and pull: push at +2 is NOT visible at t=2 (rejected), IS visible at t=3 (admitted)
+    for first_cyc, expected in ((2, False), (3, True), (4, True)):
+        fl_split = RTC.ThreadFlowSpec(
+            tid=0,
+            name=f"tx_hard_split_{first_cyc}",
+            direction="tx",
+            word_bits=16,
+            word_period_clks=4.0,
+            total_words=1,
+            wheel_d_min=4,
+            wheel_d_max=4,
+            service_agent="dma0",
+            sram_sel=0,
+            prefill_words=0,
+            startup_delay_clks=1,
+            max_service_words=1,
+            hard_deadline_tx=True,
+            first_tx_demand_cycle=first_cyc,
+        )
+        rep_sp = RTC.evaluate_rtc_admission(RTC.Sram3WorkloadProfile(horizon_clks=64, flows=(fl_split,)))
+        assert rep_sp.admitted is expected, f"first_cyc={first_cyc}: {rep_sp.flows[0].reason}"
+
+
+def test_hard_deadline_tx_360_isolated_boundary_grid_exact():
+    """Exhaustively verify all 360 (length x prefill x period x offset) isolated TX boundary points."""
+    lengths = (1, 4, 8, 32, 64, 512)
+    prefills = (0, 1, 2, 3, 4)
+    periods = (1, 2, 3, 4)
+    offsets = (0, 1, 2)
+
+    true_admit = false_admit = false_reject = true_reject = 0
+    zero_off_safe = zero_off_miss = 0
+    for n in lengths:
+        for q in prefills:
+            for p in periods:
+                horizon = max(64, n * p + 8)
+                for off in offsets:
+                    # Exact isolated immediate-start DMA visibility law: word k visible from t = k + 2
+                    exact_safe = all((i + 1) <= q + max(0, off + i * p - 1) for i in range(n))
+                    fl = RTC.ThreadFlowSpec(
+                        tid=0,
+                        name="hard_tx_grid",
+                        direction="tx",
+                        word_bits=16,
+                        word_period_clks=float(p),
+                        total_words=n,
+                        wheel_d_min=p,
+                        wheel_d_max=p,
+                        service_agent="dma0",
+                        sram_sel=0,
+                        prefill_words=q,
+                        startup_delay_clks=0,
+                        max_service_words=n,
+                        hard_deadline_tx=True,
+                        first_tx_demand_cycle=off,
+                    )
+                    rep = RTC.evaluate_rtc_admission(
+                        RTC.Sram3WorkloadProfile(horizon_clks=horizon, flows=(fl,))
+                    )
+                    if rep.admitted and exact_safe:
+                        true_admit += 1
+                    elif rep.admitted and not exact_safe:
+                        false_admit += 1
+                    elif (not rep.admitted) and exact_safe:
+                        false_reject += 1
+                    else:
+                        true_reject += 1
+                    if off == 0:
+                        if exact_safe:
+                            zero_off_safe += 1
+                        else:
+                            zero_off_miss += 1
+
+    assert (true_admit, false_admit, false_reject, true_reject) == (307, 0, 0, 53)
+    assert (zero_off_safe, zero_off_miss) == (91, 29)
+
+
+def test_hard_deadline_tx_sram3_contention_and_validation():
+    """Host SPI contention delaying DMA's first push breaks a zero-slack hard-deadline TX profile."""
+    fl_base = RTC.ThreadFlowSpec(
+        tid=0,
+        name="tx_hard_tight",
+        direction="tx",
+        word_bits=16,
+        word_period_clks=4.0,
+        total_words=4,
+        wheel_d_min=4,
+        wheel_d_max=4,
+        service_agent="dma0",
+        sram_sel=0,
+        prefill_words=0,
+        startup_delay_clks=0,
+        max_service_words=4,
+        hard_deadline_tx=True,
+        first_tx_demand_cycle=2,
+    )
+    # Uncontested: DMA pushes at t=1, visible at t=2 -> admitted
+    rep_iso = RTC.evaluate_rtc_admission(RTC.Sram3WorkloadProfile(horizon_clks=64, flows=(fl_base,)))
+    assert rep_iso.admitted is True
+
+    # Contested by 1-cycle Host SPI burst on SRAM #3: DMA push delayed to t=2, visible at t=3 -> rejected
+    rep_cont = RTC.evaluate_rtc_admission(
+        RTC.Sram3WorkloadProfile(
+            horizon_clks=64,
+            host=RTC.HostSpiTrafficProfile(active=True, explicit_burst_clks=1),
+            flows=(fl_base,),
+        )
+    )
+    assert rep_cont.admitted is False
+    assert rep_cont.flows[0].hard_deadline_ok is False
+
+    # Input validation guards
+    with pytest.raises(ValueError, match="hard_deadline_tx=True is only valid"):
+        RTC.ThreadFlowSpec(tid=0, name="bad_rx", direction="rx", word_period_clks=4.0, hard_deadline_tx=True)
+    with pytest.raises(ValueError, match="first_tx_demand_cycle must be >= 0"):
+        RTC.ThreadFlowSpec(
+            tid=0, name="bad_off", direction="tx", word_period_clks=4.0,
+            hard_deadline_tx=True, first_tx_demand_cycle=-1,
+        )
+    with pytest.raises(ValueError, match="conflicting prefill_words"):
+        RTC.ThreadFlowSpec(
+            tid=0, name="bad_pre", direction="tx", word_period_clks=4.0,
+            prefill_words=1, initial_tx_prefill=2,
+        )
+
+
+
 
 
