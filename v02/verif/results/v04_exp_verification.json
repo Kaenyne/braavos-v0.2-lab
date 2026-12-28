@@ -1,0 +1,164 @@
+{
+  "branch": "v0.4-exp",
+  "base_commit": "eec5b34",
+  "summary": {
+    "all_gates_pass": true,
+    "single_edge_posedge_ff_only": true,
+    "latches": 0,
+    "negedge_clk_ffs": 0,
+    "rtl_src_parity_diff_bytes": 0
+  },
+  "upgrades": {
+    "1_physical_slew_polish": {
+      "files": [
+        "src/config.json",
+        "v02/physical/config_4sram.json"
+      ],
+      "changes": {
+        "DESIGN_REPAIR_MAX_SLEW_PCT": "20 -> 30",
+        "DESIGN_REPAIR_MAX_CAP_PCT": "20 -> 30",
+        "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": "20 -> 40",
+        "GRT_DESIGN_REPAIR_MAX_CAP_PCT": "20 -> 30"
+      },
+      "preserved": {
+        "MAX_TRANSITION_CONSTRAINT": 0.75,
+        "MAX_FANOUT_CONSTRAINT": 10,
+        "RUN_POST_GRT_DESIGN_REPAIR": true,
+        "RUN_POST_GRT_RESIZER_TIMING": true,
+        "GRT_RESIZER_SETUP_SLACK_MARGIN": 0.5,
+        "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.15,
+        "post_drt_antenna_repair": "default_on"
+      },
+      "floorplan_validator": "9/9 PASS"
+    },
+    "2_rtl_edge_fixes": {
+      "FINDING_1_fair_tx_rr": {
+        "file": "v02/rtl/ext2_thread_xbar_dma.v",
+        "fix": "1-bit tx_rr_last round-robin arbiter with clean tx_gnt port on ext2_dma_ch (zero combinational loop, strictly <=1 ready-cycle wait for both CH0 and CH1)",
+        "live_rtl_test": "PASS (43 simultaneous TX ties: CH0 22 wins, CH1 21 wins, max_wait=(CH0:1, CH1:1), 0 mutex violations)",
+        "formal_smtbmc_probe_ch1_tx_starvation": "Q.E.D. (BMC d=20 PASS + k-Induction d=4 PASS)"
+      },
+      "FINDING_2_dma_abort_start_irq_consistency": {
+        "file": "v02/rtl/ext2_thread_xbar_dma.v",
+        "fix": "Clear dma_done_irq_o <= 1'b0 on same-cycle csr_dma_abort or csr_dma_start so dma_done and dma_done_irq_o stay 100% consistent",
+        "live_rtl_test": "PASS (same-cycle completion vs abort -> dma_done=0 and dma_done_irq_o=0)"
+      },
+      "C12_w1c_event_preservation": {
+        "files": [
+          "v02/rtl/ext1_pin_glitch_filter.v",
+          "v02/rtl/braavos_v02_pin_fe.v",
+          "v02/rtl/braavos_v02_barrel_core.v",
+          "v02/rtl/ext2_thread_xbar_dma.v",
+          "v02/rtl/braavos_v02_top.v"
+        ],
+        "fix": "Preserve simultaneous HW events during same-cycle W1C/clear across ext1 glitch_sticky/glitch_cnt, pin_fe tcam_hit_mask/tcam_fire_cnt/clc_latched, barrel_core t_irq/t_trap, ext2 doorbell_pend, and top host_irq",
+        "live_rtl_test": "PASS (0 dropped events across all 4 tested domains)"
+      }
+    },
+    "3_transactional_hold_keep_undo": {
+      "file": "v02/rtl/ext2_thread_xbar_dma.v",
+      "interface": {
+        "EXT2_DMA_CTRL_bits": {
+          "bit_8": "TXN_HOLD (1-cycle checkpoint snapshot; combinable with start or standalone)",
+          "bit_9": "TXN_KEEP (1-cycle commit; preserves DMA config/cur_addr/words_done)",
+          "bit_10": "TXN_UNDO (1-cycle atomic rollback of cur_addr/issue_rem/words_done and clean abort)"
+        },
+        "EXT2_DMA_STAT_bits": {
+          "bit_12": "txn_held (RO)",
+          "bit_11": "txn_undone (RO)"
+        }
+      },
+      "backward_compatibility": "100% bit-identical to v0.3.7 when bits [10:8] == 0",
+      "live_rtl_test": "PASS (CRC pass KEEP commit, CRC fail 1-cycle UNDO rollback, zero-copy overwrite, mid-burst HOLD/UNDO)"
+    },
+    "4_pipelined_fetch_ahead_byte_engine": {
+      "file": "src/braavos_byte_engine.v",
+      "architecture": "1-deep fetch-ahead (1 extra FF pf_in_flight) overlapping pc+1 SRAM fetch with 2-cycle read latency + zero-bubble fetch launch from S_EXEC/S_MWAIT/S_WAITEV; zero comb path from bus_rdata to bus_addr/bus_req; strict prop_gnt_drops_req compliance; 50% guaranteed SRAM #3 cycles for Ext2 DMA",
+      "measured_speedup": {
+        "alu_36_insn_block_cycles": {
+          "v037_baseline": 182,
+          "v04_exp": 84,
+          "speedup_x": 2.17
+        },
+        "eth10_arp_turnaround": {
+          "v037_clocks": 3905,
+          "v037_us": 65.08,
+          "v04_exp_clocks": 2750,
+          "v04_exp_us": 45.83,
+          "delta_pct": -29.6,
+          "speedup_x": 1.42
+        },
+        "eth10_icmp_turnaround": {
+          "v037_clocks": 5355,
+          "v037_us": 89.25,
+          "v04_exp_clocks": 3705,
+          "v04_exp_us": 61.75,
+          "delta_pct": -30.8,
+          "speedup_x": 1.45
+        },
+        "autonomous_i2c_recovery_us": {
+          "v037_us": 34.80,
+          "v04_exp_us": 34.20,
+          "v037_session_cycles": 11029,
+          "v04_exp_session_cycles": 10752
+        },
+        "autonomous_crossbar_discovery_cycles": {
+          "perm_2031": { "v037": 7431, "v04_exp": 4354, "speedup_x": 1.71 },
+          "perm_3210": { "v037": 7361, "v04_exp": 4322, "speedup_x": 1.70 },
+          "perm_1302": { "v037": 7326, "v04_exp": 4306, "speedup_x": 1.70 }
+        }
+      }
+    }
+  },
+  "yosys_synthesis_delta": {
+    "tool": "Yosys 0.33 (git sha1 2584903a060)",
+    "baseline_v037": {
+      "total_cells": 31283,
+      "sram_macros": 4,
+      "total_ffs": 4313,
+      "latches": 0
+    },
+    "v04_exp": {
+      "total_cells": 32060,
+      "sram_macros": 4,
+      "total_ffs": 4377,
+      "latches": 0
+    },
+    "delta": {
+      "cells": 777,
+      "cells_pct": 2.48,
+      "ffs": 64,
+      "latches": 0
+    }
+  },
+  "verification_gates": {
+    "rtl_src_parity": "PASS (0 bytes diff across all v02/rtl/* vs src/*)",
+    "verilator_lint_wall": "PASS (0 warnings, 0 errors)",
+    "iverilog_g2005_wall": "PASS (0 warnings, 0 errors)",
+    "yosys_latch_check": "PASS (0 $_DLATCH_*, 0 negedge FFs)",
+    "floorplan_validator": "PASS (9/9)",
+    "cdc_check_self_test": "PASS (16/16 data pins PURE 2-FF, 1/1 rst_n, 1/1 ena, 3/3 negative self-tests caught)",
+    "formal_v02_suite": "PASS (13/13 syntax, 39/39 SAT: 38 Q.E.D. + 1 CEX witness; 10,021,217 vars, 27,086,130 clauses)",
+    "formal_v03_isolation_suite": "PASS (9/9 Q.E.D.; 11,692,389 vars, 31,265,799 clauses)",
+    "formal_smtbmc_ext2_dma_fairness": "PASS (5/5: BMC d=28, k-Ind d=4, Cover d=20, FINDING-1 PROBE_CH1_TX_STARVATION BMC d=20 + k-Ind d=4 Q.E.D.)",
+    "cocotb_v04_upgrades": "PASS (5/5)",
+    "cocotb_regression_suites": {
+      "test_top_tt": "8/8 PASS",
+      "v02_test_default": "8/8 PASS",
+      "v02_test_protocols": "10/10 PASS",
+      "v02_test_novel": "6/6 PASS",
+      "v02_test_dpll_ext": "6/6 PASS",
+      "v02_test_chaos": "4/4 PASS",
+      "v02_test_paired_dpll": "5/5 PASS",
+      "v02_test_hft_real": "11/11 PASS",
+      "v02_test_ouch_itch": "6/6 PASS",
+      "v02_test_interop": "5/5 PASS",
+      "v02_compiler": "18/18 PASS",
+      "total_existing_cocotb": "87/87 PASS"
+    },
+    "pytest_onchip_verif": {
+      "test_eth10_onchip_responder": "5/5 PASS (tshark FCS & IP/ICMP checksums valid, 0 host SPI)",
+      "test_autonomous_demos_v037": "2/2 PASS (sigrok-cli I2C & SPI 3-perm valid, 0 host SPI)"
+    }
+  }
+}

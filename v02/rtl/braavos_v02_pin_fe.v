@@ -272,6 +272,16 @@ module braavos_v02_pin_fe (
   // =========================================================================
   integer i;
   wire [2:0] win_pin = tcam_win_act[2:0];
+  wire [5:0] tcam_win_onehot = tcam_win ? (6'd1 << tcam_win_idx) : 6'd0;
+  wire [3:0] clc_fire_now;
+
+  genvar gcf;
+  generate
+    for (gcf = 0; gcf < 4; gcf = gcf + 1) begin : g_clc_fire_now
+      assign clc_fire_now[gcf] = clc_cfg[gcf][0] & clc_raw[gcf] & (~clc_out_r[gcf]) &
+          ((clc_cfg[gcf][7:1] <= 7'd1) | ({1'b0, clc_scnt[gcf]} + 8'd1 >= {1'b0, clc_cfg[gcf][7:1]}));
+    end
+  endgenerate
 
   always @(posedge clk) begin
     if (rst) begin
@@ -407,7 +417,7 @@ module braavos_v02_pin_fe (
             default: ;
           endcase
         end else if (ca == CSR_CLC_STAT) begin
-          clc_latched <= clc_latched & ~csr_wdata[7:4]; // W1C
+          clc_latched <= (clc_latched & ~csr_wdata[7:4]) | clc_fire_now; // W1C (preserves same-cycle CLC fire)
         end else if (ca >= CSR_TCAM_BASE && ca <= 9'h0E7) begin
           case (tcam_reg)
             2'd0: tcam_val[tcam_ridx]  <= csr_wdata;
@@ -419,7 +429,11 @@ module braavos_v02_pin_fe (
           tcam_en <= csr_wdata[0];
           if (csr_wdata[3]) tcam_state <= csr_wdata[2:1];
           if (csr_wdata[4]) begin ovr_hold_en <= 8'd0; ovr_pulse_en <= 8'd0; end
-          if (csr_wdata[5]) begin tcam_hit_mask <= 6'd0; tcam_fire_cnt <= 8'd0; end
+          if (csr_wdata[5]) begin
+            // Preserve simultaneous TCAM hit when clearing sticky status
+            tcam_hit_mask <= tcam_win_onehot;
+            tcam_fire_cnt <= tcam_win ? 8'd1 : 8'd0;
+          end
         end
       end
     end

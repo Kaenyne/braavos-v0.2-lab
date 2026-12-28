@@ -32,6 +32,7 @@ module ext2_dma_ch (
     input  wire        xbar_dma_kick_i,
 
     input  wire [3:0]  tx_fifo_full,
+    input  wire        tx_gnt,
     output reg  [3:0]  tx_fifo_push,
     output reg  [15:0] tx_fifo_wdata,
 
@@ -71,12 +72,21 @@ module ext2_dma_ch (
   reg [9:0]  dma_issue_rem;
   reg [9:0]  dma_words_done;
 
+  // Transactional HOLD / KEEP / UNDO checkpoint registers (100% single-edge FF)
+  // CTRL[8]=TXN_HOLD (snapshot), CTRL[9]=TXN_KEEP (commit), CTRL[10]=TXN_UNDO (1-cycle rollback)
+  reg        txn_held;
+  reg        txn_undone;
+  reg [8:0]  txn_chk_addr;
+  reg [9:0]  txn_chk_rem;
+  reg [9:0]  txn_chk_wdone;
+
   reg        rd_in_flight;
   reg        skid_valid;
   reg [15:0] skid_data;
 
   wire sel_tx_full  = tx_fifo_full[dma_tid];
   wire sel_rx_empty = rx_fifo_empty[dma_tid];
+  // Strictly independent of tx_gnt and sram_gnt (zero combinational loop)
   assign tx_want_o = dma_busy && !dma_dir && (skid_valid || rd_in_flight) && !sel_tx_full;
   reg [15:0] sel_rx_data;
   always @* begin
@@ -114,7 +124,7 @@ module ext2_dma_ch (
 
     if (dma_busy) begin
       if (!dma_dir) begin
-        can_push_tx = !sel_tx_full;
+        can_push_tx = !sel_tx_full && tx_gnt;
         if (skid_valid) begin
           if (can_push_tx) begin
             do_push_tx            = 1'b1;
@@ -166,10 +176,10 @@ module ext2_dma_ch (
 
   always @* begin
     case (reg_off)
-      3'd0: csr_rdata = {8'd0, dma_xbar_trig_en, dma_wrap, dma_sram_sel, dma_tid, dma_dir, 1'b0, dma_busy};
+      3'd0: csr_rdata = {5'd0, txn_undone, 1'b0, txn_held, dma_xbar_trig_en, dma_wrap, dma_sram_sel, dma_tid, dma_dir, 1'b0, dma_busy};
       3'd1: csr_rdata = {7'd0, dma_base};
       3'd2: csr_rdata = {6'd0, dma_len};
-      3'd3: csr_rdata = {dma_busy, dma_done, dma_armed_xbar, 3'd0, dma_words_done};
+      3'd3: csr_rdata = {dma_busy, dma_done, dma_armed_xbar, txn_held, txn_undone, 1'b0, dma_words_done};
       3'd4: csr_rdata = {7'd0, dma_cur_addr};
       default: csr_rdata = 16'd0;
     endcase
@@ -178,6 +188,11 @@ module ext2_dma_ch (
   wire [9:0] eff_len           = (dma_len == 10'd0) ? 10'd512 : dma_len;
   wire       csr_dma_start     = reg_we && (reg_off == 3'd0) && csr_wdata[0];
   wire       csr_dma_abort     = reg_we && (reg_off == 3'd0) && csr_wdata[1];
+  wire       csr_txn_hold      = reg_we && (reg_off == 3'd0) && csr_wdata[8];
+  wire       csr_txn_keep      = reg_we && (reg_off == 3'd0) && csr_wdata[9];
+  wire       csr_txn_undo      = reg_we && (reg_off == 3'd0) && csr_wdata[10];
+  wire       csr_pure_txn      = !csr_dma_start && !csr_dma_abort &&
+                                 (csr_txn_hold || csr_txn_keep || csr_txn_undo);
   wire       next_rd_in_flight = do_issue_rd;
   wire [9:0] next_issue_rem    = do_issue_rd ? (dma_issue_rem - 10'd1) : dma_issue_rem;
   wire       next_skid_valid   = capture_to_skid ? 1'b1 :
@@ -199,6 +214,11 @@ module ext2_dma_ch (
       dma_cur_addr     <= 9'd0;
       dma_issue_rem    <= 10'd0;
       dma_words_done   <= 10'd0;
+      txn_held         <= 1'b0;
+      txn_undone       <= 1'b0;
+      txn_chk_addr     <= 9'd0;
+      txn_chk_rem      <= 10'd0;
+      txn_chk_wdone    <= 10'd0;
       rd_in_flight     <= 1'b0;
       skid_valid       <= 1'b0;
       skid_data        <= 16'd0;
@@ -259,18 +279,29 @@ module ext2_dma_ch (
           3'd1: dma_base <= csr_wdata[8:0];
           3'd2: dma_len  <= csr_wdata[9:0];
           3'd0: begin
-            dma_dir          <= csr_wdata[2];
-            dma_tid          <= csr_wdata[4:3];
-            dma_sram_sel     <= csr_wdata[5];
-            dma_wrap         <= csr_wdata[6];
-            dma_xbar_trig_en <= csr_wdata[7];
+            if (!csr_pure_txn) begin
+              dma_dir          <= csr_wdata[2];
+              dma_tid          <= csr_wdata[4:3];
+              dma_sram_sel     <= csr_wdata[5];
+              dma_wrap         <= csr_wdata[6];
+              dma_xbar_trig_en <= csr_wdata[7];
+            end
             if (csr_dma_abort) begin
               dma_busy       <= 1'b0;
               dma_done       <= 1'b0;
+              dma_done_irq_o <= 1'b0;
               dma_armed_xbar <= 1'b0;
               rd_in_flight   <= 1'b0;
               skid_valid     <= 1'b0;
             end else if (csr_dma_start) begin
+              dma_done_irq_o <= 1'b0;
+              if (csr_txn_hold) begin
+                txn_held      <= 1'b1;
+                txn_undone    <= 1'b0;
+                txn_chk_addr  <= dma_base;
+                txn_chk_rem   <= eff_len;
+                txn_chk_wdone <= 10'd0;
+              end
               if (csr_wdata[7]) begin
                 dma_armed_xbar <= 1'b1;
                 dma_done       <= 1'b0;
@@ -284,6 +315,32 @@ module ext2_dma_ch (
                 rd_in_flight   <= 1'b0;
                 skid_valid     <= 1'b0;
               end
+            end else if (csr_txn_undo) begin
+              // 1-cycle atomic rollback to saved checkpoint
+              if (txn_held) begin
+                dma_cur_addr   <= txn_chk_addr;
+                dma_issue_rem  <= txn_chk_rem;
+                dma_words_done <= txn_chk_wdone;
+                dma_busy       <= 1'b0;
+                dma_done       <= 1'b0;
+                dma_done_irq_o <= 1'b0;
+                dma_armed_xbar <= 1'b0;
+                rd_in_flight   <= 1'b0;
+                skid_valid     <= 1'b0;
+                txn_held       <= 1'b0;
+                txn_undone     <= 1'b1;
+              end
+            end else if (csr_txn_keep) begin
+              // 1-cycle commit: release checkpoint, keep updated cur_addr / words_done
+              txn_held   <= 1'b0;
+              txn_undone <= 1'b0;
+            end else if (csr_txn_hold) begin
+              // 1-cycle standalone snapshot of current streaming pointers
+              txn_held      <= 1'b1;
+              txn_undone    <= 1'b0;
+              txn_chk_addr  <= dma_cur_addr;
+              txn_chk_rem   <= dma_issue_rem;
+              txn_chk_wdone <= dma_words_done;
             end
           end
           default: ;
@@ -292,7 +349,7 @@ module ext2_dma_ch (
     end
   end
 
-  wire _unused_dma_ch = &{csr_wdata[15:10], 1'b0};
+  wire _unused_dma_ch = &{csr_wdata[15:11], 1'b0};
 
 endmodule
 
@@ -394,10 +451,11 @@ module ext2_thread_xbar_dma (
   wire [8:0]  ch1_sram_addr;
   wire [15:0] ch1_sram_wdata;
   wire        ch0_done_irq, ch1_done_irq;
-  wire        ch0_tx_want, ch1_tx_want_nc;
+  wire        ch0_tx_want, ch1_tx_want;
   wire [15:0] ch0_rdata, ch1_rdata;
 
   reg rr_prio;
+  reg tx_rr_last;   // 0 => CH0 next priority on TX push tie; 1 => CH1 next priority
 
   // Bank-ready eligibility: a channel blocked on one busy SRAM bank never stalls
   // a ready peer channel targeting the other idle SRAM bank (TX+BANK+TURN).
@@ -415,8 +473,9 @@ module ext2_thread_xbar_dma (
   assign sram_addr  = grant_ch1 ? ch1_sram_addr  : ch0_sram_addr;
   assign sram_wdata = grant_ch1 ? ch1_sram_wdata : ch0_sram_wdata;
 
-  // CH0 has priority on the shared 16-bit tx_fifo_wdata bus only when its target TX FIFO is ready
-  wire [3:0] ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}};
+  // Fair round-robin arbitration on the shared 16-bit tx_fifo_wdata bus (FINDING-1 fix)
+  wire tx_grant_ch1 = ch1_tx_want && (!ch0_tx_want || tx_rr_last);
+  wire tx_grant_ch0 = ch0_tx_want && !tx_grant_ch1;
 
   assign tx_fifo_push   = ch0_tx_push | ch1_tx_push;
   assign tx_fifo_wdata  = (|ch0_tx_push) ? ch0_tx_wdata : ch1_tx_wdata;
@@ -433,6 +492,7 @@ module ext2_thread_xbar_dma (
       .rst                (rst),
       .xbar_dma_kick_i    (xbar_dma_kick_c),
       .tx_fifo_full       (tx_fifo_full),
+      .tx_gnt             (tx_grant_ch0),
       .tx_fifo_push       (ch0_tx_push),
       .tx_fifo_wdata      (ch0_tx_wdata),
       .rx_fifo_empty      (rx_fifo_empty),
@@ -457,7 +517,8 @@ module ext2_thread_xbar_dma (
       .clk                (clk),
       .rst                (rst),
       .xbar_dma_kick_i    (xbar_dma_kick_c),
-      .tx_fifo_full       (ch1_tx_full_eff),
+      .tx_fifo_full       (tx_fifo_full),
+      .tx_gnt             (tx_grant_ch1),
       .tx_fifo_push       (ch1_tx_push),
       .tx_fifo_wdata      (ch1_tx_wdata),
       .rx_fifo_empty      (rx_fifo_empty),
@@ -471,7 +532,7 @@ module ext2_thread_xbar_dma (
       .sram_gnt           (grant_ch1),
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (ch1_done_irq),
-      .tx_want_o          (ch1_tx_want_nc),
+      .tx_want_o          (ch1_tx_want),
       .reg_we             (csr_we & ch1_sel),
       .reg_off            (ch1_off),
       .csr_wdata          (csr_wdata),
@@ -512,6 +573,7 @@ module ext2_thread_xbar_dma (
       t_start_o     <= 4'd0;
       t_trap_o      <= 4'd0;
       rr_prio       <= 1'b0;
+      tx_rr_last    <= 1'b0;
     end else begin
       t_wake_o  <= 4'd0;
       t_start_o <= 4'd0;
@@ -523,6 +585,13 @@ module ext2_thread_xbar_dma (
         rr_prio <= 1'b0;   // Preserve next turn for blocked CH0
       else if (ch0_elig && ch1_sram_req && !ch1_elig)
         rr_prio <= 1'b1;   // Preserve next turn for blocked CH1
+
+      if (ch0_tx_want && ch1_tx_want)
+        tx_rr_last <= ~tx_rr_last;
+      else if (tx_grant_ch0)
+        tx_rr_last <= 1'b1;
+      else if (tx_grant_ch1)
+        tx_rr_last <= 1'b0;
 
       for (j_seq = 0; j_seq < 4; j_seq = j_seq + 1) begin
         if (xbar_hit[j_seq]) begin
@@ -541,7 +610,7 @@ module ext2_thread_xbar_dma (
         case (ca)
           CSR_EXT2_XBAR_ROUTE: xbar_route    <= csr_wdata;
           CSR_EXT2_XBAR_CTRL:  xbar_action   <= csr_wdata[11:4];
-          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend & ~csr_wdata[3:0];
+          CSR_EXT2_XBAR_STAT:  doorbell_pend <= (doorbell_pend & ~csr_wdata[3:0]) | xbar_hit;
           default: ;
         endcase
       end
@@ -549,7 +618,6 @@ module ext2_thread_xbar_dma (
   end
 
   wire _unused_ext2 = &{CSR_EXT2_DMA_BASE, CSR_EXT2_DMA_LEN, CSR_EXT2_DMA_STAT,
-                        CSR_EXT2_DMA1_BASE, CSR_EXT2_DMA1_LEN, CSR_EXT2_DMA1_STAT,
-                        ch1_tx_want_nc, 1'b0};
+                        CSR_EXT2_DMA1_BASE, CSR_EXT2_DMA1_LEN, CSR_EXT2_DMA1_STAT, 1'b0};
 
 endmodule

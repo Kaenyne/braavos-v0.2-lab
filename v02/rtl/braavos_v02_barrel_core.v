@@ -1134,8 +1134,8 @@ module braavos_v02_barrel_core (
         case (tcsr_addr)
           CSR_T_CTRL: begin
             t_running[tcsr_tid] <= tcsr_wdata[0];
-            if (tcsr_wdata[6]) t_irq[tcsr_tid]  <= 1'b0;  // W1C
-            if (tcsr_wdata[7]) t_trap[tcsr_tid] <= 1'b0;  // W1C
+            if (tcsr_wdata[6]) t_irq[tcsr_tid]  <= (ex_set_irq && (ex_tid == tcsr_tid));             // W1C (preserves same-cycle FLOW_IRQ)
+            if (tcsr_wdata[7]) t_trap[tcsr_tid] <= (trap_req[tcsr_tid] && !eff_start[tcsr_tid]);     // W1C (preserves same-cycle HW trap)
           end
           CSR_T_PC_CFG: begin
             t_start_pc[tcsr_tid] <= tcsr_wdata[6:0];

@@ -227,8 +227,8 @@ module ext1_pin_glitch_filter (
             cfg_thresh[11] <= csr_wdata[5:3];
             cfg_thresh[12] <= csr_wdata[8:6];
           end
-          CSR_EXT1_GLITCH_CNT: glitch_cnt    <= 16'd0;
-          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky & ~csr_wdata[N_PINS-1:0];
+          CSR_EXT1_GLITCH_CNT: glitch_cnt    <= (|pin_glitch_det) ? 16'd1 : 16'd0;
+          CSR_EXT1_GLITCH_FLG: glitch_sticky <= (glitch_sticky & ~csr_wdata[N_PINS-1:0]) | pin_glitch_det;
           default: ;
         endcase
       end

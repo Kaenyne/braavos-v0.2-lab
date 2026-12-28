@@ -516,7 +516,7 @@ module tt_um_lucasew0_braavos_v02 (
           be_rst_req  <= b_wdata[10];
           tmr_rst_req <= b_wdata[11];
         end
-        if (ca == CSR_HOST_IRQ) host_irq <= b_wdata[0];
+        if (ca == CSR_HOST_IRQ) host_irq <= b_wdata[0] | core_host_irq_pulse;
       end
     end
   end

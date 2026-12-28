@@ -590,13 +590,22 @@ def main() -> int:
         "-set-at 1 grant_ch0 1 "
         "-prove grant_ch1 0; "
         "sat -verify -seq 1 "
-        "-set-at 1 ch0_tx_want 1 "
-        "-prove ch1_tx_push 4'd0"
+        "-set-at 1 tx_grant_ch0 1 "
+        "-prove tx_grant_ch1 0 -prove ch1_tx_push 4'd0; "
+        "sat -verify -seq 1 "
+        "-set-at 1 tx_grant_ch1 1 "
+        "-prove tx_grant_ch0 0 -prove ch0_tx_push 4'd0; "
+        "sat -verify -seq 1 "
+        "-set-at 1 ch0_tx_want 1 -set-at 1 ch1_tx_want 1 -set-at 1 tx_rr_last 0 "
+        "-prove tx_grant_ch0 1 -prove ch1_tx_push 4'd0; "
+        "sat -verify -seq 1 "
+        "-set-at 1 ch0_tx_want 1 -set-at 1 ch1_tx_want 1 -set-at 1 tx_rr_last 1 "
+        "-prove tx_grant_ch1 1 -prove ch0_tx_push 4'd0"
     )
     run_proof(
         "proof9d_ext2_arb_mutex_tx_nocollide",
         "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
-        "UNBOUNDED (all 2^N states): dual-channel SRAM arbiter enforces strict mutual exclusion (!(grant_ch0 && grant_ch1)) and CH0 priority guarantees zero shared tx_fifo_wdata bus collision (ch0_tx_want -> ch1_tx_push==0)",
+        "UNBOUNDED (all 2^N states): dual-channel SRAM & fair round-robin TX arbiters enforce strict mutual exclusion (!(grant_ch0 && grant_ch1), zero shared tx_fifo_wdata bus collision) and symmetric turn-taking on simultaneous contention",
         "Yosys MiniSAT unconstrained-state SAT (-seq 1) directly on ext2_thread_xbar_dma",
         p9d_ext2_arb,
     )
