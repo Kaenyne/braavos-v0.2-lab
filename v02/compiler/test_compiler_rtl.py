@@ -1213,3 +1213,114 @@ async def test_16_regression_lane1_staged_hiz_two_pins_no_early_oe(dut):
     assert _extract_pin_transitions(a_vals, a_oes) == ["Z", "1"]
     assert _extract_pin_transitions(b_vals, b_oes) == ["Z", "1"]
 
+
+@cocotb.test()
+async def test_17_regression_repeat_multi_at_rate_no_lost_pulses(dut):
+    """Live RTL: verify BOTH `FLOW_RPT` loop-padding fixes on frozen RTL.
+
+    Witness A: `repeat 5 { at_rate 1 MHz { drive sck=1; } at_rate 1 MHz { drive sck=0; } }`
+               with `step_rate=60 MHz` -> 10 exact edges, 60 clocks apart (0 lost pulses).
+    Witness B: `repeat 6 { at_rate 1176470.588 Hz { toggle sig; } }` (51-clk target) on
+               `wheel_override=[0,1,2,3]` with `strict_rate_tol_pct=2.0` -> exact 52-clk bit spacing.
+    """
+    from v02.compiler import compile_protocol
+
+    # ------------------------------------------------------------------
+    # Witness A: Two-step `repeat { at_rate 1 MHz; at_rate 1 MHz }` -> 10 edges, 60 clks apart
+    # ------------------------------------------------------------------
+    src_a = """
+    protocol RPT_MULTI_AT_RATE_LIVE {
+        clock 60 MHz;
+        pins { sck: uio[0] push_pull init=0; }
+        thread main [step_rate=60 MHz] {
+            repeat 5 {
+                at_rate 1 MHz { drive sck = 1; }
+                at_rate 1 MHz { drive sck = 0; }
+            }
+            halt;
+        }
+    }
+    """
+    proto_a = compile_protocol(src_a)
+
+    host = await reset_dut(dut)
+    await host.load_compiled(proto_a, start=False)
+
+    sck_samples = []
+    capturing_a = [True]
+
+    async def cap_a():
+        while capturing_a[0]:
+            await RisingEdge(dut.clk)
+            sck_samples.append(int(dut.uio_out.value) & 1)
+
+    t_cap_a = cocotb.start_soon(cap_a())
+    await host.write(D.csr_addr(D.G_CTRL), proto_a.thread_mask)
+    await ClockCycles(dut.clk, 750)
+    capturing_a[0] = False
+    await t_cap_a
+
+    ctrl_a = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl_a & 0x2) != 0, f"Witness A thread did not halt (T_CTRL=0x{ctrl_a:04X})"
+
+    edges_a = [
+        cyc
+        for cyc in range(1, len(sck_samples))
+        if sck_samples[cyc] != sck_samples[cyc - 1]
+    ]
+    deltas_a = [edges_a[i + 1] - edges_a[i] for i in range(len(edges_a) - 1)]
+    dut._log.info(f"Witness A live RTL: {len(edges_a)} edges, deltas={deltas_a}")
+    assert len(edges_a) == 10, f"Witness A lost pulses: expected 10 edges, got {len(edges_a)} ({edges_a})"
+    assert all(d == 60 for d in deltas_a), f"Witness A expected 60-clk spacing, got {deltas_a}"
+
+    # ------------------------------------------------------------------
+    # Witness B: 51-clk strict-tolerance `repeat 6 { at_rate ... { toggle sig; } }` on [0,1,2,3] -> 52 clks
+    # ------------------------------------------------------------------
+    src_b = """
+    protocol RPT_STRICT_51CLK_LIVE {
+        clock 60 MHz;
+        pins { sig: uio[0] push_pull init=0; }
+        thread main [step_rate=60 MHz] {
+            repeat 6 {
+                at_rate 1176470.588 Hz {
+                    toggle sig;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    proto_b = compile_protocol(src_b, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0)
+    assert proto_b.timing_reports[0].achieved_cycles == 52
+
+    host = await reset_dut(dut)
+    await host.load_compiled(proto_b, start=False)
+
+    sig_samples = []
+    capturing_b = [True]
+
+    async def cap_b():
+        while capturing_b[0]:
+            await RisingEdge(dut.clk)
+            sig_samples.append(int(dut.uio_out.value) & 1)
+
+    t_cap_b = cocotb.start_soon(cap_b())
+    await host.write(D.csr_addr(D.G_CTRL), proto_b.thread_mask)
+    await ClockCycles(dut.clk, 450)
+    capturing_b[0] = False
+    await t_cap_b
+
+    ctrl_b = await host.read(D.thr_csr(0, D.T_CTRL))
+    assert (ctrl_b & 0x2) != 0, f"Witness B thread did not halt (T_CTRL=0x{ctrl_b:04X})"
+
+    edges_b = [
+        cyc
+        for cyc in range(1, len(sig_samples))
+        if sig_samples[cyc] != sig_samples[cyc - 1]
+    ]
+    deltas_b = [edges_b[i + 1] - edges_b[i] for i in range(len(edges_b) - 1)]
+    dut._log.info(f"Witness B live RTL: {len(edges_b)} edges, deltas={deltas_b}")
+    assert len(edges_b) == 6, f"Witness B expected 6 edges, got {len(edges_b)}"
+    assert all(d == 52 for d in deltas_b), f"Witness B expected 52-clk spacing on [0,1,2,3], got {deltas_b}"
+
+

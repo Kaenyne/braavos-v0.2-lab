@@ -1824,6 +1824,21 @@ def _items_bundle_count(items: List[ScheduledItem]) -> int:
     return sum(1 for it in items if it.kind == "bundle")
 
 
+def _plan_dly_pad_nops(rem_slots: int, dly_flush_slots: int) -> List[int]:
+    """Plan exact `dly` values of padding `nop` bundles needed for `rem_slots` on `div == 0`."""
+    plan: List[int] = []
+    left = rem_slots
+    while left > 0:
+        if left <= 1 + dly_flush_slots:
+            plan.append(0)
+            left -= 1
+        else:
+            dly_val = min(7, left - 1 - dly_flush_slots)
+            plan.append(dly_val)
+            left -= 1 + dly_val + dly_flush_slots
+    return plan
+
+
 def _is_pure_trailing_branch(branch_b: VliwBundle) -> bool:
     """Return True if `branch_b` is a single-slot pure-flow branch/halt/set/irq/evt with no other active slots."""
     if branch_b.dly != 0:
@@ -2500,6 +2515,7 @@ def schedule_thread(
 
                 body_items: List[ScheduledItem] = []
                 use_rpt = False
+                pad_forced_loop = False
                 if can_try_rpt:
                     saved_stats = dict(stats)
                     saved_hiz = set(cur_may_be_hiz)
@@ -2563,16 +2579,7 @@ def schedule_thread(
                                         add = min(rem_slots, 7 - last_b.dly)
                                         last_b.dly += add
                                         rem_slots -= add
-                                planned_nops: List[int] = []
-                                tmp_rem = rem_slots
-                                while tmp_rem > 0:
-                                    if tmp_rem <= 1 + dly_flush_slots:
-                                        planned_nops.append(0)
-                                        tmp_rem -= 1
-                                    else:
-                                        dly_v = min(7, tmp_rem - 1 - dly_flush_slots)
-                                        planned_nops.append(dly_v)
-                                        tmp_rem -= 1 + dly_v + dly_flush_slots
+                                planned_nops = _plan_dly_pad_nops(rem_slots, dly_flush_slots)
                                 if b_cnt + len(planned_nops) <= 8:
                                     for dly_v in planned_nops:
                                         cand_body.insert(insert_pos, ScheduledItem("bundle", bundle=VliwBundle(dly=dly_v, loc=nd.loc)))
@@ -2583,6 +2590,68 @@ def schedule_thread(
                                     if last_b is not None:
                                         last_b.dly = orig_last_dly
                                     rpt_pad_fits = False
+                        elif nd.rate_region_id is None and div == 0 and d_min == d_max:
+                            # Inner `at_rate` regions inside a multi-statement `repeat` are padded by Pass 4,
+                            # and all such padding MUST stay inside the hardware `FLOW_RPT` body (<= 8 words).
+                            # Pre-compute the exact flush-aware padding words Pass 4 will need (covering both
+                            # floor and round targets for non-strict / strict tolerance modes); if total > 8,
+                            # cleanly fall back to an X/Y counter loop instead of overflowing `FLOW_RPT`.
+                            dly_flush_slots = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
+                            total_pad_words = 0
+                            scan_i = 0
+                            scan_n = len(cand_body)
+                            while scan_i < scan_n:
+                                sit = cand_body[scan_i]
+                                if sit.kind == "rate_start" and sit.rate_region_id is not None:
+                                    rid_in = sit.rate_region_id
+                                    end_k = None
+                                    for sk in range(scan_i + 1, scan_n):
+                                        if cand_body[sk].kind == "rate_end" and cand_body[sk].rate_region_id == rid_in:
+                                            end_k = sk
+                                            break
+                                    if end_k is None:
+                                        scan_i += 1
+                                        continue
+                                    reg_slots = 0
+                                    reg_last_b: Optional[VliwBundle] = None
+                                    for sk in range(scan_i + 1, end_k):
+                                        bit = cand_body[sk]
+                                        if bit.kind == "bundle" and bit.bundle is not None:
+                                            bb = bit.bundle
+                                            reg_slots += 1 + bb.dly + (dly_flush_slots if bb.dly != 0 else 0)
+                                            reg_last_b = bb
+                                    t_clks_in = _rate_target_clks(tir.rate_regions[rid_in].rate_qty)
+                                    if reg_slots * wheel_d < t_clks_in - 0.5 * wheel_d:
+                                        floor_slots = int(math.floor(t_clks_in / wheel_d + 1e-9))
+                                        round_slots = int(round(t_clks_in / wheel_d))
+                                        worst_w = 0
+                                        for want_slots in {floor_slots, round_slots}:
+                                            rem_in = want_slots - reg_slots
+                                            if rem_in <= 0:
+                                                continue
+                                            if (
+                                                reg_last_b is not None
+                                                and not reg_last_b.is_branch()
+                                                and not reg_last_b.is_wait()
+                                                and reg_last_b.dly < 7
+                                            ):
+                                                if reg_last_b.dly == 0:
+                                                    if rem_in > dly_flush_slots:
+                                                        add_in = min(rem_in - dly_flush_slots, 7)
+                                                        rem_in -= add_in + dly_flush_slots
+                                                else:
+                                                    add_in = min(rem_in, 7 - reg_last_b.dly)
+                                                    rem_in -= add_in
+                                            w_need = len(_plan_dly_pad_nops(rem_in, dly_flush_slots))
+                                            if w_need > worst_w:
+                                                worst_w = w_need
+                                        total_pad_words += worst_w
+                                    scan_i = end_k + 1
+                                else:
+                                    scan_i += 1
+                            if b_cnt + total_pad_words > 8:
+                                rpt_pad_fits = False
+                                pad_forced_loop = True
                         if rpt_pad_fits and 1 <= b_cnt <= 8 and not _items_have_branch_or_rpt(cand_body):
                             use_rpt = True
                             body_items = cand_body
@@ -2726,8 +2795,15 @@ def schedule_thread(
                         out.append(ScheduledItem("bundle", bundle=VliwBundle(flow=set_op, imm=nd.count - 1, loc=nd.loc)))
 
                     out.append(ScheduledItem("label", label=loop_lbl))
-                    # Place `jnz_reg` BEFORE trailing `rate_end` marker so Pass 4 accounts for it
-                    if nd.rate_region_id is not None:
+                    # Place `jnz_reg` BEFORE trailing `rate_end` marker so Pass 4 accounts for it.
+                    # Also do so when a multi-step `repeat` ends in an `at_rate` region (e.g., when
+                    # `div == 0` padding overflowed `FLOW_RPT` into a counter loop), so the loop-back
+                    # jump is budgeted as part of the trailing step instead of lengthening every round.
+                    if nd.rate_region_id is not None or (
+                        (pad_forced_loop or div == 0)
+                        and bool(body_items)
+                        and body_items[-1].kind == "rate_end"
+                    ):
                         insert_pos = len(body_items)
                         for k in range(len(body_items) - 1, -1, -1):
                             if body_items[k].kind == "rate_end":

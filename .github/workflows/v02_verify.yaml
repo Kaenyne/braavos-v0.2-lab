@@ -137,10 +137,11 @@ jobs:
         shell: bash
         run: python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json
 
-      - name: Run v0.3.5/v0.3.6 external-decoder, on-chip 10BASE-T, 16-protocol catalog & drand verification suites
+      - name: Run v0.3.5–v0.3.7 external-decoder, on-chip 10BASE-T, 16-protocol catalog, autonomous demos & drand verification suites
         shell: bash
         run: |
           pytest -v v02/verif/test_external_decoders.py
           pytest -v v02/verif/test_eth10_onchip_responder.py
           pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
+          pytest -v v02/verif/test_autonomous_demos_v037.py
           python3 v02/verif/drand_blind_pack/draw.py --verify --offline

@@ -2138,6 +2138,46 @@ def _gen_axis2_suite(seed: int = 20260362, target_count: int = 1140) -> List[Axi
             _add("F2E_branch_loop", src, wname, wheel, strict_tol, {0: in0_v}, "single_shot", 1,
                  {"variant": "pulse_if_else", "div_tgt": div_tgt, "pulse_slots": pulse_slots, "gaps": gaps})
 
+    # ------------------------------------------------------------------
+    # Family F2F (120 cases): Two-step `repeat { at_rate R { drive sig=1; } at_rate R { drive sig=0; } }`
+    # with explicit `step_rate` (div=0 and div>0, <=8 and >8 padded words, strict_tol on/off)
+    # ------------------------------------------------------------------
+    for i in range(120):
+        wname, wheel = _rand_wheel(rng) if (i % 3 == 0) else rng.choice(UNIFORM_WHEELS[:6])
+        d_min, d_max, gaps = wheel_gap_stats(wheel, 0)
+        div_tgt = 0 if (i % 5 != 0) else rng.randint(1, 6)
+        iters = rng.randint(3, 6)
+        strict_tol = rng.choice([None, None, 2.0])
+        avg_d = sum(gaps) / len(gaps)
+        if div_tgt == 0:
+            est_clks = rng.randint(max(12, d_max * 2 + 4), 240)
+        else:
+            est_clks = max(d_max * (1 + div_tgt) + 4, int(math.ceil((3 * (1 + div_tgt) + 2) * avg_d * rng.uniform(1.0, 1.8))))
+        target_hz = CLOCK_HZ / est_clks
+        thread_attr = f" [step_rate={_step_rate_for_div(wheel, div_tgt):.3f} Hz]" if div_tgt > 0 else " [step_rate=60 MHz]"
+
+        src = (
+            f"protocol a2_f2f_{i} {{\n"
+            f"    clock 60 MHz;\n"
+            f"    pins {{\n"
+            f"        sig: uio[0] push_pull init=0;\n"
+            f"        done: uio[1] push_pull init=0;\n"
+            f"    }}\n"
+            f"    thread main{thread_attr} {{\n"
+            f"        repeat {iters} {{\n"
+            f"            at_rate {target_hz:.6f} Hz {{ drive sig = 1; }}\n"
+            f"            at_rate {target_hz:.6f} Hz {{ drive sig = 0; }}\n"
+            f"        }}\n"
+            f"        drive done = 1;\n"
+            f"        halt;\n"
+            f"    }}\n"
+            f"}}\n"
+        )
+        _add(
+            "F2F_repeat_two_step", src, wname, wheel, strict_tol, {}, "loop_iters", 2 * iters,
+            {"div_tgt": div_tgt, "iters": iters, "gaps": gaps, "check_exact_edges": True},
+        )
+
     return cases
 
 
@@ -2220,6 +2260,8 @@ def evaluate_axis2_case(case: Axis2Case) -> Dict[str, Any]:
 
     assert cp.timing_reports, f"{case.case_id} compiled without timing_reports!"
     tr = cp.timing_reports[0]
+    rep_min_path = min(r.min_path_cycles for r in cp.timing_reports)
+    rep_worst_case = max(r.worst_case_cycles for r in cp.timing_reports)
     tb = cp.threads[0]
     L = len(cp.wheel)
 
@@ -2228,6 +2270,7 @@ def evaluate_axis2_case(case: Axis2Case) -> Dict[str, Any]:
     steady_spans: List[int] = []
     phase_details: List[Dict[str, Any]] = []
     timed_out_any = False
+    lost_edge_phases: List[int] = []
 
     for in0_v in in0_vals:
         sui = {0: in0_v} if in0_v is not None else {}
@@ -2241,6 +2284,8 @@ def evaluate_axis2_case(case: Axis2Case) -> Dict[str, Any]:
             if sim.timed_out:
                 timed_out_any = True
             spans, s_spans, hdr_off = _measure_axis2_cycles_from_sim(case, cp, sim)
+            if case.meta.get("check_exact_edges") and len(spans) != case.expected_iters:
+                lost_edge_phases.append(len(spans))
             all_spans.extend(spans)
             steady_spans.extend(s_spans)
             phase_details.append(
@@ -2259,10 +2304,19 @@ def evaluate_axis2_case(case: Axis2Case) -> Dict[str, Any]:
     steady_min = min(steady_spans) if steady_spans else actual_min
 
     anomalies: List[Dict[str, Any]] = []
+    if lost_edge_phases:
+        anomalies.append(
+            {
+                "kind": "REPEAT_LOST_PULSES",
+                "category": "UPPER_BOUND_FALSE_PASS",
+                "expected_edges": case.expected_iters,
+                "observed_edge_counts": lost_edge_phases,
+            }
+        )
     if timed_out_any or not all_spans:
         anomalies.append({"kind": "SIM_TIMEOUT_OR_EMPTY", "detail": f"timed_out={timed_out_any}, spans={len(all_spans)}"})
     else:
-        if actual_max > tr.worst_case_cycles:
+        if actual_max > rep_worst_case:
             tag = case.meta.get("mode_tag") or case.meta.get("variant") or "general"
             sub_kind = {
                 "dynamic_x": "UPPER_BOUND_FALSE_PASS_DYNAMIC_RPT_X",
@@ -2275,21 +2329,21 @@ def evaluate_axis2_case(case: Axis2Case) -> Dict[str, Any]:
                     "kind": sub_kind,
                     "category": "UPPER_BOUND_FALSE_PASS",
                     "actual_max": actual_max,
-                    "reported_worst_case_cycles": tr.worst_case_cycles,
-                    "overshoot_clks": actual_max - tr.worst_case_cycles,
+                    "reported_worst_case_cycles": rep_worst_case,
+                    "overshoot_clks": actual_max - rep_worst_case,
                     "steady_max": steady_max,
                 }
             )
-        if actual_min < tr.min_path_cycles:
+        if actual_min < rep_min_path:
             anomalies.append(
                 {
                     "kind": "LOWER_BOUND_OVERESTIMATE_LOOP_EXIT",
                     "category": "LOWER_BOUND_OVERESTIMATE",
                     "actual_min": actual_min,
-                    "reported_min_path_cycles": tr.min_path_cycles,
-                    "undershoot_clks": tr.min_path_cycles - actual_min,
+                    "reported_min_path_cycles": rep_min_path,
+                    "undershoot_clks": rep_min_path - actual_min,
                     "steady_min": steady_min,
-                    "final_iter_only": (steady_min >= tr.min_path_cycles),
+                    "final_iter_only": (steady_min >= rep_min_path),
                 }
             )
         if case.strict_rate_tol_pct is not None and tr.target_cycles > 0:
@@ -2323,8 +2377,8 @@ def evaluate_axis2_case(case: Axis2Case) -> Dict[str, Any]:
         "d_min": tr.d_min,
         "d_max": tr.d_max,
         "target_cycles": round(tr.target_cycles, 4),
-        "reported_min_path_cycles": tr.min_path_cycles,
-        "reported_worst_case_cycles": tr.worst_case_cycles,
+        "reported_min_path_cycles": rep_min_path,
+        "reported_worst_case_cycles": rep_worst_case,
         "reported_achieved_cycles": tr.achieved_cycles,
         "actual_min": actual_min,
         "actual_max": actual_max,
@@ -2699,10 +2753,10 @@ if os.environ.get("FUZZ_V036_COCOTB") == "1":
                     "rtl_full_spans": rtl_full_spans,
                     "sim_exact_0clk_match": exact_clock_match,
                     "matched_phi": matched_phi,
-                    "reported_min_path_cycles": tr.min_path_cycles,
-                    "reported_worst_case_cycles": tr.worst_case_cycles,
-                    "rtl_upper_violation": bool(rtl_full_spans and max(rtl_full_spans) > tr.worst_case_cycles),
-                    "rtl_lower_violation": bool(rtl_full_spans and min(rtl_full_spans) < tr.min_path_cycles),
+                    "reported_min_path_cycles": min(r.min_path_cycles for r in cp.timing_reports),
+                    "reported_worst_case_cycles": max(r.worst_case_cycles for r in cp.timing_reports),
+                    "rtl_upper_violation": bool(rtl_full_spans and max(rtl_full_spans) > max(r.worst_case_cycles for r in cp.timing_reports)),
+                    "rtl_lower_violation": bool(rtl_full_spans and min(rtl_full_spans) < min(r.min_path_cycles for r in cp.timing_reports)),
                 }
             )
 
@@ -2936,12 +2990,14 @@ def run_full_campaign(
     rtl_a2_count: int = 48,
     run_rtl: bool = True,
     save_json: bool = True,
+    seed_a1: int = 20260361,
+    seed_a2: int = 20260362,
 ) -> Dict[str, Any]:
     """Execute Axis 1 + Axis 2 + Live RTL verification and write structured JSON report."""
     t0 = time.monotonic()
 
     # ----- Axis 1 -----
-    a1_cases = _gen_axis1_suite(target_count=axis1_count)
+    a1_cases = _gen_axis1_suite(seed=seed_a1, target_count=axis1_count)
     a1_results = [evaluate_axis1_case(c) for c in a1_cases]
     a1_case_map = {c.case_id: c for c in a1_cases}
 
@@ -2977,7 +3033,7 @@ def run_full_campaign(
         }
 
     # ----- Axis 2 -----
-    a2_cases = _gen_axis2_suite(target_count=axis2_count)
+    a2_cases = _gen_axis2_suite(seed=seed_a2, target_count=axis2_count)
     a2_results = [evaluate_axis2_case(c) for c in a2_cases]
     a2_case_map = {c.case_id: c for c in a2_cases}
 

@@ -3157,3 +3157,161 @@ def test_regression_bug_p2b_safety_and_hostile_bounds():
     # Malformed CompiledProtocol JSON raises ValueError (not AttributeError)
     with pytest.raises(ValueError):
         CompiledProtocol.from_json('{"name": "x", "wheel": [0], "threads": "bad"}')
+
+
+# =============================================================================
+# 16. v0.3.7 FLOW_RPT Loop-Padding Regressions
+# =============================================================================
+def test_regression_repeat_at_rate_padding_stays_inside_rpt_body():
+    """Padding an `at_rate` inside `repeat` must stretch `dly` / grow `FLOW_RPT` body_len (never leak NOPs outside)."""
+    from v02.verif.fuzz_compiler_adversarial_v036 import simulate_compiled_rtl_exact
+
+    def _edge_deltas(cp):
+        sim = simulate_compiled_rtl_exact(cp, max_cycles=10000)
+        edges = []
+        prev = sim.uio_out_trace[0] & 1
+        for cyc in range(1, len(sim.uio_out_trace)):
+            cur = sim.uio_out_trace[cyc] & 1
+            if cur != prev:
+                edges.append(cyc)
+                prev = cur
+        return [edges[i + 1] - edges[i] for i in range(len(edges) - 1)]
+
+    # 1. 51-clk strict-tolerance loop on [0,1,2,3] -> stretches dly inside body -> exact 52 clks/bit
+    # 2. 67-clk strict-tolerance loop on [0,1,2,3] -> dly already 7 -> inserts nop inside body & grows body_len -> 68 clks
+    # 3. 50-clk on [0,1,2] -> 51 clks; 55-clk and 71-clk on [0,1,2,3,1,2,3,1] -> 56 and 72 clks
+    for wheel, wanted_clks, exp_clks in [
+        ([0, 1, 2, 3], 51, 52),
+        ([0, 1, 2, 3], 67, 68),
+        ([0, 1, 2], 50, 51),
+        ([0, 1, 2, 3, 1, 2, 3, 1], 55, 56),
+        ([0, 1, 2, 3, 1, 2, 3, 1], 71, 72),
+    ]:
+        hz = 60_000_000.0 / wanted_clks
+        src = f"""
+        protocol P_RPT_PAD_{wanted_clks} {{
+            clock 60 MHz;
+            pins {{ sig: uio[0] push_pull init=0; }}
+            thread main [step_rate=60 MHz] {{
+                repeat 6 {{
+                    at_rate {hz:.6f} Hz {{
+                        toggle sig;
+                    }}
+                }}
+                halt;
+            }}
+        }}
+        """
+        cp = compile_protocol(src, wheel_override=wheel, strict_rate_tol_pct=2.0)
+        assert cp.timing_reports[0].achieved_cycles == exp_clks
+        deltas = _edge_deltas(cp)
+        assert len(deltas) == 5 and all(d == exp_clks for d in deltas), (
+            f"wheel={wheel} wanted={wanted_clks}: expected 5x {exp_clks}, got {deltas} (dis={cp.threads[0].disassembly})"
+        )
+
+
+def test_regression_repeat_multi_at_rate_trailing_ops_and_outer_at_rate():
+    """Multi-step `repeat { at_rate; at_rate }`, trailing ops, >8-word fallback, dynamic fail-closed, and outer `at_rate { repeat }`."""
+    from v02.verif.fuzz_compiler_adversarial_v036 import simulate_compiled_rtl_exact
+
+    def _pin_edges(cp, bit=0, max_cycles=10000):
+        sim = simulate_compiled_rtl_exact(cp, max_cycles=max_cycles)
+        edges = []
+        prev = (sim.uio_out_trace[0] >> bit) & 1
+        for cyc in range(1, len(sim.uio_out_trace)):
+            cur = (sim.uio_out_trace[cyc] >> bit) & 1
+            if cur != prev:
+                edges.append((cyc, cur))
+                prev = cur
+        return edges
+
+    # 1. >8-word padded 2-step repeat cleanly falls back to X/Y counter loop with 10 exact edges 60 clks apart
+    src_2step_60 = """
+    protocol P_RPT_2STEP_60 {
+        clock 60 MHz;
+        pins { sck: uio[0] push_pull init=0; }
+        thread main [step_rate=60 MHz] {
+            repeat 5 {
+                at_rate 1 MHz { drive sck = 1; }
+                at_rate 1 MHz { drive sck = 0; }
+            }
+            halt;
+        }
+    }
+    """
+    cp_60 = compile_protocol(src_2step_60)
+    assert cp_60.threads[0].div == 0
+    assert cp_60.threads[0].reg_loops_used == 1 and cp_60.threads[0].rpt_loops_used == 0
+    e60 = _pin_edges(cp_60, 0)
+    d60 = [e60[i + 1][0] - e60[i][0] for i in range(len(e60) - 1)]
+    assert len(e60) == 10 and all(d == 60 for d in d60), f"Expected 10 edges 60 clks apart, got {len(e60)} edges, deltas={d60}"
+
+    # 2. <=8-word padded 2-step repeat stays in FLOW_RPT with updated body_len and exact edge spacing
+    src_2step_30 = src_2step_60.replace("1 MHz", "2 MHz")
+    cp_30 = compile_protocol(src_2step_30)
+    assert cp_30.threads[0].rpt_loops_used == 1
+    e30 = _pin_edges(cp_30, 0)
+    d30 = [e30[i + 1][0] - e30[i][0] for i in range(len(e30) - 1)]
+    assert len(e30) == 10 and all(d == 30 for d in d30), f"Expected 10 edges 30 clks apart, got {len(e30)} edges, deltas={d30}"
+
+    # 3. `repeat` with `at_rate` + trailing `toggle` keeps trailing op inside loop body (both <=8 and >8 words)
+    for rate_str in ("1 MHz", "500 kHz"):
+        src_trail = f"""
+        protocol P_RPT_TRAIL {{
+            clock 60 MHz;
+            pins {{ a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }}
+            thread main [step_rate=60 MHz] {{
+                repeat 5 {{
+                    at_rate {rate_str} {{ toggle a; }}
+                    toggle b;
+                }}
+                halt;
+            }}
+        }}
+        """
+        cp_tr = compile_protocol(src_trail)
+        ea = _pin_edges(cp_tr, 0)
+        eb = _pin_edges(cp_tr, 1)
+        assert len(ea) == 5 and len(eb) == 5, f"rate={rate_str}: lost trailing edges ea={len(ea)}, eb={len(eb)}"
+
+    # 4. Dynamic `repeat n { at_rate ... }` pads inside FLOW_RPT when <=8 words and fails closed with TimingError when >8
+    src_dyn_ok = """
+    protocol P_DYN_RPT_OK {
+        clock 60 MHz;
+        pins { sig: uio[0] push_pull init=0; }
+        thread main [step_rate=60 MHz] {
+            counter n[X] = 4;
+            repeat n { at_rate 3 MHz { toggle sig; } }
+            halt;
+        }
+    }
+    """
+    cp_dyn = compile_protocol(src_dyn_ok)
+    ed = _pin_edges(cp_dyn, 0)
+    dd = [ed[i + 1][0] - ed[i][0] for i in range(len(ed) - 1)]
+    assert len(ed) == 4 and all(d == 20 for d in dd), f"Dynamic repeat expected 4 edges 20 clks apart, got {dd}"
+
+    with pytest.raises(TimingError, match="repeat body only has room"):
+        compile_protocol(src_dyn_ok.replace("3 MHz", "500 kHz"))
+
+    # 5. Invariant (BUG-P2A-05/06): outer `at_rate { repeat { ... } }` must NEVER stretch inner FLOW_RPT body bundles
+    src_outer = """
+    protocol P_OUTER_AT_RATE_INNER_RPT {
+        clock 60 MHz;
+        pins { sig: uio[0] push_pull init=0; done: uio[1] push_pull init=0; }
+        thread main [step_rate=60 MHz] {
+            at_rate 2 MHz {
+                repeat 4 { toggle sig; }
+            }
+            drive done = 1;
+            halt;
+        }
+    }
+    """
+    cp_out = compile_protocol(src_outer, wheel_override=[0, 1, 2, 3])
+    esig = _pin_edges(cp_out, 0)
+    dsig = [esig[i + 1][0] - esig[i][0] for i in range(len(esig) - 1)]
+    assert dsig == [4, 4, 4], f"Outer at_rate stretched inner FLOW_RPT body! deltas={dsig}"
+    assert cp_out.timing_reports[0].achieved_cycles == 28
+
+

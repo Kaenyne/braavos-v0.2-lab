@@ -1,0 +1,276 @@
+{
+  "suite": "v0.3.7 Zero-RTL Autonomous Hardware Showcase Demos (Frozen v0.3.3 RTL)",
+  "sys_clk_hz": 60000000,
+  "tools": {
+    "sigrok_cli": "sigrok-cli 0.7.2",
+    "iverilog": "Icarus Verilog version 12.0 (stable) ()"
+  },
+  "summary": {
+    "total": 2,
+    "passed": 2,
+    "failed": 0,
+    "all_pass": true,
+    "elapsed_seconds": 7.438
+  },
+  "demos": {
+    "demo1_autonomous_i2c_hang_recovery": {
+      "pass": true,
+      "pins": {
+        "SCL": "uio[0]",
+        "SDA": "uio[1]"
+      },
+      "target_addr_hex": "0x50",
+      "payload_hex": [
+        "0xA5",
+        "0x3C"
+      ],
+      "host_spi_transactions_during_session": 0,
+      "csn_low_cycles_during_session": 0,
+      "sck_high_cycles_during_session": 0,
+      "open_drain_violations": 0,
+      "recovery_scl_clocks_issued": 9,
+      "sda_stuck_low_at_detect": true,
+      "sda_released_by_9th_recovery_clock": true,
+      "timing": {
+        "attempt1_start_cycle": 191,
+        "hang_detect_cycle": 2191,
+        "recovery_first_scl_cycle": 2759,
+        "recovery_stop_cycle": 4279,
+        "attempt2_start_cycle": 4783,
+        "attempt2_stop_cycle": 10543,
+        "host_irq_assert_cycle": 11029,
+        "recovery_duration_cycles": 2088,
+        "recovery_duration_us": 34.8,
+        "total_autonomous_session_cycles": 11029,
+        "total_autonomous_session_us": 183.82
+      },
+      "sigrok_decoder": "sigrok-cli -P i2c:scl=scl:sda=sda:address_format=shifted",
+      "sigrok_expected_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "sigrok_decoded_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "sigrok_raw_output": [
+        "i2c-1: Start",
+        "i2c-1: Write",
+        "i2c-1: Address write: 50",
+        "i2c-1: ACK",
+        "i2c-1: Data write: A5",
+        "i2c-1: ACK",
+        "i2c-1: Data write: 3C",
+        "i2c-1: ACK",
+        "i2c-1: Stop"
+      ]
+    },
+    "demo2_autonomous_crossbar_cable_discovery": {
+      "pass": true,
+      "permutations_tested": 3,
+      "permutations_passed": 3,
+      "unmodified_vliw_binary_reused": true,
+      "host_spi_transactions_across_all_sessions": 0,
+      "total_contention_cycles_across_all_sessions": 0,
+      "permutations": {
+        "perm_2031": {
+          "pass": true,
+          "permutation_mosi_sclk_miso_csn": [
+            2,
+            0,
+            3,
+            1
+          ],
+          "physical_pin_map": {
+            "MOSI": "uio[2]",
+            "SCLK": "uio[0]",
+            "MISO": "uio[3]",
+            "CSN": "uio[1]"
+          },
+          "host_spi_transactions_during_session": 0,
+          "contention_cycles": 0,
+          "miso_pin_oe_cycles": 0,
+          "discovery_and_reconfig_cycles": 7431,
+          "discovery_and_reconfig_us": 123.85,
+          "spi_transfer_start_cycle": 7595,
+          "spi_transfer_end_cycle": 9055,
+          "host_irq_assert_cycle": 9328,
+          "total_autonomous_session_us": 155.47,
+          "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
+          "expected_mosi_hex": [
+            "0xDE",
+            "0xAD",
+            "0xBE",
+            "0xEF"
+          ],
+          "decoded_mosi_hex": [
+            "0xDE",
+            "0xAD",
+            "0xBE",
+            "0xEF"
+          ],
+          "expected_miso_hex": [
+            "0xCA",
+            "0xFE",
+            "0x12",
+            "0x34"
+          ],
+          "decoded_miso_hex": [
+            "0xCA",
+            "0xFE",
+            "0x12",
+            "0x34"
+          ],
+          "sigrok_mosi_raw": [
+            "spi-1: DE",
+            "spi-1: AD",
+            "spi-1: BE",
+            "spi-1: EF"
+          ],
+          "sigrok_miso_raw": [
+            "spi-1: CA",
+            "spi-1: FE",
+            "spi-1: 12",
+            "spi-1: 34"
+          ]
+        },
+        "perm_3210": {
+          "pass": true,
+          "permutation_mosi_sclk_miso_csn": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "physical_pin_map": {
+            "MOSI": "uio[3]",
+            "SCLK": "uio[2]",
+            "MISO": "uio[1]",
+            "CSN": "uio[0]"
+          },
+          "host_spi_transactions_during_session": 0,
+          "contention_cycles": 0,
+          "miso_pin_oe_cycles": 0,
+          "discovery_and_reconfig_cycles": 7361,
+          "discovery_and_reconfig_us": 122.68,
+          "spi_transfer_start_cycle": 7527,
+          "spi_transfer_end_cycle": 8987,
+          "host_irq_assert_cycle": 9260,
+          "total_autonomous_session_us": 154.33,
+          "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
+          "expected_mosi_hex": [
+            "0xDE",
+            "0xAD",
+            "0xBE",
+            "0xEF"
+          ],
+          "decoded_mosi_hex": [
+            "0xDE",
+            "0xAD",
+            "0xBE",
+            "0xEF"
+          ],
+          "expected_miso_hex": [
+            "0xCA",
+            "0xFE",
+            "0x12",
+            "0x34"
+          ],
+          "decoded_miso_hex": [
+            "0xCA",
+            "0xFE",
+            "0x12",
+            "0x34"
+          ],
+          "sigrok_mosi_raw": [
+            "spi-1: DE",
+            "spi-1: AD",
+            "spi-1: BE",
+            "spi-1: EF"
+          ],
+          "sigrok_miso_raw": [
+            "spi-1: CA",
+            "spi-1: FE",
+            "spi-1: 12",
+            "spi-1: 34"
+          ]
+        },
+        "perm_1302": {
+          "pass": true,
+          "permutation_mosi_sclk_miso_csn": [
+            1,
+            3,
+            0,
+            2
+          ],
+          "physical_pin_map": {
+            "MOSI": "uio[1]",
+            "SCLK": "uio[3]",
+            "MISO": "uio[0]",
+            "CSN": "uio[2]"
+          },
+          "host_spi_transactions_during_session": 0,
+          "contention_cycles": 0,
+          "miso_pin_oe_cycles": 0,
+          "discovery_and_reconfig_cycles": 7326,
+          "discovery_and_reconfig_us": 122.1,
+          "spi_transfer_start_cycle": 7491,
+          "spi_transfer_end_cycle": 8951,
+          "host_irq_assert_cycle": 9224,
+          "total_autonomous_session_us": 153.73,
+          "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
+          "expected_mosi_hex": [
+            "0xDE",
+            "0xAD",
+            "0xBE",
+            "0xEF"
+          ],
+          "decoded_mosi_hex": [
+            "0xDE",
+            "0xAD",
+            "0xBE",
+            "0xEF"
+          ],
+          "expected_miso_hex": [
+            "0xCA",
+            "0xFE",
+            "0x12",
+            "0x34"
+          ],
+          "decoded_miso_hex": [
+            "0xCA",
+            "0xFE",
+            "0x12",
+            "0x34"
+          ],
+          "sigrok_mosi_raw": [
+            "spi-1: DE",
+            "spi-1: AD",
+            "spi-1: BE",
+            "spi-1: EF"
+          ],
+          "sigrok_miso_raw": [
+            "spi-1: CA",
+            "spi-1: FE",
+            "spi-1: 12",
+            "spi-1: 34"
+          ]
+        }
+      }
+    }
+  }
+}

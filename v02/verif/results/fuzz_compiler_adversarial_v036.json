@@ -1,6 +1,6 @@
 {
   "campaign": "v0.3.6-polish Adversarial Compiler & Timing Fuzzer (Post-Fix Verification)",
-  "elapsed_seconds": 77.55,
+  "elapsed_seconds": 62.36,
   "axis1_cfg_oe_hiz": {
     "generated_total": 580,
     "compiled_total": 468,
@@ -1457,10 +1457,10 @@
     }
   },
   "axis2_wheel_div_timing": {
-    "generated_total": 1140,
-    "compiled_total": 688,
-    "rejected_total": 452,
-    "passed_total": 688,
+    "generated_total": 1260,
+    "compiled_total": 784,
+    "rejected_total": 476,
+    "passed_total": 784,
     "failed_total": 0,
     "upper_bound_false_passes": 0,
     "lower_bound_overestimates": 0,

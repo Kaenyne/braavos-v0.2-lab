@@ -31,7 +31,7 @@ import v02_defs as D  # noqa: E402
 
 from .errors import PinSafetyError, ResourceError, TimingError
 from .ir import ProtocolIR, RateRegionInfo, ThreadIR
-from .scheduler import ScheduledItem, ScheduledThread, VliwBundle, wheel_gap_stats
+from .scheduler import ScheduledItem, ScheduledThread, VliwBundle, _plan_dly_pad_nops, wheel_gap_stats
 
 
 @dataclass(frozen=True)
@@ -1319,6 +1319,23 @@ def _resolve_target_rate(
     return hz, ns, cycles
 
 
+def _find_enclosing_rpt(items: Sequence[ScheduledItem], region_start_idx: int) -> Optional[int]:
+    """Return the index of the enclosing `FLOW_RPT` bundle if `region_start_idx` lies inside its body."""
+    active_rpt_k: Optional[int] = None
+    rpt_rem = 0
+    for k in range(region_start_idx):
+        it = items[k]
+        if it.kind == "bundle" and it.bundle is not None:
+            if rpt_rem > 0:
+                rpt_rem -= 1
+                if rpt_rem == 0:
+                    active_rpt_k = None
+            if it.bundle.flow == "FLOW_RPT" and isinstance(it.bundle.imm, int):
+                active_rpt_k = k
+                rpt_rem = ((it.bundle.imm >> 7) & 0x7) + 1
+    return active_rpt_k if rpt_rem > 0 else None
+
+
 def verify_and_finalize_thread(
     tir: ThreadIR,
     st: ScheduledThread,
@@ -1425,12 +1442,51 @@ def verify_and_finalize_thread(
 
                     # Insert padding before any trailing branch/wait if the region ends with one
                     insert_at = end_idx
+                    enclosing_rpt_k = _find_enclosing_rpt(st.items, idx)
                     last_bundle_k: Optional[int] = None
                     for k in range(end_idx - 1, idx, -1):
                         if st.items[k].kind == "bundle" and st.items[k].bundle is not None:
                             last_bundle_k = k
                             break
-                    if last_bundle_k is not None:
+                    if enclosing_rpt_k is not None:
+                        # This `at_rate` region sits INSIDE an enclosing hardware `FLOW_RPT` body:
+                        # stretch the last bundle's `dly` up to 7 first, then insert any remaining
+                        # padding `nop`s inside the `FLOW_RPT` body (`in_rpt_body=True`) and update
+                        # `FLOW_RPT`'s encoded `body_len` (<= 8). Never leak `nop`s outside the body.
+                        if last_bundle_k is not None:
+                            lb = st.items[last_bundle_k].bundle
+                            assert lb is not None
+                            if (
+                                lb.flow != "FLOW_RPT"
+                                and not lb.is_branch()
+                                and not lb.is_wait()
+                                and lb.dly < 7
+                            ):
+                                rem_slots = _absorb_dly(lb, rem_slots)
+                        rpt_b = st.items[enclosing_rpt_k].bundle
+                        assert rpt_b is not None and isinstance(rpt_b.imm, int)
+                        room = 7 - ((rpt_b.imm >> 7) & 0x7)
+                        plan = _plan_dly_pad_nops(rem_slots, dly_flush_slots)
+                        if len(plan) <= room:
+                            for dly_val in plan:
+                                nop = VliwBundle(dly=dly_val, loc=rinfo.loc)
+                                nop.in_rpt_body = True
+                                st.items.insert(insert_at, ScheduledItem("bundle", bundle=nop))
+                                insert_at += 1
+                                end_idx += 1
+                            rpt_b.imm += len(plan) << 7
+                        elif eff_two_sided_tol is None:
+                            raise TimingError(
+                                f"thread '{tir.decl.name}': at_rate {rinfo.rate_qty} needs "
+                                f"{len(plan)} more padding words, but its hardware repeat body "
+                                f"only has room for {room}",
+                                rinfo.loc,
+                                pir.source,
+                            )
+                        # Never fall through to outer `while rem_slots > 0` (which would emit outside FLOW_RPT).
+                        # If a two-sided tolerance is active and padding didn't fit, the checks below judge it.
+                        rem_slots = 0
+                    elif last_bundle_k is not None:
                         lb = st.items[last_bundle_k].bundle
                         assert lb is not None
                         if lb.flow == "FLOW_RPT":

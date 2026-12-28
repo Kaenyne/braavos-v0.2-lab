@@ -4,9 +4,9 @@
 protocol emulator ASIC targeting Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8×4 tiles, `60 MHz`)
 for the [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 
-> **Frozen Silicon Identity (`v0.3.3`–`v0.3.6`):** All RTL under `src/` and `v02/rtl/` is frozen
+> **Frozen Silicon Identity (`v0.3.3`–`v0.3.7`):** All RTL under `src/` and `v02/rtl/` is frozen
 > at commit `5c15dbb` (`git diff 5c15dbb -- src/ v02/rtl/` is empty; all 10 `v02/rtl/*` files match
-> their promoted copies in `src/` byte-for-byte). Every `v0.3.4`–`v0.3.6` addition is pure
+> their promoted copies in `src/` byte-for-byte). Every `v0.3.4`–`v0.3.7` addition is pure
 > software, compiler, verification, independent auditing, and documentation hardening with **zero
 > RTL changes**.
 
@@ -144,14 +144,15 @@ time over RP2350 SPI (Mode 0 on `ui[7:5]`/`uo[7]`):
     `PinSafetyError` on `MAYBE_HIZ` / Lane-3 Hi-Z), a **Whole-Chip Real-Time Calculus (RTC)
     Admission Engine** (`v02/compiler/rtc_admission.py`) with hard-deadline non-blocking TX
     pre-edge visible-supply verification (`360/360` isolated boundary cases exact: `307` admits /
-    `53` rejects / `0` false admits / `0` false rejects; `40/40` RTC unit tests, `94/94` compiler
-    unit tests, **`134/134` total compiler/RTC pytest**, `16/16` RP2350 loader tests @ `5 MHz`
-    default SCK, **`17/17` live RTL compiler cocotb**, **`30/30` compiler mutants killed**), and
-    the **`v0.3.6` 5-axis adversarial compiler/timing/RTC/SMT/hostile fuzzing campaign** (`3,295`
+    `53` rejects / `0` false admits / `0` false rejects; `40/40` RTC unit tests, `96/96` compiler
+    unit tests, **`136/136` total compiler/RTC pytest**, `16/16` RP2350 loader tests @ `5 MHz`
+    default SCK, **`18/18` live RTL compiler cocotb**, **`30/30` compiler mutants killed**), the
+    **`v0.3.6`/`v0.3.7` 5-axis adversarial compiler/timing/RTC/SMT/hostile fuzzing campaign** (`3,415`
     adversarial cases + `132` live frozen-RTL checks, `100%` oracle fidelity) which **uncovered and
-    fixed 20 real software/compiler/RTC bugs** (`BUG-P2A-01..10`, `BUG-P2B-RTC-01..03`,
-    `BUG-P2B-COMP-01..02`, `BUG-P2B-SAFETY-01`, `BUG-P2B-CRASH-01..03`, `BUG-P2B-SMT-01`) and
-    re-verified to **`0` real bugs across all `3,295` cases**.
+    fixed 22 real software/compiler/RTC bugs** (`BUG-P2A-01..10`, `BUG-P2B-RTC-01..03`,
+    `BUG-P2B-COMP-01..02`, `BUG-P2B-SAFETY-01`, `BUG-P2B-CRASH-01..03`, `BUG-P2B-SMT-01`, plus
+    `v0.3.7` `FLOW_RPT` repeat-inside-body & multi-step `at_rate` loop-padding fixes verified across
+    `5,085` strict loops + `2×229` two-step `step_rate` loops + 4 fresh fuzz seeds with `0` failures).
   - **Blinded 7D Unseen-Protocol Space (14 seeds total, live RTL):** **`803/804` compiled
     (`99.88%`)**, **`802/804` (`99.75%`) live RTL PASS** — comprising **`299/300` (`99.67%`)
     interior** (5 seeds) + **`503/504` (`99.80%`) adversarial** (9 fresh seeds), **`25/25`
@@ -173,12 +174,13 @@ time over RP2350 SPI (Mode 0 on `ui[7:5]`/`uo[7]`):
 
 ---
 
-## Verification Matrix & `v0.3.4`–`v0.3.6` Independent Audits
+## Verification Matrix & `v0.3.4`–`v0.3.7` Independent Audits
 
 | Verification Layer | Verified Result | Artifact / Script |
 |---|---|---|
-| **CI RTL & Compiler Suites** | **`82/82` cocotb RTL tests** (`17/17` live RTL compiler cocotb) + **`134/134` compiler/RTC pytest** (`94` unit + `40` RTC) + `16/16` RP2350 loader tests (`5 MHz` default SCK) + SW/PDN pytest + `30/30` compiler mutants + `39` SAT checks + external decoders (`12/12`), on-chip 10BASE-T responder (`5/5`), 16-protocol catalog (`18/18`), `drand` offline verify, CDC & sign-off audits | `.github/workflows/v02_verify.yaml` |
-| **`v0.3.6` 5-Axis Adversarial Compiler/RTC/SMT Fuzzing Campaign** | **`3,295` adversarial cases + `132` live frozen-RTL checks (`100%` oracle fidelity)**: **uncovered & fixed `20` real software/compiler/RTC bugs** (`BUG-P2A-01..10`, `BUG-P2B-RTC-01..03`, `BUG-P2B-COMP-01..02`, `BUG-P2B-SAFETY-01`, `BUG-P2B-CRASH-01..03`, `BUG-P2B-SMT-01`) -> re-verified **`0` real bugs**: Axis 1 CFG/OE/Hi-Z (`580` gen, `468/468` PASS, `0` real bugs, `19` intentional reset-Hi-Z packs, `48/48` live RTL); Axis 2 non-uniform wheel/`div` timing (`1,140` gen, `0/1,140` bound/tol violations, `48/48` live RTL `±0` clk); Axis 3 RTC/DMA/FIFO-4 (`0/640` sim & `0/36` live RTL false admits, `36/36` sim==RTL); Axis 4 Z3 SMT (`480` progs, **`469/469` Pass-3 peephole UNSAT**, `0` UNKNOWN); Axis 5 hostile inputs (`0/455` crashes/miscompiles: `452` clean rejects + `3` intentional valid HW features) | `v02/verif/fuzz_compiler_adversarial_v036.py`, `v02/verif/fuzz_rtc_smt_adversarial_v036.py`, `v02/verif/results/fuzz_*_adversarial_v036.json` |
+| **CI RTL & Compiler Suites** | **`83/83` cocotb RTL tests** (`18/18` live RTL compiler cocotb) + **`136/136` compiler/RTC pytest** (`96` unit + `40` RTC) + `16/16` RP2350 loader tests (`5 MHz` default SCK) + SW/PDN pytest + `30/30` compiler mutants + `39` SAT checks + external decoders (`12/12`), on-chip 10BASE-T responder (`5/5`), 16-protocol catalog (`18/18`), autonomous I2C recovery & crossbar cable discovery demos (`2/2`), `drand` offline verify, CDC & sign-off audits | `.github/workflows/v02_verify.yaml` |
+| **`v0.3.7` Autonomous Hardware Showcase Demos** | **`2/2` PASS (`4.80s`)** via `/usr/bin/sigrok-cli` `0.7.2` with **`0` host SPI transactions**: (1) **Hung-I2C Auto-Recovery** — detects stuck-low `SDA`, clocks 9-SCL UM10204 recovery + `STOP` in **`34.80 µs`** (`0` OD violations), retries `Addr 0x50 [0xA5, 0x3C]` transparently; (2) **Hardware Pin-Crossbar Cable Auto-Discovery** — discovers 3 scrambled 4-wire cables (`[2,0,3,1]`, `[3,2,1,0]`, `[1,3,0,2]`) in **`~122 µs`**, self-reprograms `PINSEL`/`T_LANEIN1` on-chip, and exchanges SPI `DE AD BE EF` / `CA FE 12 34` with unmodified VLIW firmware (`0` contention) | `v02/verif/results/autonomous_demos_v037.json`, `v02/verif/test_autonomous_demos_v037.py` |
+| **`v0.3.6`/`v0.3.7` 5-Axis Adversarial Compiler/RTC/SMT Fuzzing Campaign** | **`3,415` adversarial cases + `132` live frozen-RTL checks (`100%` oracle fidelity)**: **uncovered & fixed `22` real software/compiler/RTC bugs** (`BUG-P2A-01..10`, `BUG-P2B-RTC-01..03`, `BUG-P2B-COMP-01..02`, `BUG-P2B-SAFETY-01`, `BUG-P2B-CRASH-01..03`, `BUG-P2B-SMT-01`, plus `v0.3.7` `FLOW_RPT` inside-repeat & multi-step `at_rate` loop padding — `0/5,085` strict loops & `2×229/229` two-step loops) -> re-verified **`0` real bugs**: Axis 1 CFG/OE/Hi-Z (`580` gen, `468/468` PASS, `0` real bugs, `19` intentional reset-Hi-Z packs, `48/48` live RTL); Axis 2 non-uniform wheel/`div`/two-step timing (`1,260` gen, `784/784` PASS, `0` bound/tol/lost-edge violations, `48/48` live RTL `±0` clk); Axis 3 RTC/DMA/FIFO-4 (`0/640` sim & `0/36` live RTL false admits, `36/36` sim==RTL); Axis 4 Z3 SMT (`480` progs, **`469/469` Pass-3 peephole UNSAT**, `0` UNKNOWN); Axis 5 hostile inputs (`0/455` crashes/miscompiles) | `v02/verif/fuzz_compiler_adversarial_v036.py`, `v02/verif/fuzz_rtc_smt_adversarial_v036.py`, `v02/verif/results/fuzz_*_adversarial_v036.json` |
 | **`v0.3.5`/`v0.3.6` Autonomous On-Chip 10BASE-T ARP/ICMP Responder** | **`5/5` PASS** via `/usr/bin/tshark` `4.2.2` (`eth.fcs.status == 1`, `ip.checksum.status == 1`, `icmp.checksum.status == 1`): `244` Byte-Engine words + `5` TX / `14` RX VLIW insns, **`0` host SPI transactions (`0/46,587` session cycles)**, `5` NLPs ignored, on-chip HW `CRC0` RX (`0xDEBB20E3`) + TX FCS-32 + RFC 1071 IPv4/ICMP checksums, `65.08 µs` (`3,905` clks) 64B ARP Reply + `89.25 µs` (`5,355` clks) 74B ICMP Echo Reply (`"BRAAVOS-ONCHIP-PING-OK! v035"`), wrong-IP ARP & 1-bit bad-FCS ARP dropped | `v02/verif/results/eth10_onchip_responder_v035.json`, `v02/verif/test_eth10_onchip_responder.py` |
 | **`v0.3.5` 16-Protocol Named Real-World `.bproto` Showcase Pack** | **`16/16` PASS (`18/18` pytest)** on frozen `v0.3.3` RTL: **`10/16` true bidirectional TX+RX** (SMBus 2.0 PEC, 1-Wire DS18B20 `480 µs`, PS/2, JTAG IDCODE, ARM SWD DPIDR, QSPI 4-thread Quad, Philips I2S `1.5 MHz`, Modbus RTU CRC-16, MIDI `31.25k`, DHT22 `850 µs` 40-bit RX) + **6 TX** (MIL-STD-1553B, DMX512-A, WS2812B, ARINC 429, SAE J2716 SENT, NEC IR [`1×` compile + `75×` integer prescaler sim]); `0` OD violations, `0` contention | `v02/verif/real_protocol_catalog/results.json`, `v02/verif/real_protocol_catalog/test_real_protocol_catalog.py` |
 | **Formal SAT & Isolation** | **`47` Yosys MiniSAT Q.E.D. + `1` intentional CEX witness**: `38` core Q.E.D. (incl. unmasked `formal_v02_od_safety.v` `proof1c`/`proof1e` Q.E.D.) + `proof1d` exact Cycle-6 CEX witness (`3/3` compiler `PinSafetyError` static guards) + `9` thread isolation Q.E.D. | `v02/verif/formal/run_formal_v02.py`, `v02/verif/formal_v02_results.json` |
@@ -221,18 +223,19 @@ time over RP2350 SPI (Mode 0 on `ui[7:5]`/`uo[7]`):
 # 1. Verify frozen RTL identity (must produce empty output)
 git diff 5c15dbb -- src/ v02/rtl/
 
-# 2. Run core + protocol + third-party MIT IP + compiled .bproto cocotb RTL suites (82/82)
+# 2. Run core + protocol + third-party MIT IP + compiled .bproto cocotb RTL suites (83/83)
 make -C v02/test WAVES=0
 make -C v02/test protocols novel dpll_ext chaos paired_dpll hft_real ouch_itch interop WAVES=0
 make -C v02/compiler WAVES=0
 
-# 3. Run Python unit, compiler (94), RTC admission (40), RP2350 loader (16 @ 5 MHz), PDN & floorplan tests
+# 3. Run Python unit, compiler (96), RTC admission (40), RP2350 loader (16 @ 5 MHz), PDN & floorplan tests
 pytest -v v02/sw/ v02/compiler/test_compiler_unit.py v02/compiler/test_rtc_admission.py \
           v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
 python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
 
-# 4. Run v0.3.5/v0.3.6 autonomous 10BASE-T responder (5/5), 16-protocol catalog (18/18), & 5-axis adversarial fuzzers
+# 4. Run v0.3.5–v0.3.7 autonomous 10BASE-T responder (5/5), autonomous I2C/crossbar demos (2/2), 16-protocol catalog (18/18), & 5-axis adversarial fuzzers
 pytest -v v02/verif/test_eth10_onchip_responder.py
+pytest -v v02/verif/test_autonomous_demos_v037.py
 pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
 pytest -v v02/verif/fuzz_compiler_adversarial_v036.py v02/verif/fuzz_rtc_smt_adversarial_v036.py
 
