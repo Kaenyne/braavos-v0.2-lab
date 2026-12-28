@@ -15,6 +15,7 @@ statically rejects programs that:
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 import math
 import os
@@ -388,17 +389,262 @@ def _phase_mat_pow(base: _PhaseMat, count: int, *, is_max: bool) -> _PhaseMat:
     return res
 
 
+_RegInterval = Optional[Tuple[int, int]]
+_RegEnv = Dict[str, _RegInterval]
+
+_EDGE_NORMAL = 0
+_EDGE_LOOP_EXIT = 1
+_EDGE_COLD_ABORT = 2
+
+
+def _join_interval(a: _RegInterval, b: _RegInterval) -> _RegInterval:
+    """Lattice join of two register intervals (`None` denotes unknown/unbounded top)."""
+    if a is None or b is None:
+        return None
+    return (min(a[0], b[0]), max(a[1], b[1]))
+
+
+def _unknown_reg_env() -> _RegEnv:
+    return {"X": None, "Y": None}
+
+
+def _rpt_count_range(x_iv: _RegInterval) -> Optional[Tuple[int, int]]:
+    """Return RTL `(min_count, max_count)` for dynamic `FLOW_RPT` (`raw_count == 0`), or `None` if unbounded."""
+    if x_iv is None:
+        return None
+    lo, hi = x_iv
+    if lo == hi:
+        c = max(1, lo & 0x7F)
+        return (c, c)
+    if (lo // 128) == (hi // 128):
+        return (max(1, lo & 0x7F), max(1, hi & 0x7F))
+    return (1, 127)
+
+
+def _loop_mutates_reg(sub_items: Sequence[ScheduledItem], t_idx: int, idx: int, reg: str) -> bool:
+    """Return True if any bundle strictly inside `[t_idx, idx)` modifies counter register `reg`."""
+    set_op = "FLOW_SET_X" if reg == "X" else "FLOW_SET_Y"
+    jnz_op = "FLOW_JNZ_X" if reg == "X" else "FLOW_JNZ_Y"
+    for it in sub_items[t_idx:idx]:
+        if it.kind == "bundle" and it.bundle is not None and it.bundle.flow in (set_op, jnz_op):
+            return True
+    return False
+
+
+def _compute_thread_reg_envs(items: Sequence[ScheduledItem]) -> List[_RegEnv]:
+    """Compute sound incoming `(X, Y)` register intervals at every item index across the full thread CFG."""
+    n = len(items)
+    if n == 0:
+        return []
+
+    lbl_pos: Dict[str, int] = {}
+    for idx, it in enumerate(items):
+        if it.kind == "label" and it.label is not None:
+            lbl_pos[it.label] = idx
+
+    in_env: List[Optional[_RegEnv]] = [None] * n
+    in_env[0] = _unknown_reg_env()
+    work: deque[int] = deque([0])
+    in_work = {0}
+
+    def _prop(dst: int, env: _RegEnv) -> None:
+        if not (0 <= dst < n):
+            return
+        cur = in_env[dst]
+        if cur is None:
+            in_env[dst] = dict(env)
+            if dst not in in_work:
+                work.append(dst)
+                in_work.add(dst)
+            return
+        changed = False
+        for reg in ("X", "Y"):
+            joined = _join_interval(cur[reg], env[reg])
+            if joined != cur[reg]:
+                cur[reg] = joined
+                changed = True
+        if changed and dst not in in_work:
+            work.append(dst)
+            in_work.add(dst)
+
+    while work:
+        i = work.popleft()
+        in_work.discard(i)
+        cur_env = in_env[i]
+        if cur_env is None:
+            continue
+        it = items[i]
+        if it.kind != "bundle" or it.bundle is None:
+            _prop(i + 1, cur_env)
+            continue
+        b = it.bundle
+        if b.flow == "FLOW_SET_X" and isinstance(b.imm, int):
+            nxt = dict(cur_env)
+            v = b.imm & 0x3FF
+            nxt["X"] = (v, v)
+            _prop(i + 1, nxt)
+        elif b.flow == "FLOW_SET_Y" and isinstance(b.imm, int):
+            nxt = dict(cur_env)
+            v = b.imm & 0x3FF
+            nxt["Y"] = (v, v)
+            _prop(i + 1, nxt)
+        elif b.flow == "FLOW_JMP":
+            if isinstance(b.imm, str) and b.imm in lbl_pos:
+                _prop(lbl_pos[b.imm], cur_env)
+        elif b.flow == "FLOW_HALT":
+            pass
+        elif b.flow in ("FLOW_JPIN", "FLOW_JFLAG"):
+            _prop(i + 1, cur_env)
+            if isinstance(b.imm, str) and b.imm in lbl_pos:
+                _prop(lbl_pos[b.imm], cur_env)
+        elif b.flow in ("FLOW_JNZ_X", "FLOW_JNZ_Y"):
+            reg = "X" if b.flow == "FLOW_JNZ_X" else "Y"
+            iv = cur_env[reg]
+            tgt = lbl_pos.get(b.imm) if isinstance(b.imm, str) else None
+            # Fallthrough executes iff reg == 0
+            if iv is None or iv[0] == 0:
+                fall_env = dict(cur_env)
+                fall_env[reg] = (0, 0)
+                _prop(i + 1, fall_env)
+            # Taken branch executes iff reg != 0 and decrements reg by 1
+            if tgt is not None and (iv is None or iv[1] > 0):
+                taken_env = dict(cur_env)
+                if iv is None:
+                    taken_env[reg] = None
+                elif tgt <= i:
+                    # Backward loop edge: widen downward to 0 in O(1) for instant exact fixed-point
+                    taken_env[reg] = (0, iv[1] - 1)
+                else:
+                    taken_env[reg] = (max(0, iv[0] - 1), iv[1] - 1)
+                _prop(tgt, taken_env)
+        else:
+            _prop(i + 1, cur_env)
+
+    return [dict(e) if e is not None else _unknown_reg_env() for e in in_env]
+
+
+def _compute_region_reg_envs(
+    sub_items: Sequence[ScheduledItem],
+    lbl_pos: Dict[str, int],
+    init_reg_env: Optional[_RegEnv] = None,
+) -> List[Optional[_RegEnv]]:
+    """Compute forward-entry `(X, Y)` register intervals across `sub_items` in DAG order.
+
+    Returns `in_env[i]` (`None` iff node `i` is unreachable). For internal backward
+    `FLOW_JNZ_X/Y` loops `(t_idx .. idx)`, `in_env[t_idx]` holds the exact loop-entry
+    register interval before decrementing (without backedge pollution), and fallthrough
+    `idx + 1` receives `reg = (0, 0)`.
+    """
+    n = len(sub_items)
+    if n == 0:
+        return []
+
+    base_env: _RegEnv = (
+        {"X": init_reg_env.get("X"), "Y": init_reg_env.get("Y")}
+        if init_reg_env is not None
+        else _unknown_reg_env()
+    )
+    in_env: List[Optional[_RegEnv]] = [None] * n
+    in_env[0] = dict(base_env)
+
+    def _prop(dst: int, env: _RegEnv) -> None:
+        if not (0 <= dst < n):
+            return
+        cur = in_env[dst]
+        if cur is None:
+            in_env[dst] = dict(env)
+            return
+        for reg in ("X", "Y"):
+            cur[reg] = _join_interval(cur[reg], env[reg])
+
+    for i in range(n):
+        cur_env = in_env[i]
+        if cur_env is None:
+            continue
+        it = sub_items[i]
+        if it.kind != "bundle" or it.bundle is None:
+            _prop(i + 1, cur_env)
+            continue
+        b = it.bundle
+        if b.flow == "FLOW_SET_X" and isinstance(b.imm, int):
+            nxt = dict(cur_env)
+            v = b.imm & 0x3FF
+            nxt["X"] = (v, v)
+            _prop(i + 1, nxt)
+        elif b.flow == "FLOW_SET_Y" and isinstance(b.imm, int):
+            nxt = dict(cur_env)
+            v = b.imm & 0x3FF
+            nxt["Y"] = (v, v)
+            _prop(i + 1, nxt)
+        elif b.flow == "FLOW_JMP":
+            if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
+                _prop(lbl_pos[b.imm], cur_env)
+        elif b.flow == "FLOW_HALT":
+            pass
+        elif b.flow in ("FLOW_JPIN", "FLOW_JFLAG"):
+            _prop(i + 1, cur_env)
+            if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
+                _prop(lbl_pos[b.imm], cur_env)
+        elif b.flow in ("FLOW_JNZ_X", "FLOW_JNZ_Y"):
+            reg = "X" if b.flow == "FLOW_JNZ_X" else "Y"
+            iv = cur_env[reg]
+            tgt = lbl_pos.get(b.imm) if isinstance(b.imm, str) else None
+            if tgt is not None and tgt <= i:
+                # Internal backward loop: after loop finishes, `reg` is 0 on fallthrough.
+                fall_env = dict(cur_env)
+                fall_env[reg] = (0, 0)
+                other = "Y" if reg == "X" else "X"
+                other_jnz = "FLOW_JNZ_Y" if other == "Y" else "FLOW_JNZ_X"
+                other_set = "FLOW_SET_Y" if other == "Y" else "FLOW_SET_X"
+                other_jnz_seen = any(
+                    x.kind == "bundle" and x.bundle is not None and x.bundle.flow == other_jnz
+                    for x in sub_items[tgt:i]
+                )
+                if other_jnz_seen and fall_env[other] is not None:
+                    _, hi_o = fall_env[other]
+                    for x in sub_items[tgt:i]:
+                        if (
+                            x.kind == "bundle"
+                            and x.bundle is not None
+                            and x.bundle.flow == other_set
+                            and isinstance(x.bundle.imm, int)
+                        ):
+                            hi_o = max(hi_o, x.bundle.imm & 0x3FF)
+                    fall_env[other] = (0, hi_o)
+                _prop(i + 1, fall_env)
+            elif tgt is not None and tgt > i:
+                # Internal forward conditional branch
+                if iv is None or iv[0] == 0:
+                    fall_env = dict(cur_env)
+                    fall_env[reg] = (0, 0)
+                    _prop(i + 1, fall_env)
+                if iv is None or iv[1] > 0:
+                    taken_env = dict(cur_env)
+                    taken_env[reg] = None if iv is None else (max(0, iv[0] - 1), iv[1] - 1)
+                    _prop(tgt, taken_env)
+            else:
+                # External jump (e.g., trailing outer loop-back `jnz_y` or cold abort exit)
+                fall_env = dict(cur_env)
+                fall_env[reg] = (0, 0)
+                _prop(i + 1, fall_env)
+        else:
+            _prop(i + 1, cur_env)
+
+    return in_env
+
+
 def _phase_dag_matrices(
     sub_items: List[ScheduledItem],
     gaps: Sequence[int],
     div: int,
-) -> Tuple[_PhaseMat, _PhaseMat]:
-    """Compute exact `(mat_min, mat_max)` wheel-phase transition matrices over an `at_rate` CFG."""
+    *,
+    init_reg_env: Optional[_RegEnv] = None,
+) -> Tuple[_PhaseMat, _PhaseMat, _PhaseMat]:
+    """Compute exact `(mat_min, mat_steady_min, mat_max)` wheel-phase transition matrices over an `at_rate` CFG."""
     w = len(gaps)
     n = len(sub_items)
     if n == 0:
-        ident = _phase_mat_identity(w)
-        return ident, _phase_mat_identity(w)
+        return _phase_mat_identity(w), _phase_mat_identity(w), _phase_mat_identity(w)
     wheel_len = sum(gaps)
 
     lbl_pos: Dict[str, int] = {}
@@ -406,22 +652,9 @@ def _phase_dag_matrices(
         if it.kind == "label" and it.label is not None:
             lbl_pos[it.label] = idx
 
-    const_reg_at: List[Dict[str, int]] = []
-    cur_reg: Dict[str, int] = {}
-    for it in sub_items:
-        const_reg_at.append(dict(cur_reg))
-        if it.kind == "bundle" and it.bundle is not None:
-            b = it.bundle
-            if b.flow == "FLOW_SET_X" and isinstance(b.imm, int):
-                cur_reg["X"] = b.imm
-            elif b.flow == "FLOW_SET_Y" and isinstance(b.imm, int):
-                cur_reg["Y"] = b.imm
-            elif b.flow == "FLOW_JNZ_X" and "X" in cur_reg:
-                del cur_reg["X"]
-            elif b.flow == "FLOW_JNZ_Y" and "Y" in cur_reg:
-                del cur_reg["Y"]
+    reg_at = _compute_region_reg_envs(sub_items, lbl_pos, init_reg_env)
 
-    loop_collapse: Dict[int, Tuple[int, _PhaseMat, _PhaseMat]] = {}
+    loop_collapse: Dict[int, Tuple[int, _PhaseMat, _PhaseMat, _PhaseMat]] = {}
     for idx, it in enumerate(sub_items):
         if it.kind != "bundle" or it.bundle is None:
             continue
@@ -429,8 +662,18 @@ def _phase_dag_matrices(
         if b.flow in ("FLOW_JNZ_X", "FLOW_JNZ_Y") and isinstance(b.imm, str) and b.imm in lbl_pos:
             reg = "X" if b.flow == "FLOW_JNZ_X" else "Y"
             t_idx = lbl_pos[b.imm]
-            if t_idx <= idx and reg in const_reg_at[idx]:
-                iters_taken = const_reg_at[idx][reg]
+            if t_idx <= idx:
+                entry_env = reg_at[t_idx]
+                if entry_env is None:
+                    continue
+                iv = entry_env.get(reg)
+                if iv is None or _loop_mutates_reg(sub_items, t_idx, idx, reg):
+                    raise TimingError(
+                        f"at_rate region contains backward {b.flow} loop with statically "
+                        f"unbounded counter {reg}; cannot certify upper cycle bound",
+                        b.loc,
+                    )
+                min_k, max_k = iv
                 m_taken = _phase_mat_from_trans(
                     _phase_step_bundle(gaps, wheel_len, b, div, branch_taken=True)
                 )
@@ -439,28 +682,60 @@ def _phase_dag_matrices(
                 )
                 inner = sub_items[t_idx:idx]
                 inner_bundles = [x for x in inner if x.kind == "bundle" and x.bundle is not None]
+                max_ks = (
+                    [max_k]
+                    if min_k == max_k
+                    else list(range(max(min_k, max_k - w + 1), max_k + 1))
+                )
+                min_ks = (
+                    [min_k]
+                    if min_k == max_k
+                    else list(range(min_k, min(max_k, min_k + w - 1) + 1))
+                )
+                m_loop_max: _PhaseMat = [[None] * w for _ in range(w)]
+                m_loop_min: _PhaseMat = [[None] * w for _ in range(w)]
+                m_loop_smin: _PhaseMat = [[None] * w for _ in range(w)]
                 if not inner_bundles:
-                    m_loop_max = _phase_mat_compose(
-                        _phase_mat_pow(m_taken, iters_taken, is_max=True), m_fall, is_max=True
-                    )
-                    m_loop_min = _phase_mat_compose(
-                        _phase_mat_pow(m_taken, iters_taken, is_max=False), m_fall, is_max=False
-                    )
+                    for k in max_ks:
+                        cand_max = _phase_mat_compose(
+                            _phase_mat_pow(m_taken, k, is_max=True), m_fall, is_max=True
+                        )
+                        _phase_mat_merge(m_loop_max, cand_max, is_max=True)
+                    for k in min_ks:
+                        cand_min = _phase_mat_compose(
+                            _phase_mat_pow(m_taken, k, is_max=False), m_fall, is_max=False
+                        )
+                        _phase_mat_merge(m_loop_min, cand_min, is_max=False)
+                        _phase_mat_merge(m_loop_smin, cand_min, is_max=False)
                 else:
-                    body_min, body_max = _phase_dag_matrices(inner, gaps, div)
+                    inner_init = dict(entry_env)
+                    other = "Y" if reg == "X" else "X"
+                    if reg_at[idx] is not None:
+                        inner_init[other] = _join_interval(inner_init[other], reg_at[idx].get(other))
+                    body_min, body_smin, body_max = _phase_dag_matrices(
+                        inner, gaps, div, init_reg_env=inner_init
+                    )
                     iter_max = _phase_mat_compose(body_max, m_taken, is_max=True)
                     iter_min = _phase_mat_compose(body_min, m_taken, is_max=False)
-                    m_loop_max = _phase_mat_compose(
-                        _phase_mat_pow(iter_max, iters_taken, is_max=True),
-                        _phase_mat_compose(body_max, m_fall, is_max=True),
-                        is_max=True,
-                    )
-                    m_loop_min = _phase_mat_compose(
-                        _phase_mat_pow(iter_min, iters_taken, is_max=False),
-                        _phase_mat_compose(body_min, m_fall, is_max=False),
-                        is_max=False,
-                    )
-                loop_collapse[t_idx] = (idx + 1, m_loop_min, m_loop_max)
+                    iter_smin = _phase_mat_compose(body_smin, m_taken, is_max=False)
+                    tail_max = _phase_mat_compose(body_max, m_fall, is_max=True)
+                    tail_min = _phase_mat_compose(body_min, m_fall, is_max=False)
+                    tail_smin = _phase_mat_compose(body_smin, m_fall, is_max=False)
+                    for k in max_ks:
+                        cand_max = _phase_mat_compose(
+                            _phase_mat_pow(iter_max, k, is_max=True), tail_max, is_max=True
+                        )
+                        _phase_mat_merge(m_loop_max, cand_max, is_max=True)
+                    for k in min_ks:
+                        cand_min = _phase_mat_compose(
+                            _phase_mat_pow(iter_min, k, is_max=False), tail_min, is_max=False
+                        )
+                        cand_smin = _phase_mat_compose(
+                            _phase_mat_pow(iter_smin, k, is_max=False), tail_smin, is_max=False
+                        )
+                        _phase_mat_merge(m_loop_min, cand_min, is_max=False)
+                        _phase_mat_merge(m_loop_smin, cand_smin, is_max=False)
+                loop_collapse[t_idx] = (idx + 1, m_loop_min, m_loop_smin, m_loop_max)
 
     last_bundle_idx = -1
     for idx in range(n - 1, -1, -1):
@@ -468,35 +743,50 @@ def _phase_dag_matrices(
             last_bundle_idx = idx
             break
 
-    edges: List[List[Tuple[int, _PhaseMat, _PhaseMat, bool]]] = [[] for _ in range(n)]
+    edges: List[List[Tuple[int, _PhaseMat, _PhaseMat, _PhaseMat, int]]] = [[] for _ in range(n)]
     ident = _phase_mat_identity(w)
     for i in range(n):
+        if reg_at[i] is None:
+            continue
         if i in loop_collapse:
-            nxt, m_min, m_max = loop_collapse[i]
-            edges[i].append((nxt, m_min, m_max, False))
+            nxt, m_min, m_smin, m_max = loop_collapse[i]
+            edges[i].append((nxt, m_min, m_smin, m_max, _EDGE_NORMAL))
             continue
 
         it = sub_items[i]
         if it.kind != "bundle" or it.bundle is None:
-            edges[i].append((i + 1, ident, ident, False))
+            edges[i].append((i + 1, ident, ident, ident, _EDGE_NORMAL))
             continue
 
         b = it.bundle
         if b.flow == "FLOW_RPT" and isinstance(b.imm, int):
-            rpt_x = const_reg_at[i].get("X")
+            body_len = ((b.imm >> 7) & 0x7) + 1
+            raw_count = b.imm & 0x7F
+            if raw_count != 0:
+                count_min = raw_count
+                count_max = raw_count
+                rpt_x_min: Optional[int] = raw_count
+                rpt_x_max: Optional[int] = raw_count
+            else:
+                cnt_rng = _rpt_count_range(reg_at[i].get("X"))
+                if cnt_rng is None:
+                    raise TimingError(
+                        "at_rate region contains dynamic FLOW_RPT with statically "
+                        "unbounded counter X; cannot certify upper cycle bound",
+                        b.loc,
+                    )
+                count_min, count_max = cnt_rng
+                rpt_x_min, rpt_x_max = count_min, count_max
             m_hdr_max = _phase_mat_from_trans(
                 _phase_step_bundle(
-                    gaps, wheel_len, b, div, branch_taken=False, rpt_x_val=rpt_x, conservative_dyn=True
+                    gaps, wheel_len, b, div, branch_taken=False, rpt_x_val=rpt_x_max, conservative_dyn=True
                 )
             )
             m_hdr_min = _phase_mat_from_trans(
                 _phase_step_bundle(
-                    gaps, wheel_len, b, div, branch_taken=False, rpt_x_val=rpt_x, conservative_dyn=False
+                    gaps, wheel_len, b, div, branch_taken=False, rpt_x_val=rpt_x_min, conservative_dyn=False
                 )
             )
-            body_len = ((b.imm >> 7) & 0x7) + 1
-            raw_count = b.imm & 0x7F
-            count = raw_count if raw_count != 0 else max(1, const_reg_at[i].get("X", 1))
             m_body = _phase_mat_identity(w)
             found = 0
             j = i + 1
@@ -509,23 +799,32 @@ def _phase_dag_matrices(
                     m_body = _phase_mat_compose(m_body, m_bb, is_max=True)
                     found += 1
                 j += 1
-            m_rep = _phase_mat_pow(m_body, count, is_max=True)
-            m_tot_max = _phase_mat_compose(m_hdr_max, m_rep, is_max=True)
-            m_tot_min = _phase_mat_compose(m_hdr_min, m_rep, is_max=False)
-            edges[i].append((j, m_tot_min, m_tot_max, False))
+            if count_min == count_max:
+                m_rep_max = _phase_mat_pow(m_body, count_max, is_max=True)
+                m_rep_min = m_rep_max
+            else:
+                m_rep_max = [[None] * w for _ in range(w)]
+                for k in range(max(count_min, count_max - w + 1), count_max + 1):
+                    _phase_mat_merge(m_rep_max, _phase_mat_pow(m_body, k, is_max=True), is_max=True)
+                m_rep_min = [[None] * w for _ in range(w)]
+                for k in range(count_min, min(count_max, count_min + w - 1) + 1):
+                    _phase_mat_merge(m_rep_min, _phase_mat_pow(m_body, k, is_max=False), is_max=False)
+            m_tot_max = _phase_mat_compose(m_hdr_max, m_rep_max, is_max=True)
+            m_tot_min = _phase_mat_compose(m_hdr_min, m_rep_min, is_max=False)
+            edges[i].append((j, m_tot_min, m_tot_min, m_tot_max, _EDGE_NORMAL))
         elif b.flow == "FLOW_JMP":
             m_t = _phase_mat_from_trans(
                 _phase_step_bundle(gaps, wheel_len, b, div, branch_taken=True)
             )
             if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
-                edges[i].append((lbl_pos[b.imm], m_t, m_t, False))
+                edges[i].append((lbl_pos[b.imm], m_t, m_t, m_t, _EDGE_NORMAL))
             else:
-                edges[i].append((n, m_t, m_t, False))
+                edges[i].append((n, m_t, m_t, m_t, _EDGE_NORMAL))
         elif b.flow == "FLOW_HALT":
             m_t = _phase_mat_from_trans(
                 _phase_step_bundle(gaps, wheel_len, b, div, branch_taken=True)
             )
-            edges[i].append((n, m_t, m_t, False))
+            edges[i].append((n, m_t, m_t, m_t, _EDGE_NORMAL))
         elif b.flow in ("FLOW_JPIN", "FLOW_JFLAG", "FLOW_JNZ_X", "FLOW_JNZ_Y"):
             m_fall = _phase_mat_from_trans(
                 _phase_step_bundle(gaps, wheel_len, b, div, branch_taken=False)
@@ -534,67 +833,93 @@ def _phase_dag_matrices(
                 _phase_step_bundle(gaps, wheel_len, b, div, branch_taken=True)
             )
             if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
-                edges[i].append((i + 1, m_fall, m_fall, False))
-                edges[i].append((lbl_pos[b.imm], m_taken, m_taken, False))
+                if b.flow in ("FLOW_JNZ_X", "FLOW_JNZ_Y"):
+                    reg = "X" if b.flow == "FLOW_JNZ_X" else "Y"
+                    iv = reg_at[i].get(reg)
+                    if iv is None or iv[0] == 0:
+                        edges[i].append((i + 1, m_fall, m_fall, m_fall, _EDGE_NORMAL))
+                    if iv is None or iv[1] > 0:
+                        edges[i].append((lbl_pos[b.imm], m_taken, m_taken, m_taken, _EDGE_NORMAL))
+                else:
+                    edges[i].append((i + 1, m_fall, m_fall, m_fall, _EDGE_NORMAL))
+                    edges[i].append((lbl_pos[b.imm], m_taken, m_taken, m_taken, _EDGE_NORMAL))
             elif i == last_bundle_idx:
-                edges[i].append((n, m_taken, m_taken, False))
-                edges[i].append((i + 1, m_fall, m_fall, True))
+                # Trailing loop-back conditional jump: taken is steady-state, fallthrough is final loop exit
+                edges[i].append((n, m_taken, m_taken, m_taken, _EDGE_NORMAL))
+                edges[i].append((i + 1, m_fall, m_fall, m_fall, _EDGE_LOOP_EXIT))
             else:
-                edges[i].append((i + 1, m_fall, m_fall, False))
-                edges[i].append((n, m_taken, m_taken, True))
+                # Mid-region cold exit (e.g. `if eof { halt; }` jumping to out-of-line cold block)
+                edges[i].append((i + 1, m_fall, m_fall, m_fall, _EDGE_NORMAL))
+                edges[i].append((n, m_taken, m_taken, m_taken, _EDGE_COLD_ABORT))
         else:
             m_n = _phase_mat_from_trans(
                 _phase_step_bundle(gaps, wheel_len, b, div, branch_taken=False)
             )
-            edges[i].append((i + 1, m_n, m_n, False))
+            edges[i].append((i + 1, m_n, m_n, m_n, _EDGE_NORMAL))
 
     dp_min: List[_PhaseMat] = [[[None] * w for _ in range(w)] for _ in range(n + 1)]
+    dp_smin: List[_PhaseMat] = [[[None] * w for _ in range(w)] for _ in range(n + 1)]
     dp_max: List[_PhaseMat] = [[[None] * w for _ in range(w)] for _ in range(n + 1)]
     dp_min[n] = _phase_mat_identity(w)
+    dp_smin[n] = _phase_mat_identity(w)
     dp_max[n] = _phase_mat_identity(w)
 
     for u in range(n - 1, -1, -1):
         out_edges = edges[u]
         if not out_edges:
             dp_min[u] = _phase_mat_identity(w)
+            dp_smin[u] = _phase_mat_identity(w)
             dp_max[u] = _phase_mat_identity(w)
             continue
         acc_max: _PhaseMat = [[None] * w for _ in range(w)]
-        for v, _, m_max, _ in out_edges:
+        for v, _, _, m_max, _ in out_edges:
             _phase_mat_merge(acc_max, _phase_mat_compose(m_max, dp_max[v], is_max=True), is_max=True)
         dp_max[u] = acc_max
 
-        normal_edges = [e for e in out_edges if not e[3]]
-        use_min = normal_edges if normal_edges else out_edges
+        non_cold_edges = [e for e in out_edges if e[4] != _EDGE_COLD_ABORT]
+        use_min = non_cold_edges if non_cold_edges else out_edges
         acc_min: _PhaseMat = [[None] * w for _ in range(w)]
-        for v, m_min, _, _ in use_min:
+        for v, m_min, _, _, _ in use_min:
             _phase_mat_merge(acc_min, _phase_mat_compose(m_min, dp_min[v], is_max=False), is_max=False)
         dp_min[u] = acc_min
 
-    return dp_min[0], dp_max[0]
+        normal_edges = [e for e in out_edges if e[4] == _EDGE_NORMAL]
+        use_smin = normal_edges if normal_edges else out_edges
+        acc_smin: _PhaseMat = [[None] * w for _ in range(w)]
+        for v, _, m_smin, _, _ in use_smin:
+            _phase_mat_merge(acc_smin, _phase_mat_compose(m_smin, dp_smin[v], is_max=False), is_max=False)
+        dp_smin[u] = acc_smin
+
+    return dp_min[0], dp_smin[0], dp_max[0]
 
 
 def _compute_region_phase_bounds(
     sub_items: List[ScheduledItem],
     gaps: Sequence[int],
     div: int,
+    *,
+    init_reg_env: Optional[_RegEnv] = None,
 ) -> Tuple[int, int, int, int, int]:
     """Compute phase-exact `(min_cycles, min_recurrent_cycles, max_cycles, min_slots, max_slots)` on circular `gaps`.
 
     Propagates the exact wheel phase `phi in 0..len(gaps)-1` across every bundle, counted
     loop, and `FLOW_RPT` body so phase-locked `div > 0` flush behavior (e.g., `gaps = [1, 5]`
     with 0 flushes vs `gaps = [2, 4]` with alternating phase-0 lock) is exact to the clock.
-    `min_recurrent_cycles` is the minimum worst-case-path cycle span over steady-state
-    recurrent wheel phases (phases lying on a directed cycle of the phase transition graph).
+    `min_cycles` includes final loop-exit fallthroughs for a true sound lower bound;
+    `min_recurrent_cycles` is the minimum steady-state path cycle span across recurrent
+    wheel phases (covering all normal CFG arms including asymmetric `if/else` diamonds).
     """
     if not sub_items or not gaps:
         return 0, 0, 0, 0, 0
-    mat_min, mat_max = _phase_dag_matrices(sub_items, gaps, div)
+    mat_min, mat_steady_min, mat_max = _phase_dag_matrices(
+        sub_items, gaps, div, init_reg_env=init_reg_env
+    )
     w = len(gaps)
     row_max_clks: Dict[int, int] = {}
     row_max_slots: List[int] = []
     row_min_clks: List[int] = []
     row_min_slots: List[int] = []
+    row_steady_min_clks: Dict[int, int] = {}
     for phi in range(w):
         mx_cells = [c for c in mat_max[phi] if c is not None]
         if mx_cells:
@@ -604,9 +929,15 @@ def _compute_region_phase_bounds(
         if mn_cells:
             row_min_clks.append(min(c[0] for c in mn_cells))
             row_min_slots.append(min(c[1] for c in mn_cells))
+        smn_cells = [c for c in mat_steady_min[phi] if c is not None]
+        if smn_cells:
+            row_steady_min_clks[phi] = min(c[0] for c in smn_cells)
 
     # Transitive closure of phase adjacency graph (w <= 8) to identify steady-state recurrent phases
-    reach = [[mat_max[i][j] is not None for j in range(w)] for i in range(w)]
+    reach = [
+        [(mat_max[i][j] is not None or mat_steady_min[i][j] is not None) for j in range(w)]
+        for i in range(w)
+    ]
     for k in range(w):
         rk = reach[k]
         for i in range(w):
@@ -615,11 +946,13 @@ def _compute_region_phase_bounds(
                 for j in range(w):
                     if rk[j]:
                         ri[j] = True
-    rec_clks = [row_max_clks[p] for p in range(w) if reach[p][p] and p in row_max_clks]
+    rec_clks = [row_steady_min_clks[p] for p in range(w) if reach[p][p] and p in row_steady_min_clks]
 
     max_cycles = max(row_max_clks.values()) if row_max_clks else 0
     min_recurrent_cycles = (
-        min(rec_clks) if rec_clks else (min(row_max_clks.values()) if row_max_clks else max_cycles)
+        min(rec_clks)
+        if rec_clks
+        else (min(row_steady_min_clks.values()) if row_steady_min_clks else max_cycles)
     )
     max_slots = max(row_max_slots) if row_max_slots else 0
     min_cycles = min(row_min_clks) if row_min_clks else max_cycles
@@ -627,55 +960,43 @@ def _compute_region_phase_bounds(
     return min_cycles, min_recurrent_cycles, max_cycles, min_slots, max_slots
 
 
-def _compute_region_bounds_full(
+def _compute_region_bounds_detailed(
     sub_items: List[ScheduledItem],
     wheel_d: int,
     div: int,
     *,
     d_min: Optional[int] = None,
     gaps: Optional[Sequence[int]] = None,
-) -> Tuple[int, int, int, int]:
-    """Compute exact CFG `(min_cycles, max_cycles, min_slots, max_slots)` across all paths in an `at_rate` span (L2).
+    init_reg_env: Optional[_RegEnv] = None,
+) -> Tuple[int, int, int, int, int]:
+    """Compute exact CFG `(min_cycles, min_steady_cycles, max_cycles, min_slots, max_slots)` in an `at_rate` span.
 
     Handles:
       - Straight-line bundles (`d * (1 + div + dly)` + L6 fast-wheel flush)
       - Forward `if/else` diamonds (per-path min/max rather than summing both arms)
-      - Zero-overhead hardware `FLOW_RPT(body_len, count)` loops (including `ex_rpt_1inst_flush`)
+      - Zero-overhead hardware `FLOW_RPT(body_len, count)` loops (including `ex_rpt_1inst_flush` and dynamic `X`)
       - Counted internal `X`/`Y` delay or repeat loops (`FLOW_SET_X/Y N` + backward `FLOW_JNZ_X/Y L`)
+      - Pre-region CFG incoming register intervals & fail-closed rejection on unbounded loops/repeats
       - Exact circular wheel-phase propagation on non-uniform wheels (`min(gaps) < max(gaps)`)
     """
     n = len(sub_items)
     if n == 0:
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, 0
 
     if gaps and len(gaps) > 1 and min(gaps) < max(gaps):
-        min_c, _, max_c, min_s, max_s = _compute_region_phase_bounds(sub_items, gaps, div)
-        return min_c, max_c, min_s, max_s
+        return _compute_region_phase_bounds(sub_items, gaps, div, init_reg_env=init_reg_env)
 
     lbl_pos: Dict[str, int] = {}
     for idx, it in enumerate(sub_items):
         if it.kind == "label" and it.label is not None:
             lbl_pos[it.label] = idx
 
-    # Forward pass to track constant register loads for internal counted loops (e.g. delay loops)
-    const_reg_at: List[Dict[str, int]] = []
-    cur_reg: Dict[str, int] = {}
-    for idx, it in enumerate(sub_items):
-        const_reg_at.append(dict(cur_reg))
-        if it.kind == "bundle" and it.bundle is not None:
-            b = it.bundle
-            if b.flow == "FLOW_SET_X" and isinstance(b.imm, int):
-                cur_reg["X"] = b.imm
-            elif b.flow == "FLOW_SET_Y" and isinstance(b.imm, int):
-                cur_reg["Y"] = b.imm
-            elif b.flow == "FLOW_JNZ_X" and "X" in cur_reg:
-                del cur_reg["X"]
-            elif b.flow == "FLOW_JNZ_Y" and "Y" in cur_reg:
-                del cur_reg["Y"]
+    # Forward CFG interval propagation for X/Y registers (joins if/else arms; preserves pre-region intervals)
+    reg_at = _compute_region_reg_envs(sub_items, lbl_pos, init_reg_env)
 
-    # Build forward-DAG weighted edges: node i -> list of (next_idx, min_clks, max_clks, max_slots, is_cold_exit)
+    # Build forward-DAG weighted edges: node i -> list of (next_idx, min_clks, max_clks, max_slots, edge_kind)
     # Collapse internal counted backward loops (target_idx .. jnz_idx) into a single transition at target_idx.
-    loop_collapse: Dict[int, Tuple[int, int, int, int, int]] = {}
+    loop_collapse: Dict[int, Tuple[int, int, int, int, int, int, int]] = {}
     for idx, it in enumerate(sub_items):
         if it.kind != "bundle" or it.bundle is None:
             continue
@@ -683,8 +1004,18 @@ def _compute_region_bounds_full(
         if b.flow in ("FLOW_JNZ_X", "FLOW_JNZ_Y") and isinstance(b.imm, str) and b.imm in lbl_pos:
             reg = "X" if b.flow == "FLOW_JNZ_X" else "Y"
             t_idx = lbl_pos[b.imm]
-            if t_idx <= idx and reg in const_reg_at[idx]:
-                iters_taken = const_reg_at[idx][reg]
+            if t_idx <= idx:
+                entry_env = reg_at[t_idx]
+                if entry_env is None:
+                    continue
+                iv = entry_env.get(reg)
+                if iv is None or _loop_mutates_reg(sub_items, t_idx, idx, reg):
+                    raise TimingError(
+                        f"at_rate region contains backward {b.flow} loop with statically "
+                        f"unbounded counter {reg}; cannot certify upper cycle bound",
+                        b.loc,
+                    )
+                min_k, max_k = iv
                 c_taken = _bundle_cycles(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
                 s_taken = _bundle_slots(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
                 s_taken_min = _bundle_min_slots(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
@@ -695,57 +1026,84 @@ def _compute_region_bounds_full(
                 inner_bundles = [x for x in inner if x.kind == "bundle" and x.bundle is not None]
                 if not inner_bundles:
                     # 1-bundle self-loop (`L: jnz_x L`)
-                    min_s = iters_taken * s_taken_min + s_fall_min
+                    min_s = min_k * s_taken_min + s_fall_min
                     min_c = min_s * wheel_d
-                    max_c = iters_taken * c_taken + c_fall
-                    max_s = iters_taken * s_taken + s_fall
+                    smin_s = min_s
+                    smin_c = min_c
+                    max_c = max_k * c_taken + c_fall
+                    max_s = max_k * s_taken + s_fall
                 else:
-                    _, b_max, b_min_slots, b_slots = _compute_region_bounds_full(
-                        inner, wheel_d, div, d_min=d_min, gaps=gaps
+                    inner_init = dict(entry_env)
+                    other = "Y" if reg == "X" else "X"
+                    if reg_at[idx] is not None:
+                        inner_init[other] = _join_interval(inner_init[other], reg_at[idx].get(other))
+                    _, b_smin_c, b_max, b_min_slots, b_slots = _compute_region_bounds_detailed(
+                        inner, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=inner_init
                     )
-                    min_s = (iters_taken + 1) * b_min_slots + iters_taken * s_taken_min + s_fall_min
+                    b_smin_slots = (b_smin_c // wheel_d) if wheel_d > 0 else b_min_slots
+                    min_s = (min_k + 1) * b_min_slots + min_k * s_taken_min + s_fall_min
                     min_c = min_s * wheel_d
-                    max_c = (iters_taken + 1) * b_max + iters_taken * c_taken + c_fall
-                    max_s = (iters_taken + 1) * b_slots + iters_taken * s_taken + s_fall
-                loop_collapse[t_idx] = (idx + 1, min_c, max_c, min_s, max_s)
+                    smin_s = (min_k + 1) * b_smin_slots + min_k * s_taken_min + s_fall_min
+                    smin_c = smin_s * wheel_d
+                    max_c = (max_k + 1) * b_max + max_k * c_taken + c_fall
+                    max_s = (max_k + 1) * b_slots + max_k * s_taken + s_fall
+                loop_collapse[t_idx] = (idx + 1, min_c, smin_c, max_c, min_s, smin_s, max_s)
 
-    # Identify indices of trailing bundles so loop-back conditional jumps at end of region are treated as hot
+    # Identify indices of trailing bundles so loop-back conditional jumps at end of region are distinguished
     last_bundle_idx = -1
     for idx in range(n - 1, -1, -1):
         if sub_items[idx].kind == "bundle" and sub_items[idx].bundle is not None:
             last_bundle_idx = idx
             break
 
-    edges: List[List[Tuple[int, int, int, int, bool]]] = [[] for _ in range(n)]
-    min_slot_edges: List[List[Tuple[int, int, bool]]] = [[] for _ in range(n)]
+    edges: List[List[Tuple[int, int, int, int, int]]] = [[] for _ in range(n)]
+    min_slot_edges: List[List[Tuple[int, int, int]]] = [[] for _ in range(n)]
+    steady_edges: List[List[Tuple[int, int, int, int]]] = [[] for _ in range(n)]
     for i in range(n):
+        if reg_at[i] is None:
+            continue
         if i in loop_collapse:
-            nxt, min_c, max_c, min_s, max_s = loop_collapse[i]
-            edges[i].append((nxt, min_c, max_c, max_s, False))
-            min_slot_edges[i].append((nxt, min_s, False))
+            nxt, min_c, smin_c, max_c, min_s, smin_s, max_s = loop_collapse[i]
+            edges[i].append((nxt, min_c, max_c, max_s, _EDGE_NORMAL))
+            min_slot_edges[i].append((nxt, min_s, _EDGE_NORMAL))
+            steady_edges[i].append((nxt, smin_c, smin_s, _EDGE_NORMAL))
             continue
 
         it = sub_items[i]
         if it.kind != "bundle" or it.bundle is None:
-            edges[i].append((i + 1, 0, 0, 0, False))
-            min_slot_edges[i].append((i + 1, 0, False))
+            edges[i].append((i + 1, 0, 0, 0, _EDGE_NORMAL))
+            min_slot_edges[i].append((i + 1, 0, _EDGE_NORMAL))
+            steady_edges[i].append((i + 1, 0, 0, _EDGE_NORMAL))
             continue
 
         b = it.bundle
         if b.flow == "FLOW_RPT" and isinstance(b.imm, int):
-            rpt_x = const_reg_at[i].get("X")
-            c_hdr = _bundle_cycles(
-                b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps, rpt_x_val=rpt_x
-            )
-            s_hdr = _bundle_slots(
-                b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps, rpt_x_val=rpt_x
-            )
-            s_hdr_min = _bundle_min_slots(
-                b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps, rpt_x_val=rpt_x
-            )
             body_len = ((b.imm >> 7) & 0x7) + 1
             raw_count = b.imm & 0x7F
-            count = raw_count if raw_count != 0 else max(1, const_reg_at[i].get("X", 1))
+            if raw_count != 0:
+                count_min = raw_count
+                count_max = raw_count
+                rpt_x_min: Optional[int] = raw_count
+                rpt_x_max: Optional[int] = raw_count
+            else:
+                cnt_rng = _rpt_count_range(reg_at[i].get("X"))
+                if cnt_rng is None:
+                    raise TimingError(
+                        "at_rate region contains dynamic FLOW_RPT with statically "
+                        "unbounded counter X; cannot certify upper cycle bound",
+                        b.loc,
+                    )
+                count_min, count_max = cnt_rng
+                rpt_x_min, rpt_x_max = count_min, count_max
+            c_hdr = _bundle_cycles(
+                b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps, rpt_x_val=rpt_x_max
+            )
+            s_hdr = _bundle_slots(
+                b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps, rpt_x_val=rpt_x_max
+            )
+            s_hdr_min = _bundle_min_slots(
+                b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps, rpt_x_val=rpt_x_min
+            )
             body_clks = 0
             body_slots = 0
             body_min_slots = 0
@@ -761,30 +1119,34 @@ def _compute_region_bounds_full(
                     )
                     found += 1
                 j += 1
-            tot_c = c_hdr + count * body_clks
-            tot_s = s_hdr + count * body_slots
-            tot_min_s = s_hdr_min + count * body_min_slots
+            tot_c = c_hdr + count_max * body_clks
+            tot_s = s_hdr + count_max * body_slots
+            tot_min_s = s_hdr_min + count_min * body_min_slots
             tot_min_c = tot_min_s * wheel_d
-            edges[i].append((j, tot_min_c, tot_c, tot_s, False))
-            min_slot_edges[i].append((j, tot_min_s, False))
+            edges[i].append((j, tot_min_c, tot_c, tot_s, _EDGE_NORMAL))
+            min_slot_edges[i].append((j, tot_min_s, _EDGE_NORMAL))
+            steady_edges[i].append((j, tot_min_c, tot_min_s, _EDGE_NORMAL))
         elif b.flow == "FLOW_JMP":
             c_t = _bundle_cycles(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
             s_t = _bundle_slots(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
             s_t_min = _bundle_min_slots(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
             c_t_min = s_t_min * wheel_d
             if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
-                edges[i].append((lbl_pos[b.imm], c_t_min, c_t, s_t, False))
-                min_slot_edges[i].append((lbl_pos[b.imm], s_t_min, False))
+                edges[i].append((lbl_pos[b.imm], c_t_min, c_t, s_t, _EDGE_NORMAL))
+                min_slot_edges[i].append((lbl_pos[b.imm], s_t_min, _EDGE_NORMAL))
+                steady_edges[i].append((lbl_pos[b.imm], c_t_min, s_t_min, _EDGE_NORMAL))
             else:
-                edges[i].append((n, c_t_min, c_t, s_t, False))
-                min_slot_edges[i].append((n, s_t_min, False))
+                edges[i].append((n, c_t_min, c_t, s_t, _EDGE_NORMAL))
+                min_slot_edges[i].append((n, s_t_min, _EDGE_NORMAL))
+                steady_edges[i].append((n, c_t_min, s_t_min, _EDGE_NORMAL))
         elif b.flow == "FLOW_HALT":
             c_t = _bundle_cycles(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
             s_t = _bundle_slots(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
             s_t_min = _bundle_min_slots(b, wheel_d, div, branch_taken=True, d_min=d_min, gaps=gaps)
             c_t_min = s_t_min * wheel_d
-            edges[i].append((n, c_t_min, c_t, s_t, False))
-            min_slot_edges[i].append((n, s_t_min, False))
+            edges[i].append((n, c_t_min, c_t, s_t, _EDGE_NORMAL))
+            min_slot_edges[i].append((n, s_t_min, _EDGE_NORMAL))
+            steady_edges[i].append((n, c_t_min, s_t_min, _EDGE_NORMAL))
         elif b.flow in ("FLOW_JPIN", "FLOW_JFLAG", "FLOW_JNZ_X", "FLOW_JNZ_Y"):
             c_fall = _bundle_cycles(b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps)
             s_fall = _bundle_slots(b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps)
@@ -797,62 +1159,111 @@ def _compute_region_bounds_full(
 
             if isinstance(b.imm, str) and b.imm in lbl_pos and lbl_pos[b.imm] > i:
                 # Internal forward conditional branch (e.g. if/else diamond)
-                edges[i].append((i + 1, c_fall_min, c_fall, s_fall, False))
-                edges[i].append((lbl_pos[b.imm], c_taken_min, c_taken, s_taken, False))
-                min_slot_edges[i].append((i + 1, s_fall_min, False))
-                min_slot_edges[i].append((lbl_pos[b.imm], s_taken_min, False))
+                allow_fall = True
+                allow_taken = True
+                if b.flow in ("FLOW_JNZ_X", "FLOW_JNZ_Y"):
+                    reg = "X" if b.flow == "FLOW_JNZ_X" else "Y"
+                    iv = reg_at[i].get(reg)
+                    if iv is not None:
+                        allow_fall = iv[0] == 0
+                        allow_taken = iv[1] > 0
+                if allow_fall:
+                    edges[i].append((i + 1, c_fall_min, c_fall, s_fall, _EDGE_NORMAL))
+                    min_slot_edges[i].append((i + 1, s_fall_min, _EDGE_NORMAL))
+                    steady_edges[i].append((i + 1, c_fall_min, s_fall_min, _EDGE_NORMAL))
+                if allow_taken:
+                    edges[i].append((lbl_pos[b.imm], c_taken_min, c_taken, s_taken, _EDGE_NORMAL))
+                    min_slot_edges[i].append((lbl_pos[b.imm], s_taken_min, _EDGE_NORMAL))
+                    steady_edges[i].append((lbl_pos[b.imm], c_taken_min, s_taken_min, _EDGE_NORMAL))
             elif i == last_bundle_idx:
                 # Trailing loop-back conditional jump (e.g. `do { at_rate ... } while cond;` or `jnz_y`)
-                edges[i].append((n, c_taken_min, c_taken, s_taken, False))
-                edges[i].append((i + 1, c_fall_min, c_fall, s_fall, True))
-                min_slot_edges[i].append((n, s_taken_min, False))
-                min_slot_edges[i].append((i + 1, s_fall_min, True))
+                edges[i].append((n, c_taken_min, c_taken, s_taken, _EDGE_NORMAL))
+                edges[i].append((i + 1, c_fall_min, c_fall, s_fall, _EDGE_LOOP_EXIT))
+                min_slot_edges[i].append((n, s_taken_min, _EDGE_NORMAL))
+                min_slot_edges[i].append((i + 1, s_fall_min, _EDGE_LOOP_EXIT))
+                steady_edges[i].append((n, c_taken_min, s_taken_min, _EDGE_NORMAL))
+                steady_edges[i].append((i + 1, c_fall_min, s_fall_min, _EDGE_LOOP_EXIT))
             else:
                 # Mid-region cold exit (e.g. `if eof { halt; }` jumping to out-of-line cold block)
-                edges[i].append((i + 1, c_fall_min, c_fall, s_fall, False))
-                edges[i].append((n, c_taken_min, c_taken, s_taken, True))
-                min_slot_edges[i].append((i + 1, s_fall_min, False))
-                min_slot_edges[i].append((n, s_taken_min, True))
+                edges[i].append((i + 1, c_fall_min, c_fall, s_fall, _EDGE_NORMAL))
+                edges[i].append((n, c_taken_min, c_taken, s_taken, _EDGE_COLD_ABORT))
+                min_slot_edges[i].append((i + 1, s_fall_min, _EDGE_NORMAL))
+                min_slot_edges[i].append((n, s_taken_min, _EDGE_COLD_ABORT))
+                steady_edges[i].append((i + 1, c_fall_min, s_fall_min, _EDGE_NORMAL))
+                steady_edges[i].append((n, c_taken_min, s_taken_min, _EDGE_COLD_ABORT))
         else:
             c_n = _bundle_cycles(b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps)
             s_n = _bundle_slots(b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps)
             s_n_min = _bundle_min_slots(b, wheel_d, div, branch_taken=False, d_min=d_min, gaps=gaps)
             c_n_min = s_n_min * wheel_d
-            edges[i].append((i + 1, c_n_min, c_n, s_n, False))
-            min_slot_edges[i].append((i + 1, s_n_min, False))
+            edges[i].append((i + 1, c_n_min, c_n, s_n, _EDGE_NORMAL))
+            min_slot_edges[i].append((i + 1, s_n_min, _EDGE_NORMAL))
+            steady_edges[i].append((i + 1, c_n_min, s_n_min, _EDGE_NORMAL))
 
     # Backward DP over forward DAG (nodes 0..n)
     inf = 10**12
     dp_min = [inf] * (n + 1)
     dp_min_slots = [inf] * (n + 1)
+    dp_steady_min = [inf] * (n + 1)
+    dp_steady_min_slots = [inf] * (n + 1)
     dp_max = [0] * (n + 1)
     dp_max_slots = [0] * (n + 1)
     dp_min[n] = 0
     dp_min_slots[n] = 0
+    dp_steady_min[n] = 0
+    dp_steady_min_slots[n] = 0
 
     for u in range(n - 1, -1, -1):
         out_edges = edges[u]
         if not out_edges:
             dp_min[u] = 0
             dp_min_slots[u] = 0
+            dp_steady_min[u] = 0
+            dp_steady_min_slots[u] = 0
             continue
         dp_max[u] = max(max_c + dp_max[v] for v, _, max_c, _, _ in out_edges)
         dp_max_slots[u] = max(max_s + dp_max_slots[v] for v, _, _, max_s, _ in out_edges)
-        normal_edges = [e for e in out_edges if not e[4]]
-        use_for_min = normal_edges if normal_edges else out_edges
+
+        non_cold_edges = [e for e in out_edges if e[4] != _EDGE_COLD_ABORT]
+        use_for_min = non_cold_edges if non_cold_edges else out_edges
         dp_min[u] = min(min_c + dp_min[v] for v, min_c, _, _, _ in use_for_min)
 
         ms_edges = min_slot_edges[u]
-        ms_normal = [e for e in ms_edges if not e[2]]
-        use_ms = ms_normal if ms_normal else ms_edges
+        ms_non_cold = [e for e in ms_edges if e[2] != _EDGE_COLD_ABORT]
+        use_ms = ms_non_cold if ms_non_cold else ms_edges
         dp_min_slots[u] = min(ms + dp_min_slots[v] for v, ms, _ in use_ms)
 
+        st_edges = steady_edges[u]
+        st_normal = [e for e in st_edges if e[3] == _EDGE_NORMAL]
+        use_st = st_normal if st_normal else st_edges
+        dp_steady_min[u] = min(sc + dp_steady_min[v] for v, sc, _, _ in use_st)
+        dp_steady_min_slots[u] = min(ss + dp_steady_min_slots[v] for v, _, ss, _ in use_st)
+
     min_slots = dp_min_slots[0] if dp_min_slots[0] < inf else dp_max_slots[0]
+    min_steady_slots = dp_steady_min_slots[0] if dp_steady_min_slots[0] < inf else dp_max_slots[0]
     if gaps:
         min_cycles = best_slots_cycles(gaps, min_slots)
+        min_steady_cycles = best_slots_cycles(gaps, min_steady_slots)
     else:
         min_cycles = dp_min[0] if dp_min[0] < inf else dp_max[0]
-    return min_cycles, dp_max[0], min_slots, dp_max_slots[0]
+        min_steady_cycles = dp_steady_min[0] if dp_steady_min[0] < inf else dp_max[0]
+    return min_cycles, min_steady_cycles, dp_max[0], min_slots, dp_max_slots[0]
+
+
+def _compute_region_bounds_full(
+    sub_items: List[ScheduledItem],
+    wheel_d: int,
+    div: int,
+    *,
+    d_min: Optional[int] = None,
+    gaps: Optional[Sequence[int]] = None,
+    init_reg_env: Optional[_RegEnv] = None,
+) -> Tuple[int, int, int, int]:
+    """Compute exact CFG `(min_cycles, max_cycles, min_slots, max_slots)` across all paths in an `at_rate` span (L2)."""
+    min_c, _, max_c, min_s, max_s = _compute_region_bounds_detailed(
+        sub_items, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=init_reg_env
+    )
+    return min_c, max_c, min_s, max_s
 
 
 def _compute_region_cycle_bounds(
@@ -862,10 +1273,11 @@ def _compute_region_cycle_bounds(
     *,
     d_min: Optional[int] = None,
     gaps: Optional[Sequence[int]] = None,
+    init_reg_env: Optional[_RegEnv] = None,
 ) -> Tuple[int, int, int]:
     """Compute exact CFG `(min_cycles, max_cycles, max_slots)` across all paths in an `at_rate` span (L2)."""
     min_c, max_c, _, max_s = _compute_region_bounds_full(
-        sub_items, wheel_d, div, d_min=d_min, gaps=gaps
+        sub_items, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=init_reg_env
     )
     return min_c, max_c, max_s
 
@@ -877,10 +1289,11 @@ def _compute_region_cycles(
     *,
     d_min: Optional[int] = None,
     gaps: Optional[Sequence[int]] = None,
+    init_reg_env: Optional[_RegEnv] = None,
 ) -> int:
     """Compute exact worst-case per-path cycle count of a scheduled `at_rate` span."""
     _, max_cycles, _ = _compute_region_cycle_bounds(
-        sub_items, wheel_d, div, d_min=d_min, gaps=gaps
+        sub_items, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=init_reg_env
     )
     return max_cycles
 
@@ -935,6 +1348,9 @@ def verify_and_finalize_thread(
     reports: List[TimingReportEntry] = []
 
     # 1. Verify and optionally pad each `at_rate` region
+    # Compute sound incoming (X, Y) register intervals across the full thread CFG
+    thread_reg_envs = _compute_thread_reg_envs(st.items)
+
     # Scan for matching (rate_start, rate_end) pairs
     idx = 0
     while idx < len(st.items):
@@ -956,16 +1372,16 @@ def verify_and_finalize_thread(
                 rinfo, clock_hz, pir.ast.bitrate_hz
             )
             sub = st.items[idx + 1 : end_idx]
+            region_init_env = thread_reg_envs[idx] if idx < len(thread_reg_envs) else _unknown_reg_env()
             non_uniform_wheel = bool(gaps and len(gaps) > 1 and d_max > d_min)
             if non_uniform_wheel:
                 min_cycles, min_main_cycles, actual_cycles, _, max_slots = _compute_region_phase_bounds(
-                    sub, gaps, div
+                    sub, gaps, div, init_reg_env=region_init_env
                 )
             else:
-                min_cycles, actual_cycles, max_slots = _compute_region_cycle_bounds(
-                    sub, wheel_d, div, d_min=d_min, gaps=gaps
+                min_cycles, min_main_cycles, actual_cycles, _, max_slots = _compute_region_bounds_detailed(
+                    sub, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=region_init_env
                 )
-                min_main_cycles = actual_cycles
 
             eff_two_sided_tol: Optional[float] = strict_rate_tol_pct
             if tir.decl.oversample is not None:
@@ -1022,7 +1438,7 @@ def verify_and_finalize_thread(
                             if lb.dly < 7:
                                 rem_slots = _absorb_dly(lb, rem_slots)
                             insert_at = last_bundle_k
-                        elif not lb.is_branch() and not lb.is_wait() and lb.dly < 7:
+                        elif not lb.is_branch() and not lb.is_wait() and not lb.in_rpt_body and lb.dly < 7:
                             rem_slots = _absorb_dly(lb, rem_slots)
                         elif lb.is_branch():
                             has_side_effect = (
@@ -1070,10 +1486,10 @@ def verify_and_finalize_thread(
                         insert_at += 1
                         end_idx += 1
                     sub = st.items[idx + 1 : end_idx]
-                    min_cycles, actual_cycles, max_slots = _compute_region_cycle_bounds(
-                        sub, wheel_d, div, d_min=d_min, gaps=gaps
+                    min_cycles, min_main_cycles, actual_cycles, _, max_slots = _compute_region_bounds_detailed(
+                        sub, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=region_init_env
                     )
-                    min_main_cycles = actual_cycles
+                    thread_reg_envs = _compute_thread_reg_envs(st.items)
 
             # Dual-Bound Check 1 & 2: Hard Edge-Deadline (`d_max`) & Worst-Case CFG Path Budget
             max_over_pct = eff_two_sided_tol if eff_two_sided_tol is not None else 2.0
@@ -1160,25 +1576,36 @@ def verify_and_finalize_thread(
 
             # Dual-Bound Check 3: Two-sided exact-rate verification for async/oversampled
             # threads (always +/-2% on oversample) or explicit strict_rate_tol_pct callers.
-            # On non-uniform wheels, enforce +/-tol across the full reachable phase span
-            # `[min_main_cycles, actual_cycles]` so fast-phase under-runs are never masked.
+            # Enforce +/-tol across the full reachable steady-state path/phase span
+            # `[min_main_cycles, actual_cycles]` on BOTH uniform and non-uniform wheels so
+            # asymmetric CFG arms and fast-phase under-runs are never masked.
             min_main_err_pct = (
                 ((min_main_cycles - target_cycles) / target_cycles) * 100.0
                 if target_cycles > 0
                 else 0.0
             )
-            worst_abs_err_pct = max(abs(err_pct), abs(min_main_err_pct)) if non_uniform_wheel else abs(err_pct)
+            worst_abs_err_pct = max(abs(err_pct), abs(min_main_err_pct))
             two_sided_ok = worst_abs_err_pct <= (eff_two_sided_tol if eff_two_sided_tol is not None else 2.0) + 1e-6
             if eff_two_sided_tol is not None and worst_abs_err_pct > eff_two_sided_tol + 1e-6:
-                if non_uniform_wheel and abs(min_main_err_pct) > abs(err_pct):
+                if abs(min_main_err_pct) > abs(err_pct):
                     min_hz = clock_hz / min_main_cycles if min_main_cycles > 0 else 0.0
+                    if non_uniform_wheel:
+                        raise TimingError(
+                            f"thread '{tir.decl.name}': at_rate {rinfo.rate_qty} two-sided exact-rate "
+                            f"tolerance (+/-{eff_two_sided_tol:.2f}%) violated on non-uniform wheel: target is "
+                            f"{target_cycles:.2f} cycles ({target_hz:.1f} Hz), but fastest reachable wheel "
+                            f"phase/path runs at {min_main_cycles} cycles ({min_hz:.1f} Hz, error "
+                            f"{min_main_err_pct:+.2f}%; phase range [{min_main_cycles}, {actual_cycles}] "
+                            f"cycles on gaps={gaps})",
+                            rinfo.loc,
+                            pir.source,
+                        )
                     raise TimingError(
                         f"thread '{tir.decl.name}': at_rate {rinfo.rate_qty} two-sided exact-rate "
-                        f"tolerance (+/-{eff_two_sided_tol:.2f}%) violated on non-uniform wheel: target is "
-                        f"{target_cycles:.2f} cycles ({target_hz:.1f} Hz), but fastest reachable wheel "
-                        f"phase runs at {min_main_cycles} cycles ({min_hz:.1f} Hz, error "
-                        f"{min_main_err_pct:+.2f}%; phase range [{min_main_cycles}, {actual_cycles}] "
-                        f"cycles on gaps={gaps})",
+                        f"tolerance (+/-{eff_two_sided_tol:.2f}%) violated: target is "
+                        f"{target_cycles:.2f} cycles ({target_hz:.1f} Hz), but fastest CFG path runs "
+                        f"at {min_main_cycles} cycles ({min_hz:.1f} Hz, error {min_main_err_pct:+.2f}%; "
+                        f"path range [{min_main_cycles}, {actual_cycles}] cycles)",
                         rinfo.loc,
                         pir.source,
                     )

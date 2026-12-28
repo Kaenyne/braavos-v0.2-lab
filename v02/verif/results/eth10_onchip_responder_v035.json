@@ -6,13 +6,13 @@
     "iverilog": "Icarus Verilog version 12.0 (stable) ()"
   },
   "summary": {
-    "tests_passed": 4,
-    "tests_total": 4,
+    "tests_passed": 5,
+    "tests_total": 5,
     "all_pass": true,
-    "elapsed_s": 8.17
+    "elapsed_s": 64.19
   },
   "zero_host_touch": {
-    "session_cycles": 36613,
+    "session_cycles": 46587,
     "host_spi_transactions_during_session": 0,
     "csn_low_cycles_during_session": 0,
     "sck_high_cycles_during_session": 0
@@ -32,10 +32,10 @@
     "icmp_turnaround_ns": 89250.0
   },
   "wire_integrity": {
-    "vcd_cycles": 69943,
+    "vcd_cycles": 79917,
     "contention_cycles": 0,
     "nlps_sent_and_ignored": 5,
-    "rx_ethernet_frames_sent": 3,
+    "rx_ethernet_frames_sent": 4,
     "tx_ethernet_frames_captured": 2,
     "diff_violations": 0
   },
@@ -47,7 +47,7 @@
     "zero_host_spi_and_nlp_rejection": {
       "pass": true,
       "host_spi_transactions_during_session": 0,
-      "session_cycles": 36613,
+      "session_cycles": 46587,
       "nlps_ignored": 5,
       "contention_cycles": 0
     },
@@ -91,6 +91,18 @@
     "onchip_wrong_ip_arp_dropped": {
       "pass": true,
       "wrong_target_ip": "192.168.10.99",
+      "spurious_tx_packets": 0,
+      "total_tx_packets": 2
+    },
+    "onchip_bad_fcs_dropped": {
+      "pass": true,
+      "target_ip": "192.168.10.1",
+      "corrupted_frame_byte_index": 63,
+      "flipped_bit_mask": "0x01",
+      "expected_good_crc32_residue": "0xDEBB20E3",
+      "corrupted_crc32_residue": "0xA9BC1075",
+      "post_frame_watch_cycles": 6501,
+      "host_spi_transactions_during_session": 0,
       "spurious_tx_packets": 0,
       "total_tx_packets": 2
     }

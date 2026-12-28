@@ -8,6 +8,7 @@ Zero external dependencies (Python stdlib only). Produces a typed AST with
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from typing import Dict, List, Optional, Tuple, Union
 
 from .errors import ParseError, SourceLoc
@@ -70,23 +71,35 @@ class Quantity:
     def to_hz(self) -> float:
         u = self.unit.lower()
         if u in RATE_UNITS:
-            return self.value * RATE_UNITS[u]
+            hz = self.value * RATE_UNITS[u]
+            if not math.isfinite(hz) or hz <= 0.0:
+                raise ParseError(f"rate must be finite and > 0 (got {self})", self.loc)
+            return hz
         if u in TIME_UNITS_NS:
             ns = self.value * TIME_UNITS_NS[u]
-            if ns <= 0:
-                raise ParseError("period must be > 0", self.loc)
-            return 1e9 / ns
+            if not math.isfinite(ns) or ns <= 0.0:
+                raise ParseError(f"period must be finite and > 0 (got {self})", self.loc)
+            hz = 1e9 / ns
+            if not math.isfinite(hz) or hz <= 0.0:
+                raise ParseError(f"rate out of finite positive range (got {self})", self.loc)
+            return hz
         raise ParseError(f"cannot convert unit {self.unit!r} to frequency", self.loc)
 
     def to_ns(self) -> float:
         u = self.unit.lower()
         if u in TIME_UNITS_NS:
-            return self.value * TIME_UNITS_NS[u]
+            ns = self.value * TIME_UNITS_NS[u]
+            if not math.isfinite(ns) or ns <= 0.0:
+                raise ParseError(f"period must be finite and > 0 (got {self})", self.loc)
+            return ns
         if u in RATE_UNITS:
             hz = self.value * RATE_UNITS[u]
-            if hz <= 0:
-                raise ParseError("rate must be > 0", self.loc)
-            return 1e9 / hz
+            if not math.isfinite(hz) or hz <= 0.0:
+                raise ParseError(f"rate must be finite and > 0 (got {self})", self.loc)
+            ns = 1e9 / hz
+            if not math.isfinite(ns) or ns <= 0.0:
+                raise ParseError(f"period out of finite positive range (got {self})", self.loc)
+            return ns
         raise ParseError(f"cannot convert unit {self.unit!r} to time", self.loc)
 
     def __str__(self) -> str:
@@ -1623,10 +1636,15 @@ class Parser:
                         td.autopush = True
                 elif k == "oversample":
                     self._expect("EQ")
-                    td.oversample = self._parse_int()
+                    os_val = self._parse_int()
+                    if os_val < 1:
+                        raise self._error(f"oversample must be >= 1, got {os_val}", attr.loc)
+                    td.oversample = os_val
                 elif k == "step_rate":
                     self._expect("EQ")
-                    td.step_rate = self._parse_quantity(allow_symbolic=False)
+                    sr_qty = self._parse_quantity(allow_symbolic=False)
+                    sr_qty.to_hz()  # Validate finite and > 0
+                    td.step_rate = sr_qty
                 elif k == "div":
                     self._expect("EQ")
                     td.div = self._parse_int()
@@ -1997,12 +2015,18 @@ class Parser:
                 raise self._error(f"pulse value must be 0 or 1, got {val}", tok.loc)
             self._expect("IDENT", "for")
             dur = self._parse_quantity(allow_symbolic=False)
+            if not math.isfinite(dur.value) or dur.value <= 0.0:
+                raise self._error(f"pulse duration must be finite and > 0 (got {dur})", dur.loc or tok.loc)
             self._expect("SEMI")
             return PulseStmt(pin, val, dur, tok.loc)
 
         if kw == "delay":
             self._advance()
             dur = self._parse_quantity(allow_symbolic=False)
+            if not math.isfinite(dur.value) or dur.value < 0.0:
+                raise self._error(f"delay duration must be finite and >= 0 (got {dur})", dur.loc or tok.loc)
+            if dur.value == 0.0 and dur.kind != "slots":
+                raise self._error(f"delay duration must be > 0 for unit {dur.unit!r} (got {dur})", dur.loc or tok.loc)
             self._expect("SEMI")
             return DelayStmt(dur, tok.loc)
 
@@ -2052,6 +2076,8 @@ class Parser:
         if kw == "at_rate":
             self._advance()
             rate = self._parse_quantity(allow_symbolic=True)
+            if rate.kind not in ("protocol_bitrate", "protocol_bit_time"):
+                rate.to_hz()  # Validate finite and > 0
             body = self._parse_block()
             return AtRateStmt(rate, body, tok.loc)
 

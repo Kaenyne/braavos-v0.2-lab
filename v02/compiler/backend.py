@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+import math
 import os
 import sys
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,7 +28,7 @@ for _p in (_SPEC_DIR, _SW_DIR):
 import isa_spec as S  # noqa: E402
 import v02_defs as D  # noqa: E402
 
-from .errors import ResourceError, SemanticError
+from .errors import ResourceError, SemanticError, TimingError
 from .frontend import parse_bproto
 from .ir import ProtocolIR, ThreadIR, lower_protocol, validate_pins
 from .lut_synth import FrontEndSynthesis, synthesize_frontend
@@ -163,18 +164,31 @@ class CompiledThread:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "CompiledThread":
-        words32 = [int(w, 0) if isinstance(w, str) else int(w) for w in data["words32"]]
+        if not isinstance(data, dict):
+            raise ValueError(f"CompiledThread JSON must be an object, got {type(data).__name__}")
+        raw_words = data.get("words32")
+        if not isinstance(raw_words, list):
+            raise ValueError(f"CompiledThread 'words32' must be a list, got {type(raw_words).__name__}")
+        words32 = [int(w, 0) if isinstance(w, str) else int(w) for w in raw_words]
         words_u16: List[int] = []
         for w in words32:
             words_u16.append(w & 0xFFFF)
             words_u16.append((w >> 16) & 0xFFFF)
         stats = data.get("stats", {})
+        if not isinstance(stats, dict):
+            raise ValueError(f"CompiledThread 'stats' must be an object, got {type(stats).__name__}")
+        labels_raw = data.get("labels", {})
+        if not isinstance(labels_raw, dict):
+            raise ValueError(f"CompiledThread 'labels' must be an object, got {type(labels_raw).__name__}")
+        lane_map_raw = data.get("lane_map", {})
+        if not isinstance(lane_map_raw, dict):
+            raise ValueError(f"CompiledThread 'lane_map' must be an object, got {type(lane_map_raw).__name__}")
         return cls(
             tid=int(data["tid"]),
             role=str(data["role"]),
             words32=words32,
             words_u16=words_u16,
-            labels={str(k): int(v) for k, v in data.get("labels", {}).items()},
+            labels={str(k): int(v) for k, v in labels_raw.items()},
             div=int(data["div"]),
             shift=int(data["shift"]),
             lanecfg=int(data["lanecfg"]),
@@ -185,7 +199,7 @@ class CompiledThread:
             micro_ops_in=int(stats.get("micro_ops_in", len(words32))),
             rpt_loops_used=int(stats.get("rpt_loops", 0)),
             reg_loops_used=int(stats.get("reg_loops", 0)),
-            lane_map={int(k): str(v) for k, v in data.get("lane_map", {}).items()},
+            lane_map={int(k): str(v) for k, v in lane_map_raw.items()},
         )
 
 
@@ -299,10 +313,21 @@ class CompiledProtocol:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "CompiledProtocol":
+        if not isinstance(data, dict):
+            raise ValueError(f"CompiledProtocol JSON must be an object, got {type(data).__name__}")
+        raw_threads = data.get("threads")
+        if not isinstance(raw_threads, dict):
+            raise ValueError(f"CompiledProtocol 'threads' must be a JSON object, got {type(raw_threads).__name__}")
+        raw_wheel = data.get("wheel")
+        if not isinstance(raw_wheel, list):
+            raise ValueError(f"CompiledProtocol 'wheel' must be a JSON list, got {type(raw_wheel).__name__}")
+        if "name" not in data:
+            raise ValueError("CompiledProtocol JSON missing required field 'name'")
+
         def _p(v: Any) -> int:
             return int(v, 0) if isinstance(v, str) else int(v)
 
-        threads = {int(k): CompiledThread.from_dict(v) for k, v in data["threads"].items()}
+        threads = {int(k): CompiledThread.from_dict(v) for k, v in raw_threads.items()}
         pinsel = [tuple(int(x) for x in row) for row in data.get("pinsel", [])]
         clcs = [tuple(_p(x) for x in row) for row in data.get("clcs", [])]
         tcam_rules = [tuple(_p(x) for x in row) for row in data.get("tcam_rules", [])]
@@ -519,10 +544,55 @@ def compile_protocol(
     # Frontend: Lex & Parse -> AST
     ast = parse_bproto(source, filename=filename)
     if clock_override is not None:
-        ast.clock_hz = float(clock_override)
+        if isinstance(clock_override, bool) or not isinstance(clock_override, (int, float)):
+            raise SemanticError(
+                f"invalid clock_override {clock_override!r}: expected positive finite number",
+                ast.loc,
+                source,
+            )
+        clk = float(clock_override)
+        if not math.isfinite(clk) or clk <= 0.0:
+            raise SemanticError(
+                f"invalid clock_override {clock_override!r}: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        ast.clock_hz = clk
+    if not math.isfinite(ast.clock_hz) or ast.clock_hz <= 0.0:
+        raise SemanticError(
+            f"invalid system clock {ast.clock_hz!r} Hz: must be finite and > 0",
+            ast.loc,
+            source,
+        )
     if bitrate_override is not None:
-        ast.bitrate_hz = float(bitrate_override)
+        if isinstance(bitrate_override, bool) or not isinstance(bitrate_override, (int, float)):
+            raise SemanticError(
+                f"invalid bitrate_override {bitrate_override!r}: expected positive finite number",
+                ast.loc,
+                source,
+            )
+        br = float(bitrate_override)
+        if not math.isfinite(br) or br <= 0.0:
+            raise SemanticError(
+                f"invalid bitrate_override {bitrate_override!r}: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        ast.bitrate_hz = br
         ast.bit_time_ns = 1e9 / ast.bitrate_hz
+    if ast.bitrate_hz is not None:
+        if not math.isfinite(ast.bitrate_hz) or ast.bitrate_hz <= 0.0:
+            raise SemanticError(
+                f"invalid bitrate {ast.bitrate_hz!r} Hz: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        if ast.bitrate_hz > ast.clock_hz + 1e-6:
+            raise TimingError(
+                f"protocol bitrate {ast.bitrate_hz:g} Hz exceeds system clock {ast.clock_hz:g} Hz",
+                ast.loc,
+                source,
+            )
 
     # Validate pins & assign deterministic thread IDs 0..3
     pins = validate_pins(ast, source)

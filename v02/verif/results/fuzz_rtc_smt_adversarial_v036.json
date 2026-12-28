@@ -1,0 +1,1482 @@
+{
+  "campaign": "v036_rtc_smt_hostile_adversarial_postfix_verification",
+  "total_elapsed_s": 187.37,
+  "summary": {
+    "axis3_workloads": 640,
+    "axis3_live_rtl_cliffs": 36,
+    "axis3_sim_false_admits_post_reset": 0,
+    "axis3_sim_false_admits_rr1": 0,
+    "axis3_live_rtl_false_admits": 0,
+    "axis3_live_rtl_sim_agreement": "36/36",
+    "axis4_programs": 480,
+    "axis4_threads_smt_checked": 469,
+    "axis4_peephole_unsat": 469,
+    "axis4_peephole_sat": 0,
+    "axis4_peephole_unknown": 0,
+    "axis4_dag_pack_unsat": 406,
+    "axis4_dag_pack_sat": 63,
+    "axis4_dag_pack_expected_vliw_coalesce": 63,
+    "axis4_dag_pack_semantic_bugs": 0,
+    "axis4_dag_pack_unknown": 0,
+    "axis5_hostile_inputs": 455,
+    "axis5_clean_reject": 452,
+    "axis5_intentional_valid_hw_feature": 3,
+    "axis5_crash_bugs": 0,
+    "axis5_silent_accept_bugs": 0
+  },
+  "axis3_rtc_dma_fifo4": {
+    "total_workloads": 640,
+    "admitted_count": 330,
+    "rejected_count": 310,
+    "sim_failed_count": 139,
+    "sim_false_admits_post_reset": 0,
+    "sim_false_admits_steady_state_rr1": 0,
+    "sim_false_admits_total": 0,
+    "live_rtl_cliffs_run": 36,
+    "live_rtl_false_admits": 0,
+    "live_rtl_sim_agreement_count": 36,
+    "live_rtl_sim_mismatches": [],
+    "by_family": {
+      "F1_hard_deadline_tx_skid": {
+        "total": 120,
+        "admitted": 63,
+        "rejected": 57,
+        "sim_failed": 19,
+        "false_admits": 0
+      },
+      "F2_same_bank_4master": {
+        "total": 100,
+        "admitted": 41,
+        "rejected": 59,
+        "sim_failed": 31,
+        "false_admits": 0
+      },
+      "F3_split_bank_ext2_port": {
+        "total": 100,
+        "admitted": 37,
+        "rejected": 63,
+        "sim_failed": 30,
+        "false_admits": 0
+      },
+      "F4_bursty_rx_fifo4": {
+        "total": 80,
+        "admitted": 56,
+        "rejected": 24,
+        "sim_failed": 10,
+        "false_admits": 0
+      },
+      "F5_hd_vs_elastic_pairs": {
+        "total": 80,
+        "admitted": 73,
+        "rejected": 7,
+        "sim_failed": 1,
+        "false_admits": 0
+      },
+      "F6_dma_len_wrap_edges": {
+        "total": 80,
+        "admitted": 41,
+        "rejected": 39,
+        "sim_failed": 8,
+        "false_admits": 0
+      },
+      "F7_steady_state_rr_prio1": {
+        "total": 40,
+        "admitted": 7,
+        "rejected": 33,
+        "sim_failed": 24,
+        "false_admits": 0
+      },
+      "F8_razor_cliffs_refill_burst": {
+        "total": 40,
+        "admitted": 12,
+        "rejected": 28,
+        "sim_failed": 16,
+        "false_admits": 0
+      }
+    },
+    "elapsed_s": 6.62,
+    "false_admit_reproducers_post_reset": [],
+    "false_admit_reproducers_rr1": [],
+    "live_rtl_cliff_results": [
+      {
+        "id": "A3_F1_000",
+        "family": "F1_hard_deadline_tx_skid",
+        "name": "F1_surg_00_delayed_demand_fifo4_cap_host2",
+        "note": "delayed_demand_fifo4_cap_host2",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 1,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": 15,
+          "ch0_done": 0,
+          "ch0_words": 5,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 1,
+          "elastic_starved": 0,
+          "ch0_words_done": 5,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T0 (tx0_hd): REJECT: hard-deadline non-blocking TX pre-edge supply deficit (prefill=4 insufficient; first miss idx=5 @ t=15 clks: demanded=6 > visible_supply=5; requires prefill >= 5 or waiting pull)"
+        ]
+      },
+      {
+        "id": "A3_F1_001",
+        "family": "F1_hard_deadline_tx_skid",
+        "name": "F1_surg_01_delayed_demand_prefill0_host2",
+        "note": "delayed_demand_prefill0_host2",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 1,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": 15,
+          "ch0_done": 0,
+          "ch0_words": 9,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 1,
+          "elastic_starved": 0,
+          "ch0_words_done": 9,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T0 (tx0_hd): REJECT: hard-deadline non-blocking TX requires prefill >= 1 or waiting pull (first miss idx=5 @ t=15 clks: demanded=6 > visible_supply=5, deficit=1 word(s))"
+        ]
+      },
+      {
+        "id": "A3_F1_002",
+        "family": "F1_hard_deadline_tx_skid",
+        "name": "F1_surg_02_delayed_demand_prefill0_host3",
+        "note": "delayed_demand_prefill0_host3",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 1,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": 17,
+          "ch0_done": 0,
+          "ch0_words": 10,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 1,
+          "elastic_starved": 0,
+          "ch0_words_done": 10,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T0 (tx0_hd): REJECT: hard-deadline non-blocking TX requires prefill >= 1 or waiting pull (first miss idx=5 @ t=17 clks: demanded=6 > visible_supply=5, deficit=1 word(s))"
+        ]
+      },
+      {
+        "id": "A3_F1_007",
+        "family": "F1_hard_deadline_tx_skid",
+        "name": "F1_surg_07_single_tx_prefill3_burst2_t1",
+        "note": "single_tx_prefill3_burst2_t1",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 6,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 6,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F1_008",
+        "family": "F1_hard_deadline_tx_skid",
+        "name": "F1_surg_08_single_tx_prefill0_t2_clean",
+        "note": "single_tx_prefill0_t2_clean",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 1,
+          "ch0_words": 16,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 16,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F1_010",
+        "family": "F1_hard_deadline_tx_skid",
+        "name": "F1_surg_10_dual_tx_ch0_prefill0_ch1_rx_fast",
+        "note": "dual_tx_ch0_prefill0_ch1_rx_fast",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 7,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 7,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F2_000",
+        "family": "F2_same_bank_4master",
+        "name": "F2_samebank_000",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 16,
+          "ch1_done": 0,
+          "ch1_words": 96
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 16,
+          "ch1_words_done": 96
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F2_001",
+        "family": "F2_same_bank_4master",
+        "name": "F2_samebank_001",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 5,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": 17,
+          "ch0_done": 0,
+          "ch0_words": 16,
+          "ch1_done": 0,
+          "ch1_words": 13
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 5,
+          "elastic_starved": 0,
+          "ch0_words_done": 16,
+          "ch1_words_done": 13
+        },
+        "rtc_violations": [
+          "T1 (s3_dma1): REJECT: hard-deadline non-blocking TX pre-edge supply deficit (prefill=2 insufficient; first miss idx=5 @ t=17 clks: demanded=6 > visible_supply=5; requires prefill >= 3 or waiting pull)"
+        ]
+      },
+      {
+        "id": "A3_F2_002",
+        "family": "F2_same_bank_4master",
+        "name": "F2_samebank_002",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 64,
+          "ch1_done": 0,
+          "ch1_words": 18
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 64,
+          "ch1_words_done": 18
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F2_003",
+        "family": "F2_same_bank_4master",
+        "name": "F2_samebank_003",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 33,
+          "ch1_done": 0,
+          "ch1_words": 50
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 33,
+          "ch1_words_done": 66
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F2_005",
+        "family": "F2_same_bank_4master",
+        "name": "F2_samebank_005",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 17,
+          "ch1_done": 0,
+          "ch1_words": 19
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 17,
+          "ch1_words_done": 19
+        },
+        "rtc_violations": [
+          "T1 (s3_dma1): REJECT: B_max=4 > safe limit 3 @ t=13"
+        ]
+      },
+      {
+        "id": "A3_F2_007",
+        "family": "F2_same_bank_4master",
+        "name": "F2_samebank_007",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 7,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": 5,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 9,
+          "ch1_done": 0,
+          "ch1_words": 64
+        },
+        "sim_metrics": {
+          "rx_drops": 7,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 9,
+          "ch1_words_done": 64
+        },
+        "rtc_violations": [
+          "T0 (s3_dma0): REJECT: B_max=12 > safe limit 3 @ t=16",
+          "T1 (s3_dma1): REJECT: B_max=6 > safe limit 3 @ t=58"
+        ]
+      },
+      {
+        "id": "A3_F3_000",
+        "family": "F3_split_bank_ext2_port",
+        "name": "F3_splitbank_000",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 67,
+          "ch1_done": 0,
+          "ch1_words": 16
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 67,
+          "ch1_words_done": 16
+        },
+        "rtc_violations": [
+          "T0 (sb_dma0): REJECT: hard-deadline non-blocking TX pre-edge supply deficit (prefill=1 insufficient; first miss idx=4 @ t=15 clks: demanded=5 > visible_supply=4; requires prefill >= 2 or waiting pull)",
+          "T1 (sb_dma1): REJECT: hard-deadline non-blocking TX pre-edge supply deficit (prefill=4 insufficient; first miss idx=4 @ t=9 clks: demanded=5 > visible_supply=4; requires prefill >= 5 or waiting pull)"
+        ]
+      },
+      {
+        "id": "A3_F3_001",
+        "family": "F3_split_bank_ext2_port",
+        "name": "F3_splitbank_001",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 32,
+          "ch1_done": 0,
+          "ch1_words": 32
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 32,
+          "ch1_words_done": 32
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F3_002",
+        "family": "F3_split_bank_ext2_port",
+        "name": "F3_splitbank_002",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 14,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": 8,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 64,
+          "ch1_done": 0,
+          "ch1_words": 50
+        },
+        "sim_metrics": {
+          "rx_drops": 14,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 64,
+          "ch1_words_done": 50
+        },
+        "rtc_violations": [
+          "T1 (sb_dma1): REJECT: B_max=18 > safe limit 3 @ t=63"
+        ]
+      },
+      {
+        "id": "A3_F3_003",
+        "family": "F3_split_bank_ext2_port",
+        "name": "F3_splitbank_003",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 20,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": 8,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 44,
+          "ch1_done": 0,
+          "ch1_words": 64
+        },
+        "sim_metrics": {
+          "rx_drops": 20,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 44,
+          "ch1_words_done": 64
+        },
+        "rtc_violations": [
+          "T0 (sb_dma0): REJECT: B_max=24 > safe limit 3 @ t=64"
+        ]
+      },
+      {
+        "id": "A3_F3_005",
+        "family": "F3_split_bank_ext2_port",
+        "name": "F3_splitbank_005",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 24,
+          "ch1_done": 0,
+          "ch1_words": 16
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 32,
+          "ch1_words_done": 16
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F3_006",
+        "family": "F3_split_bank_ext2_port",
+        "name": "F3_splitbank_006",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 25,
+          "ch1_done": 0,
+          "ch1_words": 19
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 32,
+          "ch1_words_done": 19
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F4_000",
+        "family": "F4_bursty_rx_fifo4",
+        "name": "F4_burst_rx_000",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 32,
+          "ch1_done": 0,
+          "ch1_words": 32
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 32,
+          "ch1_words_done": 32
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F4_001",
+        "family": "F4_bursty_rx_fifo4",
+        "name": "F4_burst_rx_001",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 32,
+          "ch1_done": 0,
+          "ch1_words": 36
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 32,
+          "ch1_words_done": 36
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F4_002",
+        "family": "F4_bursty_rx_fifo4",
+        "name": "F4_burst_rx_002",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 16,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 16,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F4_006",
+        "family": "F4_bursty_rx_fifo4",
+        "name": "F4_burst_rx_006",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 2,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": 4,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 14,
+          "ch1_done": 0,
+          "ch1_words": 32
+        },
+        "sim_metrics": {
+          "rx_drops": 2,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 14,
+          "ch1_words_done": 32
+        },
+        "rtc_violations": [
+          "T0 (burst_rx0): REJECT: B_max=9 > safe limit 3 @ t=23"
+        ]
+      },
+      {
+        "id": "A3_F4_009",
+        "family": "F4_bursty_rx_fifo4",
+        "name": "F4_burst_rx_009",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 64,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 64,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T0 (burst_rx0): REJECT: B_max=4 > safe limit 3 @ t=4 [braavos_fifo.v full&&pop drops push at cnt==4!]"
+        ]
+      },
+      {
+        "id": "A3_F4_010",
+        "family": "F4_bursty_rx_fifo4",
+        "name": "F4_burst_rx_010",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 64,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 64,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T0 (burst_rx0): REJECT: B_max=4 > safe limit 3 @ t=7 [braavos_fifo.v full&&pop drops push at cnt==4!]"
+        ]
+      },
+      {
+        "id": "A3_F6_000",
+        "family": "F6_dma_len_wrap_edges",
+        "name": "F6_len_wrap_000",
+        "note": "raw_len=4 eff_len=4 dem=8 wrap=0 base=0",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 1,
+          "ch0_words": 4,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 4,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T2 (len4_w0_rx): REJECT: dma0 descriptor length (4 words) is shorter than RX thread demand (8 words); increase DMA len or bound burst <= 4 (note: hardware wrap only wraps SRAM address, dma_issue_rem still halts after len words)"
+        ]
+      },
+      {
+        "id": "A3_F6_001",
+        "family": "F6_dma_len_wrap_edges",
+        "name": "F6_len_wrap_001",
+        "note": "raw_len=0 eff_len=512 dem=510 wrap=0 base=500",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 0,
+          "ch1_done": 0,
+          "ch1_words": 193
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 0,
+          "ch1_words_done": 510
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F6_002",
+        "family": "F6_dma_len_wrap_edges",
+        "name": "F6_len_wrap_002",
+        "note": "raw_len=512 eff_len=512 dem=510 wrap=0 base=256",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 192,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 510,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F6_003",
+        "family": "F6_dma_len_wrap_edges",
+        "name": "F6_len_wrap_003",
+        "note": "raw_len=1 eff_len=1 dem=5 wrap=1 base=510",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 2,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 1,
+          "ch0_words": 1,
+          "ch1_done": 0,
+          "ch1_words": 0
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 2,
+          "ch0_words_done": 1,
+          "ch1_words_done": 0
+        },
+        "rtc_violations": [
+          "T0 (len1_w1_tx): REJECT: dma0 descriptor length (1 words) is shorter than TX thread demand (5 words); increase DMA len or bound burst <= 1 (note: hardware wrap only wraps SRAM address, dma_issue_rem still halts after len words)"
+        ]
+      },
+      {
+        "id": "A3_F6_004",
+        "family": "F6_dma_len_wrap_edges",
+        "name": "F6_len_wrap_004",
+        "note": "raw_len=512 eff_len=512 dem=512 wrap=1 base=256",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 0,
+          "ch1_done": 0,
+          "ch1_words": 68
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 0,
+          "ch1_words_done": 345
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F6_005",
+        "family": "F6_dma_len_wrap_edges",
+        "name": "F6_len_wrap_005",
+        "note": "raw_len=256 eff_len=256 dem=257 wrap=1 base=500",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 0,
+          "ch1_done": 0,
+          "ch1_words": 99
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 0,
+          "ch1_words_done": 256
+        },
+        "rtc_violations": [
+          "T2 (len256_w1_tx): REJECT: dma1 descriptor length (256 words) is shorter than TX thread demand (257 words); increase DMA len or bound burst <= 256 (note: hardware wrap only wraps SRAM address, dma_issue_rem still halts after len words)"
+        ]
+      },
+      {
+        "id": "A3_F8_000",
+        "family": "F8_razor_cliffs_refill_burst",
+        "name": "F8_refill_starve_000",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": true,
+        "rtl_failed": true,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 8,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": 5,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 7,
+          "ch1_done": 0,
+          "ch1_words": 8
+        },
+        "sim_metrics": {
+          "rx_drops": 8,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 7,
+          "ch1_words_done": 8
+        },
+        "rtc_violations": [
+          "T1 (victim_ch1_rx): REJECT: B_max=13 > safe limit 3 @ t=16"
+        ]
+      },
+      {
+        "id": "A3_F8_001",
+        "family": "F8_razor_cliffs_refill_burst",
+        "name": "F8_refill_starve_001",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 8,
+          "ch1_done": 0,
+          "ch1_words": 19
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 8,
+          "ch1_words_done": 19
+        },
+        "rtc_violations": [
+          "T1 (victim_ch1_tx): REJECT: hard-deadline non-blocking TX pre-edge supply deficit (prefill=1 insufficient; first miss idx=1 @ t=6 clks: demanded=2 > visible_supply=1; requires prefill >= 2 or waiting pull)"
+        ]
+      },
+      {
+        "id": "A3_F8_002",
+        "family": "F8_razor_cliffs_refill_burst",
+        "name": "F8_refill_starve_002",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 8,
+          "ch1_done": 0,
+          "ch1_words": 16
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 8,
+          "ch1_words_done": 16
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F8_003",
+        "family": "F8_razor_cliffs_refill_burst",
+        "name": "F8_refill_starve_003",
+        "note": "",
+        "rtc_admitted": false,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 7,
+          "ch1_done": 0,
+          "ch1_words": 19
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 7,
+          "ch1_words_done": 19
+        },
+        "rtc_violations": [
+          "T1 (victim_ch1_tx): REJECT: hard-deadline non-blocking TX pre-edge supply deficit (prefill=1 insufficient; first miss idx=1 @ t=7 clks: demanded=2 > visible_supply=1; requires prefill >= 2 or waiting pull)"
+        ]
+      },
+      {
+        "id": "A3_F8_010",
+        "family": "F8_razor_cliffs_refill_burst",
+        "name": "F8_refill_starve_010",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 8,
+          "ch1_done": 0,
+          "ch1_words": 16
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 8,
+          "ch1_words_done": 16
+        },
+        "rtc_violations": []
+      },
+      {
+        "id": "A3_F8_020",
+        "family": "F8_razor_cliffs_refill_burst",
+        "name": "F8_razor_st_h0_020",
+        "note": "",
+        "rtc_admitted": true,
+        "sim_failed": false,
+        "rtl_failed": false,
+        "sim_matches_rtl": true,
+        "rtl_false_admit": false,
+        "rtl_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "first_drop": -1,
+          "first_miss": -1,
+          "ch0_done": 0,
+          "ch0_words": 128,
+          "ch1_done": 0,
+          "ch1_words": 64
+        },
+        "sim_metrics": {
+          "rx_drops": 0,
+          "tx_hd_misses": 0,
+          "elastic_starved": 0,
+          "ch0_words_done": 128,
+          "ch1_words_done": 64
+        },
+        "rtc_violations": []
+      }
+    ]
+  },
+  "axis4_z3_smt_packing": {
+    "total_programs_generated": 480,
+    "compiled_programs": 469,
+    "compile_errors_count": 11,
+    "compile_errors_sample": [
+      {
+        "name": "FuzzA_031",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:11:5: [resource] thread 't0': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin 'p3'\n      thread t0 [mode=txrx, bits=16, order=msb, autopush] {\n      ^"
+      },
+      {
+        "name": "FuzzA_038",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:11:5: [resource] thread 't0': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin 'p3'\n      thread t0 [mode=txrx, bits=4, order=lsb, autopush] {\n      ^"
+      },
+      {
+        "name": "FuzzA_045",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:12:5: [resource] thread 't0': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin 'p3'\n      thread t0 [mode=txrx, bits=8, order=lsb] {\n      ^"
+      },
+      {
+        "name": "FuzzA_057",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:11:5: [resource] thread 't0': exceeds 4 hardware lanes for input pin 'din'\n      thread t0 [mode=txrx, bits=8, order=msb, autopull, autopush] {\n      ^"
+      },
+      {
+        "name": "FuzzA_058",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:11:5: [resource] thread 't0': exceeds 4 hardware lanes for input pin 'din'\n      thread t0 [mode=txrx, bits=4, order=lsb] {\n      ^"
+      },
+      {
+        "name": "FuzzA_066",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:12:5: [resource] thread 't0': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin 'p3'\n      thread t0 [mode=txrx, bits=16, order=msb, autopush] {\n      ^"
+      },
+      {
+        "name": "FuzzA_076",
+        "batch": "A_dense_mixed_hazards",
+        "error": "ResourceError: <input>:11:9: [resource] shift_in inv only supported on lane 0\n          shift_in p0 inv;\n          ^"
+      },
+      {
+        "name": "FuzzB_038",
+        "batch": "B_at_rate_delay_diamonds",
+        "error": "PinSafetyError: <input>:10:20: [pin_safety] thread 't0': cannot stage 'SS_L1_0' on pin 'p0' (lane 1) while Hi-Z without forcing OE=1 early (path exits or halts without reaching enable_oe); move drive to/after 'enable_oe p0' or keep linear staging directly into 'enable_oe p0'\n          repeat 2 { drive p0=0; drive p1=1; }\n                     ^"
+      },
+      {
+        "name": "FuzzF_005",
+        "batch": "F_od_bidir_cross_merge",
+        "error": "ResourceError: <input>:10:5: [resource] thread 't0': exceeds 4 hardware lanes (or no OE/open-drain capable lane) for pin 'p3'\n      thread t0 [mode=txrx, bits=8, order=lsb] {\n      ^"
+      },
+      {
+        "name": "FuzzF_019",
+        "batch": "F_od_bidir_cross_merge",
+        "error": "ResourceError: <input>:22:9: [resource] shift_in inv only supported on lane 0\n          shift_in p0 inv;\n          ^"
+      }
+    ],
+    "threads_smt_checked": 469,
+    "peephole_unsat": 469,
+    "peephole_sat": 0,
+    "peephole_sat_real_compiler_bugs": 0,
+    "peephole_sat_smt_rate_only_fps": 0,
+    "peephole_unknown": 0,
+    "dag_pack_unsat": 406,
+    "dag_pack_sat": 63,
+    "dag_pack_expected_vliw_coalesce": 63,
+    "dag_pack_semantic_bugs": 0,
+    "dag_pack_unknown": 0,
+    "total_sat_counterexamples": 0,
+    "total_unknown_timeouts": 0,
+    "by_batch": {
+      "A_dense_mixed_hazards": {
+        "programs": 100,
+        "compiled": 93,
+        "threads": 93,
+        "peep_unsat": 93,
+        "peep_sat": 0,
+        "peep_unknown": 0,
+        "dag_unsat": 73,
+        "dag_sat": 20,
+        "dag_vliw_coalesce": 20,
+        "dag_sem_bug": 0,
+        "dag_unknown": 0
+      },
+      "B_at_rate_delay_diamonds": {
+        "programs": 80,
+        "compiled": 79,
+        "threads": 79,
+        "peep_unsat": 79,
+        "peep_sat": 0,
+        "peep_unknown": 0,
+        "dag_unsat": 76,
+        "dag_sat": 3,
+        "dag_vliw_coalesce": 3,
+        "dag_sem_bug": 0,
+        "dag_unknown": 0
+      },
+      "C_nonuniform_wheels_dmin": {
+        "programs": 80,
+        "compiled": 80,
+        "threads": 80,
+        "peep_unsat": 80,
+        "peep_sat": 0,
+        "peep_unknown": 0,
+        "dag_unsat": 73,
+        "dag_sat": 7,
+        "dag_vliw_coalesce": 7,
+        "dag_sem_bug": 0,
+        "dag_unknown": 0
+      },
+      "D_fifo_crc_diff": {
+        "programs": 80,
+        "compiled": 80,
+        "threads": 80,
+        "peep_unsat": 80,
+        "peep_sat": 0,
+        "peep_unknown": 0,
+        "dag_unsat": 68,
+        "dag_sat": 12,
+        "dag_vliw_coalesce": 12,
+        "dag_sem_bug": 0,
+        "dag_unknown": 0
+      },
+      "E_complex_repeats": {
+        "programs": 70,
+        "compiled": 70,
+        "threads": 70,
+        "peep_unsat": 70,
+        "peep_sat": 0,
+        "peep_unknown": 0,
+        "dag_unsat": 68,
+        "dag_sat": 2,
+        "dag_vliw_coalesce": 2,
+        "dag_sem_bug": 0,
+        "dag_unknown": 0
+      },
+      "F_od_bidir_cross_merge": {
+        "programs": 70,
+        "compiled": 67,
+        "threads": 67,
+        "peep_unsat": 67,
+        "peep_sat": 0,
+        "peep_unknown": 0,
+        "dag_unsat": 48,
+        "dag_sat": 19,
+        "dag_vliw_coalesce": 19,
+        "dag_sem_bug": 0,
+        "dag_unknown": 0
+      }
+    },
+    "elapsed_s": 120.88,
+    "sat_counterexamples": [],
+    "unknown_cases": []
+  },
+  "axis5_hostile_inputs": {
+    "total_hostile_inputs": 455,
+    "clean_reject_count": 452,
+    "intentional_valid_hw_feature_count": 3,
+    "crash_bugs_count": 0,
+    "silent_accept_bugs_count": 0,
+    "by_category": {
+      "C1_invalid_dma_arb_mode": {
+        "total": 36,
+        "clean_reject": 36,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C2_ownership_conflicts": {
+        "total": 50,
+        "clean_reject": 50,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C3_imem_128_overflow": {
+        "total": 30,
+        "clean_reject": 30,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C4_tdm_wheel_violations": {
+        "total": 35,
+        "clean_reject": 35,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C5_electrical_pin_safety": {
+        "total": 50,
+        "clean_reject": 48,
+        "intentional_valid_hw_feature": 2,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C6_malformed_syntax_lexer": {
+        "total": 85,
+        "clean_reject": 84,
+        "intentional_valid_hw_feature": 1,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C7_rates_literals_bounds": {
+        "total": 65,
+        "clean_reject": 65,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C8_dma_len_wrap_rtc_bounds": {
+        "total": 48,
+        "clean_reject": 48,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C9_resource_exhaustion": {
+        "total": 36,
+        "clean_reject": 36,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      },
+      "C10_hostile_json": {
+        "total": 20,
+        "clean_reject": 20,
+        "intentional_valid_hw_feature": 0,
+        "crash_bug": 0,
+        "silent_accept_bug": 0
+      }
+    },
+    "elapsed_s": 59.87,
+    "intentional_valid_hw_features": [
+      {
+        "id": "A5_C5_08",
+        "category": "C5_electrical_pin_safety",
+        "desc": "od_shift_out_inv",
+        "classification": "intentional_valid_hw_feature",
+        "rationale": "Valid HW open-drain Manchester Thomas encoding: braavos_v02_pin_fe.v masks lane_oe = od_mask & (t_oe & ~t_out) and lane_out = t_out & ~od_mask, so TX_TSR_INV on an open-drain pin pulls low or releases Hi-Z (never push-pull 1).",
+        "repro": "protocol Hostile {\n    clock 60 MHz;\n    pins {\n        p0: uio[0] open_drain;\n    }\n    \n    thread t0 [mode=tx, bits=8, order=msb] {\n        pull; shift_out p0 inv; halt;\n    }\n    \n}"
+      },
+      {
+        "id": "A5_C5_31",
+        "category": "C5_electrical_pin_safety",
+        "desc": "uo_if_pin_high",
+        "classification": "intentional_valid_hw_feature",
+        "rationale": "Valid driven uo_obs_r loopback: braavos_v02_pin_fe.v routes uo_obs_r into src_vec[13:8], allowing threads to sample/branch on their own driven uo pins.",
+        "repro": "protocol Hostile {\n    clock 60 MHz;\n    pins {\n        p0: uo[0] push_pull init=0;\n    }\n    \n    thread t0 [mode=tx, bits=8, order=msb] {\n        if pin_high p0 { drive p0=0; } halt;\n    }\n    \n}"
+      },
+      {
+        "id": "A5_C6_33",
+        "category": "C6_malformed_syntax_lexer",
+        "desc": "deep_if_nest_70",
+        "classification": "intentional_valid_hw_feature",
+        "rationale": "Valid 72-word nested conditional program (<= 128-word IMEM limit) that parses, lowers, and schedules cleanly without overflowing IMEM or stack.",
+        "repro": "protocol Hostile {\n    clock 60 MHz;\n    pins {\n        p0: uio[0] push_pull; din: uio[2] input;\n    }\n    \n    thread t0 [mode=tx, bits=8, order=msb] {\n        if pin_high din { if pin_high din { if pin_high din { if pin_high din { if pin_high din { if pin_high din { if pin_high din { if pin_high d"
+      }
+    ],
+    "crash_bugs": [],
+    "silent_accept_bugs": []
+  }
+}

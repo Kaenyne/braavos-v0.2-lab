@@ -454,9 +454,16 @@ def validate_pins(ast: ProtocolAST, source: Optional[str]) -> Dict[str, PinDecl]
                 p.loc,
                 source,
             )
-        if p.bank == "uo" and p.mode == "open_drain":
+        if p.bank == "uo" and p.mode != "push_pull":
             raise PinSafetyError(
-                f"pin '{p.name}' on output-only bank uo[{p.index}] does not support open_drain",
+                f"pin '{p.name}' on output-only bank uo[{p.index}] must have mode 'push_pull' (got '{p.mode}')",
+                p.loc,
+                source,
+            )
+        if p.mode == "open_drain" and p.init == 1:
+            raise PinSafetyError(
+                f"open-drain safety violation: pin '{p.name}' cannot specify init=1 "
+                f"(omit init or use init=hiz for released idle, or init=0 to pull low)",
                 p.loc,
                 source,
             )
@@ -544,7 +551,14 @@ def _scan_pin_usage(
             usage.add_driven(s.pin)
         elif isinstance(s, (EnableOeStmt, TristateStmt)):
             for pn in s.pins:
-                _chk_out(pn, s.loc)
+                p = _chk_out(pn, s.loc)
+                if isinstance(s, EnableOeStmt) and p.mode == "open_drain":
+                    raise PinSafetyError(
+                        f"open-drain safety violation: cannot use raw 'enable_oe' on open_drain pin '{pn}' "
+                        f"(use 'drive {pn}=0' and 'release {pn}' instead)",
+                        s.loc,
+                        source,
+                    )
                 usage.add_driven(pn)
                 usage.needs_oe_or_tog.add(pn)
             if len(s.pins) == 2 and usage.diff_tx is None:
@@ -556,8 +570,15 @@ def _scan_pin_usage(
             usage.add_driven(s.pin)
         elif isinstance(s, ShiftOutManchesterStmt):
             if len(s.pins) == 2:
-                _chk_out(s.pins[0], s.loc)
-                _chk_out(s.pins[1], s.loc)
+                p0 = _chk_out(s.pins[0], s.loc)
+                p1 = _chk_out(s.pins[1], s.loc)
+                if p0.mode == "open_drain" or p1.mode == "open_drain":
+                    raise PinSafetyError(
+                        f"open-drain safety violation: differential shift_out_manchester ({s.pins[0]}, {s.pins[1]}) "
+                        f"cannot drive open_drain pins",
+                        s.loc,
+                        source,
+                    )
                 usage.diff_tx = (s.pins[0], s.pins[1])
                 usage.add_driven(s.pins[0])
                 usage.add_driven(s.pins[1])
@@ -572,26 +593,51 @@ def _scan_pin_usage(
                 raise SemanticError("shift_out_manchester expects 1 or 2 pins", s.loc, source)
         elif isinstance(s, (DriveDiffStmt, DriveSe0Stmt, IdleDiffStmt)):
             if len(s.pins) == 2:
-                _chk_out(s.pins[0], s.loc)
-                _chk_out(s.pins[1], s.loc)
+                p0 = _chk_out(s.pins[0], s.loc)
+                p1 = _chk_out(s.pins[1], s.loc)
+                if isinstance(s, DriveDiffStmt) and (p0.mode == "open_drain" or p1.mode == "open_drain"):
+                    raise PinSafetyError(
+                        f"open-drain safety violation: drive_diff ({s.pins[0]}, {s.pins[1]}) "
+                        f"cannot push-pull drive open_drain pins",
+                        s.loc,
+                        source,
+                    )
                 usage.diff_tx = (s.pins[0], s.pins[1])
                 usage.add_driven(s.pins[0])
                 usage.add_driven(s.pins[1])
         elif isinstance(s, ShiftInStmt):
-            _chk(s.pin, s.loc)
+            p = _chk(s.pin, s.loc)
+            if p.bank == "uo":
+                raise PinSafetyError(
+                    f"cannot shift_in from output-only pin '{s.pin}' ({p.bank}[{p.index}])",
+                    s.loc,
+                    source,
+                )
             if s.pin not in usage.rx_shift:
                 usage.rx_shift.append(s.pin)
             usage.add_read(s.pin)
         elif isinstance(s, ShiftInDiffStmt):
             if len(s.pins) == 2:
-                _chk(s.pins[0], s.loc)
-                _chk(s.pins[1], s.loc)
+                p0 = _chk(s.pins[0], s.loc)
+                p1 = _chk(s.pins[1], s.loc)
+                if p0.bank == "uo" or p1.bank == "uo":
+                    raise PinSafetyError(
+                        f"cannot shift_in_diff from output-only pin ({s.pins[0]}, {s.pins[1]})",
+                        s.loc,
+                        source,
+                    )
                 usage.diff_rx = (s.pins[0], s.pins[1])
                 usage.add_read(s.pins[0])
                 usage.add_read(s.pins[1])
         elif isinstance(s, ArbCheckStmt):
             if s.pin:
-                _chk(s.pin, s.loc)
+                p = _chk(s.pin, s.loc)
+                if p.bank == "uo":
+                    raise PinSafetyError(
+                        f"cannot arb_check output-only pin '{s.pin}' ({p.bank}[{p.index}])",
+                        s.loc,
+                        source,
+                    )
                 if s.pin not in usage.arb_pins:
                     usage.arb_pins.append(s.pin)
                 usage.add_read(s.pin)
@@ -689,8 +735,12 @@ def allocate_thread_lanes(
     if usage.manchester_clobbers_l1 and usage.diff_tx is None:
         reserved_out_lanes.add(1)
 
-    # 3. Single-ended RX shift pins -> lane 0 if free (and not needed by pending OE/toggle/OD pins), else lane 2 (BUG-8E-05)
-    for pn in usage.rx_shift:
+    # 3. Single-ended RX shift pins -> lane 0 if free (and needed by pn or not needed by other pending OE/toggle/OD pins), else lane 2 (BUG-8E-05 / BUG-P2A-02)
+    rx_shift_ordered = sorted(
+        usage.rx_shift,
+        key=lambda pn: 0 if ((pn in usage.needs_oe_or_tog) or (pins[pn].mode == "open_drain")) else 1,
+    )
+    for pn in rx_shift_ordered:
         if pn in pin_to_lane:
             if pin_to_lane[pn] not in (0, 2):
                 raise ResourceError(
@@ -700,13 +750,14 @@ def allocate_thread_lanes(
                     source,
                 )
             continue
-        unassigned_l01 = sum(
+        pn_needs_l01 = (pn in usage.needs_oe_or_tog) or (pins[pn].mode == "open_drain")
+        other_unassigned_l01 = sum(
             1
             for p in usage.driven
-            if p not in pin_to_lane and ((p in usage.needs_oe_or_tog) or (pins[p].mode == "open_drain"))
+            if p != pn and p not in pin_to_lane and ((p in usage.needs_oe_or_tog) or (pins[p].mode == "open_drain"))
         )
         free_l01 = sum(1 for l in (0, 1) if l not in lane_to_pin and l not in reserved_out_lanes)
-        if 0 not in lane_to_pin and (free_l01 - 1 >= unassigned_l01):
+        if 0 not in lane_to_pin and (pn_needs_l01 or (free_l01 - 1 >= other_unassigned_l01)):
             assign(pn, 0, "shift_in")
         elif 2 not in lane_to_pin:
             assign(pn, 2, "shift_in")
@@ -1205,7 +1256,7 @@ class _ThreadLowerer:
                 )
 
             elif isinstance(s, EnableOeStmt):
-                lanes_used = sorted(self._lane(pn, s.loc) for pn in s.pins)
+                lanes_used = sorted(set(self._lane(pn, s.loc) for pn in s.pins))
                 if lanes_used == [0]:
                     op_name, wr = "OE_L0_DRV", frozenset({"PIN_OE:0"})
                 elif lanes_used == [1]:
@@ -1217,15 +1268,22 @@ class _ThreadLowerer:
                 cur_ops.append(self._op(slot="OE", op=op_name, writes=wr, is_pin_out=True, loc=s.loc))
 
             elif isinstance(s, TristateStmt):
-                lanes_used = sorted(self._lane(pn, s.loc) for pn in s.pins)
+                lanes_used = sorted(set(self._lane(pn, s.loc) for pn in s.pins))
                 if lanes_used == [0]:
                     op_name, wr = "OE_L0_HIZ", frozenset({"PIN_OE:0"})
                 elif lanes_used == [1]:
                     op_name, wr = "OE_L1_HIZ", frozenset({"PIN_OE:1"})
                 elif lanes_used == [0, 1]:
                     op_name, wr = "OE_DIFF_HIZ", frozenset({"PIN_OE:0", "PIN_OE:1"})
-                else:
+                elif self.lanes.output_lanes.issubset(lanes_used):
                     op_name, wr = "OE_ALL_HIZ", frozenset({"PIN_OE:0", "PIN_OE:1", "PIN_OE:2", "PIN_OE:3"})
+                else:
+                    raise ResourceError(
+                        f"tristate unsupported for lane set {lanes_used}: hardware OE_ALL_HIZ would "
+                        f"collateral-tristate active driven lanes {sorted(self.lanes.output_lanes - set(lanes_used))}",
+                        s.loc,
+                        self.source,
+                    )
                 cur_ops.append(self._op(slot="OE", op=op_name, writes=wr, is_pin_out=True, loc=s.loc))
 
             elif isinstance(s, ShiftOutStmt):
@@ -1966,7 +2024,11 @@ def _compile_dmas(
             source,
         )
     used_chs: Set[int] = set()
+    seen_names: Set[str] = set()
     for dd in ast.dmas:
+        if dd.name in seen_names:
+            raise SemanticError(f"duplicate dma declaration '{dd.name}'", dd.loc, source)
+        seen_names.add(dd.name)
         if dd.channel is not None:
             if dd.channel not in (0, 1):
                 raise ResourceError(f"dma '{dd.name}' channel {dd.channel} out of range [0, 1]", dd.loc, source)
@@ -2919,6 +2981,19 @@ def lower_protocol(
         )
         _resolve_staged_sideset_oe(tir, source)
         threads_ir[tid] = tir
+
+    # Output-only uo[0..5] has no external input pad; internal loopback uo_obs_r is only valid
+    # when the uo pin is actively driven by a thread in the protocol.
+    for tir in threads_ir.values():
+        for lane in tir.lanes.input_lanes:
+            p = tir.lanes.lane_to_pin[lane]
+            if p.bank == "uo" and (8 + p.index) not in used_output_pins:
+                raise PinSafetyError(
+                    f"thread '{tir.decl.name}': cannot read undriven output-only pin '{p.name}' "
+                    f"(uo[{p.index}] has no external input pad)",
+                    tir.decl.loc,
+                    source,
+                )
 
     return ProtocolIR(
         ast=ast,

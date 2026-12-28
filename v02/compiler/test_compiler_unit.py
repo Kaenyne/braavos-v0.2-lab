@@ -2465,8 +2465,9 @@ def test_regression_w13c_04_05_06_nonuniform_divpad_and_dmin_flush():
 # 12. v0.3.4 Timing Verifier Regressions (BUG-TV-01, BUG-TV-02, BUG-TV-03)
 # =============================================================================
 def test_regression_bug_tv_01_rpt_1inst_flush_turbo():
-    """BUG-TV-01: timing_verifier models RTL ex_rpt_1inst_flush (+2 clks) on d_min==1, div==0, body_len==1 FLOW_RPT."""
-    # 1. Region 0 (at_rate 60 MHz = 1.0 clk) merged with FLOW_RPT(body_len=1, count=5) takes 3 clks on RTL -> MUST reject!
+    """BUG-TV-01 & BUG-P2A-06: timing_verifier models RTL ex_rpt_1inst_flush (+2 clks) on d_min==1, div==0, body_len==1 FLOW_RPT without hoisting FLOW_RPT across at_rate boundaries."""
+    # 1. FLOW_RPT stays inside Region 1 (`at_rate 10 MHz`, budget 6 clks) rather than hoisting into Region 0 (`at_rate 60 MHz`),
+    #    taking 3 (rpt + ex_rpt_1inst_flush) + 5*1 = 8 clks -> MUST reject!
     src_reject = """
     protocol BUG_TV01_REJECT {
         clock 60 MHz;
@@ -2480,7 +2481,7 @@ def test_regression_bug_tv_01_rpt_1inst_flush_turbo():
         }
     }
     """
-    with pytest.raises(TimingError, match="requires 3 cycles"):
+    with pytest.raises(TimingError, match="requires 8 cycles"):
         compile_protocol(src_reject)
 
     # 2. Single region containing FLOW_RPT(body_len=1, count=5) + body needs 3 + 5*1 = 8 clks on d_min==1, div==0
@@ -2503,15 +2504,16 @@ def test_regression_bug_tv_01_rpt_1inst_flush_turbo():
     comp_8 = compile_protocol(src_in_region.replace("10 MHz", "7.5 MHz"))
     assert comp_8.wheel == [0, 0, 0, 0] and comp_8.threads[0].div == 0
     assert comp_8.timing_reports[0].achieved_cycles == 8
+    assert "rpt 1, 5" in comp_8.threads[0].disassembly[0]
 
-    # 3. 15 MHz (4 clks) absorbs dly=1 into FLOW_RPT without double-flush or post-RPT NOP
+    # 3. Adjacent regions keep FLOW_RPT inside Region 1 (BUG-P2A-06): Region 0 pads to 4 clks, Region 1 takes 8 clks
     src_pad = """
     protocol BUG_TV01_PAD {
         clock 60 MHz;
         pins { tx: uio[0] push_pull init=0; }
         thread t0 [mode=tx, bits=8, order=msb, step_rate=60 MHz] {
             at_rate 15 MHz { toggle tx; }
-            at_rate 10 MHz { repeat 5 { toggle tx; } }
+            at_rate 7.5 MHz { repeat 5 { toggle tx; } }
             halt;
         }
     }
@@ -2519,20 +2521,20 @@ def test_regression_bug_tv_01_rpt_1inst_flush_turbo():
     comp_pad = compile_protocol(src_pad)
     assert comp_pad.threads[0].div == 0
     assert comp_pad.timing_reports[0].achieved_cycles == 4
-    assert comp_pad.timing_reports[1].achieved_cycles == 6
-    # Word 0 must keep FLOW_RPT adjacent to Word 1 (no NOP inserted between FLOW_RPT and its 1-inst body)
-    assert "rpt 1, 5" in comp_pad.threads[0].disassembly[0]
-    assert "dly=1" in comp_pad.threads[0].disassembly[0]
-    assert "tx=TOG" in comp_pad.threads[0].disassembly[1]
+    assert comp_pad.timing_reports[1].achieved_cycles == 8
+    # Region 0 must not absorb Region 1's FLOW_RPT; Word 1 keeps FLOW_RPT adjacent to its 1-inst body Word 2
+    assert "rpt" not in comp_pad.threads[0].disassembly[0]
+    assert "rpt 1, 5" in comp_pad.threads[0].disassembly[1]
+    assert "tx=TOG" in comp_pad.threads[0].disassembly[2]
 
-    # 4. body_len=2 on d_min==1, div==0 does NOT trigger ex_rpt_1inst_flush -> 60 MHz (1 clk) passes!
+    # 4. body_len=2 on d_min==1, div==0 does NOT trigger ex_rpt_1inst_flush -> 1 + 3*2 = 7 clks passes!
     src_len2 = """
     protocol BUG_TV01_LEN2 {
         clock 60 MHz;
         pins { tx: uio[0] push_pull init=0; }
         thread t0 [mode=tx, bits=8, order=msb, step_rate=60 MHz] {
             at_rate 60 MHz { toggle tx; }
-            at_rate 30 MHz {
+            at_rate 8.5 MHz {
                 repeat 3 {
                     drive tx=1;
                     drive tx=0;
@@ -2544,6 +2546,7 @@ def test_regression_bug_tv_01_rpt_1inst_flush_turbo():
     """
     comp_len2 = compile_protocol(src_len2)
     assert comp_len2.timing_reports[0].achieved_cycles == 1
+    assert comp_len2.timing_reports[1].achieved_cycles == 7
 
 
 def test_regression_bug_tv_02_nonuniform_wheel_min_path_cycles():
@@ -2977,6 +2980,180 @@ def test_already_enabled_lane1_and_lane3_sideset_compiles_cleanly():
     assert not any("oe=L1_DRV" in ln for ln in dis_loop)
 
 
+# =============================================================================
+# 15. v0.3.6 Adversarial Audit Regressions (Track F1)
+# =============================================================================
+def test_regression_bug_p2b_comp_01_no_double_absorb_2tick_pulse_branch():
+    """BUG-P2B-COMP-01: 2-tick pulse followed by trailing branch must never double-absorb into 1 slot."""
+    src = """
+    protocol P_PULSE2_BR {
+        clock 60 MHz;
+        pins { p0: uio[0] push_pull init=0; din: uio[2] input; }
+        thread t0 [mode=tx, bits=8, order=msb, div=0] {
+            pulse p0=1 for 2 ticks;
+            if pin_high din { drive p0=0; } else { drive p0=1; }
+            halt;
+        }
+    }
+    """
+    comp = compile_protocol(src, wheel_override=[0, 1, 2, 3])
+    dis = comp.threads[0].disassembly
+    # Word 0 holds the pulse (dly=0 after branch slot absorption) and MUST NOT absorb jpin into Word 0!
+    assert ("tx=C1" in dis[0] or "ss=L1_1" in dis[0]) and "jpin" not in dis[0], (
+        f"2-tick pulse double-absorbed trailing jpin: {dis}"
+    )
+    assert "jpin" in dis[1], f"Expected trailing jpin on Word 1: {dis}"
 
 
+def test_regression_bug_p2a_01_03_04_staged_out_hiz_preservation():
+    """BUG-P2A-01/03/04: cur_staged_out init, dynamic repeat, and RPT dry-run fallback preserve enable_oe/drive separation."""
+    # BUG-P2A-01: default push_pull (p.init is None, init_oe=1) + bidir init=0 (int 0)
+    src_init = """
+    protocol P_P2A01 {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull; b: uio[1] push_pull; }
+        thread t0 { tristate a; enable_oe a; drive a=1; drive b=1; halt; }
+    }
+    """
+    dis_init = compile_protocol(src_init).threads[0].disassembly
+    assert not any("tx=C1" in ln and "oe=L0_DRV" in ln for ln in dis_init), f"BUG-P2A-01 packed enable_oe+drive: {dis_init}"
 
+    # BUG-P2A-03: dynamic repeat n
+    src_dyn = """
+    protocol P_P2A03 {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull init=hiz; }
+        thread t0 {
+            counter n[X] = 3;
+            repeat n { enable_oe a; drive a=1; drive a=0; tristate a; }
+            halt;
+        }
+    }
+    """
+    dis_dyn = compile_protocol(src_dyn).threads[0].disassembly
+    assert not any("tx=C1" in ln and "oe=L0_DRV" in ln for ln in dis_dyn), f"BUG-P2A-03 packed in dynamic repeat: {dis_dyn}"
+
+    # BUG-P2A-04: can_try_rpt dry-run fallback restores Hi-Z/staged state
+    src_fb = """
+    protocol P_P2A04 {
+        clock 60 MHz;
+        pins { a: uio[0] push_pull init=hiz; b: uio[1] push_pull; in0: ui[0] input; }
+        thread t0 {
+            drive a=0;
+            repeat 1 {
+                enable_oe a;
+                drive a=1;
+                if pin_high in0 { drive b=1; } else { drive b=0; }
+            }
+            halt;
+        }
+    }
+    """
+    dis_fb = compile_protocol(src_fb).threads[0].disassembly
+    assert not any("tx=C1" in ln and "oe=L0_DRV" in ln for ln in dis_fb), f"BUG-P2A-04 dry-run polluted fallback: {dis_fb}"
+
+
+def test_regression_bug_p2a_02_no_collateral_tristate_lane2():
+    """BUG-P2A-02: single-pin tristate on Lane 2 with other active driven lanes must fail closed (never OE_ALL_HIZ)."""
+    src = """
+    protocol P_P2A02 {
+        clock 60 MHz;
+        pins {
+            p0: uio[0] push_pull init=1;
+            p1: uio[1] push_pull init=1;
+            p2: uio[2] bidir init=1;
+        }
+        thread main {
+            pull; shift_out p0; toggle p1; shift_in p2; tristate p2; drive p0=0; halt;
+        }
+    }
+    """
+    with pytest.raises(ResourceError, match="tristate unsupported"):
+        compile_protocol(src)
+
+
+def test_regression_bug_p2a_06_no_rpt_hoist_outside_at_rate():
+    """BUG-P2A-06: repeat inside at_rate must never hoist FLOW_RPT onto a bundle before rate_start."""
+    src_reject = """
+    protocol P_P2A06_REJ {
+        clock 60 MHz;
+        pins { sig: uio[0] push_pull init=0; aux: uio[2] push_pull init=0; }
+        thread main [step_rate=3 MHz] {
+            drive aux=1;
+            at_rate 674157 Hz {
+                repeat 4 { toggle sig; }
+            }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(TimingError, match="requires 100 cycles"):
+        compile_protocol(src_reject, wheel_override=[0, 1, 2, 3])
+
+    comp = compile_protocol(src_reject.replace("674157 Hz", "600000 Hz"), wheel_override=[0, 1, 2, 3])
+    dis = comp.threads[0].disassembly
+    assert "rpt" not in dis[0], f"FLOW_RPT hoisted outside at_rate into preceding drive aux=1: {dis}"
+    assert comp.timing_reports[0].achieved_cycles == 100
+
+
+def test_regression_bug_p2b_safety_and_hostile_bounds():
+    """BUG-P2B-SAFETY-01 & BUG-P2B-CRASH-01..03: electrical safety, hostile rates/overrides/wheel/JSON fail closed."""
+    from v02.compiler import CompiledProtocol, CompilerError, ParseError
+
+    # Open-drain & uo electrical safety
+    for bad_src in [
+        "protocol P { pins { p0: uio[0] open_drain init=1; } thread t0 { drive p0=0; halt; } }",
+        "protocol P { pins { p0: uio[0] open_drain; } thread t0 { enable_oe p0; halt; } }",
+        "protocol P { pins { p0: uio[0] open_drain; p1: uio[1] open_drain; } thread t0 { drive_diff j p0, p1; halt; } }",
+        "protocol P { pins { p0: uio[0] open_drain; p1: uio[1] open_drain; } thread t0 { pull; shift_out_manchester p0, p1; halt; } }",
+        "protocol P { pins { p0: uo[0] input; } thread t0 { halt; } }",
+        "protocol P { pins { p0: uo[0] push_pull init=0; } thread t0 { shift_in p0; halt; } }",
+        "protocol P { pins { p0: uo[0] push_pull init=0; } thread t0 { wait_high p0; halt; } }",
+    ]:
+        with pytest.raises(PinSafetyError):
+            compile_protocol(bad_src)
+
+    # Zero/negative/NaN/Inf rates, impossible ceilings, bad delays/pulses/sustain/dup DMA
+    base = "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull init=0; } thread t0 { drive p0=1; halt; } }"
+    for kwargs in [
+        {"clock_override": 0.0},
+        {"clock_override": -60e6},
+        {"clock_override": float("nan")},
+        {"clock_override": float("inf")},
+        {"bitrate_override": 0.0},
+        {"bitrate_override": -1e6},
+        {"bitrate_override": float("nan")},
+        {"bitrate_override": float("inf")},
+        {"wheel_override": [-1, 0]},
+        {"wheel_override": [0, 4]},
+        {"wheel_override": [0.5, 0]},
+        {"wheel_override": ["0", 0]},
+        {"wheel_override": [0, None]},
+    ]:
+        with pytest.raises(CompilerError):
+            compile_protocol(base, **kwargs)
+
+    for bad_src in [
+        "protocol P { clock 0 Hz; pins { p0: uio[0] push_pull; } thread t0 { halt; } }",
+        "protocol P { clock 60 MHz; bitrate 0 bps; pins { p0: uio[0] push_pull; } thread t0 { halt; } }",
+        "protocol P { clock 60 MHz; bit_time 0 ns; pins { p0: uio[0] push_pull; } thread t0 { halt; } }",
+        "protocol P { clock 60 MHz; bitrate 200 MHz; pins { p0: uio[0] push_pull; } thread t0 { halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 { at_rate 0 Hz { drive p0=1; } halt; } }",
+        "protocol P { clock 60 MHz; bitrate 10 MHz; pins { p0: uio[0] push_pull; } thread t0 [oversample=0] { halt; } }",
+        "protocol P { clock 60 MHz; bitrate 10 MHz; pins { p0: uio[0] push_pull; } thread t0 [oversample=9999] { halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 [step_rate=0 Hz] { halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 [step_rate=200 MHz] { halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 { delay 0 ticks; halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 { delay 0 ns; halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 { delay 0 cycles; halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 { pulse p0=1 for 0 ns; halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } thread t0 { pulse p0=1 for 1 ns; halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } trigger tr0 = p0 sustain 0; thread t0 { halt; } }",
+        "protocol P { clock 60 MHz; pins { p0: uio[0] push_pull; } dma d0 [ch=0] { thread=t0; dir=sram_to_tx; sram=be; base=0; len=4; } dma d0 [ch=1] { thread=t0; dir=rx_to_sram; sram=be; base=16; len=4; } thread t0 { halt; } }",
+    ]:
+        with pytest.raises((CompilerError, ParseError)):
+            compile_protocol(bad_src)
+
+    # Malformed CompiledProtocol JSON raises ValueError (not AttributeError)
+    with pytest.raises(ValueError):
+        CompiledProtocol.from_json('{"name": "x", "wheel": [0], "threads": "bad"}')

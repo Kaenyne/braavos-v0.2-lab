@@ -7,7 +7,8 @@ Dependency-free driver compatible with BOTH:
     hook for unit tests and cocotb RTL bit-exact verification)
 
 Physical Host SPI Wiring (Tiny Tapeout `tt_um_lucasew0_braavos_v02`):
-  - `ui[7]` : SCK  (SPI Mode 0: CPOL=0, CPHA=0; max SCK <= clk/4 = 15 MHz @ 60 MHz)
+  - `ui[7]` : SCK  (SPI Mode 0: CPOL=0, CPHA=0; default 5 MHz, 4–6 MHz recommended,
+                    <= 7.5 MHz CMOS5L pad + 2-FF sync budget @ 60 MHz; see docs/PHYSICAL_TIMING_AND_PMODS.md)
   - `ui[6]` : CSN  (active-low chip select)
   - `ui[5]` : MOSI
   - `uo[7]` : MISO
@@ -53,7 +54,7 @@ except ImportError:
     class SPI:
         """Minimal CPython fallback matching MicroPython `machine.SPI`."""
 
-        def __init__(self, spi_id=0, baudrate=10_000_000, polarity=0, phase=0,
+        def __init__(self, spi_id=0, baudrate=5_000_000, polarity=0, phase=0,
                      bits=8, firstbit=0, sck=None, mosi=None, miso=None, handler=None):
             self.spi_id = spi_id
             self.baudrate = baudrate
@@ -280,7 +281,7 @@ def decode_read_frame(rx_buf, count=1):
 class BraavosV02Loader:
     """RP2350 MicroPython & CPython host controller for BRAAVOS v0.2 Hybrid."""
 
-    def __init__(self, spi=None, csn=None, spi_id=0, baudrate=10_000_000,
+    def __init__(self, spi=None, csn=None, spi_id=0, baudrate=5_000_000,
                  sck_pin=2, mosi_pin=3, miso_pin=4, csn_pin=5):
         if csn is None:
             csn = Pin(csn_pin, Pin.OUT, value=1)

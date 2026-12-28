@@ -1302,6 +1302,325 @@ def test_hard_deadline_tx_sram3_contention_and_validation():
         )
 
 
+# =============================================================================
+# 8. Track F3 Regressions (BUG-P2B-RTC-01, BUG-P2B-RTC-02, BUG-P2B-RTC-03)
+# =============================================================================
+def test_bug_p2b_rtc_01_tx_autonomous_refill_skid_burst_contention():
+    """BUG-P2B-RTC-01: TX DMA startup burst of min(len, (4 - prefill) + 1) reads contends with peer DMA."""
+    # 1. A3_F1_005 reproducer: slow CH0 TX (prefill=0, P=64) starves fast CH1 hard-deadline TX (first_demand=3)
+    prof_f1_005 = RTC.Sram3WorkloadProfile(
+        name="repro_A3_F1_005",
+        horizon_clks=256,
+        dma_arb_mode="rtl_rr",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="tx0_hd", direction="tx", word_bits=8, word_period_clks=64.0,
+                total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                hard_deadline_tx=True, initial_tx_prefill=0, first_tx_demand_cycle=20, max_service_words=16,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="tx1_hd", direction="tx", word_bits=8, word_period_clks=1.0,
+                total_words=8, wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=0,
+                hard_deadline_tx=True, initial_tx_prefill=0, first_tx_demand_cycle=3, max_service_words=16,
+            ),
+        ),
+    )
+    rep_f1_005 = RTC.evaluate_rtc_admission(prof_f1_005)
+    assert rep_f1_005.admitted is False, rep_f1_005.format_report()
+    assert rep_f1_005.flows[1].admitted is False
+
+    # 2. A3_F3_079 reproducer: even prefill=3 issues (4 - 3) + 1 = 2 autonomous reads (FIFO slot + skid)
+    #    on top of thread demand, colliding with fast split-bank CH1 RX on the shared Ext2 DMA port!
+    prof_f3_079 = RTC.Sram3WorkloadProfile(
+        name="repro_A3_F3_079",
+        horizon_clks=512,
+        dma_arb_mode="rtl_rr",
+        la_sram4_burst_clks=3,
+        la_sram4_period_clks=24,
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="sb_dma0", direction="tx", word_bits=8, word_period_clks=8.0,
+                total_words=64, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=1,
+                initial_tx_prefill=3, max_service_words=512,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="sb_dma1", direction="rx", word_bits=8, word_period_clks=1.0,
+                burst_words=2, total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=0,
+                max_service_words=512,
+            ),
+        ),
+    )
+    rep_f3_079 = RTC.evaluate_rtc_admission(prof_f3_079)
+    assert rep_f3_079.admitted is False, rep_f3_079.format_report()
+    assert rep_f3_079.flows[1].admitted is False
+
+    # 3. A3_F8_004 reproducer: slow CH0 TX (prefill=0, P=128) issues 5 autonomous refill+skid reads
+    #    starving fast split-bank CH1 RX (P=1, burst=2) on shared Ext2 port!
+    prof_f8_004 = RTC.Sram3WorkloadProfile(
+        name="repro_A3_F8_004",
+        horizon_clks=256,
+        dma_arb_mode="rtl_rr",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="slow_tx0_refill", direction="tx", word_bits=8, word_period_clks=128.0,
+                total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                initial_tx_prefill=0, max_service_words=32,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="victim_ch1_rx", direction="rx", word_bits=8, word_period_clks=1.0,
+                burst_words=2, total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=1,
+                max_service_words=32,
+            ),
+        ),
+    )
+    rep_f8_004 = RTC.evaluate_rtc_admission(prof_f8_004)
+    assert rep_f8_004.admitted is False, rep_f8_004.format_report()
+    assert rep_f8_004.flows[1].admitted is False
+
+    # 4. Symmetric reverse direction: slow CH1 TX (prefill=0) starving fast CH0 RX (P=1, burst=3)
+    prof_rev = RTC.Sram3WorkloadProfile(
+        name="repro_rev_ch1_tx_starves_ch0_rx",
+        horizon_clks=256,
+        dma_arb_mode="rtl_rr",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="victim_ch0_rx", direction="rx", word_bits=8, word_period_clks=1.0,
+                burst_words=3, total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=1,
+                max_service_words=32,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="slow_tx1_refill", direction="tx", word_bits=8, word_period_clks=128.0,
+                total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=0,
+                initial_tx_prefill=0, max_service_words=32,
+            ),
+        ),
+    )
+    rep_rev = RTC.evaluate_rtc_admission(prof_rev)
+    assert rep_rev.admitted is False, rep_rev.format_report()
+    assert rep_rev.flows[0].admitted is False
+
+    # 5. Positive controls: clean low-rate peer flow and capped len=1 TX descriptor still admit!
+    prof_clean = RTC.Sram3WorkloadProfile(
+        name="clean_dual_dma_with_refill_burst",
+        horizon_clks=256,
+        dma_arb_mode="rtl_rr",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="slow_tx0", direction="tx", word_bits=8, word_period_clks=128.0,
+                total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                initial_tx_prefill=0, max_service_words=32,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="moderate_ch1_rx", direction="rx", word_bits=8, word_period_clks=4.0,
+                total_words=16, wheel_d_min=4, wheel_d_max=4, service_agent="dma1", sram_sel=1,
+                max_service_words=32,
+            ),
+        ),
+    )
+    assert RTC.evaluate_rtc_admission(prof_clean).admitted is True
+
+    # Finite dma_len=1 caps autonomous refill burst to min(1, 5) = 1
+    prof_len1 = RTC.Sram3WorkloadProfile(
+        name="capped_len1_tx0_vs_fast_rx1",
+        horizon_clks=256,
+        dma_arb_mode="rtl_rr",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="len1_tx0", direction="tx", word_bits=8, word_period_clks=128.0,
+                total_words=1, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                initial_tx_prefill=0, max_service_words=1,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="fast_rx1", direction="rx", word_bits=8, word_period_clks=1.0,
+                total_words=16, wheel_d_min=1, wheel_d_max=1, service_agent="dma1", sram_sel=1,
+                max_service_words=32,
+            ),
+        ),
+    )
+    assert RTC.evaluate_rtc_admission(prof_len1).admitted is True
+
+
+def test_bug_p2b_rtc_02_hard_deadline_tx_fifo_cap_and_skid_restart_latency():
+    """BUG-P2B-RTC-02: Enforce 4+1 TX FIFO+skid ceiling and 2-cycle post-full skid-drain restart latency."""
+    # 1. Exact A3_F1_000 (prefill=4) and A3_F1_001 (prefill=0) live-RTL reproducers:
+    #    first_tx_demand_cycle=10, period=1, total_words=6, Host explicit_burst_clks=2 -> MISS at t=15!
+    for prefill in (4, 0):
+        prof_miss = RTC.Sram3WorkloadProfile(
+            name=f"repro_A3_F1_pf{prefill}_host2",
+            horizon_clks=256,
+            host=RTC.HostSpiTrafficProfile(active=True, targets_sram3=True, explicit_burst_clks=2),
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="tx0_hd", direction="tx", word_bits=8, word_period_clks=1.0,
+                    total_words=6, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                    hard_deadline_tx=True, initial_tx_prefill=prefill, first_tx_demand_cycle=10,
+                    max_service_words=16,
+                ),
+            ),
+        )
+        rep_miss = RTC.evaluate_rtc_admission(prof_miss)
+        assert rep_miss.admitted is False, f"prefill={prefill} must reject:\n{rep_miss.format_report()}"
+        assert rep_miss.flows[0].hard_deadline_ok is False
+        assert "t=15 clks" in rep_miss.flows[0].reason
+
+        # Razor-edge positive control: 1-cycle Host burst (or idle Host) is safe on frozen RTL!
+        for hb in (0, 1):
+            prof_ok = RTC.Sram3WorkloadProfile(
+                name=f"repro_A3_F1_pf{prefill}_host{hb}",
+                horizon_clks=256,
+                host=RTC.HostSpiTrafficProfile(active=(hb > 0), targets_sram3=True, explicit_burst_clks=hb),
+                flows=prof_miss.flows,
+            )
+            rep_ok = RTC.evaluate_rtc_admission(prof_ok)
+            assert rep_ok.admitted is True, f"prefill={prefill} host={hb} should admit:\n{rep_ok.format_report()}"
+            assert rep_ok.flows[0].hard_deadline_ok is True
+
+    # 2. Immediate demand (first_tx_demand_cycle=0) with prefill=4 + Host burst=2 never fills skid -> ADMIT,
+    #    whereas first_tx_demand_cycle=1 issues rd #1 at t=0 -> fills skid at t=1 -> 2-cycle stall -> REJECT!
+    for fd, expect_ok in ((0, True), (1, False)):
+        prof_fd = RTC.Sram3WorkloadProfile(
+            name=f"skid_cliff_fd{fd}",
+            horizon_clks=64,
+            host=RTC.HostSpiTrafficProfile(active=True, targets_sram3=True, explicit_burst_clks=2),
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="tx0_hd", direction="tx", word_bits=8, word_period_clks=1.0,
+                    total_words=6, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                    hard_deadline_tx=True, initial_tx_prefill=4, first_tx_demand_cycle=fd,
+                    max_service_words=16,
+                ),
+            ),
+        )
+        rep_fd = RTC.evaluate_rtc_admission(prof_fd)
+        assert rep_fd.admitted is expect_ok, f"fd={fd} expected {expect_ok}:\n{rep_fd.format_report()}"
+
+    # 3. Finite max_service_words=8 with delayed demand t=10 (isolated): DMA pauses while full
+    #    and resumes remaining words after t=10 -> must NOT falsely reject!
+    prof_fin = RTC.Sram3WorkloadProfile(
+        name="delayed_demand_exact_dma_len8_isolated",
+        horizon_clks=64,
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="tx0_hd", direction="tx", word_bits=8, word_period_clks=1.0,
+                total_words=8, wheel_d_min=1, wheel_d_max=1, service_agent="dma0", sram_sel=0,
+                hard_deadline_tx=True, initial_tx_prefill=4, first_tx_demand_cycle=10,
+                max_service_words=8,
+            ),
+        ),
+    )
+    assert RTC.evaluate_rtc_admission(prof_fin).admitted is True
+
+    # 4. Standalone verify_hard_deadline_tx_supply enforces physical 4-word FIFO + 1-word skid pre-demand cap
+    r_cap5_ok = RTC.verify_hard_deadline_tx_supply(
+        [10, 11, 12, 13, 14], [1, 2, 3, 4, 5, 6, 7, 8, 9], initial_prefill=4
+    )
+    assert r_cap5_ok.safe is True
+    r_cap6_miss = RTC.verify_hard_deadline_tx_supply(
+        [10, 11, 12, 13, 14, 15], [1, 2, 3, 4, 5, 6, 7, 8, 9], initial_prefill=4
+    )
+    assert r_cap6_miss.safe is False
+    assert r_cap6_miss.first_miss_cycle == 15
+    assert r_cap6_miss.first_miss_visible_supply == 5
+
+
+def test_bug_p2b_rtc_03_profile_and_curve_input_validation():
+    """BUG-P2B-RTC-03: Reject non-positive/non-finite/bool horizon_clks, clock_hz, burst, period, and len."""
+    import copy
+    from types import SimpleNamespace
+    from v02.compiler import compile_protocol
+
+    # 1. Sram3WorkloadProfile horizon_clks & clock_hz & LA burst/period guards
+    for bad_h in (0, -1, -10, True, False, 1.5, "64", None):
+        with pytest.raises(ValueError, match="horizon_clks"):
+            RTC.Sram3WorkloadProfile(horizon_clks=bad_h)  # type: ignore[arg-type]
+
+    for bad_clk in (0, 0.0, -60e6, float("nan"), float("inf"), float("-inf"), True, False, None):
+        with pytest.raises(ValueError, match="clock_hz"):
+            RTC.Sram3WorkloadProfile(clock_hz=bad_clk)  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match="la_sram4_burst_clks"):
+        RTC.Sram3WorkloadProfile(la_sram4_burst_clks=-1)
+    with pytest.raises(ValueError, match="la_sram4_period_clks"):
+        RTC.Sram3WorkloadProfile(la_sram4_burst_clks=6, la_sram4_period_clks=4)
+
+    # 2. Defense-in-depth on duck-typed profile passed directly to evaluate_rtc_admission
+    def _duck(**overrides):
+        base = dict(
+            name="duck",
+            clock_hz=RTC.DEFAULT_CLOCK_HZ,
+            horizon_clks=64,
+            host=RTC.HostSpiTrafficProfile(),
+            byte_engine=RTC.ByteEngineProfile(),
+            flows=(),
+            crc_claims=(),
+            la_sram4_burst_clks=0,
+            la_sram4_period_clks=None,
+            dma_arb_mode="rtl_rr",
+        )
+        base.update(overrides)
+        return SimpleNamespace(**base)
+
+    for bad_h in (0, -10, True):
+        with pytest.raises(ValueError, match="horizon_clks"):
+            RTC.evaluate_rtc_admission(_duck(horizon_clks=bad_h))  # type: ignore[arg-type]
+    for bad_clk in (0.0, -60e6, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="clock_hz"):
+            RTC.evaluate_rtc_admission(_duck(clock_hz=bad_clk))  # type: ignore[arg-type]
+
+    # 3. analyze_compiled_protocol validation (horizon_clks, clock_hz, burst caps, negative DMA length)
+    comp = compile_protocol(
+        "protocol ValCheck { clock 60 MHz; pins { p: uio[0] push_pull init=0; } thread t0 { halt; } }"
+    )
+    for bad_h in (0, -5, True):
+        with pytest.raises(ValueError, match="horizon_clks"):
+            RTC.analyze_compiled_protocol(comp, horizon_clks=bad_h)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="rx_burst_words"):
+        RTC.analyze_compiled_protocol(comp, rx_burst_words=-1)
+    with pytest.raises(ValueError, match="tx_burst_words"):
+        RTC.analyze_compiled_protocol(comp, tx_burst_words=-1)
+
+    for bad_clk in (0.0, -60e6, float("nan"), float("inf")):
+        comp_bad_clk = copy.deepcopy(comp)
+        comp_bad_clk.clock_hz = bad_clk
+        with pytest.raises(ValueError, match="clock_hz"):
+            RTC.analyze_compiled_protocol(comp_bad_clk)
+
+    comp_neg_len = copy.deepcopy(comp)
+    comp_neg_len.dmas = [{"channel": 0, "name": "d0", "ctrl": 0x0001, "base": 0, "length": -4}]
+    with pytest.raises(ValueError, match="dma length"):
+        RTC.analyze_compiled_protocol(comp_neg_len)
+
+    # 4. ThreadFlowSpec, HostSpiTrafficProfile, ByteEngineProfile & curve primitive guards
+    for bad_p in (0.0, -4.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            RTC.ThreadFlowSpec(tid=0, name="x", direction="rx", word_period_clks=bad_p)
+        with pytest.raises(ValueError):
+            RTC.ThreadFlowSpec(tid=0, name="x", direction="rx", bitrate_hz=bad_p)
+        with pytest.raises(ValueError):
+            RTC.pjd_arrival_curve(32, bad_p)
+
+    with pytest.raises(ValueError):
+        RTC.ThreadFlowSpec(tid=0, name="x", direction="rx", word_period_clks=4.0, burst_words=0)
+    with pytest.raises(ValueError):
+        RTC.ThreadFlowSpec(tid=0, name="x", direction="rx", word_period_clks=4.0, total_words=-1)
+    with pytest.raises(ValueError):
+        RTC.ThreadFlowSpec(tid=0, name="x", direction="rx", word_period_clks=4.0, max_service_words=-1)
+    with pytest.raises(ValueError):
+        RTC.ThreadFlowSpec(tid=0, name="x", direction="rx", word_period_clks=4.0, startup_delay_clks=-1)
+    with pytest.raises(ValueError):
+        RTC.HostSpiTrafficProfile(active=True, spi_half_clks=0)
+    with pytest.raises(ValueError):
+        RTC.HostSpiTrafficProfile(active=True, explicit_burst_clks=-2)
+    with pytest.raises(ValueError):
+        RTC.ByteEngineProfile(active=True, loop_clks=0)
+    with pytest.raises(ValueError):
+        RTC.burst_blocker_arrival_curve(32, -3)
+    with pytest.raises(ValueError):
+        RTC.pjd_arrival_curve(32, 4.0, jitter_clks=float("nan"))
+    with pytest.raises(ValueError):
+        RTC.pjd_arrival_curve(32, 4.0, min_spacing_clks=float("inf"))
+
+
 
 
 

@@ -209,6 +209,19 @@ def build_peer_arp_request(target_ip: bytes) -> Tuple[bytes, bytes, int]:
     return wire, frame, fcs
 
 
+def build_peer_bad_fcs_arp_request(target_ip: bytes) -> Tuple[bytes, bytes, int, int]:
+    """Build 64-byte ARP Request for `target_ip` with 1-bit FCS corruption (residue != 0xDEBB20E3)."""
+    good_wire, good_frame, good_fcs = build_peer_arp_request(target_ip)
+    assert ((~zlib.crc32(good_frame)) & 0xFFFFFFFF) == 0xDEBB20E3
+    bad_frame = bytearray(good_frame)
+    bad_frame[-1] ^= 0x01  # Flip 1 bit in final FCS byte; ARP header & target IP remain 100% valid
+    bad_frame_bytes = bytes(bad_frame)
+    bad_residue = (~zlib.crc32(bad_frame_bytes)) & 0xFFFFFFFF
+    assert bad_residue != 0xDEBB20E3
+    bad_wire = good_wire[:8] + bad_frame_bytes
+    return bad_wire, bad_frame_bytes, good_fcs, bad_residue
+
+
 def build_peer_icmp_echo_request() -> Tuple[bytes, bytes, int, int]:
     """Build 74-byte IEEE 802.3 IPv4 ICMP Echo Request from Peer to BRAAVOS."""
     icmp_no_csum = struct.pack("!BBHHH", 8, 0, 0, ICMP_PING_ID, ICMP_PING_SEQ) + ICMP_PING_PAYLOAD
@@ -812,6 +825,20 @@ if os.environ.get("ETH10_COCOTB") == "1":
                 spurious_tx = True
                 break
         assert not spurious_tx, "Chip transmitted a spurious packet for wrong-IP ARP (192.168.10.99)!"
+
+        # Step 5: Negative control — 1-bit-corrupted 64B ARP Request for VALID target IP (192.168.10.1)
+        # Hardware CRC0 residue != 0xDEBB20E3 -> Byte-Engine MUST drop cleanly (0 TX, 0 host SPI!)
+        bad_fcs_arp_wire, _, _, _ = build_peer_bad_fcs_arp_request(ETH_STATION_IP)
+        await peer_send_manchester_frame(bad_fcs_arp_wire)
+        spurious_tx_fcs = False
+        for _ in range(6500):
+            await RisingEdge(dut.clk)
+            if (int(dut.uio_oe.value) & 0x3) != 0:
+                spurious_tx_fcs = True
+                break
+        assert not spurious_tx_fcs, (
+            "Chip transmitted a spurious packet for 1-bit-corrupted-FCS ARP (192.168.10.1)!"
+        )
         assert host.session_txns == 0, f"Host SPI transactions during session: {host.session_txns}"
 
 
@@ -1299,8 +1326,8 @@ def test_zero_host_spi_and_nlp_rejection():
     assert spi["sck_high_cycles_during_session"] == 0, f"SCK toggled during session: {spi}"
     assert data["contention_cycles"] == 0, f"Bus contention on {data['contention_cycles']} cycles"
     assert len(data["nlp_windows"]) == 5, f"Expected 5 NLPs on RX pins, saw {len(data['nlp_windows'])}"
-    assert len(data["eth_rx_windows"]) == 3, (
-        f"Expected 3 RX Ethernet frames (ARP, ICMP, wrong-IP ARP), saw {len(data['eth_rx_windows'])}"
+    assert len(data["eth_rx_windows"]) == 4, (
+        f"Expected 4 RX Ethernet frames (ARP, ICMP, wrong-IP ARP, bad-FCS ARP), saw {len(data['eth_rx_windows'])}"
     )
     # Confirm first TX started ONLY after first real Ethernet frame (ARP), never during the 5 NLPs
     assert data["tx_frames"][0]["start_cycle"] > data["eth_rx_windows"][0]["end_cycle"]
@@ -1410,7 +1437,7 @@ def test_onchip_icmp_echo_reply_tshark():
 def test_onchip_wrong_ip_arp_dropped():
     """Verify negative control: ARP Request for wrong IP (192.168.10.99) triggers 0 TX packets."""
     data = _ensure_live_sim()
-    assert len(data["eth_rx_windows"]) == 3
+    assert len(data["eth_rx_windows"]) == 4
     wrong_rx_end = data["eth_rx_windows"][2]["end_cycle"]
     tx_after_wrong_arp = [f for f in data["tx_frames"] if f["start_cycle"] >= wrong_rx_end]
     assert len(tx_after_wrong_arp) == 0, f"Spurious TX after wrong-IP ARP: {tx_after_wrong_arp}"
@@ -1424,12 +1451,44 @@ def test_onchip_wrong_ip_arp_dropped():
     }
 
 
+def test_onchip_bad_fcs_dropped():
+    """Verify negative control: 1-bit-corrupted 64B ARP for valid IP (192.168.10.1) is rejected by HW CRC0."""
+    data = _ensure_live_sim()
+    spi = data["spi_stats"]
+    assert spi["host_spi_transactions_during_session"] == 0, f"Host SPI active during session: {spi}"
+    assert len(data["eth_rx_windows"]) == 4
+    _, _, _, bad_residue = build_peer_bad_fcs_arp_request(ETH_STATION_IP)
+    assert bad_residue != 0xDEBB20E3
+
+    bad_fcs_rx_end = data["eth_rx_windows"][3]["end_cycle"]
+    watch_cycles = data["samples_count"] - bad_fcs_rx_end
+    assert watch_cycles >= 6500, f"Post-frame watch window too short: {watch_cycles} clks"
+
+    tx_after_bad_fcs = [f for f in data["tx_frames"] if f["start_cycle"] >= bad_fcs_rx_end]
+    assert len(tx_after_bad_fcs) == 0, f"Spurious TX after bad-FCS ARP: {tx_after_bad_fcs}"
+    assert len(data["tx_frames"]) == 2
+
+    _REPORT_CHECKS["onchip_bad_fcs_dropped"] = {
+        "pass": True,
+        "target_ip": "192.168.10.1",
+        "corrupted_frame_byte_index": 63,
+        "flipped_bit_mask": "0x01",
+        "expected_good_crc32_residue": "0xDEBB20E3",
+        "corrupted_crc32_residue": f"0x{bad_residue:08X}",
+        "post_frame_watch_cycles": watch_cycles,
+        "host_spi_transactions_during_session": spi["host_spi_transactions_during_session"],
+        "spurious_tx_packets": len(tx_after_bad_fcs),
+        "total_tx_packets": len(data["tx_frames"]),
+    }
+
+
 def main() -> int:
     tests = [
         test_zero_host_spi_and_nlp_rejection,
         test_onchip_arp_reply_tshark,
         test_onchip_icmp_echo_reply_tshark,
         test_onchip_wrong_ip_arp_dropped,
+        test_onchip_bad_fcs_dropped,
     ]
     failed = 0
     for fn in tests:

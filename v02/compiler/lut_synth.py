@@ -193,9 +193,9 @@ def synthesize_trigger(
     source: Optional[str] = None,
 ) -> SynthesizedCLC:
     """Synthesize a single `TriggerDecl` into a 16-bit Pin-CLC LUT4 + input mux."""
-    if not (0 <= trig.sustain <= 127):
+    if not (1 <= trig.sustain <= 127):
         raise ResourceError(
-            f"trigger '{trig.name}' sustain {trig.sustain} out of range [0, 127]",
+            f"trigger '{trig.name}' sustain {trig.sustain} out of range [1, 127]",
             trig.loc,
             source,
         )

@@ -15,11 +15,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Install HDL toolchain (verilator, iverilog, yosys)
+      - name: Install HDL toolchain & external decoders (verilator, iverilog, yosys, sigrok-cli, tshark)
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y verilator iverilog yosys
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y verilator iverilog yosys sigrok-cli tshark
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -136,3 +136,11 @@ jobs:
       - name: Run formal SAT verification (38 Q.E.D. + 1 CEX witness)
         shell: bash
         run: python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json
+
+      - name: Run v0.3.5/v0.3.6 external-decoder, on-chip 10BASE-T, 16-protocol catalog & drand verification suites
+        shell: bash
+        run: |
+          pytest -v v02/verif/test_external_decoders.py
+          pytest -v v02/verif/test_eth10_onchip_responder.py
+          pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
+          python3 v02/verif/drand_blind_pack/draw.py --verify --offline

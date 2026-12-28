@@ -1,0 +1,2836 @@
+{
+  "campaign": "v0.3.6-polish Adversarial Compiler & Timing Fuzzer (Post-Fix Verification)",
+  "elapsed_seconds": 77.55,
+  "axis1_cfg_oe_hiz": {
+    "generated_total": 580,
+    "compiled_total": 468,
+    "rejected_total": 112,
+    "passed_total": 468,
+    "failed_total": 0,
+    "od_hardware_violations": 0,
+    "intentional_reset_hiz_pack": {
+      "count": 19,
+      "rationale": "scheduler.py intentionally packs first enable_oe + drive from reset init=hiz (required by eth_10baset_fd.bproto) so the bus transitions cleanly Z -> 1 without emitting a spurious reset-latch 0 pulse.",
+      "case_ids": [
+        "A1_F1A_sideset_oe_0010",
+        "A1_F1A_sideset_oe_0024",
+        "A1_F1A_sideset_oe_0035",
+        "A1_F1A_sideset_oe_0054",
+        "A1_F1A_sideset_oe_0068",
+        "A1_F1A_sideset_oe_0070",
+        "A1_F1B_fwd_join_0110",
+        "A1_F1B_fwd_join_0112",
+        "A1_F1B_fwd_join_0115",
+        "A1_F1B_fwd_join_0125",
+        "A1_F1B_fwd_join_0135",
+        "A1_F1B_fwd_join_0145",
+        "A1_F1B_fwd_join_0147",
+        "A1_F1B_fwd_join_0150",
+        "A1_F1B_fwd_join_0157",
+        "A1_F1B_fwd_join_0160",
+        "A1_F1B_fwd_join_0162",
+        "A1_F1F_random_cfg_0529",
+        "A1_F1F_random_cfg_0560"
+      ]
+    },
+    "bug_kind_counts": {},
+    "minimal_reproducers": {},
+    "live_rtl": {
+      "executed_total": 48,
+      "sim_rtl_exact_matches": 48,
+      "sim_rtl_trans_matches": 48,
+      "rtl_od_violations": 0,
+      "rtl_matches_ref_total": 48,
+      "rtl_ref_mismatches_total": 0,
+      "rtl_intentional_reset_hiz_packs": 0,
+      "cases": [
+        {
+          "case_id": "A1_F1A_sideset_oe_0002",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "1",
+              "0"
+            ],
+            "p2": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0083",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "0",
+              "1"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0174",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0272",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "0",
+              "1",
+              "0",
+              "Z",
+              "1",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "0",
+              "1",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0341",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "1",
+              "0"
+            ],
+            "dbg": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0455",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z"
+            ],
+            "p1": [
+              "1",
+              "0",
+              "1",
+              "0",
+              "1"
+            ],
+            "p2": [
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0003",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "0",
+              "1"
+            ],
+            "p2": [
+              "1"
+            ],
+            "p3": [
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0088",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "1",
+              "Z",
+              "1"
+            ],
+            "b": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0179",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0275",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "0",
+              "1",
+              "0",
+              "Z",
+              "1",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "0",
+              "1",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0344",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "Z",
+              "0"
+            ],
+            "dbg": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0429",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "1",
+              "Z"
+            ],
+            "p1": [
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0004",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z",
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "1",
+              "0"
+            ],
+            "p2": [
+              "1"
+            ],
+            "p3": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0098",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "0",
+              "Z"
+            ],
+            "b": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0184",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0278",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "Z",
+              "1",
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "Z",
+              "0",
+              "1",
+              "0",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0345",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "Z",
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "1"
+            ],
+            "dbg": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0534",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "1"
+            ],
+            "p1": [
+              "Z",
+              "0",
+              "Z"
+            ],
+            "p2": [
+              "1",
+              "0",
+              "1",
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0019",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "0",
+              "1"
+            ],
+            "p2": [
+              "1",
+              "0"
+            ],
+            "p3": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0128",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "0"
+            ],
+            "b": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0189",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0281",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "Z",
+              "1",
+              "0",
+              "Z",
+              "1",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "Z",
+              "0",
+              "1",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0346",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "Z",
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "Z"
+            ],
+            "dbg": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0458",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0"
+            ],
+            "p1": [
+              "0",
+              "1",
+              "0",
+              "1",
+              "0"
+            ],
+            "p2": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0030",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "0",
+              "1"
+            ],
+            "p2": [
+              "1",
+              "0"
+            ],
+            "p3": [
+              "1",
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0143",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "0",
+              "Z"
+            ],
+            "b": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0194",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0284",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "0",
+              "1",
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "0",
+              "1",
+              "0",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0347",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "Z",
+              "0"
+            ],
+            "dbg": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0538",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "0"
+            ],
+            "p2": [
+              "0",
+              "1",
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0031",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z",
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "1",
+              "0"
+            ],
+            "p2": [
+              "1",
+              "0"
+            ],
+            "p3": [
+              "1",
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0148",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "0",
+              "1"
+            ],
+            "b": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0199",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0287",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "1",
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "1",
+              "0",
+              "1",
+              "0",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0348",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "Z",
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "1"
+            ],
+            "dbg": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0426",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "Z"
+            ],
+            "p1": [
+              "Z"
+            ],
+            "p2": [
+              "Z"
+            ],
+            "p3": [
+              "0",
+              "1",
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0032",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z",
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "0",
+              "1"
+            ],
+            "p2": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0153",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "0",
+              "Z",
+              "1"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0204",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0290",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "1",
+              "0",
+              "Z",
+              "1",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "1",
+              "0",
+              "1",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0349",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "0",
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "Z"
+            ],
+            "dbg": [
+              "1",
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0542",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "0",
+              "Z"
+            ],
+            "p1": [
+              "Z",
+              "0",
+              "Z",
+              "0"
+            ],
+            "p2": [
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1A_sideset_oe_0036",
+          "family": "F1A_sideset_oe",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z",
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "Z",
+              "1",
+              "0"
+            ],
+            "p2": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1B_fwd_join_0163",
+          "family": "F1B_fwd_join",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "0",
+              "Z"
+            ],
+            "b": [
+              "0"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1C_init_loop_staged_0209",
+          "family": "F1C_init_loop_staged",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "a": [
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "Z"
+            ],
+            "b": [
+              "Z"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1D_diff_multipin_0293",
+          "family": "F1D_diff_multipin",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "dp": [
+              "0",
+              "1",
+              "0",
+              "Z",
+              "1",
+              "0",
+              "Z"
+            ],
+            "dn": [
+              "0",
+              "1",
+              "Z",
+              "0",
+              "1",
+              "Z"
+            ],
+            "aux": [
+              "0",
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1E_od_arb_wait_0350",
+          "family": "F1E_od_arb_wait",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "sda": [
+              "Z",
+              "0",
+              "Z"
+            ],
+            "scl": [
+              "1",
+              "0"
+            ],
+            "dbg": [
+              "1"
+            ]
+          }
+        },
+        {
+          "case_id": "A1_F1F_random_cfg_0577",
+          "family": "F1F_random_cfg",
+          "halted": true,
+          "od_violations": 0,
+          "sim_rtl_exact_match": true,
+          "sim_rtl_trans_match": true,
+          "rtl_matches_ref": true,
+          "ref_mismatches": [],
+          "intentional_reset_hiz_packs": [],
+          "rtl_transitions": {
+            "p0": [
+              "Z",
+              "0",
+              "Z",
+              "0"
+            ],
+            "p1": [
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1",
+              "0",
+              "1"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "axis2_wheel_div_timing": {
+    "generated_total": 1140,
+    "compiled_total": 688,
+    "rejected_total": 452,
+    "passed_total": 688,
+    "failed_total": 0,
+    "upper_bound_false_passes": 0,
+    "lower_bound_overestimates": 0,
+    "strict_tol_breaches": 0,
+    "bug_kind_counts": {},
+    "minimal_reproducers": {},
+    "live_rtl": {
+      "executed_total": 48,
+      "sim_rtl_0clk_exact_matches": 48,
+      "rtl_upper_violations": 0,
+      "rtl_lower_violations": 0,
+      "cases": [
+        {
+          "case_id": "A2_F2B_rpt_inside_0264",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            13
+          ],
+          "rtl_full_spans": [
+            16
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 16,
+          "reported_worst_case_cycles": 19,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0267",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            189
+          ],
+          "rtl_full_spans": [
+            191
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 189,
+          "reported_worst_case_cycles": 191,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0281",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            11
+          ],
+          "rtl_full_spans": [
+            16
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 15,
+          "reported_worst_case_cycles": 16,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0284",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            40
+          ],
+          "rtl_full_spans": [
+            41
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 41,
+          "reported_worst_case_cycles": 47,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0299",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            62
+          ],
+          "rtl_full_spans": [
+            65
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 65,
+          "reported_worst_case_cycles": 71,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0313",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            180
+          ],
+          "rtl_full_spans": [
+            184
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 183,
+          "reported_worst_case_cycles": 184,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0315",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            71
+          ],
+          "rtl_full_spans": [
+            72
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 71,
+          "reported_worst_case_cycles": 72,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0322",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            131
+          ],
+          "rtl_full_spans": [
+            133
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 4,
+          "reported_min_path_cycles": 128,
+          "reported_worst_case_cycles": 133,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0323",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            144
+          ],
+          "rtl_full_spans": [
+            150
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 149,
+          "reported_worst_case_cycles": 150,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0329",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            24
+          ],
+          "rtl_full_spans": [
+            28
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 24,
+          "reported_worst_case_cycles": 28,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0333",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            21
+          ],
+          "rtl_full_spans": [
+            24
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 24,
+          "reported_worst_case_cycles": 28,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0334",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            42
+          ],
+          "rtl_full_spans": [
+            44
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 42,
+          "reported_worst_case_cycles": 45,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0353",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            0
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            79
+          ],
+          "rtl_full_spans": [
+            80
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 4,
+          "reported_min_path_cycles": 79,
+          "reported_worst_case_cycles": 84,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0356",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            1,
+            0,
+            1,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            84
+          ],
+          "rtl_full_spans": [
+            87
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 84,
+          "reported_worst_case_cycles": 87,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0368",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            48
+          ],
+          "rtl_full_spans": [
+            49
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 49,
+          "reported_worst_case_cycles": 54,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0369",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            50
+          ],
+          "rtl_full_spans": [
+            53
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 50,
+          "reported_worst_case_cycles": 53,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0371",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            199
+          ],
+          "rtl_full_spans": [
+            200
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 199,
+          "reported_worst_case_cycles": 200,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0387",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            280
+          ],
+          "rtl_full_spans": [
+            285
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 280,
+          "reported_worst_case_cycles": 285,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0415",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            10
+          ],
+          "rtl_full_spans": [
+            13
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 12,
+          "reported_worst_case_cycles": 15,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0420",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            176
+          ],
+          "rtl_full_spans": [
+            180
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 180,
+          "reported_worst_case_cycles": 182,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0433",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            190
+          ],
+          "rtl_full_spans": [
+            192
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 192,
+          "reported_worst_case_cycles": 196,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0436",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            30
+          ],
+          "rtl_full_spans": [
+            33
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 32,
+          "reported_worst_case_cycles": 37,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0440",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            40
+          ],
+          "rtl_full_spans": [
+            43
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 42,
+          "reported_worst_case_cycles": 43,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0449",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            1,
+            0,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            32
+          ],
+          "rtl_full_spans": [
+            36
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 35,
+          "reported_worst_case_cycles": 36,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0453",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            47
+          ],
+          "rtl_full_spans": [
+            49
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 47,
+          "reported_worst_case_cycles": 49,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0455",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            287
+          ],
+          "rtl_full_spans": [
+            288
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 288,
+          "reported_worst_case_cycles": 295,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0461",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            17
+          ],
+          "rtl_full_spans": [
+            19
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 18,
+          "reported_worst_case_cycles": 19,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0469",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            25
+          ],
+          "rtl_full_spans": [
+            28
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 25,
+          "reported_worst_case_cycles": 29,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0470",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            24
+          ],
+          "rtl_full_spans": [
+            27
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 24,
+          "reported_worst_case_cycles": 27,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0473",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            23
+          ],
+          "rtl_full_spans": [
+            24
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 23,
+          "reported_worst_case_cycles": 24,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0499",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            151
+          ],
+          "rtl_full_spans": [
+            152
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 150,
+          "reported_worst_case_cycles": 152,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2B_rpt_inside_0500",
+          "family": "F2B_rpt_inside",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            49
+          ],
+          "rtl_full_spans": [
+            54
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 54,
+          "reported_worst_case_cycles": 55,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0552",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            24,
+            24,
+            24
+          ],
+          "rtl_full_spans": [
+            24,
+            24,
+            24
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 24,
+          "reported_worst_case_cycles": 25,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0558",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            33,
+            32,
+            32,
+            32,
+            32
+          ],
+          "rtl_full_spans": [
+            33,
+            32,
+            32,
+            32,
+            32
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 32,
+          "reported_worst_case_cycles": 33,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0570",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "rtl_full_spans": [
+            20,
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 20,
+          "reported_worst_case_cycles": 22,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0588",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            1,
+            0,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            13,
+            12,
+            12,
+            12,
+            12,
+            12,
+            12
+          ],
+          "rtl_full_spans": [
+            13,
+            12,
+            12,
+            12,
+            12,
+            12,
+            12
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 12,
+          "reported_worst_case_cycles": 13,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0594",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            14,
+            14,
+            14
+          ],
+          "rtl_full_spans": [
+            14,
+            14,
+            14
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 14,
+          "reported_worst_case_cycles": 15,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0620",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            11,
+            13,
+            14,
+            14
+          ],
+          "rtl_full_spans": [
+            11,
+            13,
+            14,
+            14
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 11,
+          "reported_worst_case_cycles": 14,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0624",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            1,
+            0,
+            0,
+            1,
+            0
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            10,
+            11,
+            10,
+            11,
+            10
+          ],
+          "rtl_full_spans": [
+            10,
+            11,
+            10,
+            11,
+            10
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 10,
+          "reported_worst_case_cycles": 11,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0674",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            32,
+            31,
+            32,
+            31,
+            32,
+            31,
+            32
+          ],
+          "rtl_full_spans": [
+            32,
+            31,
+            32,
+            31,
+            32,
+            31,
+            32
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 31,
+          "reported_worst_case_cycles": 32,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0762",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            21,
+            21,
+            21
+          ],
+          "rtl_full_spans": [
+            21,
+            21,
+            21
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 19,
+          "reported_worst_case_cycles": 21,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0764",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rtl_full_spans": [
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 23,
+          "reported_worst_case_cycles": 25,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2C_loop_at_rate_0774",
+          "family": "F2C_loop_at_rate",
+          "wheel": [
+            0,
+            0,
+            1,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            13,
+            14,
+            13,
+            13,
+            14,
+            13
+          ],
+          "rtl_full_spans": [
+            13,
+            14,
+            13,
+            13,
+            14,
+            13
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 13,
+          "reported_worst_case_cycles": 14,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2A_dly_div_0019",
+          "family": "F2A_dly_div",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            14
+          ],
+          "rtl_full_spans": [
+            14
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 12,
+          "reported_worst_case_cycles": 14,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2A_dly_div_0029",
+          "family": "F2A_dly_div",
+          "wheel": [
+            0,
+            0,
+            1,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            19
+          ],
+          "rtl_full_spans": [
+            19
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 19,
+          "reported_worst_case_cycles": 20,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2A_dly_div_0035",
+          "family": "F2A_dly_div",
+          "wheel": [
+            0,
+            0,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            11
+          ],
+          "rtl_full_spans": [
+            11
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 1,
+          "reported_min_path_cycles": 10,
+          "reported_worst_case_cycles": 11,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2A_dly_div_0038",
+          "family": "F2A_dly_div",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1,
+            0
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            17
+          ],
+          "rtl_full_spans": [
+            17
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 5,
+          "reported_min_path_cycles": 16,
+          "reported_worst_case_cycles": 18,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        },
+        {
+          "case_id": "A2_F2A_dly_div_0048",
+          "family": "F2A_dly_div",
+          "wheel": [
+            0,
+            1,
+            0,
+            1,
+            0,
+            1,
+            1
+          ],
+          "div": 0,
+          "halted": true,
+          "rtl_wire_spans": [
+            14
+          ],
+          "rtl_full_spans": [
+            14
+          ],
+          "sim_exact_0clk_match": true,
+          "matched_phi": 0,
+          "reported_min_path_cycles": 12,
+          "reported_worst_case_cycles": 14,
+          "rtl_upper_violation": false,
+          "rtl_lower_violation": false
+        }
+      ]
+    }
+  }
+}

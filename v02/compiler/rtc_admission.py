@@ -122,13 +122,50 @@ class DiscreteCurve:
         return len(self.values)
 
 
+def _validate_positive_int(value: Any, name: str) -> int:
+    """Validate that `value` is a strictly positive int (rejecting bool and non-int)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive int (> 0), got {value!r}")
+    return value
+
+
+def _validate_nonneg_int(value: Any, name: str) -> int:
+    """Validate that `value` is a non-negative int (rejecting bool and non-int)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative int (>= 0), got {value!r}")
+    return value
+
+
+def _validate_positive_finite_float(value: Any, name: str) -> float:
+    """Validate that `value` is a strictly positive finite real number (rejecting bool/NaN/Inf)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a positive finite number (> 0), got {value!r}")
+    fval = float(value)
+    if not math.isfinite(fval) or fval <= 0.0:
+        raise ValueError(f"{name} must be a positive finite number (> 0), got {value!r}")
+    return fval
+
+
+def _validate_nonneg_finite_float(value: Any, name: str) -> float:
+    """Validate that `value` is a non-negative finite real number (rejecting bool/NaN/Inf)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a non-negative finite number (>= 0), got {value!r}")
+    fval = float(value)
+    if not math.isfinite(fval) or fval < 0.0:
+        raise ValueError(f"{name} must be a non-negative finite number (>= 0), got {value!r}")
+    return fval
+
+
 def zero_curve(horizon: int, label: str = "0") -> DiscreteCurve:
     """Identically zero curve f(t) = 0 for all t = 0..horizon."""
+    horizon = _validate_nonneg_int(horizon, "horizon")
     return DiscreteCurve(tuple([0] * (horizon + 1)), asymptotic_rate=0.0, label=label)
 
 
 def linear_curve(horizon: int, rate: int = 1, label: str = "t") -> DiscreteCurve:
     """Exact discrete linear curve f(t) = rate * t for t = 0..horizon."""
+    horizon = _validate_nonneg_int(horizon, "horizon")
+    rate = _validate_nonneg_int(rate, "rate")
     return DiscreteCurve(
         tuple(rate * t for t in range(horizon + 1)),
         asymptotic_rate=float(rate),
@@ -152,14 +189,13 @@ def pjd_arrival_curve(
       `alpha^u(t) = min(ceil(t / min_spacing_clks), (burst_words - 1) + ceil((t + jitter_clks) / period_clks))`
     optionally capped at `max_words` for finite transfers.
     """
-    if period_clks <= 0.0:
-        raise ValueError(f"period_clks must be > 0, got {period_clks}")
-    if min_spacing_clks <= 0.0:
-        raise ValueError(f"min_spacing_clks must be > 0, got {min_spacing_clks}")
-    if burst_words < 1:
-        raise ValueError(f"burst_words must be >= 1, got {burst_words}")
-    if jitter_clks < 0.0:
-        raise ValueError(f"jitter_clks must be >= 0, got {jitter_clks}")
+    horizon = _validate_nonneg_int(horizon, "horizon")
+    period_clks = _validate_positive_finite_float(period_clks, "period_clks")
+    min_spacing_clks = _validate_positive_finite_float(min_spacing_clks, "min_spacing_clks")
+    burst_words = _validate_positive_int(burst_words, "burst_words")
+    jitter_clks = _validate_nonneg_finite_float(jitter_clks, "jitter_clks")
+    if max_words is not None:
+        max_words = _validate_nonneg_int(max_words, "max_words")
 
     eps = 1e-9
     vals = [0] * (horizon + 1)
@@ -193,8 +229,10 @@ def periodic_pattern_arrival_curve(
     This captures exact cycle-level SRAM #3 access patterns such as Byte-Engine `ST`
     (`[0, 2]` mod 6), `LD` (`[0, 2]` mod 8), `ALU` (`[0]` mod 5), and Host SPI (`[0]` mod 64).
     """
-    if period <= 0:
-        raise ValueError(f"period must be > 0, got {period}")
+    horizon = _validate_nonneg_int(horizon, "horizon")
+    period = _validate_positive_int(period, "period")
+    if max_events is not None:
+        max_events = _validate_nonneg_int(max_events, "max_events")
     norm_offsets = sorted({o % period for o in active_offsets})
     if not norm_offsets:
         return zero_curve(horizon, label=label)
@@ -243,7 +281,11 @@ def burst_blocker_arrival_curve(
     If `repeat_period` is None, models a single worst-case burst (`min(t, burst_clks)`).
     If `repeat_period` is given, models `burst_clks` contiguous cycles every `repeat_period`.
     """
-    if burst_clks <= 0:
+    horizon = _validate_nonneg_int(horizon, "horizon")
+    burst_clks = _validate_nonneg_int(burst_clks, "burst_clks")
+    if repeat_period is not None:
+        repeat_period = _validate_positive_int(repeat_period, "repeat_period")
+    if burst_clks == 0:
         return zero_curve(horizon, label=label)
     if repeat_period is None:
         vals = tuple(min(t, burst_clks) for t in range(horizon + 1))
@@ -370,10 +412,10 @@ def scale_service_to_words(
         `c >= first_service_clks`; otherwise uses worst-case asynchronous phase
         `floor(c / cycles_per_word)`.
     """
-    if cycles_per_word < 1:
-        raise ValueError(f"cycles_per_word must be >= 1, got {cycles_per_word}")
-    if startup_clks < 0:
-        raise ValueError(f"startup_clks must be >= 0, got {startup_clks}")
+    cycles_per_word = _validate_positive_int(cycles_per_word, "cycles_per_word")
+    startup_clks = _validate_nonneg_int(startup_clks, "startup_clks")
+    if first_service_clks is not None:
+        first_service_clks = _validate_positive_int(first_service_clks, "first_service_clks")
 
     horizon = beta_cyc.horizon
     bv = beta_cyc.values
@@ -459,6 +501,19 @@ class HostSpiTrafficProfile:
     explicit_burst_clks: int = 0         # Optional contiguous bus-blocking burst
     explicit_period_clks: Optional[int] = None
 
+    def __post_init__(self) -> None:
+        _validate_positive_int(self.spi_half_clks, "spi_half_clks")
+        if self.burst_words is not None:
+            _validate_nonneg_int(self.burst_words, "burst_words")
+        _validate_nonneg_int(self.explicit_burst_clks, "explicit_burst_clks")
+        if self.explicit_period_clks is not None:
+            _validate_positive_int(self.explicit_period_clks, "explicit_period_clks")
+            if self.explicit_burst_clks > 0 and self.explicit_period_clks < self.explicit_burst_clks:
+                raise ValueError(
+                    f"explicit_period_clks ({self.explicit_period_clks}) must be >= "
+                    f"explicit_burst_clks ({self.explicit_burst_clks})"
+                )
+
     def sram3_arrival_curve(self, horizon: int) -> DiscreteCurve:
         if not self.active or not self.targets_sram3:
             return zero_curve(horizon, label="alpha_host_sram3")
@@ -499,6 +554,13 @@ class ByteEngineProfile:
     sram3_offsets: Tuple[int, ...] = (0, 2) # Exact SRAM #3 access cycle offsets mod loop_clks
     first_service_clks: Optional[int] = None
     max_sram3_accesses: Optional[int] = None
+
+    def __post_init__(self) -> None:
+        _validate_positive_int(self.loop_clks, "loop_clks")
+        if self.first_service_clks is not None:
+            _validate_positive_int(self.first_service_clks, "first_service_clks")
+        if self.max_sram3_accesses is not None:
+            _validate_nonneg_int(self.max_sram3_accesses, "max_sram3_accesses")
 
     @classmethod
     def st_contender(cls) -> "ByteEngineProfile":
@@ -593,38 +655,65 @@ class ThreadFlowSpec:
     first_tx_demand_cycle: Optional[int] = None  # Cycle of first non-blocking TX_PULL relative to service launch t=0
 
     def __post_init__(self) -> None:
+        if self.direction not in ("rx", "tx"):
+            raise ValueError(
+                f"Flow '{self.name}': direction must be 'rx' or 'tx', got {self.direction!r}"
+            )
+        _validate_positive_int(self.word_bits, f"Flow '{self.name}': word_bits")
+        if self.word_period_clks is not None:
+            _validate_positive_finite_float(self.word_period_clks, f"Flow '{self.name}': word_period_clks")
+        if self.bitrate_hz is not None:
+            _validate_positive_finite_float(self.bitrate_hz, f"Flow '{self.name}': bitrate_hz")
+        _validate_positive_int(self.burst_words, f"Flow '{self.name}': burst_words")
+        if self.total_words is not None:
+            _validate_nonneg_int(self.total_words, f"Flow '{self.name}': total_words")
+        _validate_positive_int(self.wheel_d_min, f"Flow '{self.name}': wheel_d_min")
+        _validate_positive_int(self.wheel_d_max, f"Flow '{self.name}': wheel_d_max")
+        _validate_nonneg_int(self.startup_delay_clks, f"Flow '{self.name}': startup_delay_clks")
+        if self.min_word_spacing_clks is not None:
+            _validate_positive_finite_float(
+                self.min_word_spacing_clks, f"Flow '{self.name}': min_word_spacing_clks"
+            )
+        if self.max_service_words is not None:
+            _validate_nonneg_int(self.max_service_words, f"Flow '{self.name}': max_service_words")
         if self.hard_deadline_tx and self.direction != "tx":
             raise ValueError(
                 f"Flow '{self.name}': hard_deadline_tx=True is only valid for direction='tx' "
                 f"(got {self.direction!r})"
             )
-        if self.first_tx_demand_cycle is not None and self.first_tx_demand_cycle < 0:
+        if self.first_tx_demand_cycle is not None:
+            if isinstance(self.first_tx_demand_cycle, bool) or not isinstance(self.first_tx_demand_cycle, int) or self.first_tx_demand_cycle < 0:
+                raise ValueError(
+                    f"Flow '{self.name}': first_tx_demand_cycle must be >= 0, got {self.first_tx_demand_cycle}"
+                )
+        if isinstance(self.prefill_words, bool) or not isinstance(self.prefill_words, int) or not (0 <= self.prefill_words <= FIFO_DEPTH):
             raise ValueError(
-                f"Flow '{self.name}': first_tx_demand_cycle must be >= 0, got {self.first_tx_demand_cycle}"
+                f"Flow '{self.name}': prefill_words must be in [0, {FIFO_DEPTH}], got {self.prefill_words}"
             )
         if self.initial_tx_prefill is not None:
+            if isinstance(self.initial_tx_prefill, bool) or not isinstance(self.initial_tx_prefill, int) or not (0 <= self.initial_tx_prefill <= FIFO_DEPTH):
+                raise ValueError(
+                    f"Flow '{self.name}': initial_tx_prefill must be in [0, {FIFO_DEPTH}], "
+                    f"got {self.initial_tx_prefill}"
+                )
             if self.prefill_words != 0 and self.initial_tx_prefill != self.prefill_words:
                 raise ValueError(
                     f"Flow '{self.name}': conflicting prefill_words={self.prefill_words} "
                     f"and initial_tx_prefill={self.initial_tx_prefill}"
                 )
-            if not (0 <= self.initial_tx_prefill <= FIFO_DEPTH):
-                raise ValueError(
-                    f"Flow '{self.name}': initial_tx_prefill must be in [0, {FIFO_DEPTH}], "
-                    f"got {self.initial_tx_prefill}"
-                )
 
     def effective_tx_prefill(self) -> int:
         """Return the effective initial TX FIFO prefill count Q_0 in words."""
         val = self.prefill_words if self.initial_tx_prefill is None else self.initial_tx_prefill
-        if not (0 <= val <= FIFO_DEPTH):
+        if isinstance(val, bool) or not isinstance(val, int) or not (0 <= val <= FIFO_DEPTH):
             raise ValueError(f"Flow '{self.name}': TX prefill must be in [0, {FIFO_DEPTH}], got {val}")
         return int(val)
 
     def effective_word_period_clks(self, clock_hz: float) -> float:
+        clock_hz = _validate_positive_finite_float(clock_hz, "clock_hz")
         if self.word_period_clks is not None:
-            return float(self.word_period_clks)
-        if self.bitrate_hz is None or self.bitrate_hz <= 0.0:
+            return _validate_positive_finite_float(self.word_period_clks, f"Flow '{self.name}': word_period_clks")
+        if self.bitrate_hz is None or not math.isfinite(float(self.bitrate_hz)) or float(self.bitrate_hz) <= 0.0:
             raise ValueError(f"Flow '{self.name}' requires either word_period_clks or bitrate_hz > 0")
         return (float(self.word_bits) * clock_hz) / float(self.bitrate_hz)
 
@@ -691,6 +780,16 @@ class Sram3WorkloadProfile:
 
     def __post_init__(self) -> None:
         _validate_dma_arb_mode(self.dma_arb_mode)
+        _validate_positive_finite_float(self.clock_hz, "clock_hz")
+        _validate_positive_int(self.horizon_clks, "horizon_clks")
+        _validate_nonneg_int(self.la_sram4_burst_clks, "la_sram4_burst_clks")
+        if self.la_sram4_period_clks is not None:
+            _validate_positive_int(self.la_sram4_period_clks, "la_sram4_period_clks")
+            if self.la_sram4_burst_clks > 0 and self.la_sram4_period_clks < self.la_sram4_burst_clks:
+                raise ValueError(
+                    f"la_sram4_period_clks ({self.la_sram4_period_clks}) must be >= "
+                    f"la_sram4_burst_clks ({self.la_sram4_burst_clks})"
+                )
 
 
 # =============================================================================
@@ -966,12 +1065,55 @@ def verify_crc_mutex(claims: Sequence[CrcClaim]) -> CrcMutexReport:
     )
 
 
+def _dma_tx_sram_arrival_curve(
+    alpha_thread: DiscreteCurve,
+    *,
+    initial_prefill: int,
+    max_service_words: Optional[int] = None,
+    label: str = "alpha_dma_tx_sram",
+) -> DiscreteCurve:
+    """Exact SRAM-port upper arrival curve for an `ext2_dma_ch` TX DMA channel.
+
+    In `v02/rtl/ext2_thread_xbar_dma.v`, whenever a TX DMA channel (`dma_dir == 0`)
+    starts with `initial_prefill` words in its 4-word TX FIFO (`0..4`), it immediately
+    issues an autonomous startup burst of up to `(FIFO_DEPTH - initial_prefill) + 1`
+    consecutive SRAM reads to fill the remaining `4 - prefill` TX FIFO slots PLUS the
+    1-word `skid_data` register — regardless of how slow the TX thread's `word_period_clks`
+    is. Including this autonomous refill + skid burst (capped by `dma_len` when finite,
+    since hardware `wrap` only wraps `dma_cur_addr` while `dma_issue_rem` still halts
+    after `dma_len` words) ensures peer DMA channels accurately account for startup
+    SRAM/Ext2-port contention.
+    """
+    horizon = alpha_thread.horizon
+    refill_burst = (FIFO_DEPTH - int(initial_prefill)) + 1
+    dma_cap: Optional[int] = None
+    if max_service_words is not None:
+        dma_cap = _validate_nonneg_int(max_service_words, "max_service_words")
+        refill_burst = min(dma_cap, refill_burst)
+
+    av = alpha_thread.values
+    vals = [0] * (horizon + 1)
+    for t in range(1, horizon + 1):
+        v = min(t, av[t] + refill_burst)
+        if dma_cap is not None and v > dma_cap:
+            v = dma_cap
+        vals[t] = v
+
+    asymp = 0.0 if (dma_cap is not None or alpha_thread.asymptotic_rate == 0.0) else alpha_thread.asymptotic_rate
+    return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
+
+
 def verify_hard_deadline_tx_supply(
     demand_cycles: Sequence[int],
     dma_supply_cycles: Sequence[int],
     initial_prefill: int = 0,
     *,
     push_visibility_clks: int = FIFO_PUSH_VISIBILITY_CLKS,
+    fifo_depth: int = FIFO_DEPTH,
+    skid_words: int = 1,
+    service_curve_cyc: Optional[DiscreteCurve] = None,
+    startup_delay_clks: int = 0,
+    max_service_words: Optional[int] = None,
 ) -> HardDeadlineTxSupplyReport:
     """Verify exact pre-edge visible TX FIFO supply for non-blocking hard-deadline pulls.
 
@@ -982,14 +1124,29 @@ def verify_hard_deadline_tx_supply(
     that stall until DMA pushes word 0, a non-blocking `TX_PULL` on an empty FIFO
     immediately underflows at the demand edge.
 
-    Checks at every pre-edge demand cycle `t`:
-      `initial_prefill + supplied_strictly_before(t) >= demanded_up_to(t)`
-    where `supplied_strictly_before(t) = #{s in dma_supply_cycles : s + push_visibility_clks <= t}`.
+    Enforces:
+      1. Exact pre-edge cumulative supply from `t = 0`:
+           `initial_prefill + supplied_strictly_before(t) >= demanded_up_to(t)`
+         with physical pre-demand buffer capacity capped at `fifo_depth + skid_words`
+         (4-word TX FIFO + 1-word `skid_data` register for DMA, or 4-word FIFO alone
+         for non-DMA agents) so pre-demand idle cycles (`t < first_demand`) never credit
+         buffering more than physical hardware capacity.
+      2. When `service_curve_cyc` is supplied, exact shift-invariant post-full renewal
+         bounds modeling frozen `ext2_thread_xbar_dma.v` 2-cycle post-full skid-drain
+         restart latency: once TX FIFO reaches `cnt == 4` with `skid_valid == 1` (or
+         `rd_in_flight == 1`), on the first pop cycle `d_k`, `tx_fifo_full` blocks
+         `can_push_tx` and `can_issue_rd`; on `d_k + 1`, `skid_valid` drains to the FIFO
+         (visible at `d_k + 2`) while STILL blocking `can_issue_rd`; new SRAM reads
+         resume only at `d_k + 2` (visible from `d_k + 4` onward, eligible SRAM grant
+         window `max(0, t - d_k - 2 - push_visibility_clks)`).
     """
-    if initial_prefill < 0:
-        raise ValueError(f"initial_prefill must be >= 0, got {initial_prefill}")
-    if push_visibility_clks < 1:
-        raise ValueError(f"push_visibility_clks must be >= 1, got {push_visibility_clks}")
+    initial_prefill = _validate_nonneg_int(initial_prefill, "initial_prefill")
+    push_visibility_clks = _validate_positive_int(push_visibility_clks, "push_visibility_clks")
+    fifo_depth = _validate_positive_int(fifo_depth, "fifo_depth")
+    skid_words = _validate_nonneg_int(skid_words, "skid_words")
+    startup_delay_clks = _validate_nonneg_int(startup_delay_clks, "startup_delay_clks")
+    if max_service_words is not None:
+        max_service_words = _validate_nonneg_int(max_service_words, "max_service_words")
 
     demands = sorted(int(t) for t in demand_cycles)
     supplies = sorted(int(s) for s in dma_supply_cycles)
@@ -997,16 +1154,57 @@ def verify_hard_deadline_tx_supply(
     if n_dem == 0:
         return HardDeadlineTxSupplyReport(
             safe=True,
-            initial_prefill=int(initial_prefill),
+            initial_prefill=initial_prefill,
             total_demands=0,
             miss_count=0,
             first_miss_index=None,
             first_miss_cycle=None,
             first_miss_demanded=0,
-            first_miss_visible_supply=int(initial_prefill),
-            min_slack_words=int(initial_prefill),
+            first_miss_visible_supply=initial_prefill,
+            min_slack_words=initial_prefill,
             reason="PASS: 0 hard-deadline TX demands",
         )
+
+    # Physical pre-demand buffer ceiling when operating purely from concrete supply_cycles
+    # without a shift-invariant service_curve_cyc: a 4-word TX FIFO + 1-word skid buffer
+    # can never accumulate more than `fifo_depth + skid_words` total words before `demands[0]`.
+    max_buf = fifo_depth + skid_words
+    if service_curve_cyc is None:
+        first_dem = demands[0]
+        max_pre_supplies = max(0, max_buf - initial_prefill)
+        pre_kept: List[int] = []
+        post_kept: List[int] = []
+        for s in supplies:
+            if s + push_visibility_clks <= first_dem:
+                if len(pre_kept) < max_pre_supplies:
+                    pre_kept.append(s)
+            else:
+                post_kept.append(s)
+        supplies = pre_kept + post_kept
+
+    # Precompute strictly non-dominated reachable full(+skid) renewal points (k, d_k).
+    # Because `service_curve_cyc` has sub-unit slope (beta[L+1] - beta[L] <= 1), any
+    # later renewal k2 with (d_{k2} - k2) <= (d_{k1} - k1) is algebraically dominated by k1.
+    renewal_points: List[Tuple[int, int]] = []
+    total_cap: Optional[int] = (
+        initial_prefill + max_service_words if max_service_words is not None else None
+    )
+    if service_curve_cyc is not None:
+        best_gap: Optional[int] = None
+        for k, d_k in enumerate(demands):
+            if k > 0 and d_k == demands[k - 1]:
+                continue
+            reads_needed = max_buf + k - initial_prefill
+            if reads_needed < 1:
+                continue
+            if (d_k - startup_delay_clks) < reads_needed:
+                continue
+            if max_service_words is not None and reads_needed > max_service_words:
+                continue
+            gap = d_k - k
+            if best_gap is None or gap > best_gap:
+                best_gap = gap
+                renewal_points.append((k, d_k))
 
     miss_count = 0
     first_miss_idx: Optional[int] = None
@@ -1017,11 +1215,42 @@ def verify_hard_deadline_tx_supply(
 
     sup_ptr = 0
     n_sup = len(supplies)
+    ren_ptr = 0
+    n_ren = len(renewal_points)
+    active_renewals: List[Tuple[int, int]] = []
+
     for idx, t in enumerate(demands):
         while sup_ptr < n_sup and supplies[sup_ptr] + push_visibility_clks <= t:
             sup_ptr += 1
+        while ren_ptr < n_ren and renewal_points[ren_ptr][0] <= idx:
+            active_renewals.append(renewal_points[ren_ptr])
+            ren_ptr += 1
+
         demanded = idx + 1
-        visible = int(initial_prefill) + sup_ptr
+        visible = initial_prefill + sup_ptr
+
+        if service_curve_cyc is not None and active_renewals:
+            for k_ren, d_k in active_renewals:
+                if skid_words > 0:
+                    if t < d_k + 1 + push_visibility_clks:
+                        # Cycle d_k: tx_fifo_full blocks push_from_skid; cycle d_k+1: skid pushes
+                        # to FIFO and becomes visible only at d_k + 1 + push_visibility_clks.
+                        vis_k = k_ren + fifo_depth
+                    else:
+                        # Cycle d_k+2: can_issue_rd resumes after 2-cycle post-full skid-drain stall;
+                        # read issued at s >= d_k+2 is pushed at s+1 and visible at s+1+vis <= t.
+                        win = t - d_k - 2 - push_visibility_clks
+                        extra = service_curve_cyc[win] if win > 0 else 0
+                        vis_k = k_ren + max_buf + extra
+                else:
+                    win = t - d_k
+                    extra = service_curve_cyc[win] if win > 0 else 0
+                    vis_k = k_ren + fifo_depth + extra
+                if total_cap is not None and vis_k > total_cap:
+                    vis_k = total_cap
+                if vis_k < visible:
+                    visible = vis_k
+
         slack = visible - demanded
         if min_slack is None or slack < min_slack:
             min_slack = slack
@@ -1037,7 +1266,7 @@ def verify_hard_deadline_tx_supply(
     if miss_count == 0:
         return HardDeadlineTxSupplyReport(
             safe=True,
-            initial_prefill=int(initial_prefill),
+            initial_prefill=initial_prefill,
             total_demands=n_dem,
             miss_count=0,
             first_miss_index=None,
@@ -1068,7 +1297,7 @@ def verify_hard_deadline_tx_supply(
         )
     return HardDeadlineTxSupplyReport(
         safe=False,
-        initial_prefill=int(initial_prefill),
+        initial_prefill=initial_prefill,
         total_demands=n_dem,
         miss_count=miss_count,
         first_miss_index=first_miss_idx,
@@ -1092,8 +1321,17 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
       4. CRC0/CRC1 2-unit resource mutex verification.
     """
     _validate_dma_arb_mode(profile.dma_arb_mode)
-    H = int(profile.horizon_clks)
-    f_clk = float(profile.clock_hz)
+    H = _validate_positive_int(profile.horizon_clks, "horizon_clks")
+    f_clk = _validate_positive_finite_float(profile.clock_hz, "clock_hz")
+    la_burst = _validate_nonneg_int(profile.la_sram4_burst_clks, "la_sram4_burst_clks")
+    if profile.la_sram4_period_clks is not None:
+        la_period = _validate_positive_int(profile.la_sram4_period_clks, "la_sram4_period_clks")
+        if la_burst > 0 and la_period < la_burst:
+            raise ValueError(
+                f"la_sram4_period_clks ({la_period}) must be >= la_sram4_burst_clks ({la_burst})"
+            )
+    else:
+        la_period = None
     clk_ns = 1e9 / f_clk
     mcps = f_clk / 1e6
 
@@ -1116,18 +1354,19 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     beta_dma_sram3_pool = leftover_service_curve(beta_host_sram3, alpha_hi_sram3, label="beta_DMA_SRAM3_pool")
 
     # SRAM #4 residual service after optional Logic Analyzer RLE writes
-    if profile.la_sram4_burst_clks > 0:
+    if la_burst > 0:
         alpha_la_sram4 = burst_blocker_arrival_curve(
             H,
-            profile.la_sram4_burst_clks,
-            repeat_period=profile.la_sram4_period_clks,
+            la_burst,
+            repeat_period=la_period,
             label="alpha_LA_SRAM4",
         )
         beta_dma_sram4_pool = leftover_service_curve(beta_raw_sram4, alpha_la_sram4, label="beta_DMA_SRAM4_pool")
     else:
         beta_dma_sram4_pool = beta_raw_sram4
 
-    # 3. Precompute DMA0 and DMA1 SRAM #3 demand curves (1 SRAM cycle per word!)
+    # 3. Precompute DMA0 and DMA1 SRAM #3 & SRAM #4 demand curves (1 SRAM cycle per word,
+    #    including autonomous TX FIFO refill + 1-word skid startup burst!)
     flow_alphas: Dict[int, DiscreteCurve] = {}
     dma0_sram3_curves: List[DiscreteCurve] = []
     dma1_sram3_curves: List[DiscreteCurve] = []
@@ -1138,18 +1377,28 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     for idx, fl in enumerate(profile.flows):
         ac = fl.arrival_curve(H, f_clk)
         flow_alphas[idx] = ac
-        if fl.service_agent == "dma0":
+        if fl.service_agent in ("dma0", "dma1"):
             if fl.direction == "tx":
-                dma0_tx_active = True
-            if fl.sram_sel == 0:
-                dma0_sram3_curves.append(ac)
+                sram_ac = _dma_tx_sram_arrival_curve(
+                    ac,
+                    initial_prefill=fl.effective_tx_prefill(),
+                    max_service_words=fl.max_service_words,
+                    label=f"alpha_{fl.service_agent}_tx_T{fl.tid}",
+                )
             else:
-                dma0_sram4_curves.append(ac)
-        elif fl.service_agent == "dma1":
-            if fl.sram_sel == 0:
-                dma1_sram3_curves.append(ac)
+                sram_ac = ac
+            if fl.service_agent == "dma0":
+                if fl.direction == "tx":
+                    dma0_tx_active = True
+                if fl.sram_sel == 0:
+                    dma0_sram3_curves.append(sram_ac)
+                else:
+                    dma0_sram4_curves.append(sram_ac)
             else:
-                dma1_sram4_curves.append(ac)
+                if fl.sram_sel == 0:
+                    dma1_sram3_curves.append(sram_ac)
+                else:
+                    dma1_sram4_curves.append(sram_ac)
 
     alpha_dma0_sram3 = (
         add_curves(*dma0_sram3_curves, label="alpha_DMA0_SRAM3")
@@ -1233,10 +1482,12 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     for idx, fl in enumerate(profile.flows):
         alpha = flow_alphas[idx]
         period_clks = fl.effective_word_period_clks(f_clk)
+        dma_base_cyc: Optional[DiscreteCurve] = None
 
         # Select service curve for this flow
         if fl.service_agent == "dma0":
             base_cyc = beta_dma0_sram3_cyc if fl.sram_sel == 0 else beta_dma0_sram4_cyc
+            dma_base_cyc = base_cyc
             cpw = DMA_RX_CYCLES_PER_WORD if fl.direction == "rx" else DMA_TX_CYCLES_PER_WORD
             base_lat = DMA_RX_STARTUP_CLKS if fl.direction == "rx" else DMA_TX_STARTUP_CLKS
             beta_words = scale_service_to_words(
@@ -1258,6 +1509,7 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                 )
             else:
                 base_cyc = beta_dma1_sram3_cyc if fl.sram_sel == 0 else beta_dma1_sram4_cyc
+            dma_base_cyc = base_cyc
             cpw = DMA_RX_CYCLES_PER_WORD if fl.direction == "rx" else DMA_TX_CYCLES_PER_WORD
             base_lat = DMA_RX_STARTUP_CLKS if fl.direction == "rx" else DMA_TX_STARTUP_CLKS
             beta_words = scale_service_to_words(
@@ -1301,7 +1553,8 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         else:
             raise ValueError(f"Unknown service_agent '{fl.service_agent}' on flow '{fl.name}'")
 
-        # Capture active-window service rate before optional one-shot descriptor length cap
+        # Capture uncapped service curve & rate before optional one-shot descriptor length cap
+        beta_words_uncapped = beta_words
         uncapped_srv_rate = beta_words.asymptotic_rate
         if fl.max_service_words is not None:
             cap = max(0, int(fl.max_service_words))
@@ -1370,10 +1623,21 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
                         delta_s = beta_words[t_s] - beta_words[t_s - 1]
                         if delta_s > 0:
                             supply_cycles.extend([t_s - push_offset] * delta_s)
+                    is_dma_tx = fl.service_agent in ("dma0", "dma1")
+                    hd_service_curve = (
+                        dma_base_cyc
+                        if is_dma_tx
+                        else (beta_words_uncapped if fl.service_agent in ("be", "host") else None)
+                    )
                     hd_rep = verify_hard_deadline_tx_supply(
                         demand_cycles,
                         supply_cycles,
                         initial_prefill=eff_prefill,
+                        fifo_depth=FIFO_DEPTH,
+                        skid_words=1 if is_dma_tx else 0,
+                        service_curve_cyc=hd_service_curve,
+                        startup_delay_clks=fl.startup_delay_clks,
+                        max_service_words=fl.max_service_words,
                     )
                     hard_deadline_ok = hd_rep.safe
                     hd_reason = hd_rep.reason
@@ -1882,7 +2146,12 @@ def analyze_compiled_protocol(
         descriptors (`demand > len`), and unbounded loops fail closed
       - Optional Host SPI and Byte-Engine contention overlays from `sram3_profile` or kwargs
     """
-    clock_hz = float(getattr(comp, "clock_hz", DEFAULT_CLOCK_HZ))
+    clock_hz = _validate_positive_finite_float(getattr(comp, "clock_hz", DEFAULT_CLOCK_HZ), "clock_hz")
+    horizon_clks = _validate_positive_int(horizon_clks, "horizon_clks")
+    if rx_burst_words is not None:
+        rx_burst_words = _validate_nonneg_int(rx_burst_words, "rx_burst_words")
+    if tx_burst_words is not None:
+        tx_burst_words = _validate_nonneg_int(tx_burst_words, "tx_burst_words")
     wheel = list(getattr(comp, "wheel", [0, 1, 2, 3]))
     threads = getattr(comp, "threads", {})
     timing_reports = getattr(comp, "timing_reports", [])
@@ -1895,7 +2164,7 @@ def analyze_compiled_protocol(
     for tr in timing_reports:
         tid = int(tr.tid)
         hz = float(tr.achieved_hz)
-        if hz > 0.0:
+        if math.isfinite(hz) and hz > 0.0:
             tid_bitrate[tid] = max(tid_bitrate.get(tid, 0.0), hz)
 
     # Map (tid, dir) -> LIST of ALL DMA entries (never overwrite conflicting channels!)
@@ -1908,7 +2177,8 @@ def analyze_compiled_protocol(
         d_tid = (ctrl >> 3) & 0x3
         d_sram = (ctrl >> 5) & 1
         d_wrap = bool((ctrl >> 6) & 1)
-        d_len = int(dm.get("length", 64))
+        d_len_raw = dm.get("length", 64)
+        d_len = _validate_nonneg_int(d_len_raw, "dma length")
         if d_len == 0:
             d_len = 512
         dma_by_key.setdefault((d_tid, d_dir), []).append(
@@ -1936,7 +2206,10 @@ def analyze_compiled_protocol(
     eff_arb = _validate_dma_arb_mode(
         sram3_profile.dma_arb_mode if sram3_profile is not None else dma_arb_mode
     )
-    eff_horizon = sram3_profile.horizon_clks if sram3_profile is not None else horizon_clks
+    eff_horizon = _validate_positive_int(
+        sram3_profile.horizon_clks if sram3_profile is not None else horizon_clks,
+        "horizon_clks",
+    )
 
     # Build ThreadFlowSpec list from compiled threads + ALL DMA & BE bindings (no silent masking!)
     flows: List[ThreadFlowSpec] = []

@@ -1018,8 +1018,42 @@ def solve_tdm_wheel(
 ) -> WheelSolution:
     """Automatically solve for optimal TDM schedule wheel (L <= 8) and per-thread `T_DIV`."""
     clock_hz = pir.ast.clock_hz
+    if not math.isfinite(clock_hz) or clock_hz <= 0.0:
+        raise TimingError(f"invalid system clock {clock_hz!r} Hz: must be finite and > 0", pir.ast.loc, pir.source)
     proto_bitrate = pir.ast.bitrate_hz
     active_tids = sorted(pir.threads.keys())
+
+    # Validate explicit per-thread step_rate and oversample physical ceilings upfront
+    for tid, tir in pir.threads.items():
+        if tir.decl.step_rate is not None:
+            sr_hz = tir.decl.step_rate.to_hz()
+            if not math.isfinite(sr_hz) or sr_hz <= 0.0:
+                raise TimingError(
+                    f"thread '{tir.decl.name}': invalid step_rate {sr_hz!r} Hz",
+                    tir.decl.loc,
+                    pir.source,
+                )
+            if sr_hz > clock_hz + 1e-6:
+                raise TimingError(
+                    f"thread '{tir.decl.name}': step_rate {sr_hz:g} Hz exceeds system clock {clock_hz:g} Hz",
+                    tir.decl.loc,
+                    pir.source,
+                )
+        if tir.decl.oversample is not None:
+            if tir.decl.oversample < 1:
+                raise TimingError(
+                    f"thread '{tir.decl.name}': oversample must be >= 1, got {tir.decl.oversample}",
+                    tir.decl.loc,
+                    pir.source,
+                )
+            os_hz = _thread_oversample_target_hz(tir, proto_bitrate)
+            if os_hz is not None and os_hz * tir.decl.oversample > clock_hz + 1e-6:
+                raise TimingError(
+                    f"thread '{tir.decl.name}': oversample={tir.decl.oversample} at {os_hz:g} Hz "
+                    f"requires {os_hz * tir.decl.oversample:g} ticks/s > clock {clock_hz:g} Hz",
+                    tir.decl.loc,
+                    pir.source,
+                )
 
     # Collect explicit per-thread TDM share / gap constraints
     explicit_shares: Dict[int, float] = {}
@@ -1033,12 +1067,20 @@ def solve_tdm_wheel(
     eff_override = wheel_override if wheel_override is not None else pir.ast.wheel
 
     if eff_override is not None:
-        if not (1 <= len(eff_override) <= 8):
+        if not isinstance(eff_override, (list, tuple)) or not (1 <= len(eff_override) <= 8):
             raise ResourceError(
-                f"wheel length {len(eff_override)} out of hardware range [1, 8]",
+                f"wheel length {len(eff_override) if isinstance(eff_override, (list, tuple)) else type(eff_override).__name__} "
+                f"out of hardware range [1, 8]",
                 pir.ast.loc,
                 pir.source,
             )
+        for slot_idx, s in enumerate(eff_override):
+            if isinstance(s, bool) or not isinstance(s, int) or not (0 <= s <= 3):
+                raise ResourceError(
+                    f"invalid TDM wheel entry {s!r} at slot {slot_idx}: expected integer thread ID in [0, 3]",
+                    pir.ast.loc,
+                    pir.source,
+                )
         candidates: List[Tuple[List[int], int]] = [(list(eff_override), 0)]
     else:
         # Validate explicit share/gap feasibility upfront for sharp TimingError diagnostics
@@ -1628,6 +1670,11 @@ def _expand_timed_bundle(
             return _make_div_flush_aware_delay(steps, div, div_br_flush, free_regs[0], lbl_gen, loc=b.loc), False
 
     # Timed `pulse <pin>=<val> for <dur>` or `shift_out <pin> for <dur>`
+    if not math.isfinite(target_clks) or target_clks < 1.0 - 1e-6:
+        raise TimingError(
+            f"timed pulse duration {b.duration} ({target_clks:.4f} clks) is shorter than 1 system clock cycle",
+            b.loc,
+        )
     is_shift = b.tx in ("TX_TSR", "TX_TSR_INV", "TX_DIFF_SHIFT")
     hold_tx = "TX_NOP" if is_shift else b.tx
     hold_ss = b.ss
@@ -1857,6 +1904,8 @@ def _can_merge_trailing_branch(
     """Check if a `FLOW_NEXT` bundle (`dly=0`) can pack safely with an adjacent pure-FLOW bundle."""
     if prev_b.in_rpt_body or branch_b.in_rpt_body:
         return False
+    if getattr(prev_b, "branch_slot_absorbed", False):
+        return False
     if prev_b.dly != 0 or branch_b.dly != 0:
         return False
     if prev_b.flow != "FLOW_NEXT":
@@ -1887,6 +1936,8 @@ def _can_merge_trailing_branch(
 def _can_merge_disjoint_bundles(prev_b: VliwBundle, next_b: VliwBundle) -> bool:
     """Check if two adjacent `dly=0` non-timed bundles outside `at_rate`/`FLOW_RPT` can merge across slots."""
     if prev_b.in_rpt_body or next_b.in_rpt_body:
+        return False
+    if getattr(prev_b, "branch_slot_absorbed", False) or getattr(next_b, "branch_slot_absorbed", False):
         return False
     if prev_b.dly != 0 or next_b.dly != 0:
         return False
@@ -2237,7 +2288,11 @@ def schedule_thread(
     cur_staged_out: Set[int] = {
         lane
         for lane, p in tir.lanes.lane_to_pin.items()
-        if lane in tir.lanes.output_lanes and p.init in ("0", "1")
+        if lane in tir.lanes.output_lanes
+        and (
+            ((tir.lanes.init_oe >> lane) & 1) == 1
+            or p.init in (0, 1, "0", "1")
+        )
     }
     cur_hiz_with_staged: Set[int] = set()
     fwd_hiz_at_label: Dict[str, Set[int]] = {}
@@ -2253,6 +2308,8 @@ def schedule_thread(
                     return None
                 return it.bundle
             if it.kind == "label":
+                return None
+            if it.kind in ("rate_start", "rate_end"):
                 return None
         return None
 
@@ -2341,7 +2398,7 @@ def schedule_thread(
             elif isinstance(nd, RepeatNode):
                 # If a repeat body disables OE on a lane, on iteration 2+ that lane may be Hi-Z with staged output
                 rh, ro = _collect_node_hiz_and_out(nd.body)
-                if nd.count is None or nd.count > 1:
+                if nd.dynamic_counter is not None or nd.count is None or nd.count == 0 or nd.count > 1:
                     cur_may_be_hiz.update(rh)
                     cur_staged_out.update(ro)
                     cur_hiz_with_staged.update(rh & cur_staged_out)
@@ -2445,6 +2502,12 @@ def schedule_thread(
                 use_rpt = False
                 if can_try_rpt:
                     saved_stats = dict(stats)
+                    saved_hiz = set(cur_may_be_hiz)
+                    saved_staged = set(cur_staged_out)
+                    saved_hiz_staged = set(cur_hiz_with_staged)
+                    saved_fwd_hiz = {k: set(v) for k, v in fwd_hiz_at_label.items()}
+                    saved_fwd_staged = {k: set(v) for k, v in fwd_staged_at_label.items()}
+                    saved_fwd_hiz_staged = {k: set(v) for k, v in fwd_hiz_staged_at_label.items()}
                     cand_body = _schedule_nodes(nd.body, live_regs, in_rpt_ancestor=True)
                     cand_body = _peephole_merge_adjacent(cand_body, div=div, wheel_d=wheel_d, d_min=d_min)
                     b_cnt = _items_bundle_count(cand_body)
@@ -2482,8 +2545,13 @@ def schedule_thread(
                                     tgt_slots += 1
                             rem_slots = tgt_slots - cur_slots
                             if rem_slots > 0:
-                                # Plan flush-aware padding bundles (honoring d_min < 3 ex_dly_flush, BUG-8E-03)
-                                last_b = _get_last_bundle(cand_body)
+                                # Plan flush-aware padding bundles before trailing rate_end (honoring d_min < 3 ex_dly_flush, BUG-8E-03)
+                                insert_pos = len(cand_body)
+                                for k in range(len(cand_body) - 1, -1, -1):
+                                    if cand_body[k].kind == "rate_end":
+                                        insert_pos = k
+                                        break
+                                last_b = _get_last_bundle(cand_body[:insert_pos])
                                 orig_last_dly = last_b.dly if last_b is not None else 0
                                 if last_b is not None and not last_b.is_branch() and not last_b.is_wait() and last_b.dly < 7:
                                     if last_b.dly == 0:
@@ -2506,12 +2574,6 @@ def schedule_thread(
                                         planned_nops.append(dly_v)
                                         tmp_rem -= 1 + dly_v + dly_flush_slots
                                 if b_cnt + len(planned_nops) <= 8:
-                                    # Insert nops BEFORE rate_end marker
-                                    insert_pos = len(cand_body)
-                                    for k in range(len(cand_body) - 1, -1, -1):
-                                        if cand_body[k].kind == "rate_end":
-                                            insert_pos = k
-                                            break
                                     for dly_v in planned_nops:
                                         cand_body.insert(insert_pos, ScheduledItem("bundle", bundle=VliwBundle(dly=dly_v, loc=nd.loc)))
                                         insert_pos += 1
@@ -2526,6 +2588,18 @@ def schedule_thread(
                             body_items = cand_body
                     if not use_rpt:
                         stats.update(saved_stats)
+                        cur_may_be_hiz.clear()
+                        cur_may_be_hiz.update(saved_hiz)
+                        cur_staged_out.clear()
+                        cur_staged_out.update(saved_staged)
+                        cur_hiz_with_staged.clear()
+                        cur_hiz_with_staged.update(saved_hiz_staged)
+                        fwd_hiz_at_label.clear()
+                        fwd_hiz_at_label.update(saved_fwd_hiz)
+                        fwd_staged_at_label.clear()
+                        fwd_staged_at_label.update(saved_fwd_staged)
+                        fwd_hiz_staged_at_label.clear()
+                        fwd_hiz_staged_at_label.update(saved_fwd_hiz_staged)
 
                 if use_rpt:
                     b_cnt = _items_bundle_count(body_items)

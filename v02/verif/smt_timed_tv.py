@@ -601,6 +601,7 @@ class SymbolicTrace:
     k_steps: int
     halted: z3.BoolRef
     final_cycles: z3.BitVecRef
+    final_rate_cycles: z3.BitVecRef
     final_pc: z3.BitVecRef
     final_out: z3.BitVecRef
     final_oe: z3.BitVecRef
@@ -608,6 +609,7 @@ class SymbolicTrace:
     final_host_irq: z3.BoolRef
     chan_vals: Dict[str, List[z3.BitVecRef]]
     chan_ts: Dict[str, List[z3.BitVecRef]]
+    chan_rate_ts: Dict[str, List[z3.BitVecRef]]
     chan_in_rate: Dict[str, List[z3.BoolRef]]
     chan_ptrs: Dict[str, z3.BitVecRef]
     step_pcs: List[z3.BitVecRef]
@@ -643,6 +645,7 @@ def _eval_bundle_transition(
     rpt_end_cur: z3.BitVecRef = st["rpt_end"]
     rpt_cnt_cur: z3.BitVecRef = st["rpt_cnt"]
     cyc_cur: z3.BitVecRef = st["cyc"]
+    rate_cyc_cur: z3.BitVecRef = st["rate_cyc"]
     tx_pop_cnt: z3.BitVecRef = st["tx_pop_cnt"]
     pin_rcnt: List[z3.BitVecRef] = st["pin_rcnt"]
     dpll_rcnt: List[z3.BitVecRef] = st["dpll_rcnt"]
@@ -1040,6 +1043,7 @@ def _eval_bundle_transition(
         "rpt_end": next_rpt_end,
         "rpt_cnt": next_rpt_cnt,
         "cyc": _bv_add(cyc_cur, step_cyc),
+        "rate_cyc": _bv_add(rate_cyc_cur, step_cyc) if in_rate else rate_cyc_cur,
         "irq": z3.BoolVal(True) if set_irq else st["irq"],
         "host_irq": z3.BoolVal(True) if set_host_irq else st["host_irq"],
         "tx_pop_cnt": _ite(do_tx_pop, _bv_add(tx_pop_cnt, _bv(1, _PTR_W)), tx_pop_cnt),
@@ -1096,6 +1100,7 @@ def build_symbolic_trace(
         "rpt_end": _bv(0, _PC_W),
         "rpt_cnt": _bv(0, 7),
         "cyc": _bv(0, _CYC_W),
+        "rate_cyc": _bv(0, _CYC_W),
         "irq": z3.BoolVal(False),
         "host_irq": z3.BoolVal(False),
         "tx_pop_cnt": _bv(0, _PTR_W),
@@ -1107,6 +1112,7 @@ def build_symbolic_trace(
 
     chan_vals: Dict[str, List[z3.BitVecRef]] = {ch: [] for ch in _CHANNELS}
     chan_ts: Dict[str, List[z3.BitVecRef]] = {ch: [] for ch in _CHANNELS}
+    chan_rate_ts: Dict[str, List[z3.BitVecRef]] = {ch: [] for ch in _CHANNELS}
     chan_in_rate: Dict[str, List[z3.BoolRef]] = {ch: [] for ch in _CHANNELS}
     chan_ptrs: Dict[str, z3.BitVecRef] = {ch: _bv(0, _PTR_W) for ch in _CHANNELS}
     chan_min_p: Dict[str, int] = {ch: 0 for ch in _CHANNELS}
@@ -1221,6 +1227,7 @@ def build_symbolic_trace(
             return _ite(st["halted"], st[key][idx], expr)
 
         cyc_commit = st["cyc"]
+        rate_cyc_commit = st["rate_cyc"]
         if track_timing:
             if len(sorted_pcs) == 1:
                 in_rate_now = per_pc[sorted_pcs[0]]["in_rate"]
@@ -1261,6 +1268,7 @@ def build_symbolic_trace(
             while len(chan_vals[ch]) <= hi:
                 chan_vals[ch].append(_bv(0, _VAL_W))
                 chan_ts[ch].append(_bv(0, _CYC_W))
+                chan_rate_ts[ch].append(_bv(0, _CYC_W))
                 chan_in_rate[ch].append(z3.BoolVal(False))
 
             # Notice: `chan_min_p[ch]` tracks minimum `ptr` on RUNNING (`Not(halted)`) paths!
@@ -1271,12 +1279,14 @@ def build_symbolic_trace(
                     chan_vals[ch][slot_idx] = _bind_bv(f"{ch}_v{slot_idx}", _VAL_W, ev_v, step)
                     if track_timing:
                         chan_ts[ch][slot_idx] = _bind_bv(f"{ch}_t{slot_idx}", _CYC_W, cyc_commit, step)
+                        chan_rate_ts[ch][slot_idx] = _bind_bv(f"{ch}_rt{slot_idx}", _CYC_W, rate_cyc_commit, step)
                         chan_in_rate[ch][slot_idx] = _bind_bool(f"{ch}_r{slot_idx}", in_rate_now, step)
                     chan_ptrs[ch] = _bv(slot_idx + 1, _PTR_W)
                 else:
                     chan_vals[ch][slot_idx] = _bind_bv(f"{ch}_v{slot_idx}", _VAL_W, _ite(fire, ev_v, chan_vals[ch][slot_idx]), step)
                     if track_timing:
                         chan_ts[ch][slot_idx] = _bind_bv(f"{ch}_t{slot_idx}", _CYC_W, _ite(fire, cyc_commit, chan_ts[ch][slot_idx]), step)
+                        chan_rate_ts[ch][slot_idx] = _bind_bv(f"{ch}_rt{slot_idx}", _CYC_W, _ite(fire, rate_cyc_commit, chan_rate_ts[ch][slot_idx]), step)
                         chan_in_rate[ch][slot_idx] = _bind_bool(f"{ch}_r{slot_idx}", _ite(fire, in_rate_now, chan_in_rate[ch][slot_idx]), step)
                     chan_ptrs[ch] = _bind_bv(f"{ch}_ptr", _PTR_W, _ite(fire, _bv(slot_idx + 1, _PTR_W), p_cur), step)
                 chan_min_p[ch] = lo + 1
@@ -1287,6 +1297,7 @@ def build_symbolic_trace(
                     chan_vals[ch][j] = _bind_bv(f"{ch}_v{j}", _VAL_W, _ite(hit, ev_v, chan_vals[ch][j]), step)
                     if track_timing:
                         chan_ts[ch][j] = _bind_bv(f"{ch}_t{j}", _CYC_W, _ite(hit, cyc_commit, chan_ts[ch][j]), step)
+                        chan_rate_ts[ch][j] = _bind_bv(f"{ch}_rt{j}", _CYC_W, _ite(hit, rate_cyc_commit, chan_rate_ts[ch][j]), step)
                         chan_in_rate[ch][j] = _bind_bool(f"{ch}_r{j}", _ite(hit, in_rate_now, chan_in_rate[ch][j]), step)
                 chan_ptrs[ch] = _bind_bv(f"{ch}_ptr", _PTR_W, _ite(fire, _bv_add(p_cur, _bv(1, _PTR_W)), p_cur), step)
                 if z3.is_true(ev_c):
@@ -1326,6 +1337,11 @@ def build_symbolic_trace(
             "rpt_end": _bind_bv("rpt_end", _PC_W, _combine("rpt_end"), step),
             "rpt_cnt": _bind_bv("rpt_cnt", 7, _combine("rpt_cnt"), step),
             "cyc": _bind_bv("cyc", _CYC_W, _combine("cyc"), step),
+            "rate_cyc": (
+                _bind_bv("rate_cyc", _CYC_W, _combine("rate_cyc"), step)
+                if (track_timing and prog.has_rate_region)
+                else _bv(0, _CYC_W)
+            ),
             "irq": _bind_bool("irq", _combine("irq"), step),
             "host_irq": _bind_bool("host_irq", _combine("host_irq"), step),
             "tx_pop_cnt": _bind_bv("tx_pop_cnt", _PTR_W, _combine("tx_pop_cnt"), step),
@@ -1345,6 +1361,7 @@ def build_symbolic_trace(
         k_steps=k_steps,
         halted=st["halted"],
         final_cycles=st["cyc"],
+        final_rate_cycles=st["rate_cyc"],
         final_pc=st["pc"],
         final_out=st["out"],
         final_oe=st["oe"],
@@ -1352,6 +1369,7 @@ def build_symbolic_trace(
         final_host_irq=st["host_irq"],
         chan_vals=chan_vals,
         chan_ts=chan_ts,
+        chan_rate_ts=chan_rate_ts,
         chan_in_rate=chan_in_rate,
         chan_ptrs=chan_ptrs,
         step_pcs=step_pcs,
@@ -1388,6 +1406,8 @@ def extract_counterexample(
     tr_a: SymbolicTrace,
     tr_b: SymbolicTrace,
     divergence_kind: str,
+    *,
+    rate_only: bool = False,
 ) -> Dict[str, Any]:
     init_state = {
         "out": _m_int(model, env.init_out),
@@ -1444,18 +1464,49 @@ def extract_counterexample(
                     "reason": "value_mismatch",
                 }
                 break
-            if divergence_kind == "timed" and ta != tb:
-                div_detail = {
-                    "channel": ch,
-                    "event_idx": idx,
-                    "val_A": va,
-                    "val_B": vb,
-                    "clk_A": ta,
-                    "clk_B": tb,
-                    "delta_clks": tb - ta,
-                    "reason": "timestamp_mismatch",
-                }
-                break
+            if divergence_kind == "timed":
+                if rate_only:
+                    ra = _m_bool(model, tr_a.chan_in_rate[ch][idx])
+                    rb = _m_bool(model, tr_b.chan_in_rate[ch][idx])
+                    rta = _m_int(model, tr_a.chan_rate_ts[ch][idx])
+                    rtb = _m_int(model, tr_b.chan_rate_ts[ch][idx])
+                    if ra != rb:
+                        div_detail = {
+                            "channel": ch,
+                            "event_idx": idx,
+                            "val_A": va,
+                            "val_B": vb,
+                            "in_rate_A": ra,
+                            "in_rate_B": rb,
+                            "rate_clk_A": rta,
+                            "rate_clk_B": rtb,
+                            "reason": "at_rate_membership_mismatch",
+                        }
+                        break
+                    if (ra or rb) and rta != rtb:
+                        div_detail = {
+                            "channel": ch,
+                            "event_idx": idx,
+                            "val_A": va,
+                            "val_B": vb,
+                            "rate_clk_A": rta,
+                            "rate_clk_B": rtb,
+                            "delta_clks": rtb - rta,
+                            "reason": "at_rate_relative_timestamp_mismatch",
+                        }
+                        break
+                elif ta != tb:
+                    div_detail = {
+                        "channel": ch,
+                        "event_idx": idx,
+                        "val_A": va,
+                        "val_B": vb,
+                        "clk_A": ta,
+                        "clk_B": tb,
+                        "delta_clks": tb - ta,
+                        "reason": "timestamp_mismatch",
+                    }
+                    break
         if div_detail:
             break
 
@@ -1463,8 +1514,17 @@ def extract_counterexample(
     hb = _m_bool(model, tr_b.halted)
     ca = _m_int(model, tr_a.final_cycles)
     cb = _m_int(model, tr_b.final_cycles)
+    rca = _m_int(model, tr_a.final_rate_cycles)
+    rcb = _m_int(model, tr_b.final_rate_cycles)
     if not div_detail:
-        if ha != hb:
+        if rate_only and divergence_kind == "timed" and ha and hb and rca != rcb:
+            div_detail = {
+                "reason": "at_rate_total_cycle_mismatch",
+                "rate_clk_A": rca,
+                "rate_clk_B": rcb,
+                "delta_clks": rcb - rca,
+            }
+        elif ha != hb:
             div_detail = {"reason": "halt_mismatch", "halted_A": ha, "halted_B": hb}
         elif ca != cb:
             div_detail = {"reason": "total_cycle_mismatch", "clk_A": ca, "clk_B": cb, "delta_clks": cb - ca}
@@ -1557,16 +1617,25 @@ def _build_timed_mismatch(
         pb = tr_b.chan_ptrs[ch]
         for idx in range(mw):
             idx_bv = _bv(idx, _PTR_W)
-            ts_ne = _bv_ne(tr_a.chan_ts[ch][idx], tr_b.chan_ts[ch][idx])
-            if z3.is_false(ts_ne):
-                continue
             if rate_only:
-                in_r = _b_or(tr_a.chan_in_rate[ch][idx], tr_b.chan_in_rate[ch][idx])
+                in_r_a = tr_a.chan_in_rate[ch][idx]
+                in_r_b = tr_b.chan_in_rate[ch][idx]
+                in_r = _b_or(in_r_a, in_r_b)
                 if not z3.is_false(in_r):
-                    disj.append(z3.And(z3.ULT(idx_bv, pa), z3.ULT(idx_bv, pb), in_r, ts_ne))
+                    rts_ne = _bv_ne(tr_a.chan_rate_ts[ch][idx], tr_b.chan_rate_ts[ch][idx])
+                    if not z3.is_false(rts_ne):
+                        disj.append(z3.And(z3.ULT(idx_bv, pa), z3.ULT(idx_bv, pb), in_r, rts_ne))
+                if not in_r_a.eq(in_r_b):
+                    disj.append(z3.And(z3.ULT(idx_bv, pa), z3.ULT(idx_bv, pb), in_r_a != in_r_b))
             else:
-                disj.append(z3.And(z3.ULT(idx_bv, pa), z3.ULT(idx_bv, pb), ts_ne))
-    if not rate_only:
+                ts_ne = _bv_ne(tr_a.chan_ts[ch][idx], tr_b.chan_ts[ch][idx])
+                if not z3.is_false(ts_ne):
+                    disj.append(z3.And(z3.ULT(idx_bv, pa), z3.ULT(idx_bv, pb), ts_ne))
+    if rate_only:
+        rc_ne = _bv_ne(tr_a.final_rate_cycles, tr_b.final_rate_cycles)
+        if not z3.is_false(rc_ne):
+            disj.append(z3.And(tr_a.halted, tr_b.halted, rc_ne))
+    else:
         c_ne = _bv_ne(tr_a.final_cycles, tr_b.final_cycles)
         if not z3.is_false(c_ne):
             disj.append(z3.And(tr_a.halted, tr_b.halted, c_ne))
@@ -1638,7 +1707,9 @@ def verify_pair_at_entry(
             res_t = solver.check()
             if res_t == z3.sat:
                 timed_status = "SAT"
-                cex = extract_counterexample(solver.model(), env, prog_a, prog_b, tr_a, tr_b, "timed")
+                cex = extract_counterexample(
+                    solver.model(), env, prog_a, prog_b, tr_a, tr_b, "timed", rate_only=rate_only_timing
+                )
                 solver.pop()
                 break
             if res_t != z3.unsat:

@@ -2,25 +2,28 @@
 
 The [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/)
 explicitly invites open discussion of AI-assisted chip design and verification methodologies.
-This document discloses exactly how AI tools were used on **BRAAVOS (`v0.3.3` / `v0.3.4`)**,
-what human engineering decisions governed the project, and—most importantly—the concrete
-technical defenses we built against **AI-shared blind spots** (the "grading your own homework"
-failure mode).
+This document discloses exactly how AI tools were used on **BRAAVOS (frozen `v0.3.3` silicon +
+`v0.3.4`–`v0.3.6` verification & tooling)**, what human engineering decisions governed the project,
+and—most importantly—the concrete technical defenses we built against **AI-shared blind spots**
+(the "grading your own homework" failure mode).
 
 ---
 
-## 1. Where AI Assistance Was Used
+## 1. AI Assistant Families & Where Assistance Was Used
 
-AI coding and reasoning assistants were used throughout development as high-throughput
-engineering collaborators under human architectural direction:
+Development and verification used **Google Gemini / Antigravity coding agents** as primary
+high-throughput engineering collaborators under human architectural direction, paired with
+**independent LLM code-review and adversarial audit passes** (separate-context reasoning/review
+agents) to critique RTL invariants, compiler edge cases, physical sign-off reports, and
+documentation claims before acceptance:
 
-| Subsystem | Role of AI Assistance |
+| Subsystem | Role of AI Assistance (Gemini / Antigravity Agents & LLM Code Reviewers) |
 |---|---|
 | **Architecture & RTL (`v02/rtl/`)** | Prototyping and iterating Verilog-2005 implementations of the 4-stage barrel VLIW core, 60 MHz Pin-CLC/TCAM front-end, RLE logic analyzer/glitch fuzzer, fractional PI-DPLLs, Ext1/Ext2/Ext3 extensions, and `braavos_pair` comparator; generating ISA/CSR definitions from `v02/spec/isa_spec.py`. |
 | **Compiler & Static Analysis (`v02/compiler/`, `v02/sw/`)** | Drafting and refining the 5-pass `.bproto` VLIW compiler, branch-and-bound `L ≤ 8` TDM wheel synthesizer, Dual-Bound `d_max` timing verifier, Real-Time Calculus (RTC) admission engine, and RP2350 SPI host loader. |
 | **Physical Scripts (`v02/physical/`)** | Auditing v0.1 single-SRAM PDN scripts for multi-SRAM corridors (`odb_stripes_v02.py`, `irdrop_lef_v02.py`), writing floorplan geometry validators, and parsing LibreLane/OpenSTA sign-off logs. |
-| **Verification Harnesses (`v02/test/`, `v02/verif/`)** | Writing cocotb protocol testbenches, constrained-random differential fuzzers, Yosys MiniSAT / SymbiYosys / Z3 SMT harnesses, mutation runners, and cryptographic sign-off audit scripts. |
-| **Documentation (`README.md`, `docs/`, `v02/docs/`)** | Drafting technical specifications, synthesizing verification metrics from JSON/CSV artifacts, and cross-checking claims against CI logs. |
+| **Verification Harnesses (`v02/test/`, `v02/verif/`)** | Writing cocotb protocol testbenches, constrained-random differential fuzzers, Yosys MiniSAT / SymbiYosys / Z3 SMT harnesses, mutation runners, external-decoder pipelines, and cryptographic sign-off audit scripts. |
+| **Adversarial Review & Documentation (`README.md`, `docs/`, `v02/docs/`)** | Running independent LLM code-review and claim-audit passes against raw EDA logs/JSONs, drafting technical specifications, synthesizing verification metrics from JSON/CSV artifacts, and cross-checking claims against CI logs. |
 
 ---
 
@@ -36,7 +39,7 @@ every major boundary and acceptance decision:
 - **Silicon Freeze Discipline:** Freezing RTL at commit `5c15dbb` once official Tiny Tapeout
   Cloud CI (`LibreLane 3.1.0`, `sg13cmos5l`) achieved 3-corner 60 MHz timing closure, `10/10`
   precheck, `0` KLayout DRC/LVS/Antenna, and `8/8` post-layout GL sim—and enforcing
-  `git diff 5c15dbb -- src/ v02/rtl/` empty throughout all `v0.3.4` verification work.
+  `git diff 5c15dbb -- src/ v02/rtl/` empty throughout all `v0.3.4`–`v0.3.6` verification work.
 - **Failure-Driven Triage:** Reviewing failed LibreLane PnR runs (Runs 1–3 → Run 4 → Cloud CI
   `52161333861` / `52182769925`), investigating formal counterexamples and fuzzer failures, and
   insisting that every real physical or RTL caveat (`48/9/1` max-slew incl. 5 SRAM pins,
