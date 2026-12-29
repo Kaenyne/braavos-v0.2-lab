@@ -1666,7 +1666,8 @@ def test_v0310_bug2_manchester_and_differential_rx_24_cases() -> None:
         is_ieee = mode_m == "ieee"
         t_bit = 60_000_000.0 / rate
         t_rate_ns = t_bit * (1e9 / 60e6) + 0.001
-        d_clks = 1.25 * t_bit - 7.0
+        d_rx = 3 if (int(round(t_bit)) % 3 == 0 and int(round(t_bit)) % 4 != 0) else 4
+        d_clks = 1.25 * t_bit - (2.5 * d_rx - 0.5)
         d_ns = d_clks * (1e9 / 60e6)
         tx_body = "shift_out_manchester io;" if is_ieee else "shift_out io peek; shift_out io inv;"
         rx_body = "shift_in io;" if is_ieee else "shift_in io inv;"
@@ -2287,6 +2288,203 @@ def run_full_benchmark_suite(write_json: bool = True) -> Dict[str, Any]:
         _RESULTS_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
     return results
+
+
+def test_abs_edge_bresenham_unroller_and_onewire_manchester() -> None:
+    """Verify generalized Bresenham --abs-edge unrolling, packed edge-wait RX, and wheel-aware/DPLL Manchester RX."""
+    import random
+
+    # 1. Non-integer slot NRZ TX (`194 ns` = 11.64 clks on d=4 wheel -> uniform drifts badly; Bresenham <= 2 clks!)
+    nrz_src = """
+    protocol ABS_NRZ_TX {
+        clock 60 MHz;
+        wheel = [0, 1, 2, 3];
+        pins { tx: uo[0] push_pull init=1; }
+        thread t0 [mode=tx, bits=10, order=lsb, autopull] {
+            pull;
+            repeat 20 {
+                at_rate 5154639.175 Hz {
+                    shift_out tx;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    with pytest.raises(TimingError):
+        compile_protocol(nrz_src, superopt=False)
+    c_ae = compile_protocol(nrz_src, superopt=True, superopt_config=SuperoptConfig(abs_edge=True))
+    assert c_ae.metadata.get("abs_edge_opt") is not None
+    assert abs(c_ae.timing_reports[0].error_pct) < 0.5, f"expected near-zero mean error, got {c_ae.timing_reports[0].error_pct}"
+    # Verify actual wire transition timestamps have <= 2 clks max displacement (zero cumulative drift)
+    tr_ae = simulate_thread_words(
+        c_ae.threads[0].words32,
+        c_ae.wheel,
+        0,
+        div=c_ae.threads[0].div,
+        shift=c_ae.threads[0].shift,
+        lanecfg=c_ae.threads[0].lanecfg,
+        tx_fifo_init=[0x155, 0x155],
+        max_cycles=1000,
+    )
+    t_bit_ideal = 60_000_000.0 / 5_154_639.175
+    edges = [cyc for cyc, ov, _ in tr_ae.pin_events[1:]]
+    assert len(edges) >= 16
+    t0_e = edges[0]
+    max_disp = max(abs((e - t0_e) - k * t_bit_ideal) for k, e in enumerate(edges))
+    assert max_disp <= 2.5, f"Bresenham NRZ TX edge drift too high: {max_disp:.2f} clks"
+
+    # 2. `at_rate ... { repeat N { ... } }` form
+    ar_rpt_src = """
+    protocol ABS_ATRATE_RPT {
+        clock 60 MHz;
+        wheel = [0, 1, 2, 3];
+        pins { tx: uo[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=lsb, autopull] {
+            pull;
+            at_rate 1500.0 ns {
+                repeat 8 {
+                    shift_out tx;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    c_ar = compile_protocol(ar_rpt_src, superopt=True, superopt_config=SuperoptConfig(abs_edge=True))
+    assert c_ar.metadata.get("abs_edge_opt") is not None
+    assert c_ar.threads[0].insn_count <= 128
+
+    # 3. PWM TX whose sub-segment roundings overshoot under baseline (20420.25 ns, N=56)
+    pwm_src = """
+    protocol ABS_PWM_BIG {
+        clock 60 MHz;
+        wheel = [0, 1, 2, 3];
+        pins { out0: uo[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=14, order=lsb, autopull] {
+            pull;
+            repeat 56 {
+                at_rate 20420.25 ns {
+                    pulse out0=1 for 3669.09 ns;
+                    shift_out out0 for 9396.94 ns;
+                    pulse out0=0 for 7354.22 ns;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    c_pwm = compile_protocol(pwm_src, superopt=True, superopt_config=SuperoptConfig(abs_edge=True))
+    assert c_pwm.threads[0].insn_count <= 128
+    assert abs(c_pwm.timing_reports[0].error_pct) < 1.0
+
+    # 4. Safe `wait_rise` + `shift_in` packing on distinct lanes (clocked receiver)
+    sync_rx_src = """
+    protocol ABS_SYNC_RX {
+        clock 60 MHz;
+        wheel = [0, 1, 2, 3];
+        pins { d0: ui[0] input; clk_in: ui[1] input; }
+        thread t0 [mode=rx, bits=8, order=lsb, autopush] {
+            repeat 8 {
+                wait_rise clk_in;
+                shift_in d0;
+            }
+            halt;
+        }
+    }
+    """
+    c_srx_def = compile_protocol(sync_rx_src, superopt=False)
+    c_srx_ae = compile_protocol(sync_rx_src, superopt=True, superopt_config=SuperoptConfig(abs_edge=True))
+    assert c_srx_def.threads[0].insn_count == 4  # default scheduler stays conservative!
+    assert c_srx_ae.threads[0].insn_count == 3   # packed wait_rise + shift_in into 1 bundle!
+
+    # 5. Wheel-aware one-wire Manchester RX across d=3 AND d=4 with +/-0.5..1% drift over fresh seeds
+    for d_rx, wheel_w in [(3, [0, 1, 2]), (4, [0, 1, 2, 3])]:
+        for seed in (101, 202, 303):
+            rng = random.Random(seed + d_rx * 1000)
+            t_bit = 32.0 if d_rx == 4 else 24.0
+            t_rate_ns = t_bit * (1e9 / 60e6) + 0.001
+            d_clks = 1.25 * t_bit - (2.5 * d_rx - 0.5)
+            d_ns = d_clks * (1e9 / 60e6)
+            src_m = f"""
+            protocol MANCH_D{d_rx}_S{seed} {{
+                clock 60 MHz;
+                wheel = {wheel_w};
+                pins {{ io: uio[0] input; }}
+                thread rx0 [mode=rx, bits=12, order=lsb, autopush, div=0] {{
+                    repeat 2 {{
+                        wait_low io;
+                        delay {d_ns:.2f} ns;
+                        repeat 12 {{ at_rate {t_rate_ns:.4f} ns {{ shift_in io; }} }}
+                        wait_high io;
+                    }}
+                    halt;
+                }}
+            }}
+            """
+            cm = compile_protocol(src_m, superopt=False)
+            words = [rng.randrange(1, 1 << 12) for _ in range(2)]
+            for drift in (-0.007, 0.0, +0.007):
+                t_eff = t_bit * (1.0 + drift)
+                segs = []
+                t_cur = 120.0
+                for w in words:
+                    segs.append((t_cur, 1))
+                    t_cur += 0.5 * t_eff
+                    segs.append((t_cur, 0))
+                    for bi in range(12):
+                        b = (w >> bi) & 1
+                        t_cur += 0.5 * t_eff
+                        segs.append((t_cur, 1 - b))
+                        t_cur += 0.5 * t_eff
+                        segs.append((t_cur, b))
+                    t_cur += 1.5 * t_eff
+                    segs.append((t_cur, 1))
+
+                def _wfn(cyc: int, _s=segs) -> int:
+                    if cyc < 120:
+                        return 0xF
+                    for end_t, val in _s:
+                        if cyc < end_t:
+                            return (0xF & ~1) | val
+                    return 0xF
+
+                tb = cm.threads[0]
+                tr = simulate_thread_words(
+                    tb.words32, cm.wheel, 0, div=tb.div, shift=tb.shift, lanecfg=tb.lanecfg,
+                    lane_in_fn=_wfn, max_cycles=int(t_cur) + 400,
+                )
+                assert tr.rx_pushes == words, f"d={d_rx} seed={seed} drift={drift}: {tr.rx_pushes} != {words}"
+
+    # 6. Fast (>= 5 Mbps) single-wire Manchester RX using hardware `wait_dpll` compiles cleanly
+    for rate_mbps in (5, 10):
+        dpll_src = f"""
+        protocol MANCH_FAST_DPLL_{rate_mbps}M {{
+            clock 60 MHz;
+            pins {{ rx_in: ui[0] input; }}
+            dpll dp0 [unit=0] {{
+                pin_p = rx_in;
+                rate = {rate_mbps} Mbps;
+                mode = manchester;
+                diff = false;
+                start = any;
+                kp = 1;
+                ki = 1;
+                eof_thresh = 15;
+            }}
+            thread rx0 [mode=rx, bits=16, order=lsb, autopush] {{
+                repeat 16 {{
+                    wait_dpll dp0;
+                    shift_in dp0.bit;
+                }}
+                halt;
+            }}
+        }}
+        """
+        cd = compile_protocol(dpll_src, superopt=True)
+        assert len(cd.dplls) == 1
+        d_ctrl = int(cd.dplls[0]["ctrl"], 16)
+        assert ((d_ctrl >> 1) & 1) == 1 and ((d_ctrl >> 2) & 1) == 0
 
 
 if __name__ == "__main__":

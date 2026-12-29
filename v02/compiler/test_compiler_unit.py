@@ -3728,6 +3728,223 @@ def test_regression_shift_out_inv_peek_rejected():
         compile_protocol(src)
 
 
+# =============================================================================
+# 19. v0.3.13 Unified Superoptimizer & Hostile Clean-Room Fuzzing Regressions
+# =============================================================================
+def test_unified_superopt_adv_exports_and_cli(tmp_path, capsys):
+    """Verify adv_superopt public APIs, SuperoptConfig(adv_superopt, hw_rev), and CLI --adv-superopt/--hw-rev."""
+    import v02.compiler as C
+    from v02.compiler.cli import main as cli_main
+
+    for sym in (
+        "CleanRoomBarrelSim",
+        "CleanRoomSimTrace",
+        "DecodedVliwWord",
+        "LaneSpec",
+        "JointBundleResult",
+        "RtcGateResult",
+        "VALID_HW_REVS",
+        "decode_word32",
+        "encode_word32",
+        "enumerate_normalized_4thread_wheels",
+        "synthesize_adversarial_rx",
+        "synthesize_adversarial_tx",
+        "synthesize_spi_target_rx",
+        "synthesize_joint_4thread_bundle",
+    ):
+        assert hasattr(C, sym), f"v02.compiler missing exported symbol {sym}"
+
+    # Invalid hw_rev rejected cleanly
+    with pytest.raises(ValueError, match="Invalid hw_rev"):
+        C.SuperoptConfig(hw_rev="v9.9")
+
+    # Baseline Pareto-optimal protocol (fail-closed) still propagates rtc_hw_rev for BOTH v0.3 and v0.4!
+    src_spi = """
+    protocol SPI_HWREV_TEST {
+        clock 60 MHz;
+        bitrate 2000000 bps;
+        pins {
+            mosi: uio[0] push_pull init=0;
+            sck:  uio[1] push_pull init=0;
+            cs:   uio[3] push_pull init=1;
+        }
+        thread t_spi [mode=tx, bits=8, order=msb] {
+            pull;
+            drive cs=0;
+            repeat 8 {
+                at_rate bitrate {
+                    shift_out mosi;
+                    drive sck=1;
+                    drive sck=0;
+                }
+            }
+            drive cs=1;
+            halt;
+        }
+    }
+    """
+    c_def = compile_protocol(src_spi, superopt=False)
+    c_v03 = compile_protocol(
+        src_spi,
+        superopt=True,
+        superopt_config=C.SuperoptConfig(adv_superopt=True, hw_rev="v0.3", max_wheels=12, enable_z3_gate=False),
+    )
+    c_v04 = compile_protocol(
+        src_spi,
+        superopt=True,
+        superopt_config=C.SuperoptConfig(adv_superopt=True, hw_rev="v0.4", max_wheels=12, enable_z3_gate=False),
+    )
+    assert c_v03.metadata["superopt"]["verification_gates"]["rtc_hw_rev"] == "v0.3"
+    assert c_v03.metadata["superopt"]["verification_gates"]["rtc_be_rx_drain_loop_clks"] == 35
+    assert c_v04.metadata["superopt"]["verification_gates"]["rtc_hw_rev"] == "v0.4"
+    assert c_v04.metadata["superopt"]["verification_gates"]["rtc_be_rx_drain_loop_clks"] == 26
+    assert c_def.wheel == c_v03.wheel or c_v03.metadata["superopt"]["improved"] is True
+
+    # CLI flags --adv-superopt and --hw-rev {v0.3,v0.4}
+    bp = tmp_path / "spi_hwrev.bproto"
+    bp.write_text(src_spi, encoding="utf-8")
+    rc = cli_main([str(bp), "--adv-superopt", "--hw-rev", "v0.4", "--report"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "SPI_HWREV_TEST" in out
+
+
+def test_regression_mixed_gap_div_br_flush_underdelay():
+    """BUG-G2A-01: Mixed-gap div>0 branch-flush delay loops must NEVER under-delay or overshoot on any phase."""
+    from v02.compiler import CleanRoomBarrelSim
+    from v02.compiler.scheduler import _jnz_loop_slot_bounds, _wheel_div_br_flush_bounds
+
+    # Phase-dependent br_flush wheels: min=0, max=1
+    assert _wheel_div_br_flush_bounds([0, 0, 2, 1, 0], 0, 1, 3) == (0, 1)
+    assert _wheel_div_br_flush_bounds([0, 0, 0, 3, 2, 3, 2, 0], 0, 1, 5) == (0, 1)
+    assert _wheel_div_br_flush_bounds([0, 0, 0, 3, 0, 1, 2], 0, 1, 3) == (0, 1)
+    # Fixed-point absorption check on [0, 0, 0, 3, 0, 1, 2] with div=2
+    mn10, mx10 = _jnz_loop_slot_bounds([0, 0, 0, 3, 0, 1, 2], 0, 2, 10)
+    assert mn10 == 39 and mx10 == 40
+
+    # 1. delay 7 ticks on [0, 0, 2, 1, 0], div=2 -> 1+7=8 ticks = 40 clks on ALL 5 start phases
+    src1 = """
+    protocol REG_BR_FL_1 {
+        clock 60 MHz;
+        wheel [0, 0, 2, 1, 0];
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, div=2] { drive p0=1; delay 7 ticks; drive p0=0; halt; }
+    }
+    """
+    cp1 = compile_protocol(src1)
+    ct1 = cp1.threads[0]
+    p_ln1 = next(ln for ln, nm in ct1.lane_map.items() if nm == "p0")
+    for ph in range(len(cp1.wheel)):
+        tr = CleanRoomBarrelSim(
+            ct1.words32, cp1.wheel, tid=0, div=ct1.div, shift=ct1.shift,
+            init_out=(ct1.lanecfg >> 4) & 0xF, init_oe=(ct1.lanecfg >> 8) & 0xF,
+            od_mask=ct1.lanecfg & 0xF, init_wheel_idx=ph,
+        ).run(2000)
+        edges = [c for c, wo, _ in tr.pin_changes if ((wo >> p_ln1) & 1) == 1 or c > 0]
+        assert tr.halted and len(tr.pin_changes) >= 3
+        width = tr.pin_changes[2][0] - tr.pin_changes[1][0]
+        assert width == 40, f"phase={ph} expected 40 clks, got {width}"
+
+    # 2. delay 10 ticks on [0, 0, 0, 3, 2, 3, 2, 0], div=3 -> 1+10=11 ticks = 88 clks on ALL 8 start phases
+    src2 = """
+    protocol REG_BR_FL_2 {
+        clock 60 MHz;
+        wheel [0, 0, 0, 3, 2, 3, 2, 0];
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, div=3] { drive p0=1; delay 10 ticks; drive p0=0; halt; }
+    }
+    """
+    cp2 = compile_protocol(src2)
+    ct2 = cp2.threads[0]
+    for ph in range(len(cp2.wheel)):
+        tr = CleanRoomBarrelSim(
+            ct2.words32, cp2.wheel, tid=0, div=ct2.div, shift=ct2.shift,
+            init_out=(ct2.lanecfg >> 4) & 0xF, init_oe=(ct2.lanecfg >> 8) & 0xF,
+            od_mask=ct2.lanecfg & 0xF, init_wheel_idx=ph,
+        ).run(2000)
+        assert tr.halted and len(tr.pin_changes) >= 3
+        width = tr.pin_changes[2][0] - tr.pin_changes[1][0]
+        assert width >= 88, f"phase={ph} under-delayed: {width} < 88 clks"
+
+    # 3. pulse 1315 ns (78.90 clks) on [0, 0, 0, 3, 0, 1, 2], div=2 -> tight accuracy (no 99-clk overshoot!)
+    src3 = """
+    protocol REG_BR_FL_3 {
+        clock 60 MHz;
+        wheel [0, 0, 0, 3, 0, 1, 2];
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, div=2] { pulse p0=1 for 1315 ns; drive p0=0; halt; }
+    }
+    """
+    cp3 = compile_protocol(src3)
+    ct3 = cp3.threads[0]
+    for ph in range(len(cp3.wheel)):
+        tr = CleanRoomBarrelSim(
+            ct3.words32, cp3.wheel, tid=0, div=ct3.div, shift=ct3.shift,
+            init_out=(ct3.lanecfg >> 4) & 0xF, init_oe=(ct3.lanecfg >> 8) & 0xF,
+            od_mask=ct3.lanecfg & 0xF, init_wheel_idx=ph,
+        ).run(2000)
+        assert tr.halted and len(tr.pin_changes) >= 3
+        width = tr.pin_changes[2][0] - tr.pin_changes[1][0]
+        assert 74 <= width <= 86, f"phase={ph} pulse out of tight window [74, 86]: got {width}"
+
+
+def test_regression_delay_slots_div_truncation_and_div0_dly7_loop():
+    """BUG-G2A-02, BUG-G2A-03, BUG-G2A-04: exact slot ceiling on div>0 & exact div=0 dly=7 loop sizing."""
+    from v02.compiler import CleanRoomBarrelSim, wheel_gap_profile
+
+    def _min_k_clks(w, k):
+        gaps = wheel_gap_profile(tuple(w), 0)
+        m = len(gaps)
+        return min(sum(gaps[(s + j) % m] for j in range(k)) for s in range(m))
+
+    # BUG-G2A-02: delay 10 slots on div=2 ([0,0,1,3,0]) and delay 13 slots on div=1 ([0,3,2,0])
+    for wheel, div, k_slots in (([0, 0, 1, 3, 0], 2, 10), ([0, 3, 2, 0], 1, 13)):
+        w_str = ", ".join(str(x) for x in wheel)
+        src = f"""
+        protocol REG_SLOTS_DIV {{
+            clock 60 MHz;
+            wheel [{w_str}];
+            pins {{ p0: uio[0] push_pull init=0; }}
+            thread t0 [mode=tx, div={div}] {{ drive p0=1; delay {k_slots} slots; drive p0=0; halt; }}
+        }}
+        """
+        cp = compile_protocol(src)
+        ct = cp.threads[0]
+        min_clks = _min_k_clks(wheel, k_slots + div + 1)
+        for ph in range(len(wheel)):
+            tr = CleanRoomBarrelSim(
+                ct.words32, cp.wheel, tid=0, div=ct.div, shift=ct.shift,
+                init_out=(ct.lanecfg >> 4) & 0xF, init_oe=(ct.lanecfg >> 8) & 0xF,
+                od_mask=ct.lanecfg & 0xF, init_wheel_idx=ph,
+            ).run(2000)
+            assert tr.halted and len(tr.pin_changes) >= 3
+            width = tr.pin_changes[2][0] - tr.pin_changes[1][0]
+            assert width >= min_clks, f"wheel={wheel} div={div} k={k_slots} ph={ph}: {width} < {min_clks}"
+
+    # BUG-G2A-03 & BUG-G2A-04: div=0 large delay (>24 slots) on mixed-gap wheel [0, 3, 1, 0, 0]
+    src_lg = """
+    protocol REG_DIV0_DLY7_MIXED {
+        clock 60 MHz;
+        wheel [0, 3, 1, 0, 0];
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, div=0] { drive p0=1; delay 1690 ns; drive p0=0; halt; }
+    }
+    """
+    cp_lg = compile_protocol(src_lg)
+    ct_lg = cp_lg.threads[0]
+    for ph in range(len(cp_lg.wheel)):
+        tr = CleanRoomBarrelSim(
+            ct_lg.words32, cp_lg.wheel, tid=0, div=ct_lg.div, shift=ct_lg.shift,
+            init_out=(ct_lg.lanecfg >> 4) & 0xF, init_oe=(ct_lg.lanecfg >> 8) & 0xF,
+            od_mask=ct_lg.lanecfg & 0xF, init_wheel_idx=ph,
+        ).run(2000)
+        assert tr.halted and len(tr.pin_changes) >= 3
+        width = tr.pin_changes[2][0] - tr.pin_changes[1][0]
+        # Target = 1690ns (101.4 clks) + 1 step (1.67 clks) = 103.07 clks; previously over-delayed to 118 clks!
+        assert 99 <= width <= 108, f"phase={ph} div=0 dly=7 loop width {width} outside [99, 108]"
+
+
+
 
 
 

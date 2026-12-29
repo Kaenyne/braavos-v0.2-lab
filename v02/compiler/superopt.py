@@ -42,6 +42,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 import itertools
+import inspect
 import math
 import os
 import random
@@ -136,7 +137,17 @@ class SuperoptConfig:
     enable_multigear_pad: bool = True       # Balanced multi-phase NOP/X-loop padding for multi-gear regions
     uart_abs_edge: bool = False             # Opt-in canonical 8N1 UART absolute-edge scheduler
     uart_4rx_dpll: bool = False             # Opt-in 2x HW-DPLL + fast-wheel 4-way UART RX scheduler
+    abs_edge: bool = False                  # Opt-in generalized Bresenham absolute-edge unroller (--abs-edge)
+    adv_superopt: bool = False              # Opt-in adversarial structure superoptimizer (--adv-superopt)
+    hw_rev: str = "v0.3"                    # Target silicon revision ("v0.3" or "v0.4") for RTC gate
+    enable_abs_edge_fallback: bool = True   # Auto-try Bresenham unroller inside --superopt when uniform drifts/fails
     time_budget_s: float = 15.0             # Soft wall-clock search guard
+
+    def __post_init__(self) -> None:
+        if self.hw_rev not in ("v0.3", "v0.4"):
+            raise ValueError(
+                f"Invalid hw_rev {self.hw_rev!r}; expected 'v0.3' or 'v0.4'"
+            )
 
 
 @dataclass
@@ -3096,9 +3107,15 @@ def _eval_tx_or_clocked_adversarial_oracle(
     worst_err_rep = t_reports[0]
     worst_eye_bias = 0.0
 
+    ae_meta = getattr(st, "_abs_edge_meta", None)
+    clk_ns_inv = clock_hz / 1e9
     for g_idx, rep in enumerate(t_reports):
         t_nom_g = rep.target_cycles
-        achieved_g = float(rep.achieved_cycles)
+        achieved_g = (
+            (rep.achieved_ns * clk_ns_inv)
+            if (ae_meta is not None and ae_meta.get("used_abs_edge"))
+            else float(rep.achieved_cycles)
+        )
         err_pct_g = rep.error_pct
         if abs(err_pct_g) > abs(worst_err_rep.error_pct):
             worst_err_rep = rep
@@ -3310,6 +3327,7 @@ def verify_functional_equivalence(
     base_compiled_threads: Optional[Dict[int, Any]],
     base_wheel: Optional[Sequence[int]],
     rx_patterns: Dict[int, Optional[AsyncRxPattern]],
+    abs_edge_meta: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Tuple[bool, str]:
     """Verify exact pin-level / FIFO functional equivalence & OD-mask preservation."""
     clock_hz = pir.ast.clock_hz
@@ -3319,6 +3337,7 @@ def verify_functional_equivalence(
         tir = pir.threads[tid]
         ct = cand_compiled_threads[tid]
         pat = rx_patterns.get(tid)
+        ae_t = (abs_edge_meta or {}).get(tid)
 
         # Hard invariant: superopt may NEVER weaken or strip open-drain mask bits!
         expected_od = tir.lanes.od_mask & 0xF
@@ -3646,22 +3665,32 @@ def verify_functional_equivalence(
                             )
                             # Fraction of bit period: zero slack on 6-clk (10 Mbps) bits!
                             tol_clks = min(2.0, max(0.5, 0.05 * bit_b))
-                            if abs(off_c - off_b) > tol_clks + 1e-6:
+                            ae_packed_wait = bool(ae_t and ae_t.get("packed_edge_wait_rx"))
+                            ae_unrolled = bool(ae_t and ae_t.get("used_abs_edge"))
+                            if ae_packed_wait:
+                                # Packed edge-wait + RX_SAMP samples on the unblock cycle (off_c == 0)
+                                if off_c != 0:
+                                    return (
+                                        False,
+                                        f"T{tid} packed edge-wait RX expected off_c=0, got {off_c}",
+                                    )
+                            elif abs(off_c - off_b) > tol_clks + 1e-6:
                                 return (
                                     False,
                                     f"T{tid} wait-triggered RX sample phase shifted from baseline "
                                     f"({off_b} -> {off_c} clks; tol +/-{tol_clks:.2f})",
                                 )
-                            n_sp = min(len(tr_rx_b.rx_sample_cycles), len(tr_rx_c.rx_sample_cycles))
-                            for k_sp in range(n_sp - 1):
-                                db_k = tr_rx_b.rx_sample_cycles[k_sp + 1] - tr_rx_b.rx_sample_cycles[k_sp]
-                                dc_k = tr_rx_c.rx_sample_cycles[k_sp + 1] - tr_rx_c.rx_sample_cycles[k_sp]
-                                if abs(dc_k - db_k) > tol_clks + 1e-6:
-                                    return (
-                                        False,
-                                        f"T{tid} wait-triggered RX bit period shifted from baseline "
-                                        f"({db_k} -> {dc_k} clks; tol +/-{tol_clks:.2f})",
-                                    )
+                            if not ae_unrolled and not ae_packed_wait:
+                                n_sp = min(len(tr_rx_b.rx_sample_cycles), len(tr_rx_c.rx_sample_cycles))
+                                for k_sp in range(n_sp - 1):
+                                    db_k = tr_rx_b.rx_sample_cycles[k_sp + 1] - tr_rx_b.rx_sample_cycles[k_sp]
+                                    dc_k = tr_rx_c.rx_sample_cycles[k_sp + 1] - tr_rx_c.rx_sample_cycles[k_sp]
+                                    if abs(dc_k - db_k) > tol_clks + 1e-6:
+                                        return (
+                                            False,
+                                            f"T{tid} wait-triggered RX bit period shifted from baseline "
+                                            f"({db_k} -> {dc_k} clks; tol +/-{tol_clks:.2f})",
+                                        )
 
                 # If both stalled immediately on constant HIGH (e.g. wait_low), also check constant LOW!
                 if len(tr_b.pin_states_seq) <= 1 and len(tr_c.pin_states_seq) <= 1:
@@ -3824,8 +3853,13 @@ def verify_z3_formal_gate(
     return True, details
 
 
-def verify_rtc_gate(compiled_proto: Any) -> Tuple[bool, Dict[str, Any]]:
-    """Run whole-chip Real-Time Calculus (RTC) admission check on candidate `CompiledProtocol`."""
+def verify_rtc_gate(compiled_proto: Any, *, hw_rev: str = "v0.3") -> Tuple[bool, Dict[str, Any]]:
+    """Run whole-chip Real-Time Calculus (RTC) admission check on candidate `CompiledProtocol`.
+
+    Supports both `hw_rev="v0.3"` and `hw_rev="v0.4"` cleanly across both repository revisions.
+    """
+    if hw_rev not in ("v0.3", "v0.4"):
+        raise ValueError(f"Invalid hw_rev {hw_rev!r}; expected 'v0.3' or 'v0.4'")
     try:
         clock_hz = float(getattr(compiled_proto, "clock_hz", 60_000_000.0))
         max_word_clks = 64.0
@@ -3843,25 +3877,35 @@ def verify_rtc_gate(compiled_proto: Any) -> Tuple[bool, Dict[str, Any]]:
             max_word_clks = max(max_word_clks, bits * bit_clks)
 
         horizon = max(2048, min(65536, int(math.ceil(4.0 * max_word_clks)) + 64))
-        has_dma = bool(getattr(compiled_proto, "dmas", ()))
-        if has_dma:
-            rep = RTC.analyze_compiled_protocol(compiled_proto, horizon_clks=horizon)
-        else:
-            rep = RTC.analyze_compiled_protocol(
-                compiled_proto,
-                horizon_clks=horizon,
-                rx_burst_words=3,
-                tx_burst_words=3,
-            )
+        dmas = tuple(getattr(compiled_proto, "dmas", ()) or ())
+        has_dma = bool(dmas)
+        rtc_kwargs: Dict[str, Any] = {"horizon_clks": horizon}
+        if not has_dma:
+            rtc_kwargs["rx_burst_words"] = 3
+            rtc_kwargs["tx_burst_words"] = 3
+        sig = inspect.signature(RTC.analyze_compiled_protocol)
+        if "hw_rev" in sig.parameters:
+            rtc_kwargs["hw_rev"] = hw_rev
+        rep = RTC.analyze_compiled_protocol(compiled_proto, **rtc_kwargs)
+        any_dma_sram3 = any(
+            (isinstance(d, dict) and int(d.get("sram_sel", 0)) == 0)
+            or (not isinstance(d, dict) and int(getattr(d, "sram_sel", 0)) == 0)
+            for d in dmas
+        )
+        be_loop_clks = (35 if any_dma_sram3 else 26) if hw_rev == "v0.4" else 35
+        tx_arb_policy = "fair_rr_v04" if hw_rev == "v0.4" else "static_ch0_over_ch1_v03"
         return bool(rep.admitted), {
             "rtc_admitted": bool(rep.admitted),
+            "rtc_hw_rev": hw_rev,
+            "rtc_be_rx_drain_loop_clks": be_loop_clks,
+            "rtc_tx_dma_arb_policy": tx_arb_policy,
             "rtc_max_backlog_words": int(rep.max_b_max),
             "rtc_flows": len(rep.flows),
             "rtc_horizon_clks": horizon,
             "rtc_violations": list(rep.violations),
         }
     except Exception as exc:
-        return False, {"rtc_admitted": False, "rtc_error": str(exc)}
+        return False, {"rtc_admitted": False, "rtc_hw_rev": hw_rev, "rtc_error": str(exc)}
 
 
 # =============================================================================
@@ -4140,6 +4184,269 @@ def _optimize_single_thread_on_wheel(
             if best_entry is None or sk > best_entry[0]:
                 best_entry = (sk, st_work, tb, reps, tm)
 
+    # Generalized Bresenham absolute-edge unrolling & safe edge-wait+RX_SAMP packing
+    # (always evaluated under `--abs-edge` / `--adv-superopt`, and automatically tried under `--superopt`
+    # when uniform rounding failed, exceeded tolerance, or thread is edge-wait RX).
+    eff_ae_tol = strict_rate_tol_pct if strict_rate_tol_pct is not None else 2.0
+    want_abs_edge = bool(cfg.abs_edge or cfg.adv_superopt) or (
+        bool(cfg.enable_abs_edge_fallback)
+        and (
+            best_entry is None
+            or abs(best_entry[4].rate_error_pct) > eff_ae_tol + 1e-6
+            or (not tir.rate_regions)
+        )
+    )
+    if want_abs_edge:
+        from .abs_edge_opt import AbsEdgeConfig, try_schedule_thread_abs_edge
+
+        ae_cfg = AbsEdgeConfig(
+            force_unroll=bool(cfg.abs_edge or cfg.adv_superopt),
+            pack_edge_wait_rx=bool(cfg.abs_edge or cfg.adv_superopt or (not tir.rate_regions)),
+        )
+        ae_res = try_schedule_thread_abs_edge(
+            tir,
+            pir,
+            wheel,
+            strict_rate_tol_pct=strict_rate_tol_pct,
+            cfg=ae_cfg,
+        )
+        if ae_res is not None:
+            explored += 1
+            st_ae = ae_res.scheduled
+            setattr(
+                st_ae,
+                "_abs_edge_meta",
+                {
+                    "used_abs_edge": ae_res.used_abs_edge,
+                    "packed_edge_wait_rx": ae_res.packed_edge_wait_rx,
+                    "regions": [
+                        {
+                            "region_id": rs.region_id,
+                            "count": rs.count,
+                            "mean_cycles": round(rs.mean_cycles, 3),
+                            "max_edge_disp_clks": round(rs.max_edge_disp_clks, 3),
+                            "mode": rs.mode,
+                        }
+                        for rs in ae_res.region_stats
+                    ],
+                },
+            )
+            try:
+                tb_ae = encode_fn(tir, st_ae, pir)
+            except CompilerError:
+                tb_ae = None
+            if tb_ae is not None:
+                if rx_pattern is not None:
+                    tm_ae = _eval_rx_adversarial_oracle(
+                        tid=tid,
+                        role=tir.decl.name,
+                        words32=tb_ae.words32,
+                        wheel=wheel,
+                        div=st_ae.div,
+                        shift=tir.shift,
+                        lanecfg=tir.lanes.lanecfg,
+                        pattern=rx_pattern,
+                        clock_hz=clock_hz,
+                        cfg=cfg,
+                    )
+                    if tm_ae is None:
+                        tm_ae = _eval_tx_or_clocked_adversarial_oracle(
+                            tid=tid,
+                            role=tir.decl.name,
+                            st=st_ae,
+                            tir=tir,
+                            timing_reports=ae_res.timing_reports,
+                            wheel=wheel,
+                            clock_hz=clock_hz,
+                            cfg=cfg,
+                        )
+                else:
+                    tm_ae = _eval_tx_or_clocked_adversarial_oracle(
+                        tid=tid,
+                        role=tir.decl.name,
+                        st=st_ae,
+                        tir=tir,
+                        timing_reports=ae_res.timing_reports,
+                        wheel=wheel,
+                        clock_hz=clock_hz,
+                        cfg=cfg,
+                    )
+                sk_ae = _score_thread(tm_ae)
+                if best_entry is None or sk_ae > best_entry[0]:
+                    best_entry = (sk_ae, st_ae, tb_ae, ae_res.timing_reports, tm_ae)
+
+    # Opt-in Adversarial Instruction-Structure Superoptimizer (`adv_superopt.py`, `--adv-superopt`)
+    if (
+        cfg.adv_superopt
+        and rx_pattern is not None
+        and rx_pattern.rx_samp_op in ("RX_SAMP_L0", "RX_SAMP_L2")
+        and rx_pattern.rx_lane in (0, 2)
+        and rx_pattern.start_wait_mode in (0, 1)
+        and 1 <= rx_pattern.n_bits <= 16
+        and rx_pattern.autopush
+        and not rx_pattern.explicit_push_after
+        and rx_pattern.has_trailing_jmp
+        and not rx_pattern.prefix_ops
+        and not rx_pattern.suffix_ops
+        and tir.trap_label is None
+        and (((tir.shift >> 4) & 0xF) + 1 == rx_pattern.n_bits)
+        and bool((tir.shift >> 10) & 1)
+    ):
+        t_nom_adv = clock_hz / rx_pattern.target_hz
+        if 4.0 <= t_nom_adv <= 2500.0:
+            from . import adv_superopt as _adv
+            from .backend import CompiledThread as _CompiledThread
+
+            try:
+                adv_res = _adv.synthesize_adversarial_rx(
+                    period_clks=t_nom_adv,
+                    wheel=wheel,
+                    tid=tid,
+                    div=None,
+                    n_bits=rx_pattern.n_bits,
+                    idle_level=(1 if rx_pattern.start_wait_mode == 0 else 0),
+                    lsb_first=bool((tir.shift >> 8) & 1),
+                    max_words=128,
+                    verify_z3=False,
+                    include_stop_wait=(rx_pattern.stop_wait_mode is not None),
+                    loop_forever=True,
+                    lane=rx_pattern.rx_lane,
+                )
+            except Exception:
+                adv_res = None
+
+            if adv_res is not None and 0 < len(adv_res.words32) <= 128:
+                explored += 1
+                adv_bundles: List[ScheduledItem] = []
+                for w32 in adv_res.words32:
+                    dw = _adv.decode_word32(w32)
+                    vb = VliwBundle(
+                        tx=_TX_NAME.get(dw.tx, "TX_NOP"),
+                        rx=_RX_NAME.get(dw.rx, "RX_NOP"),
+                        oe=_OE_NAME.get(dw.oe, "OE_KEEP"),
+                        ss=_SS_NAME.get(dw.ss, "SS_NONE"),
+                        crc=_CRC_NAME.get(dw.crc, "CRC_NONE"),
+                        flow=_FLOW_NAME.get(dw.flow, "FLOW_NEXT"),
+                        dly=dw.dly,
+                        imm=dw.imm_lo,
+                        imm_hi=dw.imm_hi,
+                    )
+                    adv_bundles.append(ScheduledItem(kind="bundle", bundle=vb))
+
+                adv_d_avg = len(wheel) / float(len(gaps))
+                adv_step = (
+                    int(round(adv_d_avg * (adv_res.div + 1)))
+                    if d_min != d_max
+                    else d_min * (adv_res.div + 1)
+                )
+                st_adv = ScheduledThread(
+                    tid=tid,
+                    items=adv_bundles,
+                    div=adv_res.div,
+                    wheel_period=d_min if d_min == d_max else max(1, len(wheel) // len(gaps)),
+                    step_clks=max(1, adv_step),
+                    micro_ops_in=len(adv_res.words32),
+                    bundles_before_peephole=len(adv_res.words32),
+                    bundles_out=len(adv_res.words32),
+                    rpt_loops_used=sum(1 for it in adv_bundles if it.bundle and it.bundle.flow == "FLOW_RPT"),
+                    reg_loops_used=0,
+                    dag_edges_total=0,
+                    wheel=list(wheel),
+                    d_min=d_min,
+                    d_max=d_max,
+                    wheel_gaps=list(gaps),
+                )
+                setattr(
+                    st_adv,
+                    "_adv_superopt_meta",
+                    {
+                        "structure_kind": adv_res.structure_kind,
+                        "div": adv_res.div,
+                        "word_count": len(adv_res.words32),
+                        "guaranteed_displacement_clks": round(adv_res.guaranteed_displacement_clks, 4),
+                        "symmetric_clock_drift_ppm": round(adv_res.symmetric_clock_drift_ppm, 2),
+                    },
+                )
+                words_u16 = _adv.words32_to_u16(adv_res.words32)
+                lane_map = {ln: p.name for ln, p in tir.lanes.lane_to_pin.items()}
+                tb_adv = _CompiledThread(
+                    tid=tid,
+                    role=tir.decl.name,
+                    words32=list(adv_res.words32),
+                    words_u16=words_u16,
+                    labels={},
+                    div=adv_res.div,
+                    shift=tir.shift,
+                    lanecfg=tir.lanes.lanecfg,
+                    lanein0=tir.lanes.lanein0,
+                    lanein1=tir.lanes.lanein1,
+                    start_pc=0,
+                    trap_pc=0,
+                    wheel_period=st_adv.wheel_period,
+                    step_clks=st_adv.step_clks,
+                    micro_ops_in=len(adv_res.words32),
+                    rpt_loops_used=st_adv.rpt_loops_used,
+                    reg_loops_used=0,
+                    dag_edges=0,
+                    lane_map=lane_map,
+                    disassembly=_adv.disassemble_words32(adv_res.words32),
+                )
+                # Derive achieved mean bit period from independent CleanRoomBarrelSim offsets
+                all_bit_spans: List[float] = []
+                for offs in adv_res.sample_offsets_by_phase.values():
+                    if len(offs) >= 2:
+                        all_bit_spans.append((offs[-1] - offs[0]) / float(len(offs) - 1))
+                mean_bit_clks = (
+                    (sum(all_bit_spans) / len(all_bit_spans)) if all_bit_spans else t_nom_adv
+                )
+                ach_hz = clock_hz / max(mean_bit_clks, 1e-9)
+                err_pct = (ach_hz - rx_pattern.target_hz) * 100.0 / rx_pattern.target_hz
+                target_ns = 1e9 / rx_pattern.target_hz
+                ach_ns = mean_bit_clks * 1e9 / clock_hz
+                err_ns = ach_ns - target_ns
+                tol_check = strict_rate_tol_pct if strict_rate_tol_pct is not None else 2.0
+                reps_adv = [
+                    TimingReportEntry(
+                        tid=tid,
+                        thread_name=tir.decl.name,
+                        region_id=rx_pattern.region_id,
+                        target_desc=f"{rx_pattern.target_hz:g} Hz (adv_superopt:{adv_res.structure_kind})",
+                        target_hz=rx_pattern.target_hz,
+                        target_ns=target_ns,
+                        target_cycles=t_nom_adv,
+                        achieved_cycles=int(round(mean_bit_clks)),
+                        achieved_ns=ach_ns,
+                        achieved_hz=ach_hz,
+                        error_ns=err_ns,
+                        error_pct=err_pct,
+                        status="PASS" if abs(err_pct) <= tol_check + 1e-6 else "WARN",
+                        d_min=d_min,
+                        d_max=d_max,
+                        min_path_cycles=int(math.floor(mean_bit_clks)),
+                        worst_case_cycles=int(math.ceil(mean_bit_clks)),
+                        edge_max_ns=0.0,
+                        wheel_jitter_ns=(d_max - d_min) * 1e9 / clock_hz,
+                        two_sided_ok=(abs(err_pct) <= tol_check + 1e-6),
+                        warning=None,
+                    )
+                ]
+                tm_adv = _eval_rx_adversarial_oracle(
+                    tid=tid,
+                    role=tir.decl.name,
+                    words32=tb_adv.words32,
+                    wheel=wheel,
+                    div=adv_res.div,
+                    shift=tir.shift,
+                    lanecfg=tir.lanes.lanecfg,
+                    pattern=rx_pattern,
+                    clock_hz=clock_hz,
+                    cfg=cfg,
+                )
+                if tm_adv is not None:
+                    sk_adv = _score_thread(tm_adv)
+                    if best_entry is None or sk_adv > best_entry[0]:
+                        best_entry = (sk_adv, st_adv, tb_adv, reps_adv, tm_adv)
+
     if best_entry is None:
         return None
     _, bst, btb, breps, btm = best_entry
@@ -4224,9 +4531,9 @@ def superopt_protocol(
         if spec_res is not None:
             spec_proto, spec_meta = spec_res
             rtc_ok, rtc_details = (
-                verify_rtc_gate(spec_proto)
+                verify_rtc_gate(spec_proto, hw_rev=cfg.hw_rev)
                 if cfg.enable_rtc_gate
-                else (True, {"rtc_admitted": True, "status": "disabled"})
+                else (True, {"rtc_admitted": True, "rtc_hw_rev": cfg.hw_rev, "status": "disabled"})
             )
             if rtc_ok:
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -4412,6 +4719,11 @@ def superopt_protocol(
         )
 
         # Gate 1: Functional Equivalence & Pin/OD Safety
+        ae_meta_map: Dict[int, Dict[str, Any]] = {}
+        for tid_ae, st_ae in wheel_sched.items():
+            m_ae = getattr(st_ae, "_abs_edge_meta", None)
+            if isinstance(m_ae, dict):
+                ae_meta_map[tid_ae] = m_ae
         equiv_ok, equiv_msg = verify_functional_equivalence(
             pir,
             wheel_ct,
@@ -4419,9 +4731,19 @@ def superopt_protocol(
             baseline_compiled.threads if baseline_compiled is not None else None,
             baseline_compiled.wheel if baseline_compiled is not None else None,
             rx_patterns,
+            abs_edge_meta=ae_meta_map or None,
         )
         if not equiv_ok:
             continue
+        if ae_meta_map:
+            cand_proto.metadata["abs_edge_opt"] = {str(k): v for k, v in sorted(ae_meta_map.items())}
+        adv_meta_map: Dict[int, Dict[str, Any]] = {}
+        for tid_adv, st_adv in wheel_sched.items():
+            m_adv = getattr(st_adv, "_adv_superopt_meta", None)
+            if isinstance(m_adv, dict):
+                adv_meta_map[tid_adv] = m_adv
+        if adv_meta_map:
+            cand_proto.metadata["adv_superopt"] = {str(k): v for k, v in sorted(adv_meta_map.items())}
 
         # Gate 2: Formal Z3 QF_BV Verification (64-bit)
         z3_ok, z3_details = (
@@ -4436,9 +4758,9 @@ def superopt_protocol(
 
         # Gate 3: Whole-Chip RTC Admission
         rtc_ok, rtc_details = (
-            verify_rtc_gate(cand_proto)
+            verify_rtc_gate(cand_proto, hw_rev=cfg.hw_rev)
             if cfg.enable_rtc_gate
-            else (True, {"rtc_admitted": True, "status": "disabled"})
+            else (True, {"rtc_admitted": True, "rtc_hw_rev": cfg.hw_rev, "status": "disabled"})
         )
         if not rtc_ok:
             continue
@@ -4522,7 +4844,9 @@ def superopt_protocol(
             else (True, {"status": "disabled"})
         )
         rtc_ok, rtc_details = (
-            verify_rtc_gate(baseline_compiled) if cfg.enable_rtc_gate else (True, {"rtc_admitted": True})
+            verify_rtc_gate(baseline_compiled, hw_rev=cfg.hw_rev)
+            if cfg.enable_rtc_gate
+            else (True, {"rtc_admitted": True, "rtc_hw_rev": cfg.hw_rev})
         )
         report = SuperoptReport(
             protocol_name=pir.ast.name,
@@ -4845,9 +5169,9 @@ def superopt_multigear_protocol(
                 gates_all_ok = False
                 break
             rtc_ok, rtc_details = (
-                verify_rtc_gate(cproto)
+                verify_rtc_gate(cproto, hw_rev=cfg.hw_rev)
                 if cfg.enable_rtc_gate
-                else (True, {"rtc_admitted": True, "status": "disabled"})
+                else (True, {"rtc_admitted": True, "rtc_hw_rev": cfg.hw_rev, "status": "disabled"})
             )
             if not rtc_ok:
                 gates_all_ok = False

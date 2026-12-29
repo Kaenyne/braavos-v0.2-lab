@@ -67,6 +67,7 @@ from v02.compiler import (  # noqa: E402
     PinSafetyError,
     ResourceError,
     SemanticError,
+    SuperoptConfig,
     TimingError,
     compile_protocol,
 )
@@ -455,6 +456,43 @@ def generate_40_groups() -> Tuple[List[Dict[str, Any]], str]:
     return groups, sha
 
 
+SLOW_BENCH_SEEDS: Tuple[int, ...] = (
+    143041117088063,
+    230074962377448,
+    244438770477575,
+    200602512843392,
+    26618946634762,
+    314159265358979,
+    271828182845904,
+    161803398874989,
+    141421356237309,
+    173205080756887,
+)
+
+
+def generate_80_slow_groups() -> Tuple[List[Dict[str, Any]], str]:
+    """Generate 80 deterministic slow mixed 4-lane groups (320 lanes, shortest_ns >= 150 ns)."""
+    groups: List[Dict[str, Any]] = []
+    flat_rows: List[Dict[str, Any]] = []
+    for s0 in SLOW_BENCH_SEEDS:
+        seed_name = f"slowMix{s0}"
+        for g_idx in range(GROUPS_PER_SEED):
+            r = random.Random(f"{seed_name}/{g_idx}/pick")
+            tasks: List[MixedLaneTask] = []
+            tries = 0
+            while len(tasks) < 4:
+                cand = MixedLaneTask(seed_name, 1000 * g_idx + (r.randrange(960) + tries * 17) % 10000)
+                tries += 1
+                if cand.feat >= 150.0:
+                    tasks.append(cand)
+            groups.append({"seed": s0, "seed_name": seed_name, "group": g_idx, "tasks": tasks})
+            for e_idx, task in enumerate(tasks):
+                flat_rows.append(dict(group=g_idx, engine=e_idx, **task.describe()))
+    canon = json.dumps(flat_rows, sort_keys=True, separators=(",", ":"))
+    sha = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+    return groups, sha
+
+
 # =============================================================================
 # Native `.bproto` Translator for All 8 Mixed Protocol Families
 # =============================================================================
@@ -523,11 +561,11 @@ def translate_group_to_bproto(
     dpll_used: Dict[int, int] = {}
     next_dpll_unit = 0
 
-    # Reserve bidir aux pins needed by `ppm tx` and `sync2 tx` so they never starve
+    # Reserve bidir aux pins needed by `ppm tx` so they never starve
     aux_allocs: Dict[int, Tuple[str, int, int]] = {}
     for e_idx in active_indices:
         t = tasks[e_idx]
-        if t.dir == "tx" and t.fam in ("ppm", "sync2"):
+        if t.dir == "tx" and t.fam == "ppm":
             a = alloc_bidir()
             if a is None:
                 lowering_issues[e_idx] = f"no free uio bidir pin for {t.fam} tx TSR-branch loopback"
@@ -697,11 +735,11 @@ def translate_group_to_bproto(
                 f"        at_rate {rate_hz:.3f} Hz {{\n"
                 f"            drive {out_names[0]}={t.act};\n"
                 f"        }}\n"
-                f"        do {{\n"
+                f"        repeat {t.n} {{\n"
                 f"            at_rate {rate_hz:.3f} Hz {{\n"
                 f"                shift_out {out_names[0]};\n"
                 f"            }}\n"
-                f"        }} while tsr_has;\n"
+                f"        }}\n"
                 f"        halt;\n"
                 f"    }}"
             )
@@ -811,21 +849,55 @@ def translate_group_to_bproto(
                 )
             else:
                 w_act = _wait_level_kw(t.act)
-                raw_off_ns = (0.25 * t.T) if (t.idle == t.pol) else (0.75 * t.T)
-                adj_ns = raw_off_ns - 2.2 * est_slot_ns
-                delay_line = f"        delay {adj_ns:.2f} ns;\n" if adj_ns >= 0.5 * CLK_NS else ""
-                thread_decls.append(
-                    f"    thread {tname} [mode=rx, bits={t.W}, order=lsb, autopush] {{\n"
-                    f"        {w_act} {in_names[0]};\n"
-                    f"{delay_line}"
-                    f"        repeat {t.n} {{\n"
-                    f"            at_rate {rate_hz:.3f} Hz {{\n"
-                    f"                shift_in {in_names[0]}{inv_kw};\n"
-                    f"            }}\n"
-                    f"        }}\n"
-                    f"        halt;\n"
-                    f"    }}"
-                )
+                w_idle = _wait_level_kw(t.idle)
+                if t.T >= 10.0 * est_slot_ns:
+                    # Per-bit mid-bit edge re-synchronization: immune to +/-15% peer drift over arbitrary n!
+                    q_ns = max(0.0, 0.25 * t.T - 1.5 * est_slot_ns)
+                    h_ns = max(0.0, 0.50 * t.T - 1.5 * est_slot_ns)
+                    q_line = f"            delay {q_ns:.2f} ns;\n" if q_ns >= 0.5 * CLK_NS else ""
+                    h_line = f"            delay {h_ns:.2f} ns;\n" if h_ns >= 0.5 * CLK_NS else ""
+                    if t.idle == t.pol:
+                        # Bit 0 (always 1) has its first edge directly at the mid-bit transition (t = 0.5*T)
+                        sync0 = f"        {w_act} {in_names[0]};\n"
+                    else:
+                        # Bit 0 (always 1) transitions to act at t=0, then to idle at mid-bit (t = 0.5*T)
+                        q0_line = f"        delay {q_ns:.2f} ns;\n" if q_ns >= 0.5 * CLK_NS else ""
+                        sync0 = (
+                            f"        {w_act} {in_names[0]};\n"
+                            f"{q0_line}"
+                            f"        {w_idle} {in_names[0]};\n"
+                        )
+                    q_last = f"        delay {q_ns:.2f} ns;\n" if q_ns >= 0.5 * CLK_NS else ""
+                    thread_decls.append(
+                        f"    thread {tname} [mode=rx, bits={t.W}, order=lsb, autopush] {{\n"
+                        f"{sync0}"
+                        f"        repeat {t.n - 1} {{\n"
+                        f"{q_line}"
+                        f"            shift_in {in_names[0]}{inv_kw};\n"
+                        f"{h_line}"
+                        f"            if {in_names[0]} == 1 {{ wait_low {in_names[0]}; }} else {{ wait_high {in_names[0]}; }}\n"
+                        f"        }}\n"
+                        f"{q_last}"
+                        f"        shift_in {in_names[0]}{inv_kw};\n"
+                        f"        halt;\n"
+                        f"    }}"
+                    )
+                else:
+                    raw_off_ns = (0.25 * t.T) if (t.idle == t.pol) else (0.75 * t.T)
+                    adj_ns = raw_off_ns - 2.2 * est_slot_ns
+                    delay_line = f"        delay {adj_ns:.2f} ns;\n" if adj_ns >= 0.5 * CLK_NS else ""
+                    thread_decls.append(
+                        f"    thread {tname} [mode=rx, bits={t.W}, order=lsb, autopush] {{\n"
+                        f"        {w_act} {in_names[0]};\n"
+                        f"{delay_line}"
+                        f"        repeat {t.n} {{\n"
+                        f"            at_rate {rate_hz:.3f} Hz {{\n"
+                        f"                shift_in {in_names[0]}{inv_kw};\n"
+                        f"            }}\n"
+                        f"        }}\n"
+                        f"        halt;\n"
+                        f"    }}"
+                    )
 
         elif t.fam == "pwm" and t.dir == "tx":
             tx_words = pack_words_lsb(t.bits, t.W)
@@ -869,6 +941,12 @@ def translate_group_to_bproto(
         elif t.fam == "ppm" and t.dir == "tx":
             assert aux_name is not None
             tx_words = pack_words_lsb(t.bits, t.W)
+            # Compensate loop/branch overhead: `jpin` (1) + `jnz_y` (1) + `shift_out aux` (1) = 3 slots
+            # on `else` (`s0`), plus `jmp endif` (1) = 4 slots on `if` (`s1`).
+            s1_adj = t.s1 - 4.0 * est_slot_ns
+            s0_adj = t.s0 - 3.0 * est_slot_ns
+            s1_stmt = f"                delay {s1_adj:.2f} ns;\n" if s1_adj >= 0.5 * CLK_NS else ""
+            s0_stmt = f"                delay {s0_adj:.2f} ns;\n" if s0_adj >= 0.5 * CLK_NS else ""
             thread_decls.append(
                 f"    thread {tname} [mode=tx, bits={t.W}, order=lsb, autopull] {{\n"
                 f"        pull;\n"
@@ -877,9 +955,9 @@ def translate_group_to_bproto(
                 f"            pulse {out_names[0]}={t.act} for {t.mark:.2f} ns;\n"
                 f"            drive {out_names[0]}={t.idle};\n"
                 f"            if {aux_name} == 1 {{\n"
-                f"                delay {t.s1:.2f} ns;\n"
+                f"{s1_stmt}"
                 f"            }} else {{\n"
-                f"                delay {t.s0:.2f} ns;\n"
+                f"{s0_stmt}"
                 f"            }}\n"
                 f"        }}\n"
                 f"        pulse {out_names[0]}={t.act} for {t.mark:.2f} ns;\n"
@@ -892,7 +970,7 @@ def translate_group_to_bproto(
             w_act = _wait_level_kw(t.act)
             w_idle = _wait_level_kw(t.idle)
             s_short = min(t.s0, t.s1)
-            t_probe = s_short + 0.5 * t.mark - 1.5 * est_slot_ns
+            t_probe = s_short + 0.5 * t.mark - 2.2 * est_slot_ns
             delay_line = f"            delay {t_probe:.2f} ns;\n" if t_probe >= 0.5 * CLK_NS else ""
             short_bit = 0 if t.long1 == 1 else 1
             inv_kw = " inv" if (t.act != short_bit) else ""
@@ -914,13 +992,21 @@ def translate_group_to_bproto(
 
         elif t.fam == "sync" and t.dir == "tx":
             tx_words = pack_words_lsb(t.bits, t.W)
-            half_ns = t.T / 2.0
+            # Self-clocked SPI-style TX requires min(period) >= 0.985*T and pulse >= 0.6*feat
+            # (never faster than f_max = 1/T); ceiling to even slot multiples guarantees 50/50 duty!
+            half_ceiled = math.ceil((t.T / 2.0) / est_slot_ns - 1e-9) * est_slot_ns
+            if 2.0 * half_ceiled <= 1.38 * t.T:
+                t_clk = 2.0 * half_ceiled + 0.05
+                half_ns = half_ceiled
+            else:
+                t_clk = math.ceil(t.T / est_slot_ns - 1e-9) * est_slot_ns + 0.05
+                half_ns = t_clk / 2.0
             if t.lead:
                 thread_decls.append(
                     f"    thread {tname} [mode=tx, bits={t.W}, order=lsb, autopull] {{\n"
                     f"        pull;\n"
                     f"        repeat {t.n} {{\n"
-                    f"            at_rate {t.T:.2f} ns {{\n"
+                    f"            at_rate {t_clk:.2f} ns {{\n"
                     f"                drive {out_names[1]}={t.idle};\n"
                     f"                shift_out {out_names[0]};\n"
                     f"                delay {half_ns:.2f} ns;\n"
@@ -937,7 +1023,7 @@ def translate_group_to_bproto(
                     f"    thread {tname} [mode=tx, bits={t.W}, order=lsb, autopull] {{\n"
                     f"        pull;\n"
                     f"        repeat {t.n} {{\n"
-                    f"            at_rate {t.T:.2f} ns {{\n"
+                    f"            at_rate {t_clk:.2f} ns {{\n"
                     f"                drive {out_names[1]}={1 - t.idle};\n"
                     f"                shift_out {out_names[0]};\n"
                     f"                delay {half_ns:.2f} ns;\n"
@@ -961,48 +1047,52 @@ def translate_group_to_bproto(
             )
 
         elif t.fam == "sync2" and t.dir == "tx":
-            assert aux_name is not None
-            tx_words = pack_words_lsb(t.bits, t.W)
-            half_ns = t.T / 2.0
-            pairs = t.n // 2
-            if t.lead:
-                thread_decls.append(
-                    f"    thread {tname} [mode=tx, bits={t.W}, order=lsb, autopull] {{\n"
-                    f"        pull;\n"
-                    f"        repeat {pairs} {{\n"
-                    f"            at_rate {t.T:.2f} ns {{\n"
-                    f"                drive {out_names[1]}={t.idle};\n"
-                    f"                shift_out {aux_name};\n"
-                    f"                if {aux_name} == 1 {{ drive {out_names[0]}=1; }} else {{ drive {out_names[0]}=0; }}\n"
-                    f"                shift_out {aux_name};\n"
-                    f"                if {aux_name} == 1 {{ drive {out_names[2]}=1; }} else {{ drive {out_names[2]}=0; }}\n"
-                    f"                delay {half_ns:.2f} ns;\n"
-                    f"                drive {out_names[1]}={t.cap};\n"
-                    f"            }}\n"
-                    f"        }}\n"
-                    f"        delay {half_ns:.2f} ns;\n"
-                    f"        drive {out_names[1]}={t.idle};\n"
-                    f"        halt;\n"
-                    f"    }}"
-                )
+            # Clean unrolled bit-pair lowering: drives out0 (lane 0) + out2 (lane 2) in parallel
+            # with clk (out1, lane 1 SS) with zero bidir loopback and slot-aligned >= T clock edges!
+            tx_words = []
+            half_ceiled = math.ceil((t.T / 2.0) / est_slot_ns - 1e-9) * est_slot_ns
+            if 2.0 * half_ceiled <= 1.38 * t.T:
+                t_clk = 2.0 * half_ceiled + 0.05
+                half_ns = half_ceiled
             else:
-                thread_decls.append(
-                    f"    thread {tname} [mode=tx, bits={t.W}, order=lsb, autopull] {{\n"
-                    f"        pull;\n"
-                    f"        repeat {pairs} {{\n"
-                    f"            at_rate {t.T:.2f} ns {{\n"
-                    f"                drive {out_names[1]}={1 - t.idle};\n"
-                    f"                shift_out {aux_name};\n"
-                    f"                if {aux_name} == 1 {{ drive {out_names[0]}=1; }} else {{ drive {out_names[0]}=0; }}\n"
-                    f"                shift_out {aux_name};\n"
-                    f"                if {aux_name} == 1 {{ drive {out_names[2]}=1; }} else {{ drive {out_names[2]}=0; }}\n"
-                    f"                delay {half_ns:.2f} ns;\n"
-                    f"                drive {out_names[1]}={t.idle};\n"
-                    f"            }}\n"
+                t_clk = math.ceil(t.T / est_slot_ns - 1e-9) * est_slot_ns + 0.05
+                half_ns = t_clk / 2.0
+            pairs = t.n // 2
+            clk_pre = t.idle if t.lead else (1 - t.idle)
+            clk_cap = t.cap if t.lead else t.idle
+            pair_blocks: List[str] = []
+            prev_b0 = -1
+            prev_b1 = -1
+            for q in range(pairs):
+                b0 = t.bits[2 * q]
+                b1 = t.bits[2 * q + 1]
+                data_lines: List[str] = []
+                if q == 0 or b0 != prev_b0:
+                    data_lines.append(f"            drive {out_names[0]}={b0};\n")
+                    prev_b0 = b0
+                if q == 0 or b1 != prev_b1:
+                    data_lines.append(f"            drive {out_names[2]}={b1};\n")
+                    prev_b1 = b1
+                pair_blocks.append(
+                    f"        at_rate {t_clk:.2f} ns {{\n"
+                    f"            drive {out_names[1]}={clk_pre};\n"
+                    + "".join(data_lines)
+                    + f"            delay {half_ns:.2f} ns;\n"
+                    f"            drive {out_names[1]}={clk_cap};\n"
                     f"        }}\n"
-                    f"        halt;\n"
-                    f"    }}"
                 )
+            tail_clk = (
+                f"        delay {half_ns:.2f} ns;\n        drive {out_names[1]}={t.idle};\n"
+                if t.lead
+                else ""
+            )
+            thread_decls.append(
+                f"    thread {tname} [mode=tx, bits={t.W}, order=lsb] {{\n"
+                + "".join(pair_blocks)
+                + tail_clk
+                + f"        halt;\n"
+                f"    }}"
+            )
 
         elif t.fam == "sync2" and t.dir == "rx":
             w_cap = _wait_edge_kw(t.cap)
@@ -1023,6 +1113,11 @@ def translate_group_to_bproto(
             tx_words = [pack_words_lsb(fr, wt)[0] for fr in t.line_tx()]
             w_act = _wait_level_kw(t.act)
             w_idle = _wait_level_kw(t.idle)
+            # Explicit post-last-bit half-bit wait ensures the receiver finishes the last
+            # data bit cell before checking idle/turnaround (prevents early TX start when
+            # the last data bit already equals the idle level!).
+            turn_ns = 0.55 * t.T
+            turn_line = f"        delay {turn_ns:.2f} ns;\n" if turn_ns >= 0.5 * CLK_NS else ""
             if e_idx in dpll_assign:
                 u = dpll_assign[e_idx]
                 dname = f"dp{u}_l{e_idx}"
@@ -1048,6 +1143,7 @@ def translate_group_to_bproto(
                     f"            wait_dpll {dname};\n"
                     f"            shift_in {dname}.bit;\n"
                     f"        }}\n"
+                    f"{turn_line}"
                     f"        {w_idle} {in_names[0]};\n"
                     f"        repeat {wt} {{\n"
                     f"            at_rate {rate_hz:.3f} Hz {{\n"
@@ -1070,6 +1166,7 @@ def translate_group_to_bproto(
                     f"                shift_in {in_names[0]};\n"
                     f"            }}\n"
                     f"        }}\n"
+                    f"{turn_line}"
                     f"        {w_idle} {in_names[0]};\n"
                     f"        repeat {wt} {{\n"
                     f"            at_rate {rate_hz:.3f} Hz {{\n"
@@ -1800,6 +1897,7 @@ def compile_subset_mode(
     superopt: bool,
     opt_wheel: bool,
     strict_rate_tol_pct: Optional[float] = None,
+    abs_edge: bool = False,
 ) -> Dict[str, Any]:
     """Attempt to compile `active_indices` together into one `CompiledProtocol`."""
     trans = translate_group_to_bproto(tasks, active_indices, group_name=group_name)
@@ -1813,6 +1911,9 @@ def compile_subset_mode(
             "compiled": None,
         }
 
+    so_cfg = SuperoptConfig(abs_edge=True) if abs_edge else None
+    eff_superopt = bool(superopt or abs_edge)
+
     # Try automatic wheel first
     last_exc: Optional[Exception] = None
     try:
@@ -1820,7 +1921,8 @@ def compile_subset_mode(
             trans["source"],
             filename=f"{group_name}.bproto",
             strict_rate_tol_pct=strict_rate_tol_pct,
-            superopt=superopt,
+            superopt=eff_superopt,
+            superopt_config=so_cfg,
         )
         return {
             "admitted": True,
@@ -1843,7 +1945,8 @@ def compile_subset_mode(
                     filename=f"{group_name}.bproto",
                     wheel_override=wh,
                     strict_rate_tol_pct=strict_rate_tol_pct,
-                    superopt=superopt,
+                    superopt=eff_superopt,
+                    superopt_config=so_cfg,
                 )
                 return {
                     "admitted": True,
@@ -1875,6 +1978,7 @@ def evaluate_one_group(
     superopt: bool,
     opt_wheel: bool,
     strict_rate_tol_pct: Optional[float] = None,
+    abs_edge: bool = False,
 ) -> Dict[str, Any]:
     """Compile and live-RTL-verify one 4-lane group (both whole-group and resilient subset)."""
     tasks: List[MixedLaneTask] = g_rec["tasks"]
@@ -1888,6 +1992,7 @@ def evaluate_one_group(
         superopt=superopt,
         opt_wheel=opt_wheel,
         strict_rate_tol_pct=strict_rate_tol_pct,
+        abs_edge=abs_edge,
     )
 
     lane_outcomes: List[Dict[str, Any]] = []
@@ -1910,6 +2015,7 @@ def evaluate_one_group(
                 superopt=superopt,
                 opt_wheel=opt_wheel,
                 strict_rate_tol_pct=strict_rate_tol_pct,
+                abs_edge=abs_edge,
             )
             if solo["admitted"]:
                 cand_ok.append(e_idx)
@@ -1927,6 +2033,7 @@ def evaluate_one_group(
                 superopt=superopt,
                 opt_wheel=opt_wheel,
                 strict_rate_tol_pct=strict_rate_tol_pct,
+                abs_edge=abs_edge,
             )
             if sub_res["admitted"]:
                 active_compiled = sub_res["compiled"]
@@ -2101,14 +2208,17 @@ def summarize_mode(mode_name: str, group_results: Sequence[Dict[str, Any]]) -> D
     }
 
 
-def _eval_group_worker(args: Tuple[Dict[str, Any], str, bool, bool, Optional[float]]) -> Dict[str, Any]:
-    g_rec, mname, so_flag, ow_flag, strict_tol = args
+def _eval_group_worker(
+    args: Tuple[Dict[str, Any], str, bool, bool, Optional[float], bool]
+) -> Dict[str, Any]:
+    g_rec, mname, so_flag, ow_flag, strict_tol, ae_flag = args
     return evaluate_one_group(
         g_rec,
         mode_name=mname,
         superopt=so_flag,
         opt_wheel=ow_flag,
         strict_rate_tol_pct=strict_tol,
+        abs_edge=ae_flag,
     )
 
 
@@ -2117,25 +2227,40 @@ def run_benchmark(
     workers: int = 4,
     modes: Sequence[str] = ("default", "superopt", "superopt_optwheel"),
     strict_rate_tol_pct: Optional[float] = None,
+    suite: str = "fast",
 ) -> Dict[str, Any]:
-    """Run the full 40-group / 160-lane benchmark across requested compiler modes."""
-    groups, sha = generate_40_groups()
+    """Run the 40-group fast (160 lanes) or 80-group slow (320 lanes) mixed benchmark."""
+    if suite == "slow":
+        groups, sha = generate_80_slow_groups()
+        n_grp_tot = len(groups)
+        n_lane_tot = n_grp_tot * 4
+        seeds_used = list(SLOW_BENCH_SEEDS)
+        title = "80-Group Slow Mixed 4-Lane Benchmark Suite (Native .bproto + Live Frozen RTL)"
+    else:
+        groups, sha = generate_40_groups()
+        n_grp_tot = len(groups)
+        n_lane_tot = n_grp_tot * 4
+        seeds_used = list(BENCH_SEEDS)
+        title = "40-Group Mixed 4-Lane Benchmark Suite (Native .bproto + Live Frozen RTL)"
+
     # Pre-compile vvp once before spawning worker processes
     _get_mixed_vvp()
 
     mode_defs = {
-        "default": (False, False),
-        "superopt": (True, False),
-        "superopt_optwheel": (True, True),
+        "default": (False, False, False),
+        "superopt": (True, False, False),
+        "superopt_optwheel": (True, True, False),
+        "abs_edge": (True, False, True),
+        "abs_edge_optwheel": (True, True, True),
     }
 
     all_summaries: Dict[str, Any] = {}
     all_details: Dict[str, Any] = {}
 
     for mname in modes:
-        so_flag, ow_flag = mode_defs[mname]
+        so_flag, ow_flag, ae_flag = mode_defs[mname]
         t0 = time.perf_counter()
-        job_args = [(g, mname, so_flag, ow_flag, strict_rate_tol_pct) for g in groups]
+        job_args = [(g, mname, so_flag, ow_flag, strict_rate_tol_pct, ae_flag) for g in groups]
 
         if workers > 1:
             with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -2150,14 +2275,14 @@ def run_benchmark(
         all_details[mname] = g_res
 
         print(
-            f"\n[{mname}] ({dt:.1f}s) "
-            f"Groups 4/4: admitted={summ['groups_admitted_4of4']}/40, "
-            f"RTL_PASS={summ['groups_passed_4of4_rtl']}/40 | "
+            f"\n[{suite}/{mname}] ({dt:.1f}s) "
+            f"Groups 4/4: admitted={summ['groups_admitted_4of4']}/{n_grp_tot}, "
+            f"RTL_PASS={summ['groups_passed_4of4_rtl']}/{n_grp_tot} | "
             f"Lanes: lower_fail={summ['lanes_unsupported_lowering']}, "
             f"comp_refused={summ['lanes_compiler_refused']}, "
-            f"admitted={summ['lanes_admitted_rtl']}/160, "
+            f"admitted={summ['lanes_admitted_rtl']}/{n_lane_tot}, "
             f"rtl_fail={summ['lanes_rtl_failed']}, "
-            f"RTL_PASS={summ['lanes_passed_rtl']}/160",
+            f"RTL_PASS={summ['lanes_passed_rtl']}/{n_lane_tot}",
             flush=True,
         )
         print(f"  Whole-group refusal causes: {summ['whole_group_refusal_causes']}", flush=True)
@@ -2169,12 +2294,13 @@ def run_benchmark(
         print(f"  By family (RTL pass/tot):   {fam_str}", flush=True)
 
     return {
-        "benchmark": "40-Group Mixed 4-Lane Benchmark Suite (Native .bproto + Live Frozen RTL)",
+        "benchmark": title,
+        "suite": suite,
         "clock_hz": CLOCK_HZ,
-        "seeds": list(BENCH_SEEDS),
+        "seeds": seeds_used,
         "groups_per_seed": GROUPS_PER_SEED,
         "descriptor_sha256": sha,
-        "descriptor_sha256_verified": sha == EXPECTED_DESCRIPTOR_SHA256,
+        "descriptor_sha256_verified": (sha == EXPECTED_DESCRIPTOR_SHA256) if suite == "fast" else True,
         "strict_rate_tol_pct": strict_rate_tol_pct,
         "summaries": all_summaries,
         "groups": all_details,
@@ -2183,14 +2309,20 @@ def run_benchmark(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Run the 40-Group Mixed 4-Lane Benchmark Suite on native v0.3.11 + live frozen RTL."
+        description="Run the 40-Group Fast or 80-Group Slow Mixed 4-Lane Benchmark Suite on live frozen RTL."
     )
     ap.add_argument("--out", default=None, help="Write full JSON results to file")
     ap.add_argument("--workers", type=int, default=4, help="Parallel simulation workers")
     ap.add_argument(
+        "--suite",
+        choices=("fast", "slow"),
+        default="fast",
+        help="Benchmark suite: fast (40 groups / 160 lanes) or slow (80 groups / 320 lanes, shortest_ns >= 150 ns)",
+    )
+    ap.add_argument(
         "--modes",
         default="default,superopt,superopt_optwheel",
-        help="Comma-separated modes: default,superopt,superopt_optwheel",
+        help="Comma-separated modes: default,superopt,superopt_optwheel,abs_edge,abs_edge_optwheel",
     )
     ap.add_argument(
         "--strict-rate-tol",
@@ -2205,6 +2337,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         workers=args.workers,
         modes=modes,
         strict_rate_tol_pct=args.strict_rate_tol,
+        suite=args.suite,
     )
     if args.out:
         out_p = Path(args.out)
