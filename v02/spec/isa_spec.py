@@ -361,6 +361,15 @@ EXT2_XBAR_ACT = {
     "EXT2_ACT_WAKE_DMA": 3,
 }
 
+# Ext 2 v0.4 Transactional DMA Control / Status bitmasks (EXT2_DMA*_CTRL / STAT)
+EXT2_DMA_TXN = {
+    "EXT2_DMA_TXN_HOLD":        (1 << 8),   # CTRL[8]:  1-cycle checkpoint snapshot
+    "EXT2_DMA_TXN_KEEP":        (1 << 9),   # CTRL[9]:  1-cycle commit (keep pointers)
+    "EXT2_DMA_TXN_UNDO":        (1 << 10),  # CTRL[10]: 1-cycle atomic rollback
+    "EXT2_DMA_STAT_TXN_UNDONE": (1 << 11),  # STAT[11]: rolled back via TXN_UNDO (RO)
+    "EXT2_DMA_STAT_TXN_HELD":   (1 << 12),  # STAT[12]: checkpoint active (RO)
+}
+
 # Ext 3 Autonomous Fuzzer fault modes (EXT3_CTRL[6:4])
 EXT3_FMODE = {
     "EXT3_FMODE_BITFLIP":       0,

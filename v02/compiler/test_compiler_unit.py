@@ -3315,3 +3315,29 @@ def test_regression_repeat_multi_at_rate_trailing_ops_and_outer_at_rate():
     assert cp_out.timing_reports[0].achieved_cycles == 28
 
 
+def test_v04_transactional_dma_helpers():
+    """Verify v0.4 transactional HOLD/KEEP/UNDO CSR constants and CompiledDma helpers."""
+    from v02.compiler.ir import CompiledDma
+
+    assert D.EXT2_DMA_TXN_HOLD == (1 << 8)
+    assert D.EXT2_DMA_TXN_KEEP == (1 << 9)
+    assert D.EXT2_DMA_TXN_UNDO == (1 << 10)
+    assert D.EXT2_DMA_STAT_TXN_UNDONE == (1 << 11)
+    assert D.EXT2_DMA_STAT_TXN_HELD == (1 << 12)
+    assert D.dma_ctrl_csr(0) == D.CSR_BASE + D.EXT2_DMA_CTRL
+    assert D.dma_ctrl_csr(1) == D.CSR_BASE + D.EXT2_DMA1_CTRL
+
+    ctrl = D.pack_dma_ctrl(start=1, direction=1, tid=2, sram_sel=0, txn_hold=1)
+    assert ctrl == (1 | (1 << 2) | (2 << 3) | D.EXT2_DMA_TXN_HOLD)
+
+    d0 = CompiledDma(channel=0, name="rx0", ctrl=ctrl, base=0x100, length=4, summary="rx0")
+    d1 = CompiledDma(channel=1, name="rx1", ctrl=ctrl, base=0x140, length=8, summary="rx1")
+    assert d0.txn_hold_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_HOLD)
+    assert d0.txn_keep_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_KEEP)
+    assert d0.txn_undo_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_UNDO)
+    assert d1.txn_hold_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_HOLD)
+    assert d1.txn_keep_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_KEEP)
+    assert d1.txn_undo_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_UNDO)
+
+
+

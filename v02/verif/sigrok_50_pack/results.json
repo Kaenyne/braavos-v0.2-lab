@@ -77,7 +77,7 @@
     "total_open_drain_violations": 0,
     "total_contention_events": 0,
     "all_passed": true,
-    "elapsed_s": 34.12,
+    "elapsed_s": 39.99,
     "workers": 4
   },
   "protocols": [
@@ -108,7 +108,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip bit0 of UART byte 0 (start=40, win=59..73) -> pos_ok_on_spoiled=False (bytes=['0x43', '0x52', '0x56', '0x38'])",
-      "elapsed_s": 1.861
+      "elapsed_s": 2.606
     },
     {
       "id": "uart_rs232_7e1",
@@ -137,7 +137,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip 7E1 parity bit (start=40, win=202..218) -> parity_err=True",
-      "elapsed_s": 0.825
+      "elapsed_s": 0.66
     },
     {
       "id": "uart_9bit_multidrop",
@@ -166,7 +166,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip 9th address/data mark bit (start=40, win=222..238) -> pos_ok_on_spoiled=False (9bit=['0x55', '0xaa', '0x3c'])",
-      "elapsed_s": 0.77
+      "elapsed_s": 0.677
     },
     {
       "id": "midi_1_0",
@@ -195,7 +195,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt MIDI status byte (start=40, win=74..87) -> pos_ok_on_spoiled=False (midi-1: Channel 3: note on (note = 60 'C4', velocity = 100) | midi-1: Channel 1:)",
-      "elapsed_s": 7.676
+      "elapsed_s": 9.662
     },
     {
       "id": "dmx512a_lighting",
@@ -224,7 +224,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt DMX512 BREAK pulse (col=0, samples=353..626) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 2.25
+      "elapsed_s": 2.601
     },
     {
       "id": "modbus_rtu_crc16",
@@ -253,7 +253,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip Modbus address/data bit -> CRC-16 fail (start=96, win=166..180) -> pos_ok_on_spoiled=False (modbus-1: Function 3: Read Holding Registers)",
-      "elapsed_s": 3.153
+      "elapsed_s": 4.014
     },
     {
       "id": "lin_automotive",
@@ -282,7 +282,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt LIN data/checksum bit (col=0, samples=704..739) -> pos_ok_on_spoiled=False (lin-1: Break condition | lin-1: Sync | lin-1: ID: 12 Parity: 2 (ok) | lin-1: Data: 0x95 | lin-1)",
-      "elapsed_s": 13.796
+      "elapsed_s": 18.955
     },
     {
       "id": "dali_lighting",
@@ -311,7 +311,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt DALI Manchester half-bit (col=0, samples=1042..1124) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 3.884
+      "elapsed_s": 4.868
     },
     {
       "id": "morse_cw",
@@ -340,7 +340,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt Morse dash into dot (col=0, samples=303..339) -> pos_ok_on_spoiled=False (decoded='zk')",
-      "elapsed_s": 7.923
+      "elapsed_s": 8.919
     },
     {
       "id": "can_20a_1mbps",
@@ -369,7 +369,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt CAN payload/CRC bit (col=0, samples=639..671) -> pos_ok_on_spoiled=False (can-1: Start of frame | can-1: Identifier: 291 (0x123) | can-1: Identifier extension bit: stand)",
-      "elapsed_s": 0.751
+      "elapsed_s": 0.875
     },
     {
       "id": "ir_nec_remote",
@@ -397,7 +397,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt NEC command complement -> error (col=0, samples=1557..1638) -> pos_ok_on_spoiled=False (ir_nec-1: Address: 0x12 | ir_nec-1: Command: 0x91)",
-      "elapsed_s": 4.227
+      "elapsed_s": 4.68
     },
     {
       "id": "ir_rc5_philips",
@@ -426,7 +426,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt RC-5 biphase bit (col=0, samples=774..857) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 3.227
+      "elapsed_s": 3.598
     },
     {
       "id": "spi_mode0_fd",
@@ -455,7 +455,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SPI Mode 0 MOSI bit (edge#4, samples=102..111) -> pos_ok_on_spoiled=False (mosi=['0xb5', '0x3c', '0x96'] miso=['0x5a', '0xc3', '0x69'])",
-      "elapsed_s": 0.841
+      "elapsed_s": 0.787
     },
     {
       "id": "spi_mode3_fd",
@@ -484,7 +484,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SPI Mode 3 MOSI bit (edge#4, samples=102..111) -> pos_ok_on_spoiled=False (mosi=['0x2', '0x8f', '0xd4'] miso=['0xe1', '0x47', '0x3b'])",
-      "elapsed_s": 0.859
+      "elapsed_s": 0.723
     },
     {
       "id": "max7219_led_driver",
@@ -513,7 +513,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip MAX7219 Digit 1 value bit (edge#44, samples=738..747) -> pos_ok_on_spoiled=False (max7219-1: Shutdown: off | max7219-1: Intensity: 7 | max7219-1: Digit 1: 4A)",
-      "elapsed_s": 1.635
+      "elapsed_s": 1.275
     },
     {
       "id": "nrf24l01_rf",
@@ -542,7 +542,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip nRF24L01 RF_CH channel bit (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (nrf24l01-1: Reg STATUS = \"0E\" | nrf24l01-1: Cmd W_REGISTER: RF_CH = \"48\")",
-      "elapsed_s": 0.838
+      "elapsed_s": 0.726
     },
     {
       "id": "spiflash_jedec",
@@ -571,7 +571,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SPI Flash Manufacturer ID MISO bit (edge#12, samples=210..219) -> pos_ok_on_spoiled=False (spiflash-1: Command: Read identification (RDID) | spiflash-1: Manufacturer ID: 0xff | spif)",
-      "elapsed_s": 0.89
+      "elapsed_s": 0.844
     },
     {
       "id": "sdcard_spi_cmd0",
@@ -600,7 +600,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SD CMD0 command index bit (edge#8, samples=146..163) -> pos_ok_on_spoiled=False (sdcard_spi-1: Start bit: 0 | sdcard_spi-1: Transmitter bit: 1 | sdcard_spi-1: Command: CMD)",
-      "elapsed_s": 0.88
+      "elapsed_s": 0.909
     },
     {
       "id": "rgb_led_apa102_spi",
@@ -629,7 +629,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SPI RGB LED red channel bit (edge#6, samples=126..135) -> pos_ok_on_spoiled=False (rgb_led_spi-1: #163456 | rgb_led_spi-1: #abcdef)",
-      "elapsed_s": 0.936
+      "elapsed_s": 0.746
     },
     {
       "id": "st7735_tft_lcd",
@@ -658,7 +658,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip ST7735 CASET opcode bit (edge#7, samples=120..129) -> pos_ok_on_spoiled=False (-1: 1 | st7735-1: 0 | st7735-1: 0 | st7735-1: 1 | st7735-1: 29 | st7735-1: DISPOFF: Display off)",
-      "elapsed_s": 0.946
+      "elapsed_s": 0.994
     },
     {
       "id": "enc28j60_eth_ctrl",
@@ -687,7 +687,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip ENC28J60 ECON1 bank select bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (enc28j60-1: Write Control Register | enc28j60-1: Reg Bank ? Addr 0x1F | enc28j60-1: Warning: Re)",
-      "elapsed_s": 0.766
+      "elapsed_s": 0.661
     },
     {
       "id": "avr_isp_prog",
@@ -716,7 +716,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt AVR vendor code 0x1E on MISO (edge#60, samples=858..867) -> pos_ok_on_spoiled=False (avr_isp-1: Programming enable)",
-      "elapsed_s": 0.94
+      "elapsed_s": 0.919
     },
     {
       "id": "mrf24j40_zigbee",
@@ -745,7 +745,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip MRF24J40 SOFTRST data bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (mrf24j40-1: SOFTRST: 0x6)",
-      "elapsed_s": 0.727
+      "elapsed_s": 0.662
     },
     {
       "id": "adns5020_mouse",
@@ -774,7 +774,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip ADNS-5020 Mouse_Control bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (adns5020-1: Mouse_Control: 0x0)",
-      "elapsed_s": 0.815
+      "elapsed_s": 0.652
     },
     {
       "id": "adf435x_pll",
@@ -803,7 +803,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip ADF435x INT divider bit (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (adf435x-1: Register: 0 | adf435x-1: FRAC: 16 | adf435x-1: INT: 108)",
-      "elapsed_s": 1.112
+      "elapsed_s": 1.156
     },
     {
       "id": "microwire_bus",
@@ -832,7 +832,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip Microwire Start bit -> no packet (edge#1, samples=66..75) -> pos_ok_on_spoiled=False (microwire-1: Busy | microwire-1: Busy | microwire-1: Busy | microwire-1: Busy | microwire-)",
-      "elapsed_s": 0.754
+      "elapsed_s": 0.803
     },
     {
       "id": "eeprom93xx_mw",
@@ -861,7 +861,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip 93C46 EEPROM data bit (edge#12, samples=192..201) -> pos_ok_on_spoiled=False (eeprom93xx-1: Write word | eeprom93xx-1: Address: 0x0015 | eeprom93xx-1: Data: 0xeafe)",
-      "elapsed_s": 0.782
+      "elapsed_s": 0.688
     },
     {
       "id": "tlc5620_quad_dac",
@@ -890,7 +890,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip TLC5620 DAC value MSB (edge#5, samples=90..99) -> pos_ok_on_spoiled=False (tlc5620-1: DAC select: DACC | tlc5620-1: Gain: x2 | tlc5620-1: DAC value: 192 | tlc5620-1: 1 | )",
-      "elapsed_s": 0.686
+      "elapsed_s": 0.544
     },
     {
       "id": "nes_gamepad_ctrl",
@@ -919,7 +919,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip NES A-button MISO bit (edge#1, samples=66..75) -> pos_ok_on_spoiled=False (nes_gamepad-1: Start)",
-      "elapsed_s": 0.734
+      "elapsed_s": 0.669
     },
     {
       "id": "ssi32_sync_serial",
@@ -948,7 +948,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SSI32 MOSI payload bit (edge#36, samples=534..543) -> pos_ok_on_spoiled=False (ssi32-1: > CTRL:0x01, LUN:0x02, SIZE:0x02, CRC:0x5a, DATA:0xcead | ssi32-1: < CTRL:0x01, LUN:0x)",
-      "elapsed_s": 0.973
+      "elapsed_s": 0.89
     },
     {
       "id": "i2c_std_100k",
@@ -976,7 +976,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "drop I2C ACK #0 -> NACK (samples=211..227) -> nack_detected=True",
-      "elapsed_s": 2.049
+      "elapsed_s": 2.283
     },
     {
       "id": "eeprom24xx_i2c",
@@ -1005,7 +1005,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip 24C02 EEPROM written data bit (SCL rise #21, samples=350..359) -> pos_ok_on_spoiled=False (eeprom24xx-1: Control code bits: 1010 | eeprom24xx-1: Address bit 2: 0 | eeprom24xx-1: Address )",
-      "elapsed_s": 1.175
+      "elapsed_s": 1.903
     },
     {
       "id": "ds1307_rtc",
@@ -1033,7 +1033,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip DS1307 seconds BCD bit (SCL rise #33, samples=528..539) -> pos_ok_on_spoiled=False (ds1307-1: Read date/time: Sunday, 02.-1.  -1 02:00:01)",
-      "elapsed_s": 2.53
+      "elapsed_s": 3.559
     },
     {
       "id": "lm75_temp_sensor",
@@ -1061,7 +1061,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip LM75 temperature integer bit (SCL rise #14, samples=240..251) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 1.508
+      "elapsed_s": 2.04
     },
     {
       "id": "mlx90614_ir_temp",
@@ -1090,7 +1090,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip MLX90614 IR temperature bit (SCL rise #32, samples=519..528) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 1.691
+      "elapsed_s": 2.235
     },
     {
       "id": "wii_nunchuk_i2c",
@@ -1118,7 +1118,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip Wii Nunchuk stick X bit (SCL rise #12, samples=210..221) -> pos_ok_on_spoiled=False (nunchuk-1: Analog stick X position: 0xF9 | nunchuk-1: Analog stick Y position: 0xA9 | nunchuk-1)",
-      "elapsed_s": 1.749
+      "elapsed_s": 2.557
     },
     {
       "id": "pca9571_gpio_exp",
@@ -1147,7 +1147,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip PCA9571 GPIO port bit (SCL rise #12, samples=215..226) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 0.958
+      "elapsed_s": 1.363
     },
     {
       "id": "tca6408a_gpio_exp",
@@ -1176,7 +1176,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip TCA6408A output port data bit (SCL rise #22, samples=364..373) -> pos_ok_on_spoiled=False (tca6408a-1: Output port)",
-      "elapsed_s": 1.009
+      "elapsed_s": 1.717
     },
     {
       "id": "rtc8564_epson",
@@ -1205,7 +1205,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip RTC-8564 seconds BCD bit (SCL rise #22, samples=364..373) -> pos_ok_on_spoiled=False (rtc8564-1: Read register 02: 50 | rtc8564-1: Voltage low: 0 | rtc8564-1: Second: 50 | rtc8564-1)",
-      "elapsed_s": 1.483
+      "elapsed_s": 1.531
     },
     {
       "id": "atsha204a_crypto",
@@ -1234,7 +1234,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip ATSHA204A opcode bit (SCL rise #31, samples=496..507) -> pos_ok_on_spoiled=False (atsha204a-1: Word addr: COMMAND | atsha204a-1: Count: 7 | atsha204a-1: Warning: Invalid frame l)",
-      "elapsed_s": 1.784
+      "elapsed_s": 1.916
     },
     {
       "id": "mxc6225xu_accel",
@@ -1262,7 +1262,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip MXC6225XU XOUT acceleration bit (SCL rise #32, samples=513..524) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 2.006
+      "elapsed_s": 3.092
     },
     {
       "id": "i2s_philips_stereo",
@@ -1291,7 +1291,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip I2S SD audio sample bit (edge#6, samples=144..157) -> pos_ok_on_spoiled=False (i2s-1: Left channel: 00001a34 | i2s-1: Right channel: 00005678 | i2s-1: Left channel: 0000abcd )",
-      "elapsed_s": 1.027
+      "elapsed_s": 1.025
     },
     {
       "id": "tdm_audio_4ch",
@@ -1320,7 +1320,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip TDM Ch0 audio sample bit (edge#6, samples=114..123) -> pos_ok_on_spoiled=False (tdm_audio-1: Channel 1: 1922 | tdm_audio-1: Channel 2: 3344 | tdm_audio-1: Channel 3: 5566 | td)",
-      "elapsed_s": 0.723
+      "elapsed_s": 0.758
     },
     {
       "id": "spdif_iec60958",
@@ -1349,7 +1349,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt S/PDIF biphase audio bit (col=0, samples=1021..1097) -> pos_ok_on_spoiled=False (spdif-1: Signal Bitrate: 1500000 Mbit/s (=> 23437 kHz) | spdif-1: Preamble B | spdif-1: 0 | spd)",
-      "elapsed_s": 1.022
+      "elapsed_s": 1.311
     },
     {
       "id": "jtag_ieee1149",
@@ -1378,7 +1378,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip JTAG TDI bit in Shift-DR (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (ts | jtag-1: DR TDO: 00011011101000000001010001110111 (0x1ba01477), 32 bits | jtag-1: UPDATE-DR)",
-      "elapsed_s": 1.147
+      "elapsed_s": 1.079
     },
     {
       "id": "arm_swd_dpidr",
@@ -1407,7 +1407,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SWD DPIDR data bit -> parity mismatch (edge#18, samples=264..273) -> pos_ok_on_spoiled=False (swd-1: IDCODE | swd-1: OK | swd-1: 0x2ba01437 | swd-1: 10)",
-      "elapsed_s": 0.545
+      "elapsed_s": 0.512
     },
     {
       "id": "mdio_ieee8023",
@@ -1436,7 +1436,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip MDIO register write data bit (edge#56, samples=696..705) -> pos_ok_on_spoiled=False (mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 |)",
-      "elapsed_s": 0.628
+      "elapsed_s": 0.494
     },
     {
       "id": "ps2_keyboard_hid",
@@ -1465,7 +1465,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip PS/2 odd parity bit (edge#10, samples=408..433) -> parity_err=True",
-      "elapsed_s": 3.823
+      "elapsed_s": 4.588
     },
     {
       "id": "onewire_link_reset",
@@ -1494,7 +1494,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt 1-Wire write slot bit (col=0, samples=1030..1072) -> pos_ok_on_spoiled=False (onewire_link-1: Reset | onewire_link-1: Presence: true | onewire_link-1: Bit: 0 | onewire_link-)",
-      "elapsed_s": 6.292
+      "elapsed_s": 7.289
     },
     {
       "id": "onewire_network_rom",
@@ -1523,7 +1523,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt 1-Wire ROM command byte (col=0, samples=1030..1072) -> pos_ok_on_spoiled=False (onewire_network-1: Reset/presence: true)",
-      "elapsed_s": 6.517
+      "elapsed_s": 7.727
     },
     {
       "id": "am230x_dht22",
@@ -1552,7 +1552,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt DHT22 data pulse -> checksum mismatch (col=0, samples=3728..3799) -> pos_ok_on_spoiled=False (am230x-1: Start | am230x-1: Response | am230x-1: Bit: 0 | am230x-1: Bit: 0 | am230x-1: Bit: 0 |)",
-      "elapsed_s": 16.669
+      "elapsed_s": 20.193
     },
     {
       "id": "ws2812b_rgb_led",
@@ -1580,7 +1580,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt WS2812B pulse width (col=0, samples=577..612) -> pos_ok_on_spoiled=False (rgb_led_ws281x-1: #a15519 | rgb_led_ws281x-1: #80ff40)",
-      "elapsed_s": 1.231
+      "elapsed_s": 1.52
     },
     {
       "id": "wiegand_26bit",
@@ -1609,7 +1609,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt Wiegand D0 pulse (col=0, samples=782..907) -> pos_ok_on_spoiled=False (bits=101011010000010010001101001)",
-      "elapsed_s": 5.559
+      "elapsed_s": 6.273
     },
     {
       "id": "graycode_rotary",
@@ -1638,7 +1638,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "corrupt Gray code quadrature phase (col=0, samples=44..47) -> pos_ok_on_spoiled=False (seq=['0', '0', '1', '1', '2', '2', '3', '3', '2', '2', '3', '3', '0', '4', '1', '5'])",
-      "elapsed_s": 0.485
+      "elapsed_s": 0.417
     },
     {
       "id": "stepper_motor_drv",
@@ -1667,7 +1667,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip stepper DIR polarity mid-move (col=1, samples=95..205) -> pos_ok_on_spoiled=False ( | stepper_motor-1: -3 steps | stepper_motor-1: 500000 steps/s | stepper_motor-1: -4 steps)",
-      "elapsed_s": 0.498
+      "elapsed_s": 0.458
     },
     {
       "id": "pwm_servo_ctrl",
@@ -1695,7 +1695,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "stretch PWM high pulse duty cycle (col=0, samples=138..219) -> pos_ok_on_spoiled=False (pwm-1: 25.510204% | pwm-1: 10.714286% | pwm-1: 70.666667% | pwm-1: 24.752475%)",
-      "elapsed_s": 0.667
+      "elapsed_s": 0.546
     },
     {
       "id": "parallel_4bit_bus",
@@ -1723,7 +1723,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip Parallel bus D0 on clock #2 (edge#2, samples=83..104) -> pos_ok_on_spoiled=False (parallel-1: 5 | parallel-1: 2 | parallel-1: 6 | parallel-1: 7)",
-      "elapsed_s": 0.922
+      "elapsed_s": 0.811
     },
     {
       "id": "usb11_ls_packet",
@@ -1752,7 +1752,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip 1 USB LS NRZI payload bit (sop=121, from sample 481 to SE0) -> crc16_err_detected=True",
-      "elapsed_s": 1.306
+      "elapsed_s": 1.229
     },
     {
       "id": "eth_10baset_udp",
@@ -1780,7 +1780,7 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "fcs_status=0 udp_csum=0",
-      "elapsed_s": 1.573
+      "elapsed_s": 1.632
     }
   ],
   "errors": {}

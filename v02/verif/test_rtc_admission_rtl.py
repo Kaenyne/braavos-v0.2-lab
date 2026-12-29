@@ -796,35 +796,36 @@ async def test_02_exact_rtc_frontier_cliff_probes(dut):
     )
 
     # -------------------------------------------------------------------------
-    # Pair 6: Byte-Engine as RX-FIFO Consumer Rate Cliff (`C_be = 35` clks/word)
-    #   Admit : T0 P=36 clks/word (> 35 -> B_max = 1 <= 3) -> 0 drops!
-    #   Reject: T0 P=28 clks/word (< 35 -> B_max >= 4 over N=24) -> drops words!
+    # Pair 6: Byte-Engine as RX-FIFO Consumer Rate Cliff (`C_be = 26` clks/word on v0.4-exp;
+    #         was 35 clks/word in v0.3 before pipelined fetch-ahead BE!)
+    #   Admit : T0 P=28 clks/word (> 26 -> B_max = 1 <= 3) -> 0 drops! (previously dropped on v0.3!)
+    #   Reject: T0 P=20 clks/word (< 26 -> B_max >= 4 over N=24) -> drops words!
     # -------------------------------------------------------------------------
     await _record(
         "P6_ADMIT", "byte_engine_rx_consumer_cliff",
         RTC.Sram3WorkloadProfile(
-            name="P6_ADMIT: Byte-Engine RX-drain (35 clks/w) vs T0 P=36 clks/w",
+            name="P6_ADMIT: v0.4 Byte-Engine RX-drain (26 clks/w) vs T0 P=28 clks/w",
             horizon_clks=1024,
-            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=35, first_service_clks=6),
-            flows=(RTC.ThreadFlowSpec(
-                tid=0, name="t0_be_rx", direction="rx", word_bits=9, word_period_clks=36.0,
-                total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
-            ),),
-        ),
-        await _run_be_rx_drain_probe(dut, word_period_clks=36, n_words=24),
-    )
-    await _record(
-        "P6_REJECT", "byte_engine_rx_consumer_cliff",
-        RTC.Sram3WorkloadProfile(
-            name="P6_REJECT: Byte-Engine RX-drain (35 clks/w) vs T0 P=28 clks/w",
-            horizon_clks=1024,
-            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=35, first_service_clks=6),
+            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=26, first_service_clks=6),
             flows=(RTC.ThreadFlowSpec(
                 tid=0, name="t0_be_rx", direction="rx", word_bits=7, word_period_clks=28.0,
                 total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
             ),),
         ),
         await _run_be_rx_drain_probe(dut, word_period_clks=28, n_words=24),
+    )
+    await _record(
+        "P6_REJECT", "byte_engine_rx_consumer_cliff",
+        RTC.Sram3WorkloadProfile(
+            name="P6_REJECT: v0.4 Byte-Engine RX-drain (26 clks/w) vs T0 P=20 clks/w",
+            horizon_clks=1024,
+            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=26, first_service_clks=6),
+            flows=(RTC.ThreadFlowSpec(
+                tid=0, name="t0_be_rx", direction="rx", word_bits=5, word_period_clks=20.0,
+                total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+            ),),
+        ),
+        await _run_be_rx_drain_probe(dut, word_period_clks=20, n_words=24),
     )
 
     # -------------------------------------------------------------------------
@@ -878,17 +879,17 @@ async def test_02_exact_rtc_frontier_cliff_probes(dut):
     )
 
     # -------------------------------------------------------------------------
-    # Pair 8: Byte-Engine Finite-Burst Exact `B_max = 3` vs `B_max = 4` Cliff
-    #   P_0 = 8 clks/word vs C_be = 35 clks/word (wakes in 6 clks):
+    # Pair 8: Byte-Engine Finite-Burst Exact `B_max = 3` vs `B_max >= 4` Cliff
+    #   P_0 = 8 clks/word vs v0.4-exp C_be = 26 clks/word (wakes in 6 clks):
     #   Admit : N = 4 words => B_max = 3 <= 3 (0 drops!)
-    #   Reject: N = 6 words => B_max = 4 > 3 (naive <=4 FALSE-ADMITS, live RTL DROPS word #6!)
+    #   Reject: N = 7 words => B_max = 5 > 3 (live RTL drops on FIFO full!)
     # -------------------------------------------------------------------------
     await _record(
         "P8_ADMIT", "be_finite_burst_Bmax3_vs_4",
         RTC.Sram3WorkloadProfile(
-            name="P8_ADMIT: Byte-Engine RX-drain (35 clks/w) vs T0 P=8 clks/w, burst N=4 (B_max=3)",
+            name="P8_ADMIT: v0.4 Byte-Engine RX-drain (26 clks/w) vs T0 P=8 clks/w, burst N=4 (B_max=3)",
             horizon_clks=256,
-            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=35, first_service_clks=6),
+            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=26, first_service_clks=6),
             flows=(RTC.ThreadFlowSpec(
                 tid=0, name="t0_be_burst4", direction="rx", word_bits=2, word_period_clks=8.0,
                 total_words=4, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
@@ -899,15 +900,15 @@ async def test_02_exact_rtc_frontier_cliff_probes(dut):
     await _record(
         "P8_REJECT", "be_finite_burst_Bmax3_vs_4",
         RTC.Sram3WorkloadProfile(
-            name="P8_REJECT: Byte-Engine RX-drain (35 clks/w) vs T0 P=8 clks/w, burst N=6 (B_max=4!)",
+            name="P8_REJECT: v0.4 Byte-Engine RX-drain (26 clks/w) vs T0 P=8 clks/w, burst N=7 (B_max>=4!)",
             horizon_clks=256,
-            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=35, first_service_clks=6),
+            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=26, first_service_clks=6),
             flows=(RTC.ThreadFlowSpec(
-                tid=0, name="t0_be_burst6", direction="rx", word_bits=2, word_period_clks=8.0,
-                total_words=6, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+                tid=0, name="t0_be_burst7", direction="rx", word_bits=2, word_period_clks=8.0,
+                total_words=7, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
             ),),
         ),
-        await _run_be_rx_drain_probe(dut, word_period_clks=8, n_words=6),
+        await _run_be_rx_drain_probe(dut, word_period_clks=8, n_words=7),
     )
 
     n_total = len(probe_records)

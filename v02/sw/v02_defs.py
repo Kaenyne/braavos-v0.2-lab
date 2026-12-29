@@ -256,6 +256,13 @@ EXT2_ACT_START = 1
 EXT2_ACT_TRAP = 2
 EXT2_ACT_WAKE_DMA = 3
 
+# Ext 2 v0.4 Transactional DMA flags
+EXT2_DMA_TXN_HOLD = 256
+EXT2_DMA_TXN_KEEP = 512
+EXT2_DMA_TXN_UNDO = 1024
+EXT2_DMA_STAT_TXN_UNDONE = 2048
+EXT2_DMA_STAT_TXN_HELD = 4096
+
 # Ext 3 Fault modes
 EXT3_FMODE_BITFLIP = 0
 EXT3_FMODE_STUCK0 = 1
@@ -296,6 +303,35 @@ def tcam_csr(rule: int, reg_off: int) -> int:
 def dpll_csr(unit: int, reg_off: int) -> int:
     assert 0 <= unit < 2
     return CSR_BASE + DPLL_BASE + unit * DPLL_STRIDE + reg_off
+
+def dma_ctrl_csr(ch: int) -> int:
+    assert ch in (0, 1)
+    return CSR_BASE + (EXT2_DMA_CTRL if ch == 0 else EXT2_DMA1_CTRL)
+
+def pack_dma_ctrl(
+    start: int = 0,
+    abort: int = 0,
+    direction: int = 0,
+    tid: int = 0,
+    sram_sel: int = 0,
+    wrap: int = 0,
+    xbar_trig_en: int = 0,
+    txn_hold: int = 0,
+    txn_keep: int = 0,
+    txn_undo: int = 0,
+) -> int:
+    return (
+        (start & 1)
+        | ((abort & 1) << 1)
+        | ((direction & 1) << 2)
+        | ((tid & 3) << 3)
+        | ((sram_sel & 1) << 5)
+        | ((wrap & 1) << 6)
+        | ((xbar_trig_en & 1) << 7)
+        | ((txn_hold & 1) << 8)
+        | ((txn_keep & 1) << 9)
+        | ((txn_undo & 1) << 10)
+    )
 
 def pinsel_val(en: int, tid: int, lane: int) -> int:
     return ((en & 1) << 4) | ((tid & 3) << 2) | (lane & 3)

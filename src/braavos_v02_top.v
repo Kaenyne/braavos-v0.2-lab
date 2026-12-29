@@ -79,12 +79,14 @@ module tt_um_lucasew0_braavos_v02 (
   reg         be_run, be_rst_req;
   wire        be_halted;
   wire [8:0]  be_pc;
+  reg  [3:0]  dma_sram3_holdoff;
+  wire        dma_sram3_busy = (dma_sram3_holdoff != 4'd0);
 
   braavos_byte_engine u_be (
       .clk(clk), .rst(rst | be_rst_req), .run(be_run),
       .bus_req(be_req), .bus_we(be_we), .bus_addr(be_addr), .bus_wdata(be_wdata),
       .bus_gnt(be_gnt), .bus_rvalid(bus_rvalid & rd_by_be2), .bus_rdata(bus_rdata),
-      .events(be_events), .halted(be_halted), .pc_o(be_pc)
+      .events(be_events), .dma_busy_i(dma_sram3_busy), .halted(be_halted), .pc_o(be_pc)
   );
 
   // =========================================================================
@@ -168,6 +170,7 @@ module tt_um_lucasew0_braavos_v02 (
       host_code_en      <= 1'b0; host_code_we <= 1'b0; host_code_hi  <= 1'b0; host_code_addr <= 9'd0; host_code_din <= 16'd0;
       host_la_en        <= 1'b0; host_la_we   <= 1'b0; host_la_addr  <= 9'd0; host_la_din  <= 16'd0;
       dma_rd_sram_sel_q <= 1'b0;
+      dma_sram3_holdoff <= 4'd0;
     end else begin
       be_sram_men    <= b_req & sel_be_sram;
       be_sram_wen    <= b_req & sel_be_sram & b_we;
@@ -187,6 +190,11 @@ module tt_um_lucasew0_braavos_v02 (
 
       if (dma_sram_req && !dma_sram_we && dma_sram_gnt)
         dma_rd_sram_sel_q <= dma_sram_sel;
+
+      if (dma_sram3_act)
+        dma_sram3_holdoff <= 4'hF;
+      else if (dma_sram3_holdoff != 4'd0)
+        dma_sram3_holdoff <= dma_sram3_holdoff - 4'd1;
     end
   end
 

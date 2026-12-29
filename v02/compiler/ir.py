@@ -320,6 +320,21 @@ class CompiledDma:
             (D.EXT2_DMA1_CTRL, self.ctrl & 0xFFFF),
         ]
 
+    def ctrl_reg(self) -> int:
+        return D.EXT2_DMA_CTRL if self.channel == 0 else D.EXT2_DMA1_CTRL
+
+    def txn_hold_write(self) -> Tuple[int, int]:
+        """1-cycle standalone transactional checkpoint snapshot (v0.4 TXN_HOLD)."""
+        return (self.ctrl_reg(), D.EXT2_DMA_TXN_HOLD)
+
+    def txn_keep_write(self) -> Tuple[int, int]:
+        """1-cycle transactional commit releasing checkpoint (v0.4 TXN_KEEP)."""
+        return (self.ctrl_reg(), D.EXT2_DMA_TXN_KEEP)
+
+    def txn_undo_write(self) -> Tuple[int, int]:
+        """1-cycle atomic rollback to saved checkpoint (v0.4 TXN_UNDO)."""
+        return (self.ctrl_reg(), D.EXT2_DMA_TXN_UNDO)
+
     def to_dict(self) -> Dict[str, object]:
         return {
             "channel": self.channel,

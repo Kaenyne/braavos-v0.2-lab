@@ -50,6 +50,7 @@ class MutantSpec:
     replace: str
     occurrence: int = 1
     formal_proof: str = ""  # optional fast Yosys SAT proof key that catches this mutant
+    extra_suite: str = ""   # optional cocotb test module (e.g. test_v04_upgrades, test_rtc_admission_rtl)
 
 
 MUTANTS: List[MutantSpec] = [
@@ -237,8 +238,8 @@ MUTANTS: List[MutantSpec] = [
         module="braavos_v02_pin_fe.v",
         category="pin_clc",
         description="Break CLC_STAT W1C sticky latch clear",
-        find="          clc_latched <= clc_latched & ~csr_wdata[7:4]; // W1C",
-        replace="          clc_latched <= clc_latched; // W1C broken",
+        find="          clc_latched <= (clc_latched & ~csr_wdata[7:4]) | clc_fire_now; // W1C (preserves same-cycle CLC fire)",
+        replace="          clc_latched <= clc_latched | clc_fire_now; // W1C broken",
     ),
     MutantSpec(
         id="FE_TCAM_MASK_OR",
@@ -558,8 +559,8 @@ MUTANTS: List[MutantSpec] = [
         module="ext1_pin_glitch_filter.v",
         category="ext1_diag",
         description="Break W1C clear on EXT1_GLITCH_FLG sticky register",
-        find="          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky & ~csr_wdata[N_PINS-1:0];",
-        replace="          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky;",
+        find="          CSR_EXT1_GLITCH_FLG: glitch_sticky <= (glitch_sticky & ~csr_wdata[N_PINS-1:0]) | pin_glitch_det;",
+        replace="          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky | pin_glitch_det;",
     ),
 
     # =========================================================================
@@ -578,8 +579,8 @@ MUTANTS: List[MutantSpec] = [
         module="ext2_thread_xbar_dma.v",
         category="ext2_xbar",
         description="Break W1C clear of doorbell_pend sticky flags in EXT2_XBAR_STAT",
-        find="          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend & ~csr_wdata[3:0];",
-        replace="          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend;",
+        find="          CSR_EXT2_XBAR_STAT:  doorbell_pend <= (doorbell_pend & ~csr_wdata[3:0]) | xbar_hit;",
+        replace="          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend | xbar_hit;",
     ),
     MutantSpec(
         id="EXT2_XBAR_ACT_START_OFF",
@@ -790,6 +791,46 @@ MUTANTS: List[MutantSpec] = [
         find="      fault       <= 2'd0;\n      count       <= 16'd0;",
         replace="      fault       <= rst ? 2'd0 : fault;\n      count       <= rst ? 16'd0 : count;",
     ),
+
+    # =========================================================================
+    # v0.4-exp Targeted Upgrade Mutants (4 mutants)
+    # =========================================================================
+    MutantSpec(
+        id="V04_EXT2_TX_RR_REGRESS",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_tx_rr",
+        description="Regress fair RR TX push arbiter back to static CH0-starves-CH1 (FINDING-1)",
+        find="  wire tx_grant_ch1 = ch1_tx_want && (!ch0_tx_want || tx_rr_last);",
+        replace="  wire tx_grant_ch1 = ch1_tx_want && !ch0_tx_want;",
+        extra_suite="test_v04_upgrades",
+    ),
+    MutantSpec(
+        id="V04_EXT1_C12_W1C_DROP",
+        module="ext1_pin_glitch_filter.v",
+        category="v04_c12_w1c",
+        description="Regress C12 same-cycle glitch preservation on EXT1_GLITCH_FLG W1C write",
+        find="          CSR_EXT1_GLITCH_FLG: glitch_sticky <= (glitch_sticky & ~csr_wdata[N_PINS-1:0]) | pin_glitch_det;",
+        replace="          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky & ~csr_wdata[N_PINS-1:0];",
+        extra_suite="test_v04_upgrades",
+    ),
+    MutantSpec(
+        id="V04_EXT2_TXN_UNDO_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_txn",
+        description="Disable 1-cycle transactional TXN_UNDO rollback on Ext 2 DMA",
+        find="  wire       csr_txn_undo      = reg_we && (reg_off == 3'd0) && csr_wdata[10];",
+        replace="  wire       csr_txn_undo      = 1'b0;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
+    MutantSpec(
+        id="V04_TOP_DMA_PREFETCH_HOLDOFF_OFF",
+        module="braavos_v02_top.v",
+        category="v04_dma_prefetch",
+        description="Disable DMA-aware SRAM #3 holdoff on Byte Engine speculative prefetch (starves P3_ADMIT)",
+        find="  wire        dma_sram3_busy = (dma_sram3_holdoff != 4'd0);",
+        replace="  wire        dma_sram3_busy = 1'b0;",
+        extra_suite="test_rtc_admission_rtl",
+    ),
 ]
 
 
@@ -976,6 +1017,28 @@ def evaluate_mutant_worker(args_tuple) -> Dict[str, object]:
                 if formal_killed:
                     killers.append(f"formal:{m.formal_proof}")
 
+            # 2d. Targeted v0.4 upgrade / RTC cocotb suite check
+            if m.extra_suite and not killers:
+                repo_root = v02_test_dir.parent.parent
+                extra_paths = [
+                    v02_test_dir,
+                    verif_dir,
+                    v02_test_dir.parent / "compiler",
+                    sw_dir,
+                    spec_dir,
+                    repo_root / "sw",
+                    repo_root,
+                ]
+                ex_res = run_cocotb_suite(
+                    rtl_dir=mut_rtl, v01_src=v01_src, sram_dir=sram_dir, tb_v=tb_v,
+                    test_module=m.extra_suite,
+                    py_paths=extra_paths,
+                    work_dir=tmp_dir, cc_info=cc_info, timeout_s=90,
+                )
+                stage2_detail["extra_suite"] = ex_res
+                if ex_res["status"] == "KILLED":
+                    killers.append(f"extra:{m.extra_suite}({','.join(ex_res['failed_tests'][:2])})")
+
         combined_status = "ERROR" if b_res["status"] == "ERROR" else ("KILLED" if killers else "SURVIVED")
         return {
             **asdict(m),
@@ -1009,6 +1072,7 @@ ALL_MODULES = (
     "ext2_thread_xbar_dma.v",
     "ext3_tcam_auto_fuzzer.v",
     "braavos_pair.v",
+    "braavos_v02_top.v",
 )
 
 

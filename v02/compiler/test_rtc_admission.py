@@ -1621,6 +1621,133 @@ def test_bug_p2b_rtc_03_profile_and_curve_input_validation():
         RTC.pjd_arrival_curve(32, 4.0, min_spacing_clks=float("inf"))
 
 
+# =============================================================================
+# BRAAVOS v0.4 Opt-In Fair Round-Robin TX DMA Arbitration Tests
+# =============================================================================
+def test_v04_fair_rr_tx_dma_admits_dual_ch_rejected_on_v03() -> None:
+    """Dual-channel concurrent TX DMA starved on v0.3 (CH0 static TX priority) is
+    provably admitted on v0.4 (fair RR tx_rr_last, <=1 ready-cycle wait)."""
+    flows = (
+        RTC.ThreadFlowSpec(
+            tid=0,
+            name="ch0_tx_burst",
+            direction="tx",
+            word_bits=1,
+            word_period_clks=2.0,
+            total_words=24,
+            wheel_d_min=2,
+            wheel_d_max=2,
+            service_agent="dma0",
+            sram_sel=0,
+            prefill_words=2,
+            hard_deadline_tx=True,
+            first_tx_demand_cycle=0,
+        ),
+        RTC.ThreadFlowSpec(
+            tid=1,
+            name="ch1_tx_stream",
+            direction="tx",
+            word_bits=1,
+            word_period_clks=2.0,
+            total_words=24,
+            wheel_d_min=2,
+            wheel_d_max=2,
+            service_agent="dma1",
+            sram_sel=0,
+            prefill_words=3,
+            hard_deadline_tx=True,
+            first_tx_demand_cycle=0,
+        ),
+    )
+    prof_v03 = RTC.Sram3WorkloadProfile(
+        name="dual_tx_ch0_ch1_shared_sram3",
+        horizon_clks=256,
+        flows=flows,
+    )
+    # Default hw_rev == "v0.3": CH0 static TX push priority starves CH1 during startup burst -> REJECT
+    rep_v03 = RTC.evaluate_rtc_admission(prof_v03)
+    assert rep_v03.hw_rev == "v0.3"
+    assert rep_v03.admitted is False
+    assert rep_v03.flows[1].admitted is False
+
+    # Opt-in hw_rev == "v0.4" via kwarg override AND via profile field: fair RR admits BOTH!
+    rep_v04_kw = RTC.evaluate_rtc_admission(prof_v03, hw_rev="v0.4")
+    assert rep_v04_kw.hw_rev == "v0.4"
+    assert rep_v04_kw.admitted is True
+    assert rep_v04_kw.flows[0].admitted is True
+    assert rep_v04_kw.flows[1].admitted is True
+    assert rep_v04_kw.to_dict()["hw_rev"] == "v0.4"
+
+    prof_v04 = RTC.Sram3WorkloadProfile(
+        name="dual_tx_ch0_ch1_shared_sram3_v04",
+        horizon_clks=256,
+        flows=flows,
+        hw_rev="v0.4",
+    )
+    rep_v04_prof = RTC.evaluate_rtc_admission(prof_v04)
+    assert rep_v04_prof.admitted is True
+    assert rep_v04_prof.flows[1].b_max == rep_v04_kw.flows[1].b_max
+
+
+def test_v04_fair_rr_tx_dma_split_bank_and_overload_rejection() -> None:
+    """v0.4 fair RR TX DMA admits split-bank dual TX (SRAM #3 + SRAM #4 <= 100% TX bus)
+    while still soundly rejecting >100% combined TX bus overload."""
+    # Split-bank: CH0 TX on SRAM #3 (P=2, 50%) + CH1 TX on SRAM #4 (P=2, 50%) = 100% TX bus
+    # CH0 has a 16-word burst at P=1 (initially saturates TX bus on v0.3), CH1 needs steady P=2.
+    prof_split = RTC.Sram3WorkloadProfile(
+        name="dual_tx_split_bank_sram3_sram4",
+        horizon_clks=256,
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="ch0_tx_sram3", direction="tx", word_bits=1, word_period_clks=2.0,
+                total_words=24, service_agent="dma0", sram_sel=0, prefill_words=3,
+                hard_deadline_tx=True, first_tx_demand_cycle=0,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="ch1_tx_sram4", direction="tx", word_bits=1, word_period_clks=2.0,
+                total_words=24, service_agent="dma1", sram_sel=1, prefill_words=3,
+                hard_deadline_tx=True, first_tx_demand_cycle=0,
+            ),
+        ),
+    )
+    rep_v03 = RTC.evaluate_rtc_admission(prof_split, hw_rev="v0.3")
+    rep_v04 = RTC.evaluate_rtc_admission(prof_split, hw_rev="v0.4")
+    assert rep_v03.admitted is False
+    assert rep_v04.admitted is True
+
+    # Overloaded combined TX push bus: CH0 P=1 (100%) + CH1 P=1 (100%) = 200% > 100% -> REJECT even on v0.4!
+    prof_over = RTC.Sram3WorkloadProfile(
+        name="dual_tx_overloaded_200pct",
+        horizon_clks=128,
+        hw_rev="v0.4",
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="ch0_tx_100", direction="tx", word_bits=1, word_period_clks=1.0,
+                total_words=32, service_agent="dma0", sram_sel=0, prefill_words=3,
+                hard_deadline_tx=True, first_tx_demand_cycle=0,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="ch1_tx_100", direction="tx", word_bits=1, word_period_clks=1.0,
+                total_words=32, service_agent="dma1", sram_sel=1, prefill_words=3,
+                hard_deadline_tx=True, first_tx_demand_cycle=0,
+            ),
+        ),
+    )
+    rep_over = RTC.evaluate_rtc_admission(prof_over)
+    assert rep_over.admitted is False
+
+
+def test_v04_hw_rev_validation_fails_closed() -> None:
+    """Invalid hw_rev values raise ValueError on profile construction and evaluation."""
+    for bad in ("v0.2", "v0.5", "v4", "", 4, None):
+        with pytest.raises(ValueError):
+            RTC.Sram3WorkloadProfile(hw_rev=bad)  # type: ignore[arg-type]
+    prof = RTC.Sram3WorkloadProfile()
+    with pytest.raises(ValueError):
+        RTC.evaluate_rtc_admission(prof, hw_rev="v9.9")
+
+
+
 
 
 

@@ -353,7 +353,7 @@ module tb_be_opcode_sweep;
       .clk(clk), .rst(rst), .run(run),
       .bus_req(bus_req), .bus_we(bus_we), .bus_addr(bus_addr), .bus_wdata(bus_wdata),
       .bus_gnt(bus_gnt), .bus_rvalid(bus_rvalid), .bus_rdata(bus_rdata),
-      .events(events), .halted(halted), .pc_o(pc_o)
+      .events(events), .dma_busy_i(1'b0), .halted(halted), .pc_o(pc_o)
   );
 
   // Simple 512x16 2-cycle read-latency RAM matching braavos_v02_top

@@ -751,6 +751,7 @@ class CrcClaim:
 
 
 VALID_DMA_ARB_MODES: Tuple[str, ...] = ("rtl_rr", "strict_priority")
+VALID_HW_REVS: Tuple[str, ...] = ("v0.3", "v0.4")
 
 
 def _validate_dma_arb_mode(mode: Any) -> str:
@@ -763,9 +764,19 @@ def _validate_dma_arb_mode(mode: Any) -> str:
     return mode
 
 
+def _validate_hw_rev(hw_rev: Any) -> str:
+    """Validate silicon hardware revision ('v0.3' default or 'v0.4' fair RR TX DMA)."""
+    if not isinstance(hw_rev, str) or hw_rev not in VALID_HW_REVS:
+        valid_str = ", ".join(repr(r) for r in VALID_HW_REVS)
+        raise ValueError(
+            f"Invalid hw_rev {hw_rev!r}; expected one of ({valid_str})"
+        )
+    return hw_rev
+
+
 @dataclass(frozen=True)
 class Sram3WorkloadProfile:
-    """Whole-chip BRAAVOS v0.3 workload & resource contention specification."""
+    """Whole-chip BRAAVOS v0.3 / v0.4 workload & resource contention specification."""
 
     name: str = "unnamed_workload"
     clock_hz: float = DEFAULT_CLOCK_HZ
@@ -776,10 +787,12 @@ class Sram3WorkloadProfile:
     crc_claims: Tuple[CrcClaim, ...] = ()
     la_sram4_burst_clks: int = 0            # Optional LA RLE write burst blocking SRAM #4
     la_sram4_period_clks: Optional[int] = None
-    dma_arb_mode: str = "rtl_rr"            # "rtl_rr" (exact v0.3.3 RTL) or "strict_priority" (DMA0>DMA1)
+    dma_arb_mode: str = "rtl_rr"            # "rtl_rr" (exact RTL RR) or "strict_priority" (DMA0>DMA1)
+    hw_rev: str = "v0.3"                    # "v0.3" (static CH0>CH1 TX push) or "v0.4" (fair RR TX push)
 
     def __post_init__(self) -> None:
         _validate_dma_arb_mode(self.dma_arb_mode)
+        _validate_hw_rev(self.hw_rev)
         _validate_positive_finite_float(self.clock_hz, "clock_hz")
         _validate_positive_int(self.horizon_clks, "horizon_clks")
         _validate_nonneg_int(self.la_sram4_burst_clks, "la_sram4_burst_clks")
@@ -946,6 +959,7 @@ class RtcAdmissionReport:
     sram3_bus: Sram3BusSummary
     crc_mutex: CrcMutexReport
     violations: Tuple[str, ...]
+    hw_rev: str = "v0.3"
 
     @property
     def max_b_max(self) -> int:
@@ -962,6 +976,7 @@ class RtcAdmissionReport:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
+            "hw_rev": self.hw_rev,
             "clock_hz": self.clock_hz,
             "horizon_clks": self.horizon_clks,
             "admitted": self.admitted,
@@ -1309,7 +1324,11 @@ def verify_hard_deadline_tx_supply(
     )
 
 
-def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
+def evaluate_rtc_admission(
+    profile: Sram3WorkloadProfile,
+    *,
+    hw_rev: Optional[str] = None,
+) -> RtcAdmissionReport:
     """Run exact discrete-time Real-Time Calculus whole-chip resource admission analysis.
 
     Computes:
@@ -1319,8 +1338,18 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
          enforcing `braavos_fifo.v` `full && pop` rejection (`B_max <= 3`).
       3. Per-flow exact worst-case delay `D_max = sup_{t >= 0} inf{tau : alpha^u(t) <= beta^l(t+tau)}`.
       4. CRC0/CRC1 2-unit resource mutex verification.
+
+    Parameters
+    ----------
+    hw_rev : Optional[str]
+        Optional silicon revision override (`"v0.3"` or `"v0.4"`). Defaults to
+        `profile.hw_rev` (which defaults to `"v0.3"` for 100% backwards compatibility).
+        When `"v0.4"` and `dma_arb_mode == "rtl_rr"`, models the fair round-robin
+        CH0/CH1 TX FIFO push arbiter (`tx_rr_last`, `<= 1` ready-cycle wait) instead
+        of v0.3's static CH0-over-CH1 TX push priority.
     """
     _validate_dma_arb_mode(profile.dma_arb_mode)
+    eff_hw_rev = _validate_hw_rev(getattr(profile, "hw_rev", "v0.3") if hw_rev is None else hw_rev)
     H = _validate_positive_int(profile.horizon_clks, "horizon_clks")
     f_clk = _validate_positive_finite_float(profile.clock_hz, "clock_hz")
     la_burst = _validate_nonneg_int(profile.la_sram4_burst_clks, "la_sram4_burst_clks")
@@ -1372,7 +1401,10 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
     dma1_sram3_curves: List[DiscreteCurve] = []
     dma0_sram4_curves: List[DiscreteCurve] = []
     dma1_sram4_curves: List[DiscreteCurve] = []
+    dma0_tx_curves: List[DiscreteCurve] = []
+    dma1_tx_curves: List[DiscreteCurve] = []
     dma0_tx_active = False
+    dma1_tx_active = False
 
     for idx, fl in enumerate(profile.flows):
         ac = fl.arrival_curve(H, f_clk)
@@ -1390,11 +1422,15 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             if fl.service_agent == "dma0":
                 if fl.direction == "tx":
                     dma0_tx_active = True
+                    dma0_tx_curves.append(sram_ac)
                 if fl.sram_sel == 0:
                     dma0_sram3_curves.append(sram_ac)
                 else:
                     dma0_sram4_curves.append(sram_ac)
             else:
+                if fl.direction == "tx":
+                    dma1_tx_active = True
+                    dma1_tx_curves.append(sram_ac)
                 if fl.sram_sel == 0:
                     dma1_sram3_curves.append(sram_ac)
                 else:
@@ -1419,6 +1455,16 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         add_curves(*dma1_sram4_curves, label="alpha_DMA1_SRAM4")
         if dma1_sram4_curves
         else zero_curve(H, label="alpha_DMA1_SRAM4")
+    )
+    alpha_dma0_tx = (
+        add_curves(*dma0_tx_curves, label="alpha_DMA0_TX")
+        if dma0_tx_curves
+        else zero_curve(H, label="alpha_DMA0_TX")
+    )
+    alpha_dma1_tx = (
+        add_curves(*dma1_tx_curves, label="alpha_DMA1_TX")
+        if dma1_tx_curves
+        else zero_curve(H, label="alpha_DMA1_TX")
     )
 
     # 4. Exact DMA CH0 and CH1 SRAM #3 & SRAM #4 service curves (additive bank + Ext2 port contention)
@@ -1470,6 +1516,11 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         _validate_dma_arb_mode(profile.dma_arb_mode)
         raise AssertionError("unreachable")
 
+    # v0.4 fair round-robin TX FIFO push bus service curves (FINDING-1 fix: <=1 ready-cycle wait)
+    beta_tx_bus = linear_curve(H, rate=1, label="beta_TX_push_bus")
+    beta_dma0_tx_rr = rr_two_channel_service_curve(beta_tx_bus, alpha_dma1_tx, is_ch0=True, label="beta_DMA0_tx_rr")
+    beta_dma1_tx_rr = rr_two_channel_service_curve(beta_tx_bus, alpha_dma0_tx, is_ch0=False, label="beta_DMA1_tx_rr")
+
     # 5. Evaluate each thread flow against its exact service curve and FIFO limit
     flow_results: List[FlowAdmissionResult] = []
     violations: List[str] = []
@@ -1487,6 +1538,19 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         # Select service curve for this flow
         if fl.service_agent == "dma0":
             base_cyc = beta_dma0_sram3_cyc if fl.sram_sel == 0 else beta_dma0_sram4_cyc
+            if (
+                eff_hw_rev == "v0.4"
+                and profile.dma_arb_mode == "rtl_rr"
+                and fl.direction == "tx"
+                and dma1_tx_active
+            ):
+                # v0.4 fair round-robin TX push arbiter (`tx_rr_last`): CH0 & CH1 share the
+                # 1-push/clk TX bus fairly (<= 1 ready-cycle wait on ties for both channels).
+                base_cyc = min_curves(
+                    base_cyc,
+                    beta_dma0_tx_rr,
+                    label=f"beta_DMA0_tx_v04_sram{3 if fl.sram_sel == 0 else 4}",
+                )
             dma_base_cyc = base_cyc
             cpw = DMA_RX_CYCLES_PER_WORD if fl.direction == "rx" else DMA_TX_CYCLES_PER_WORD
             base_lat = DMA_RX_STARTUP_CLKS if fl.direction == "rx" else DMA_TX_STARTUP_CLKS
@@ -1498,15 +1562,25 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
             )
         elif fl.service_agent == "dma1":
             if fl.direction == "tx" and dma0_tx_active:
-                # Hardware `ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}}` gives CH0 static
-                # priority over CH1 on the shared TX FIFO push bus on BOTH SRAM #3 and SRAM #4.
-                # Apply strict-priority leftover directly to the bank residual pool (no double subtraction!).
-                bank_pool = beta_dma_sram3_pool if fl.sram_sel == 0 else beta_dma_sram4_pool
-                base_cyc = leftover_service_curve(
-                    bank_pool,
-                    alpha_dma0_all,
-                    label=f"beta_DMA1_tx_sram{3 if fl.sram_sel == 0 else 4}",
-                )
+                if eff_hw_rev == "v0.4" and profile.dma_arb_mode == "rtl_rr":
+                    # v0.4 fair round-robin TX push arbiter (`tx_rr_last`, FINDING-1 fix):
+                    # CH1 is guaranteed <= 1 ready-cycle wait against CH0 instead of len0 starvation.
+                    sram_cyc = beta_dma1_sram3_cyc if fl.sram_sel == 0 else beta_dma1_sram4_cyc
+                    base_cyc = min_curves(
+                        sram_cyc,
+                        beta_dma1_tx_rr,
+                        label=f"beta_DMA1_tx_v04_sram{3 if fl.sram_sel == 0 else 4}",
+                    )
+                else:
+                    # v0.3 hardware `ch1_tx_full_eff = tx_fifo_full | {4{ch0_tx_want}}` gives CH0 static
+                    # priority over CH1 on the shared TX FIFO push bus on BOTH SRAM #3 and SRAM #4.
+                    # Apply strict-priority leftover directly to the bank residual pool (no double subtraction!).
+                    bank_pool = beta_dma_sram3_pool if fl.sram_sel == 0 else beta_dma_sram4_pool
+                    base_cyc = leftover_service_curve(
+                        bank_pool,
+                        alpha_dma0_all,
+                        label=f"beta_DMA1_tx_sram{3 if fl.sram_sel == 0 else 4}",
+                    )
             else:
                 base_cyc = beta_dma1_sram3_cyc if fl.sram_sel == 0 else beta_dma1_sram4_cyc
             dma_base_cyc = base_cyc
@@ -1803,6 +1877,7 @@ def evaluate_rtc_admission(profile: Sram3WorkloadProfile) -> RtcAdmissionReport:
         sram3_bus=sram3_summary,
         crc_mutex=crc_report,
         violations=tuple(violations),
+        hw_rev=eff_hw_rev,
     )
 
 
@@ -2127,6 +2202,7 @@ def analyze_compiled_protocol(
     host_profile: Optional[HostSpiTrafficProfile] = None,
     be_profile: Optional[ByteEngineProfile] = None,
     dma_arb_mode: str = "rtl_rr",
+    hw_rev: Optional[str] = None,
     extra_flows: Sequence[ThreadFlowSpec] = (),
     rx_burst_words: Optional[int] = None,
     tx_burst_words: Optional[int] = None,
@@ -2379,6 +2455,11 @@ def analyze_compiled_protocol(
     if sram3_profile is not None and sram3_profile.crc_claims:
         crc_claims.extend(sram3_profile.crc_claims)
 
+    eff_hw_rev = (
+        hw_rev
+        if hw_rev is not None
+        else (sram3_profile.hw_rev if sram3_profile is not None else "v0.3")
+    )
     merged_profile = Sram3WorkloadProfile(
         name=name,
         clock_hz=clock_hz,
@@ -2390,6 +2471,7 @@ def analyze_compiled_protocol(
         la_sram4_burst_clks=sram3_profile.la_sram4_burst_clks if sram3_profile is not None else 0,
         la_sram4_period_clks=sram3_profile.la_sram4_period_clks if sram3_profile is not None else None,
         dma_arb_mode=eff_arb,
+        hw_rev=eff_hw_rev,
     )
     return evaluate_rtc_admission(merged_profile)
 

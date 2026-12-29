@@ -221,7 +221,9 @@ class V02BarrelPinFeGoldenModel:
         dpll_eof: int = 0,
         dpll_in: int = 0,
         xbar_wake: int = 0,
+        xbar_start: int = 0,
         xbar_trap: int = 0,
+        g_start: int = 0,
         host_code_en: int = 0,
         host_code_we: int = 0,
         host_code_hi: int = 0,
@@ -352,8 +354,18 @@ class V02BarrelPinFeGoldenModel:
         ex_dly = (ex_ir >> 10) & 0x7
         ex_imm = ex_ir & 0x3FF
 
+        eff_start = (g_start | xbar_start) & 0xF
         ex_tid = self.ex_tid
-        ex_active = 1 if (self.ex_valid and self.t_running[ex_tid] and not trap_req[ex_tid]) else 0
+        ex_active = (
+            1
+            if (
+                self.ex_valid
+                and self.t_running[ex_tid]
+                and not trap_req[ex_tid]
+                and not ((eff_start >> ex_tid) & 1)
+            )
+            else 0
+        )
 
         ex_lin = (lane_in_flat >> (ex_tid * 4)) & 0xF
         ex_shift_cfg = self.t_shift[ex_tid]
@@ -911,7 +923,7 @@ class V02BarrelPinFeGoldenModel:
         c = comb if comb is not None else self.eval_comb(
             ui_s2=ui_s2, uio_s2=uio_s2,
             dpll_avail=dpll_avail, dpll_eof=dpll_eof, dpll_in=dpll_in,
-            xbar_wake=xbar_wake, xbar_trap=xbar_trap,
+            xbar_wake=xbar_wake, xbar_start=xbar_start, xbar_trap=xbar_trap, g_start=g_start,
             host_code_en=host_code_en, host_code_we=host_code_we,
             host_code_hi=host_code_hi, host_code_addr=host_code_addr,
         )
@@ -943,6 +955,7 @@ class V02BarrelPinFeGoldenModel:
         old_t_div = list(self.t_div)
         old_timer = self.timer
         old_clc_out_r = self.clc_out_r
+        old_clc_latched = self.clc_latched
         eff_start = (g_start | xbar_start) & 0xF
 
         # -----------------------------------------------------------------
@@ -1021,6 +1034,7 @@ class V02BarrelPinFeGoldenModel:
             and old_t_running[if_tid]
             and (not host_code_en)
             and (not trap_req[if_tid])
+            and (not ((eff_start >> if_tid) & 1))
             and (not c["_if_killed_by_ex"])
             and (old_t_dly[if_tid] == 0)
             and (old_t_div_cnt[if_tid] == 0)
@@ -1034,6 +1048,7 @@ class V02BarrelPinFeGoldenModel:
             and old_t_running[if_tid]
             and (not host_code_en)
             and (not trap_req[if_tid])
+            and (not ((eff_start >> if_tid) & 1))
             and (not c["_if_killed_by_ex"])
         ):
             if old_t_dly[if_tid] != 0:
@@ -1060,7 +1075,13 @@ class V02BarrelPinFeGoldenModel:
             self.id_valid = 0
 
         # Stage 2 (ID -> EX)
-        if old_id_valid and old_t_running[old_id_tid] and (not trap_req[old_id_tid]) and not (c["_ex_flush_same"] and old_ex_tid == old_id_tid):
+        if (
+            old_id_valid
+            and old_t_running[old_id_tid]
+            and (not trap_req[old_id_tid])
+            and (not ((eff_start >> old_id_tid) & 1))
+            and not (c["_ex_flush_same"] and old_ex_tid == old_id_tid)
+        ):
             self.ex_valid = 1
             self.ex_tid = old_id_tid
             self.ex_pc = old_id_pc
@@ -1209,9 +1230,9 @@ class V02BarrelPinFeGoldenModel:
             if tcsr_addr == D.T_CTRL:
                 self.t_running[tcsr_tid] = tcsr_wdata & 1
                 if (tcsr_wdata >> 6) & 1:
-                    self.t_irq[tcsr_tid] = 0
+                    self.t_irq[tcsr_tid] = 1 if (c["_ex_set_irq"] and old_ex_tid == tcsr_tid) else 0
                 if (tcsr_wdata >> 7) & 1:
-                    self.t_trap[tcsr_tid] = 0
+                    self.t_trap[tcsr_tid] = 1 if (trap_req[tcsr_tid] and not ((eff_start >> tcsr_tid) & 1)) else 0
             elif tcsr_addr == D.T_PC_CFG:
                 self.t_start_pc[tcsr_tid] = tcsr_wdata & 0x7F
                 self.t_trap_pc[tcsr_tid] = (tcsr_wdata >> 8) & 0x7F
@@ -1320,7 +1341,7 @@ class V02BarrelPinFeGoldenModel:
                     self.clc_scnt[cidx] = 0
                     self.clc_out_r &= ~(1 << cidx)
             elif fe_ca == D.CLC_STAT:
-                self.clc_latched &= ~((fe_csr_wdata >> 4) & 0xF) & 0xF
+                self.clc_latched = ((old_clc_latched & ~((fe_csr_wdata >> 4) & 0xF)) | self.clc_fire_r) & 0xF
             elif 0x0D0 <= fe_ca <= 0x0E7:
                 ridx = (fe_ca - 0x0D0) >> 2
                 rreg = fe_ca & 3
@@ -1338,8 +1359,8 @@ class V02BarrelPinFeGoldenModel:
                     self.ovr_hold_en = 0
                     self.ovr_pulse_en = 0
                 if (fe_csr_wdata >> 5) & 1:
-                    self.tcam_hit_mask = 0
-                    self.tcam_fire_cnt = 0
+                    self.tcam_hit_mask = (1 << c["_tcam_win_idx"]) if c["_tcam_win"] else 0
+                    self.tcam_fire_cnt = 1 if c["_tcam_win"] else 0
 
 
 # =============================================================================
@@ -1846,7 +1867,7 @@ if os.environ.get("FUZZ_V02_COCOTB") == "1":
             comb = model.eval_comb(
                 ui_s2=ui_s2, uio_s2=uio_s2,
                 dpll_avail=dpll_avail, dpll_eof=dpll_eof, dpll_in=dpll_in,
-                xbar_wake=xbar_wake, xbar_trap=xbar_trap,
+                xbar_wake=xbar_wake, xbar_start=xbar_start, xbar_trap=xbar_trap, g_start=g_start,
                 host_code_en=host_code_en, host_code_we=host_code_we,
                 host_code_hi=host_code_hi, host_code_addr=host_code_addr,
             )

@@ -67,7 +67,7 @@ module tt_um_lucasew0_braavos (
       .clk(clk), .rst(rst | be_rst_req), .run(be_run),
       .bus_req(be_req), .bus_we(be_we), .bus_addr(be_addr), .bus_wdata(be_wdata),
       .bus_gnt(be_gnt), .bus_rvalid(bus_rvalid & rd_by_be2), .bus_rdata(bus_rdata),
-      .events(be_events), .halted(be_halted), .pc_o(be_pc)
+      .events(be_events), .dma_busy_i(1'b0), .halted(be_halted), .pc_o(be_pc)
   );
 
   // ------------------------------------------------------------------

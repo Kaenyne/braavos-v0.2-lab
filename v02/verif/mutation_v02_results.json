@@ -1,93 +1,79 @@
 {
   "target": "BRAAVOS v0.3 Hybrid Full-Chip RTL (8 modules)",
   "workers": 4,
-  "elapsed_s": 537.67,
+  "elapsed_s": 582.62,
   "summary": {
-    "total": 86,
+    "total": 90,
     "errors": 0,
     "baseline_killed": 18,
-    "baseline_survived": 68,
-    "baseline_score_pct": 20.93,
-    "combined_killed": 86,
+    "baseline_survived": 72,
+    "baseline_score_pct": 20.0,
+    "combined_killed": 90,
     "combined_survived": 0,
-    "combined_score_pct": 100.0,
-    "layer_kills_on_baseline_survivors": {
-      "test_v02_mutkill": 66,
-      "fuzz_v02_barrel": 12,
-      "formal_sat_v02": 14
-    }
+    "combined_score_pct": 100.0
   },
   "by_module": {
     "braavos_v02_barrel_core.v": {
       "total": 18,
       "baseline_killed": 8,
-      "baseline_survived": 10,
       "baseline_score_pct": 44.44,
       "combined_killed": 18,
-      "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "braavos_v02_pin_fe.v": {
       "total": 12,
       "baseline_killed": 5,
-      "baseline_survived": 7,
       "baseline_score_pct": 41.67,
       "combined_killed": 12,
-      "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "braavos_v02_la_fuzzer.v": {
       "total": 12,
       "baseline_killed": 3,
-      "baseline_survived": 9,
       "baseline_score_pct": 25.0,
       "combined_killed": 12,
-      "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "braavos_v02_dpll.v": {
       "total": 10,
       "baseline_killed": 0,
-      "baseline_survived": 10,
       "baseline_score_pct": 0.0,
       "combined_killed": 10,
-      "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "ext1_pin_glitch_filter.v": {
-      "total": 8,
+      "total": 9,
       "baseline_killed": 1,
-      "baseline_survived": 7,
-      "baseline_score_pct": 12.5,
-      "combined_killed": 8,
-      "combined_survived": 0,
+      "baseline_score_pct": 11.11,
+      "combined_killed": 9,
       "combined_score_pct": 100.0
     },
     "ext2_thread_xbar_dma.v": {
-      "total": 10,
+      "total": 12,
       "baseline_killed": 1,
-      "baseline_survived": 9,
-      "baseline_score_pct": 10.0,
-      "combined_killed": 10,
-      "combined_survived": 0,
+      "baseline_score_pct": 8.33,
+      "combined_killed": 12,
       "combined_score_pct": 100.0
     },
     "ext3_tcam_auto_fuzzer.v": {
       "total": 8,
       "baseline_killed": 0,
-      "baseline_survived": 8,
       "baseline_score_pct": 0.0,
       "combined_killed": 8,
-      "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "braavos_pair.v": {
       "total": 8,
       "baseline_killed": 0,
-      "baseline_survived": 8,
       "baseline_score_pct": 0.0,
       "combined_killed": 8,
-      "combined_survived": 0,
+      "combined_score_pct": 100.0
+    },
+    "braavos_v02_top.v": {
+      "total": 1,
+      "baseline_killed": 0,
+      "baseline_score_pct": 0.0,
+      "combined_killed": 1,
       "combined_score_pct": 100.0
     }
   },
@@ -101,6 +87,7 @@
       "replace": "if (wheel_idx == 3'd7)",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_02_10baset_full_duplex_3slot",
@@ -111,7 +98,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 10.22
+      "elapsed_s": 25.44
     },
     {
       "id": "CORE_TDM_SLOT4_MUX",
@@ -122,6 +109,7 @@
       "replace": "3'd4: cur_slot_enc = wheel0[2:0];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -139,7 +127,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 26.6
+      "elapsed_s": 49.65
     },
     {
       "id": "CORE_OD_DRIVE_HIGH",
@@ -150,6 +138,7 @@
       "replace": "assign lane_out_flat[gf*4 +: 4] = t_out[gf];",
       "occurrence": 1,
       "formal_proof": "proof1a_od_core_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -169,7 +158,7 @@
         "fuzzer_killed": true,
         "formal_killed": true
       },
-      "elapsed_s": 31.61
+      "elapsed_s": 54.32
     },
     {
       "id": "CORE_OD_OE_POL",
@@ -180,6 +169,7 @@
       "replace": "assign lane_oe_flat[gf*4 +: 4]  = (od_m & (t_oe[gf] & t_out[gf])) | (~od_m & t_oe[gf]);",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -197,7 +187,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 25.58
+      "elapsed_s": 47.53
     },
     {
       "id": "CORE_RPT_FWD_OFF",
@@ -208,6 +198,7 @@
       "replace": "wire       if_fwd_rpt      = 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
@@ -217,7 +208,7 @@
         "baseline:test_v02(test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 10.29
+      "elapsed_s": 16.21
     },
     {
       "id": "CORE_RPT_CNT_OFF1",
@@ -228,18 +219,20 @@
       "replace": "wire [6:0] ex_rpt_cnt_init = rpt_cnt_src;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_03_half_duplex_turnaround_and_pin_clc_trap",
+        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer",
         "test_06_turbo_60mhz_rpt_and_4thread_concurrency",
         "test_08_rpt_wait_delay_single_inst_all_wheels"
       ],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
+        "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 7.71
+      "elapsed_s": 8.34
     },
     {
       "id": "CORE_RPT_XSRC_OFF",
@@ -250,6 +243,7 @@
       "replace": "wire [6:0] rpt_cnt_src     = ex_imm[6:0];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -266,7 +260,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 34.33
+      "elapsed_s": 34.53
     },
     {
       "id": "CORE_OE_L0_HIZ_NOP",
@@ -277,17 +271,19 @@
       "replace": "OE_L0_HIZ:   next_oe[0]   = 1'b1;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_03_half_duplex_turnaround_and_pin_clc_trap",
-        "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
+        "test_06_turbo_60mhz_rpt_and_4thread_concurrency",
+        "test_08_rpt_wait_delay_single_inst_all_wheels"
       ],
       "combined_status": "KILLED",
       "killers": [
         "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 11.28
+      "elapsed_s": 10.33
     },
     {
       "id": "CORE_DIFF_PEEK_CM",
@@ -298,6 +294,7 @@
       "replace": "        next_out[0] = ~ex_tsr_bit;\n        next_out[1] = ~ex_tsr_bit;",
       "occurrence": 1,
       "formal_proof": "proof2_diff_manchester_v02_bmc36",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_02_10baset_full_duplex_3slot"
@@ -307,7 +304,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 12.52
+      "elapsed_s": 14.21
     },
     {
       "id": "CORE_DIFF_SHIFT_CM",
@@ -318,6 +315,7 @@
       "replace": "        next_out[0] =  ex_tsr_bit;\n        next_out[1] =  ex_tsr_bit;",
       "occurrence": 1,
       "formal_proof": "proof2_diff_manchester_v02_bmc36",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_02_10baset_full_duplex_3slot"
@@ -327,7 +325,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 15.97
+      "elapsed_s": 13.8
     },
     {
       "id": "CORE_JNZ_X_INV",
@@ -338,6 +336,7 @@
       "replace": "          if (ex_x_cur == 16'd0) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -355,7 +354,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 37.83
+      "elapsed_s": 31.88
     },
     {
       "id": "CORE_JNZ_Y_INV",
@@ -366,6 +365,7 @@
       "replace": "          if (ex_y_cur == 16'd0) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -383,7 +383,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.22
+      "elapsed_s": 30.64
     },
     {
       "id": "CORE_ARB_CHK_OFF",
@@ -394,6 +394,7 @@
       "replace": "        next_arb = 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -411,7 +412,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.27
+      "elapsed_s": 29.17
     },
     {
       "id": "CORE_WAIT60_NOP",
@@ -422,6 +423,7 @@
       "replace": "        end else if (1'b0) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -439,7 +441,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.91
+      "elapsed_s": 32.75
     },
     {
       "id": "CORE_TRAP_NO_RPT_CLR",
@@ -450,6 +452,7 @@
       "replace": "          t_trap[i]         <= 1'b1;\n          t_pc[i]           <= t_trap_pc[i];\n          t_rpt_en[i]       <= t_rpt_en[i];\n          t_rpt_cnt[i]      <= 7'd0;\n          t_rpt_en_arch[i]  <= t_rpt_en_arch[i];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -466,7 +469,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 38.01
+      "elapsed_s": 39.4
     },
     {
       "id": "CORE_RST_WHEEL_DIS",
@@ -477,6 +480,7 @@
       "replace": "      wheel_len_m1 <= 3'd3;           // default 4-slot wheel [0,1,2,3]\n      wheel_en     <= 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -493,7 +497,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 31.89
+      "elapsed_s": 35.79
     },
     {
       "id": "CORE_RPT_ROLLBACK_OFF",
@@ -504,6 +508,7 @@
       "replace": "        if (1'b0) begin\n          t_rpt_cnt[ex_tid] <= next_arch_rpt_cnt;\n        end",
       "occurrence": 1,
       "formal_proof": "proof6_rpt_stall_preserves_arch_cnt",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_08_rpt_wait_delay_single_inst_all_wheels"
@@ -513,7 +518,7 @@
         "baseline:test_v02(test_08_rpt_wait_delay_single_inst_all_wheels)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 12.06
+      "elapsed_s": 13.44
     },
     {
       "id": "CORE_RPT_1INST_FLUSH_OFF",
@@ -524,6 +529,7 @@
       "replace": "  wire ex_rpt_1inst_flush = 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_08_rpt_wait_delay_single_inst_all_wheels"
@@ -533,7 +539,7 @@
         "baseline:test_v02(test_08_rpt_wait_delay_single_inst_all_wheels)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 12.73
+      "elapsed_s": 14.06
     },
     {
       "id": "FE_CLC_LUT_IDX",
@@ -544,6 +550,7 @@
       "replace": "wire [3:0] lut_idx = {clc_src_bus[s3], clc_src_bus[s2], clc_src_bus[s0], clc_src_bus[s1]};",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_07_pin_clc_steady_high_no_wrap"
@@ -553,7 +560,7 @@
         "baseline:test_v02(test_07_pin_clc_steady_high_no_wrap)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 14.41
+      "elapsed_s": 14.26
     },
     {
       "id": "FE_CLC_SUSTAIN_OFF",
@@ -564,6 +571,7 @@
       "replace": "if (1'b1) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -581,7 +589,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.88
+      "elapsed_s": 28.37
     },
     {
       "id": "FE_CLC_CHAIN0_OFF",
@@ -592,6 +600,7 @@
       "replace": "      1'b0,              // 14: CLC_CHAIN0",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -609,17 +618,18 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.5
+      "elapsed_s": 28.21
     },
     {
       "id": "FE_CLC_W1C_BROKEN",
       "module": "braavos_v02_pin_fe.v",
       "category": "pin_clc",
       "description": "Break CLC_STAT W1C sticky latch clear",
-      "find": "          clc_latched <= clc_latched & ~csr_wdata[7:4]; // W1C",
-      "replace": "          clc_latched <= clc_latched; // W1C broken",
+      "find": "          clc_latched <= (clc_latched & ~csr_wdata[7:4]) | clc_fire_now; // W1C (preserves same-cycle CLC fire)",
+      "replace": "          clc_latched <= clc_latched | clc_fire_now; // W1C broken",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_07_pin_clc_steady_high_no_wrap"
@@ -629,7 +639,7 @@
         "baseline:test_v02(test_07_pin_clc_steady_high_no_wrap)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 15.02
+      "elapsed_s": 14.36
     },
     {
       "id": "FE_TCAM_MASK_OR",
@@ -640,6 +650,7 @@
       "replace": "(((tcam_key ^ tcam_val[gr]) | ~tcam_mask[gr]) == 16'd0);",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_04_tcam_wildcard_1cycle_reflex"
@@ -649,7 +660,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 14.84
+      "elapsed_s": 13.77
     },
     {
       "id": "FE_TCAM_PRIO_SWAP",
@@ -660,6 +671,7 @@
       "replace": "    if      (tcam_match[1]) begin tcam_win = 1'b1; tcam_win_idx = 3'd1; tcam_win_act = tcam_act1; end\n    else if (tcam_match[0]) begin tcam_win = 1'b1; tcam_win_idx = 3'd0; tcam_win_act = tcam_act0; end",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -677,7 +689,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 34.62
+      "elapsed_s": 25.07
     },
     {
       "id": "FE_TCAM_PULSE_OFF",
@@ -688,6 +700,7 @@
       "replace": "            ovr_pulse_en[win_pin]  <= 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -705,7 +718,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.65
+      "elapsed_s": 23.65
     },
     {
       "id": "FE_TCAM_CLRHOLD_OFF",
@@ -716,6 +729,7 @@
       "replace": "        if (1'b0) begin // act_clr_hold disabled",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -732,7 +746,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 35.65
+      "elapsed_s": 26.42
     },
     {
       "id": "FE_TCAM_OVR_MUX_OFF",
@@ -743,6 +757,7 @@
       "replace": "                              xbar_oe[go];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_04_tcam_wildcard_1cycle_reflex"
@@ -752,7 +767,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 15.32
+      "elapsed_s": 9.65
     },
     {
       "id": "FE_TMR_NO_INC",
@@ -763,6 +778,7 @@
       "replace": "        timer <= timer;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_01_host_spi_sram_and_csrs"
@@ -772,7 +788,7 @@
         "baseline:test_v02(test_01_host_spi_sram_and_csrs)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 13.85
+      "elapsed_s": 10.15
     },
     {
       "id": "FE_TMR_RST_OFF",
@@ -783,6 +799,7 @@
       "replace": "      if (1'b0)",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -799,7 +816,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 35.94
+      "elapsed_s": 25.79
     },
     {
       "id": "FE_UO_IDLE_LOW",
@@ -810,6 +827,7 @@
       "replace": "                       (~xbar_oe[13:8] & 6'd0);",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -827,7 +845,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 33.52
+      "elapsed_s": 25.07
     },
     {
       "id": "LA_RLE_NO_COMP",
@@ -838,6 +856,7 @@
       "replace": "          end else if (1'b0) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
@@ -847,7 +866,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 12.65
+      "elapsed_s": 10.16
     },
     {
       "id": "LA_RLE_MAXCNT_OVF",
@@ -858,6 +877,7 @@
       "replace": "          end else if (s_now == cur_samp) begin",
       "occurrence": 1,
       "formal_proof": "proof4b_la_rle_flush_8ch_unbounded",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
@@ -867,7 +887,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 12.72
+      "elapsed_s": 10.26
     },
     {
       "id": "LA_MODE4CH_MAX",
@@ -878,6 +898,7 @@
       "replace": "  wire [11:0] max_cnt = 12'h0FF;",
       "occurrence": 1,
       "formal_proof": "proof4c_la_rle_flush_4ch_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -895,7 +916,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 32.11
+      "elapsed_s": 25.05
     },
     {
       "id": "LA_TRIG_PAT_INV",
@@ -906,6 +927,7 @@
       "replace": "  wire pat_match  = ((raw_samp ^ la_trig_val) & la_trig_mask) != 8'd0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -921,7 +943,7 @@
           ]
         }
       },
-      "elapsed_s": 32.78
+      "elapsed_s": 22.04
     },
     {
       "id": "LA_TRIG_CLC_OFF",
@@ -932,6 +954,7 @@
       "replace": "                        pat_match",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -947,7 +970,7 @@
           ]
         }
       },
-      "elapsed_s": 32.41
+      "elapsed_s": 22.97
     },
     {
       "id": "LA_FULL_NO_STOP",
@@ -958,6 +981,7 @@
       "replace": "            if (1'b0) begin",
       "occurrence": 1,
       "formal_proof": "proof4d_la_sram511_stop_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -975,7 +999,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 33.45
+      "elapsed_s": 23.41
     },
     {
       "id": "LA_WRAP_NO_RING",
@@ -986,6 +1010,7 @@
       "replace": "              la_wptr  <= (la_wptr + 10'd1);",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1001,7 +1026,7 @@
           ]
         }
       },
-      "elapsed_s": 31.13
+      "elapsed_s": 24.39
     },
     {
       "id": "LA_STOP_NO_FLUSH",
@@ -1012,6 +1037,7 @@
       "replace": "        if (1'b0) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
@@ -1021,7 +1047,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 12.48
+      "elapsed_s": 10.29
     },
     {
       "id": "FUZZ_DLY_OFF1",
@@ -1032,6 +1058,7 @@
       "replace": "                fuzz_cnt      <= fuzz_dly;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1047,7 +1074,7 @@
           ]
         }
       },
-      "elapsed_s": 31.43
+      "elapsed_s": 25.16
     },
     {
       "id": "FUZZ_TMR_TRIG_OFF",
@@ -1058,6 +1085,7 @@
       "replace": "          if (1'b0) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1073,7 +1101,7 @@
           ]
         }
       },
-      "elapsed_s": 33.06
+      "elapsed_s": 24.11
     },
     {
       "id": "FUZZ_OP_INVERT_OFF",
@@ -1084,6 +1112,7 @@
       "replace": "        FUZZ_INVERT:  begin out_mux[fuzz_pin] =  fe_uio_out[fuzz_pin]; oe_mux[fuzz_pin] = 1'b1; end",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1099,7 +1128,7 @@
           ]
         }
       },
-      "elapsed_s": 31.18
+      "elapsed_s": 24.42
     },
     {
       "id": "FUZZ_OP_FORCEZ_OFF",
@@ -1110,6 +1139,7 @@
       "replace": "        FUZZ_FORCE_Z: begin                                          oe_mux[fuzz_pin] = 1'b1; end",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1125,7 +1155,7 @@
           ]
         }
       },
-      "elapsed_s": 28.32
+      "elapsed_s": 25.35
     },
     {
       "id": "DPLL_PROP_NUDGE_OFF",
@@ -1136,244 +1166,7 @@
       "replace": "  wire [15:0] phase_delta = eff_step_r;",
       "occurrence": 1,
       "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 25.38
-    },
-    {
-      "id": "DPLL_PROP_NUDGE_INV",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_phase_loop",
-      "description": "Invert proportional phase nudge sign (positive feedback diverges phase!)",
-      "find": "  wire [15:0] nudge_step  = eff_step_r - prop_nudge;",
-      "replace": "  wire [15:0] nudge_step  = eff_step_r + prop_nudge;",
-      "occurrence": 1,
-      "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 24.17
-    },
-    {
-      "id": "DPLL_KI_TRIM_FREEZE",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_freq_trim",
-      "description": "Disconnect integral freq_trim from eff_step_r phase accumulator increment",
-      "find": "      eff_step_r    <= cfg_step + trim_sext;",
-      "replace": "      eff_step_r    <= cfg_step;",
-      "occurrence": 1,
-      "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 25.1
-    },
-    {
-      "id": "DPLL_TRIM_SAT_POS_OFF",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_freq_trim",
-      "description": "Remove positive +511 10-bit saturation clamp on freq_trim (allows wrap to -512)",
-      "find": "  wire [9:0]  trim_inc_sat = (trim_inc[10:9] == 2'b01) ? 10'h1FF : trim_inc[9:0];",
-      "replace": "  wire [9:0]  trim_inc_sat = trim_inc[9:0];",
-      "occurrence": 1,
-      "formal_proof": "proof8a_dpll_trim_sat_pos_unbounded",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)",
-        "formal:proof8a_dpll_trim_sat_pos_unbounded"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        },
-        "formal_killed": true
-      },
-      "elapsed_s": 25.82
-    },
-    {
-      "id": "DPLL_TRIM_SAT_NEG_OFF",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_freq_trim",
-      "description": "Remove negative -512 10-bit saturation clamp on freq_trim (allows wrap to +511)",
-      "find": "  wire [9:0]  trim_dec_sat = (trim_dec[10:9] == 2'b10) ? 10'h200 : trim_dec[9:0];",
-      "replace": "  wire [9:0]  trim_dec_sat = trim_dec[9:0];",
-      "occurrence": 1,
-      "formal_proof": "proof8b_dpll_trim_sat_neg_unbounded",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)",
-        "formal:proof8b_dpll_trim_sat_neg_unbounded"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        },
-        "formal_killed": true
-      },
-      "elapsed_s": 26.94
-    },
-    {
-      "id": "DPLL_MANCH_WIN_OFF",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_manchester",
-      "description": "Disable Manchester +/-0x4000 mid-bit lock window (corrupts lock on boundary edges)",
-      "find": "    if (cfg_manchester) begin\n      err_in_win = in_win_4000;",
-      "replace": "    if (cfg_manchester) begin\n      err_in_win = 1'b1;",
-      "occurrence": 1,
-      "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 25.48
-    },
-    {
-      "id": "DPLL_MANCH_SAMP_PHASE",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_manchester",
-      "description": "Corrupt Manchester sample crossing phase (0x4000 -> 0x8000 bit boundary)",
-      "find": "                    ? ((phase[15:14] == 2'b00) && (phase_next[15:14] == 2'b01))",
-      "replace": "                    ? ((phase[15]    == 1'b0)  && (phase_next[15]    == 1'b1))",
-      "occurrence": 1,
-      "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 26.43
-    },
-    {
-      "id": "DPLL_EDGE_FALL_POL",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_edge_start",
-      "description": "Invert edge_fall start-trigger polarity (falling -> rising edge)",
-      "find": "  wire       edge_fall = prev_sig & ~sig_now;",
-      "replace": "  wire       edge_fall = ~prev_sig & sig_now;",
-      "occurrence": 1,
-      "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 25.97
-    },
-    {
-      "id": "DPLL_EOF_THRESH_OFF",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_eof",
-      "description": "Disable differential SE0/carrier-loss EOF detector",
-      "find": "          if (cfg_diff_en && !diff_act) begin",
-      "replace": "          if (1'b0) begin",
-      "occurrence": 1,
-      "formal_proof": "",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
-      "combined_status": "KILLED",
-      "killers": [
-        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
-      ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_mk04_dpll_corners"
-          ]
-        }
-      },
-      "elapsed_s": 24.45
-    },
-    {
-      "id": "DPLL_Q_POP_PTR_FREEZE",
-      "module": "braavos_v02_dpll.v",
-      "category": "dpll_sample_queue",
-      "description": "Freeze recovered bit queue read pointer q_rp on pop",
-      "find": "        q_rp     <= q_rp + 2'd1;",
-      "replace": "        q_rp     <= q_rp;",
-      "occurrence": 1,
-      "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1392,6 +1185,253 @@
       "elapsed_s": 23.24
     },
     {
+      "id": "DPLL_PROP_NUDGE_INV",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_phase_loop",
+      "description": "Invert proportional phase nudge sign (positive feedback diverges phase!)",
+      "find": "  wire [15:0] nudge_step  = eff_step_r - prop_nudge;",
+      "replace": "  wire [15:0] nudge_step  = eff_step_r + prop_nudge;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 23.26
+    },
+    {
+      "id": "DPLL_KI_TRIM_FREEZE",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_freq_trim",
+      "description": "Disconnect integral freq_trim from eff_step_r phase accumulator increment",
+      "find": "      eff_step_r    <= cfg_step + trim_sext;",
+      "replace": "      eff_step_r    <= cfg_step;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 24.15
+    },
+    {
+      "id": "DPLL_TRIM_SAT_POS_OFF",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_freq_trim",
+      "description": "Remove positive +511 10-bit saturation clamp on freq_trim (allows wrap to -512)",
+      "find": "  wire [9:0]  trim_inc_sat = (trim_inc[10:9] == 2'b01) ? 10'h1FF : trim_inc[9:0];",
+      "replace": "  wire [9:0]  trim_inc_sat = trim_inc[9:0];",
+      "occurrence": 1,
+      "formal_proof": "proof8a_dpll_trim_sat_pos_unbounded",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)",
+        "formal:proof8a_dpll_trim_sat_pos_unbounded"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 23.52
+    },
+    {
+      "id": "DPLL_TRIM_SAT_NEG_OFF",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_freq_trim",
+      "description": "Remove negative -512 10-bit saturation clamp on freq_trim (allows wrap to +511)",
+      "find": "  wire [9:0]  trim_dec_sat = (trim_dec[10:9] == 2'b10) ? 10'h200 : trim_dec[9:0];",
+      "replace": "  wire [9:0]  trim_dec_sat = trim_dec[9:0];",
+      "occurrence": 1,
+      "formal_proof": "proof8b_dpll_trim_sat_neg_unbounded",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)",
+        "formal:proof8b_dpll_trim_sat_neg_unbounded"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 23.54
+    },
+    {
+      "id": "DPLL_MANCH_WIN_OFF",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_manchester",
+      "description": "Disable Manchester +/-0x4000 mid-bit lock window (corrupts lock on boundary edges)",
+      "find": "      case (cfg_win_cfg)\n        2'd2:    err_in_win = in_win_3000;\n        2'd3:    err_in_win = in_win_2000;\n        default: err_in_win = in_win_4000;\n      endcase",
+      "replace": "      err_in_win = 1'b1;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 24.01
+    },
+    {
+      "id": "DPLL_MANCH_SAMP_PHASE",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_manchester",
+      "description": "Corrupt Manchester sample crossing phase (0x4000 -> 0x8000 bit boundary)",
+      "find": "                    ? ((!(phase[15] ^ phase[14])) && (phase_next[15] ^ phase_next[14]))",
+      "replace": "                    ? ((phase[15]    == 1'b0)  && (phase_next[15]    == 1'b1))",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 23.92
+    },
+    {
+      "id": "DPLL_EDGE_FALL_POL",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_edge_start",
+      "description": "Invert edge_fall start-trigger polarity (falling -> rising edge)",
+      "find": "  wire       edge_fall = prev_sig & ~sig_now;",
+      "replace": "  wire       edge_fall = ~prev_sig & sig_now;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 33.09
+    },
+    {
+      "id": "DPLL_EOF_THRESH_OFF",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_eof",
+      "description": "Disable differential SE0/carrier-loss EOF detector",
+      "find": "          if (cfg_diff_en && !diff_act) begin",
+      "replace": "          if (1'b0) begin",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 34.47
+    },
+    {
+      "id": "DPLL_Q_POP_PTR_FREEZE",
+      "module": "braavos_v02_dpll.v",
+      "category": "dpll_sample_queue",
+      "description": "Freeze recovered bit queue read pointer q_rp on pop",
+      "find": "        q_rp     <= q_rp + 2'd1;",
+      "replace": "        q_rp     <= q_rp;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "mutkill:test_v02_mutkill(test_mk04_dpll_corners)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk04_dpll_corners"
+          ]
+        }
+      },
+      "elapsed_s": 34.3
+    },
+    {
       "id": "EXT1_BYPASS_FORCE_RAW",
       "module": "ext1_pin_glitch_filter.v",
       "category": "ext1_bypass",
@@ -1400,6 +1440,7 @@
       "replace": "      assign pin_out[g] = pin_in[g];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1415,7 +1456,7 @@
           ]
         }
       },
-      "elapsed_s": 24.75
+      "elapsed_s": 33.46
     },
     {
       "id": "EXT1_MAJ3_BYPASS",
@@ -1426,6 +1467,7 @@
       "replace": "      assign stage_a[g] = pin_in[g];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1441,7 +1483,7 @@
           ]
         }
       },
-      "elapsed_s": 23.16
+      "elapsed_s": 28.85
     },
     {
       "id": "EXT1_MAJ3_TERM_DROP",
@@ -1452,6 +1494,7 @@
       "replace": "                           1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1467,7 +1510,7 @@
           ]
         }
       },
-      "elapsed_s": 25.65
+      "elapsed_s": 28.36
     },
     {
       "id": "EXT1_DEGL_THRESH_OFF",
@@ -1478,6 +1521,7 @@
       "replace": "          end else if (1'b1) begin",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1493,7 +1537,7 @@
           ]
         }
       },
-      "elapsed_s": 25.74
+      "elapsed_s": 29.08
     },
     {
       "id": "EXT1_DEGL_CLAMP_OFF",
@@ -1504,6 +1548,7 @@
       "replace": "      wire [2:0] eff_th_w = cfg_thresh[g];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1519,7 +1564,7 @@
           ]
         }
       },
-      "elapsed_s": 23.44
+      "elapsed_s": 34.25
     },
     {
       "id": "EXT1_RST_BYPASS_ZERO",
@@ -1530,17 +1575,17 @@
       "replace": "      cfg_bypass    <= {N_PINS{1'b0}};",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
-        "test_04_tcam_wildcard_1cycle_reflex",
-        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
+        "test_04_tcam_wildcard_1cycle_reflex"
       ],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex,test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
+        "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 11.24
+      "elapsed_s": 19.7
     },
     {
       "id": "EXT1_GLITCH_CNT_FREEZE",
@@ -1551,6 +1596,7 @@
       "replace": "          glitch_cnt <= glitch_cnt;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1566,17 +1612,18 @@
           ]
         }
       },
-      "elapsed_s": 24.39
+      "elapsed_s": 34.66
     },
     {
       "id": "EXT1_GLITCH_W1C_OFF",
       "module": "ext1_pin_glitch_filter.v",
       "category": "ext1_diag",
       "description": "Break W1C clear on EXT1_GLITCH_FLG sticky register",
-      "find": "          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky & ~csr_wdata[N_PINS-1:0];",
-      "replace": "          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky;",
+      "find": "          CSR_EXT1_GLITCH_FLG: glitch_sticky <= (glitch_sticky & ~csr_wdata[N_PINS-1:0]) | pin_glitch_det;",
+      "replace": "          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky | pin_glitch_det;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1592,7 +1639,7 @@
           ]
         }
       },
-      "elapsed_s": 26.02
+      "elapsed_s": 33.53
     },
     {
       "id": "EXT2_XBAR_MASK_OFF",
@@ -1603,6 +1650,7 @@
       "replace": "      masked_src = 4'd0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
         "test_08_rpt_wait_delay_single_inst_all_wheels"
@@ -1612,17 +1660,18 @@
         "baseline:test_v02(test_08_rpt_wait_delay_single_inst_all_wheels)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 10.53
+      "elapsed_s": 13.55
     },
     {
       "id": "EXT2_XBAR_W1C_OFF",
       "module": "ext2_thread_xbar_dma.v",
       "category": "ext2_xbar",
       "description": "Break W1C clear of doorbell_pend sticky flags in EXT2_XBAR_STAT",
-      "find": "          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend & ~csr_wdata[3:0];",
-      "replace": "          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend;",
+      "find": "          CSR_EXT2_XBAR_STAT:  doorbell_pend <= (doorbell_pend & ~csr_wdata[3:0]) | xbar_hit;",
+      "replace": "          CSR_EXT2_XBAR_STAT:  doorbell_pend <= doorbell_pend | xbar_hit;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1638,7 +1687,7 @@
           ]
         }
       },
-      "elapsed_s": 23.97
+      "elapsed_s": 26.03
     },
     {
       "id": "EXT2_XBAR_ACT_START_OFF",
@@ -1649,6 +1698,7 @@
       "replace": "            EXT2_ACT_START:    t_start_o[j_seq] <= 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1664,7 +1714,7 @@
           ]
         }
       },
-      "elapsed_s": 24.7
+      "elapsed_s": 24.18
     },
     {
       "id": "EXT2_XBAR_ACT_TRAP_OFF",
@@ -1675,6 +1725,7 @@
       "replace": "            EXT2_ACT_TRAP:     t_trap_o[j_seq]  <= 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1690,7 +1741,7 @@
           ]
         }
       },
-      "elapsed_s": 24.88
+      "elapsed_s": 22.85
     },
     {
       "id": "EXT2_XBAR_DMA_KICK_OFF",
@@ -1701,6 +1752,7 @@
       "replace": "        if (1'b0)\n          xbar_dma_kick_c = 1'b1;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1716,17 +1768,18 @@
           ]
         }
       },
-      "elapsed_s": 23.5
+      "elapsed_s": 22.83
     },
     {
       "id": "EXT2_DMA_RR_STUCK_CH0",
       "module": "ext2_thread_xbar_dma.v",
       "category": "ext2_dma_arb",
       "description": "Starve DMA CH1 in shared SRAM arbiter (grant_ch1 forced to 0)",
-      "find": "  wire grant_ch1 = ch1_sram_req && (!ch0_sram_req || rr_prio);",
+      "find": "  wire grant_ch1 = ch1_elig && (!ch0_elig || rr_prio);",
       "replace": "  wire grant_ch1 = 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1742,7 +1795,7 @@
           ]
         }
       },
-      "elapsed_s": 26.01
+      "elapsed_s": 23.71
     },
     {
       "id": "EXT2_DMA_TX_ADDR_FREEZE",
@@ -1753,6 +1806,7 @@
       "replace": "            dma_cur_addr <= dma_cur_addr;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1768,7 +1822,7 @@
           ]
         }
       },
-      "elapsed_s": 23.68
+      "elapsed_s": 23.98
     },
     {
       "id": "EXT2_DMA_RX_ADDR_FREEZE",
@@ -1779,6 +1833,7 @@
       "replace": "            dma_cur_addr   <= dma_cur_addr;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1794,7 +1849,7 @@
           ]
         }
       },
-      "elapsed_s": 25.76
+      "elapsed_s": 23.34
     },
     {
       "id": "EXT2_DMA_REM_NO_DEC",
@@ -1805,6 +1860,7 @@
       "replace": "              dma_issue_rem  <= dma_issue_rem;",
       "occurrence": 1,
       "formal_proof": "proof9a_ext2_dma_bounds_cons_bmc8",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1822,7 +1878,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 26.91
+      "elapsed_s": 26.48
     },
     {
       "id": "EXT2_DMA_DONE_FLAG_OFF",
@@ -1833,6 +1889,7 @@
       "replace": "            dma_done       <= 1'b0;\n            dma_done_irq_o <= 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1848,7 +1905,7 @@
           ]
         }
       },
-      "elapsed_s": 25.12
+      "elapsed_s": 24.15
     },
     {
       "id": "EXT3_TRIG_MASK_OFF",
@@ -1859,6 +1916,7 @@
       "replace": "  wire [9:0] masked_trig = 10'd0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1874,7 +1932,7 @@
           ]
         }
       },
-      "elapsed_s": 24.28
+      "elapsed_s": 22.88
     },
     {
       "id": "EXT3_TRIG_ALL_MODE_OFF",
@@ -1885,6 +1943,7 @@
       "replace": "                           (1'b0         ? (masked_trig == cfg_trig_mask)",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1900,7 +1959,7 @@
           ]
         }
       },
-      "elapsed_s": 24.37
+      "elapsed_s": 23.02
     },
     {
       "id": "EXT3_DELAY_OFF1",
@@ -1911,6 +1970,7 @@
       "replace": "              dly_cnt <= cfg_delay;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1926,7 +1986,7 @@
           ]
         }
       },
-      "elapsed_s": 23.32
+      "elapsed_s": 22.48
     },
     {
       "id": "EXT3_BITFLIP_POL_OFF",
@@ -1937,6 +1997,7 @@
       "replace": "              top_uio_out[k] = fe_uio_oe[k] ?  fe_uio_out[k] :  uio_obs[k];",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1952,7 +2013,7 @@
           ]
         }
       },
-      "elapsed_s": 23.67
+      "elapsed_s": 23.83
     },
     {
       "id": "EXT3_FORCE_Z_OE_OFF",
@@ -1963,6 +2024,7 @@
       "replace": "            EXT3_FMODE_FORCE_Z: begin\n              top_uio_oe[k]  = 1'b1;",
       "occurrence": 1,
       "formal_proof": "proof10a_ext3_od_safety_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -1980,7 +2042,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 25.65
+      "elapsed_s": 24.9
     },
     {
       "id": "EXT3_STRETCH_SYNC_OFF",
@@ -1991,6 +2053,7 @@
       "replace": "  wire need_sync        = 1'b0;",
       "occurrence": 1,
       "formal_proof": "proof10c_ext3_stretch_sync_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2008,7 +2071,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 25.68
+      "elapsed_s": 23.34
     },
     {
       "id": "EXT3_LA_TRIG_FAULT_OFF",
@@ -2019,6 +2082,7 @@
       "replace": "            end else begin\n              state   <= ST_ACTIVE;\n              rem_cnt <= eff_width;\n              if (1'b0)\n                la_trig_o <= 1'b1;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2034,7 +2098,7 @@
           ]
         }
       },
-      "elapsed_s": 27.14
+      "elapsed_s": 22.96
     },
     {
       "id": "EXT3_REARM_MAXSHOTS_OFF",
@@ -2045,6 +2109,7 @@
       "replace": "  wire can_rearm        = 1'b0;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2060,7 +2125,7 @@
           ]
         }
       },
-      "elapsed_s": 24.98
+      "elapsed_s": 24.06
     },
     {
       "id": "PAIR_EN_GATE_OFF",
@@ -2071,6 +2136,7 @@
       "replace": "    end else if (fault == 2'd0) begin",
       "occurrence": 1,
       "formal_proof": "proof11b_pair_first_fault_freeze_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2085,7 +2151,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 25.43
+      "elapsed_s": 25.69
     },
     {
       "id": "PAIR_FAULT_NO_FREEZE",
@@ -2096,6 +2162,7 @@
       "replace": "    end else if (enabled) begin",
       "occurrence": 1,
       "formal_proof": "proof11b_pair_first_fault_freeze_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2113,7 +2180,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 23.49
+      "elapsed_s": 24.25
     },
     {
       "id": "PAIR_SAME_TID_OFF",
@@ -2124,6 +2191,7 @@
       "replace": "          if (1'b0)",
       "occurrence": 1,
       "formal_proof": "proof11b_pair_first_fault_freeze_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2141,7 +2209,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 24.41
+      "elapsed_s": 23.69
     },
     {
       "id": "PAIR_DATA_CMP_INV",
@@ -2152,6 +2220,7 @@
       "replace": "          else if (event_word == first_word)",
       "occurrence": 1,
       "formal_proof": "proof11b_pair_first_fault_freeze_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2169,7 +2238,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 22.42
+      "elapsed_s": 20.68
     },
     {
       "id": "PAIR_COUNT_NO_SAT",
@@ -2180,6 +2249,7 @@
       "replace": "          else if (1'b1)",
       "occurrence": 1,
       "formal_proof": "proof11a_pair_count_sat_unbounded",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2194,7 +2264,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 23.94
+      "elapsed_s": 24.2
     },
     {
       "id": "PAIR_COUNT_NO_INC",
@@ -2205,6 +2275,7 @@
       "replace": "            count <= count;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2220,7 +2291,7 @@
           ]
         }
       },
-      "elapsed_s": 22.61
+      "elapsed_s": 19.48
     },
     {
       "id": "PAIR_DEADLINE_OFF1",
@@ -2231,6 +2302,7 @@
       "replace": "        if (age > window) begin",
       "occurrence": 1,
       "formal_proof": "proof11c_pair_contract_bmc16",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2248,7 +2320,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 26.96
+      "elapsed_s": 22.77
     },
     {
       "id": "PAIR_CFG_NO_CLR",
@@ -2259,6 +2331,7 @@
       "replace": "      fault       <= rst ? 2'd0 : fault;\n      count       <= rst ? 16'd0 : count;",
       "occurrence": 1,
       "formal_proof": "",
+      "extra_suite": "",
       "baseline_status": "SURVIVED",
       "baseline_failed_tests": [],
       "combined_status": "KILLED",
@@ -2274,7 +2347,135 @@
           ]
         }
       },
-      "elapsed_s": 23.89
+      "elapsed_s": 20.34
+    },
+    {
+      "id": "V04_EXT2_TX_RR_REGRESS",
+      "module": "ext2_thread_xbar_dma.v",
+      "category": "v04_dma_tx_rr",
+      "description": "Regress fair RR TX push arbiter back to static CH0-starves-CH1 (FINDING-1)",
+      "find": "  wire tx_grant_ch1 = ch1_tx_want && (!ch0_tx_want || tx_rr_last);",
+      "replace": "  wire tx_grant_ch1 = ch1_tx_want && !ch0_tx_want;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v04_upgrades",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v04_upgrades(test_v04_dma_fair_tx_rr)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_v04_dma_fair_tx_rr"
+          ]
+        }
+      },
+      "elapsed_s": 57.42
+    },
+    {
+      "id": "V04_EXT1_C12_W1C_DROP",
+      "module": "ext1_pin_glitch_filter.v",
+      "category": "v04_c12_w1c",
+      "description": "Regress C12 same-cycle glitch preservation on EXT1_GLITCH_FLG W1C write",
+      "find": "          CSR_EXT1_GLITCH_FLG: glitch_sticky <= (glitch_sticky & ~csr_wdata[N_PINS-1:0]) | pin_glitch_det;",
+      "replace": "          CSR_EXT1_GLITCH_FLG: glitch_sticky <= glitch_sticky & ~csr_wdata[N_PINS-1:0];",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v04_upgrades",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v04_upgrades(test_v04_c12_w1c_race_zero_drops)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_v04_c12_w1c_race_zero_drops"
+          ]
+        }
+      },
+      "elapsed_s": 58.8
+    },
+    {
+      "id": "V04_EXT2_TXN_UNDO_OFF",
+      "module": "ext2_thread_xbar_dma.v",
+      "category": "v04_dma_txn",
+      "description": "Disable 1-cycle transactional TXN_UNDO rollback on Ext 2 DMA",
+      "find": "  wire       csr_txn_undo      = reg_we && (reg_off == 3'd0) && csr_wdata[10];",
+      "replace": "  wire       csr_txn_undo      = 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v04_txn_packet_filter",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v04_txn_packet_filter(test_v04_zero_copy_crc32_txn_packet_filter)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_v04_zero_copy_crc32_txn_packet_filter"
+          ]
+        }
+      },
+      "elapsed_s": 30.37
+    },
+    {
+      "id": "V04_TOP_DMA_PREFETCH_HOLDOFF_OFF",
+      "module": "braavos_v02_top.v",
+      "category": "v04_dma_prefetch",
+      "description": "Disable DMA-aware SRAM #3 holdoff on Byte Engine speculative prefetch (starves P3_ADMIT)",
+      "find": "  wire        dma_sram3_busy = (dma_sram3_holdoff != 4'd0);",
+      "replace": "  wire        dma_sram3_busy = 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_rtc_admission_rtl",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_rtc_admission_rtl(test_02_exact_rtc_frontier_cliff_probes)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_02_exact_rtc_frontier_cliff_probes"
+          ]
+        }
+      },
+      "elapsed_s": 41.96
     }
   ]
 }

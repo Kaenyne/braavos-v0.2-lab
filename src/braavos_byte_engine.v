@@ -21,6 +21,7 @@ module braavos_byte_engine (
     input  wire [15:0] bus_rdata,
 
     input  wire [7:0]  events,
+    input  wire        dma_busy_i,  // Suppress speculative fetch-ahead while DMA uses SRAM #3
     output reg         halted,      // one-cycle pulse when HALT executes
     output wire [8:0]  pc_o
 );
@@ -131,7 +132,7 @@ module braavos_byte_engine (
           end else if (bus_req && bus_gnt) begin
             bus_req      <= 1'b0;
             pf_in_flight <= 1'b1;
-          end else if (!bus_req && !pf_in_flight && run && !hlt) begin
+          end else if (!bus_req && !pf_in_flight && run && !hlt && !dma_busy_i) begin
             // Overlap fetch-ahead of pc+1 with 2-cycle SRAM read latency of pc
             bus_req  <= 1'b1;
             bus_we   <= 1'b0;
@@ -156,17 +157,21 @@ module braavos_byte_engine (
             4'd8: begin
               if (br_taken) begin
                 pc <= br_target_pc;
-                if (run && !hlt) begin
+                if (run && !hlt && !dma_busy_i) begin
                   bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, br_target_pc};
                 end
                 state <= S_FETCH;
               end else if (run && !hlt) begin
                 if (pf_in_flight) begin
-                  bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc_plus1};
-                  state   <= S_FWAIT;
+                  if (!dma_busy_i) begin
+                    bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc_plus1};
+                  end
+                  state <= S_FWAIT;
                 end else begin
-                  bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
-                  state   <= S_FETCH;
+                  if (!dma_busy_i) begin
+                    bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
+                  end
+                  state <= S_FETCH;
                 end
               end else begin
                 state <= S_FETCH;
@@ -175,14 +180,14 @@ module braavos_byte_engine (
             4'd9: begin
               if (rd != 3'd0) r[rd] <= {7'd0, pc};
               pc <= ir[8:0];
-              if (run && !hlt) begin
+              if (run && !hlt && !dma_busy_i) begin
                 bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, ir[8:0]};
               end
               state <= S_FETCH;
             end
             4'd10: begin
               pc <= vs[8:0];
-              if (run && !hlt) begin
+              if (run && !hlt && !dma_busy_i) begin
                 bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, vs[8:0]};
               end
               state <= S_FETCH;
@@ -194,11 +199,15 @@ module braavos_byte_engine (
                 state  <= S_FETCH;
               end else if (run && !hlt) begin
                 if (pf_in_flight) begin
-                  bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc_plus1};
-                  state   <= S_FWAIT;
+                  if (!dma_busy_i) begin
+                    bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc_plus1};
+                  end
+                  state <= S_FWAIT;
                 end else begin
-                  bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
-                  state   <= S_FETCH;
+                  if (!dma_busy_i) begin
+                    bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
+                  end
+                  state <= S_FETCH;
                 end
               end else begin
                 state <= S_FETCH;
@@ -207,11 +216,15 @@ module braavos_byte_engine (
             default: begin
               if (run && !hlt) begin
                 if (pf_in_flight) begin
-                  bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc_plus1};
-                  state   <= S_FWAIT;
+                  if (!dma_busy_i) begin
+                    bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc_plus1};
+                  end
+                  state <= S_FWAIT;
                 end else begin
-                  bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
-                  state   <= S_FETCH;
+                  if (!dma_busy_i) begin
+                    bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
+                  end
+                  state <= S_FETCH;
                 end
               end else begin
                 state <= S_FETCH;
@@ -230,7 +243,7 @@ module braavos_byte_engine (
             if (ld_rd != 3'd0) r[ld_rd] <= bus_rdata;
             fz <= (bus_rdata == 16'd0);
             fn <= bus_rdata[15];
-            if (run && !hlt) begin
+            if (run && !hlt && !dma_busy_i) begin
               bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
             end
             state <= S_FETCH;
@@ -238,7 +251,7 @@ module braavos_byte_engine (
         end
         default: begin // S_WAITEV
           if ((events & i8) != 8'd0) begin
-            if (run && !hlt) begin
+            if (run && !hlt && !dma_busy_i) begin
               bus_req <= 1'b1; bus_we <= 1'b0; bus_addr <= {7'd0, pc};
             end
             state <= S_FETCH;

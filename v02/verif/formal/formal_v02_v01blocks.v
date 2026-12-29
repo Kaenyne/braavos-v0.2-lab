@@ -175,6 +175,7 @@ module formal_v02_byte_engine_safety (
     input  wire        bus_rvalid,
     input  wire [15:0] bus_rdata,
     input  wire [7:0]  events,
+    input  wire        dma_busy_i,
 
     // Symbolic snapshot helper ports for unbounded 1-step proofs (constrained via sat -set-at 1)
     input  wire [15:0] sym_r1,
@@ -231,6 +232,7 @@ module formal_v02_byte_engine_safety (
       .bus_rvalid (bus_rvalid),
       .bus_rdata  (bus_rdata),
       .events     (events),
+      .dma_busy_i (dma_busy_i),
       .halted     (halted),
       .pc_o       (pc_o)
   );

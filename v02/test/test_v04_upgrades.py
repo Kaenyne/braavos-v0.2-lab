@@ -358,6 +358,8 @@ async def test_v04_c12_w1c_race_zero_drops(dut):
 
     ext1_coinc = False
     for delta in range(-8, 9):
+        # Clear any leftover pin 1 flag from earlier non-coincident deltas so pin 1 starts at 0!
+        await host.write(D.csr_addr(D.EXT1_GLITCH_FLG), 0x0002)
         hit = {"coinc": False}
 
         async def _w_ext1():

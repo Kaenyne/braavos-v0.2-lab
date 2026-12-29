@@ -21,9 +21,9 @@
     }
   },
   "host_spi": {
-    "transactions": 3228,
+    "transactions": 3176,
     "words_written": 21637,
-    "words_read": 9339
+    "words_read": 9287
   },
   "verification_counts": {
     "family_a_completed": 40,
@@ -48,18 +48,18 @@
     "golden_be_insns_total": 29508
   },
   "hardware_counters": {
-    "total_sim_cycles": 2849501,
-    "be_instructions_executed_rtl": 34007,
-    "be_waitev_cycles": 112166,
-    "be_bus_ops": 48116,
-    "host_spi_bus_ops": 33914,
-    "host_preempt_be_cycles": 471,
-    "sram3_host_be_ops": 73062,
+    "total_sim_cycles": 2829915,
+    "be_instructions_executed_rtl": 34487,
+    "be_waitev_cycles": 116168,
+    "be_bus_ops": 65593,
+    "host_spi_bus_ops": 33758,
+    "host_preempt_be_cycles": 627,
+    "sram3_host_be_ops": 90443,
     "sram3_dma_ops": 871,
     "sram4_dma_ops": 401,
-    "sram3_be_stalls_dma_cycles": 182,
-    "dma_ch0_vs_ch1_contention_cycles": 112,
-    "sram3_3way_storm_cycles": 24,
+    "sram3_be_stalls_dma_cycles": 0,
+    "dma_ch0_vs_ch1_contention_cycles": 142,
+    "sram3_3way_storm_cycles": 21,
     "crc0_bit_steps": 3352,
     "crc1_bit_steps": 3088,
     "crc0_byte_feeds": 251,
@@ -70,11 +70,11 @@
     "mailbox_b2h_pushes": 231,
     "mailbox_b2h_pops": 231,
     "mailbox_b2h_full_drops": 20,
-    "soc_thread_fifo_simul_push_pop_cycles": 6
+    "soc_thread_fifo_simul_push_pop_cycles": 11
   },
   "mismatch_count": 0,
   "mismatches": [],
   "passed": true,
-  "elapsed_s": 226.24,
+  "elapsed_s": 203.94,
   "vvp_rc": 0
 }

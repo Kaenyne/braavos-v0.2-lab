@@ -9,10 +9,10 @@
     "tests_passed": 5,
     "tests_total": 5,
     "all_pass": true,
-    "elapsed_s": 64.19
+    "elapsed_s": 15.0
   },
   "zero_host_touch": {
-    "session_cycles": 46587,
+    "session_cycles": 43782,
     "host_spi_transactions_during_session": 0,
     "csn_low_cycles_during_session": 0,
     "sck_high_cycles_during_session": 0
@@ -26,13 +26,13 @@
     "t1_rx_vliw_insns": 14
   },
   "turnaround_latency": {
-    "arp_turnaround_clocks": 3905,
-    "arp_turnaround_ns": 65083.33,
-    "icmp_turnaround_clocks": 5355,
-    "icmp_turnaround_ns": 89250.0
+    "arp_turnaround_clocks": 2750,
+    "arp_turnaround_ns": 45833.33,
+    "icmp_turnaround_clocks": 3705,
+    "icmp_turnaround_ns": 61750.0
   },
   "wire_integrity": {
-    "vcd_cycles": 79917,
+    "vcd_cycles": 77112,
     "contention_cycles": 0,
     "nlps_sent_and_ignored": 5,
     "rx_ethernet_frames_sent": 4,
@@ -47,7 +47,7 @@
     "zero_host_spi_and_nlp_rejection": {
       "pass": true,
       "host_spi_transactions_during_session": 0,
-      "session_cycles": 46587,
+      "session_cycles": 43782,
       "nlps_ignored": 5,
       "contention_cycles": 0
     },
@@ -56,8 +56,8 @@
       "frame_len": 64,
       "preamble_sfd_hex": "55555555555555d5",
       "tp_idl_cycles": 18,
-      "turnaround_clocks": 3905,
-      "turnaround_ns": 65083.33,
+      "turnaround_clocks": 2750,
+      "turnaround_ns": 45833.33,
       "eth_fcs": "0xf2d33814",
       "eth_fcs_status": "1",
       "arp_opcode": "2",
@@ -71,8 +71,8 @@
       "frame_len": 74,
       "preamble_sfd_hex": "55555555555555d5",
       "tp_idl_cycles": 18,
-      "turnaround_clocks": 5355,
-      "turnaround_ns": 89250.0,
+      "turnaround_clocks": 3705,
+      "turnaround_ns": 61750.0,
       "eth_fcs": "0xb7da7acf",
       "eth_fcs_status": "1",
       "ip_id": "0x4301",
