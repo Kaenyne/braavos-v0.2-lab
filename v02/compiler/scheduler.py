@@ -344,6 +344,10 @@ def build_dep_graph(
                 # Subsequent output edge cannot move into or before earlier sample cycle
                 edges.append(DepEdge(i, j, 1, "io_in_to_out"))
                 continue
+            if ui.is_pin_out and vj.is_pin_out:
+                # Subsequent pin output cannot hoist before an earlier pin output, CAN pack on same cycle
+                edges.append(DepEdge(i, j, 0, "io_out_to_out"))
+                continue
 
             # 7. Branch / barrier at end of block stays at or after all preceding ops
             if vj.is_branch or vj.is_barrier:
@@ -1501,16 +1505,30 @@ def _make_counter_delay(
     return items
 
 
-def _wheel_dly_flush_slots(wheel: Optional[Sequence[int]], tid: int, d_min: int) -> int:
-    """Exact max speculative IF/ID slots flushed by `dly > 0` on `wheel` for `tid` (BUG-14B-02)."""
+def _wheel_dly_flush_bounds(
+    wheel: Optional[Sequence[int]],
+    tid: int,
+    d_min: int,
+    d_max: Optional[int] = None,
+) -> Tuple[int, int]:
+    """Exact `(min_flush, max_flush)` speculative IF/ID slots flushed by `dly > 0` across all `tid` slots."""
     if wheel and tid in wheel:
         L = len(wheel)
-        return max(
+        flushes = [
             sum(1 for k in (1, 2) if wheel[(c + k) % L] == tid)
             for c in range(L)
             if wheel[c] == tid
-        )
-    return (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
+        ]
+        return min(flushes), max(flushes)
+    max_fl = (((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0
+    eff_d_max = d_min if d_max is None else d_max
+    min_fl = (((3 - eff_d_max) + eff_d_max - 1) // eff_d_max) if eff_d_max < 3 else 0
+    return min_fl, max_fl
+
+
+def _wheel_dly_flush_slots(wheel: Optional[Sequence[int]], tid: int, d_min: int) -> int:
+    """Exact max speculative IF/ID slots flushed by `dly > 0` on `wheel` for `tid` (BUG-14B-02)."""
+    return _wheel_dly_flush_bounds(wheel, tid, d_min)[1]
 
 
 def _wheel_div_br_flush_slots(wheel: Optional[Sequence[int]], tid: int, d_min: int) -> int:
@@ -1596,6 +1614,7 @@ def _expand_timed_bundle(
     lbl_gen,
     d_min: int = 3,
     dly_flush_override: Optional[int] = None,
+    dly_flush_min_override: Optional[int] = None,
     div_br_flush: int = 0,
 ) -> Tuple[List[ScheduledItem], bool]:
     """Expand a `DELAY` or timed `pulse`/`shift_out ... for dur` bundle into exact hardware bundles.
@@ -1610,8 +1629,18 @@ def _expand_timed_bundle(
         if dly_flush_override is not None
         else ((((3 - d_min) + d_min - 1) // d_min) if d_min < 3 else 0)
     )
+    dly_flush_min = dly_flush_slots if dly_flush_min_override is None else dly_flush_min_override
+    # On mixed-gap non-uniform wheels where `ex_dly_flush` varies by slot (e.g. d_min < 3 <= d_max),
+    # any `dly > 0` has phase-dependent slot cost (`1 + dly + flush(c)`), whereas `dly == 0` always
+    # takes exactly 1 slot on every wheel phase (COMPILER-BUG-MIXED-GAP-DLY-UNDERDELAY).
+    dly_flush_varies = dly_flush_min != dly_flush_slots
 
     def _emit_flush_aware_slots(rem_slots: int, *, hold_tx: str = "TX_NOP", hold_ss: str = "SS_NONE", is_pure: bool = False) -> List[ScheduledItem]:
+        if dly_flush_varies:
+            return [
+                ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=0, is_pure_delay=is_pure, loc=b.loc))
+                for _ in range(rem_slots)
+            ]
         seq: List[ScheduledItem] = []
         while rem_slots > 0:
             if rem_slots <= 1 + dly_flush_slots:
@@ -1625,13 +1654,15 @@ def _expand_timed_bundle(
 
     # Pure `delay <dur>`
     if b.is_pure_delay:
+        if target_clks <= 0:
+            return [], False
         if div == 0:
-            slots = max(0, int(round(target_clks / wheel_d)))
-            if slots == 0:
-                return [], False
-            # Fold into preceding bundle's `dly` field if safe (honoring d_min < 3 ex_dly_flush, BUG-W13C-06)
+            # Never silently drop a positive explicit delay to 0 slots (COMPILER-BUG-SLOTS-DELAY-SILENT-DROP)
+            slots = max(1, int(round(target_clks / wheel_d)))
+            # Fold into preceding bundle's `dly` field only if flush count is phase-invariant across all wheel slots
             if (
-                prev_bundle is not None
+                not dly_flush_varies
+                and prev_bundle is not None
                 and not prev_bundle.is_branch()
                 and not prev_bundle.is_wait()
             ):
@@ -1649,7 +1680,7 @@ def _expand_timed_bundle(
             if not free_regs:
                 raise ResourceError("no free counter register (X/Y) available for long delay", b.loc)
             reg = free_regs[0]
-            slot_per_iter = 8 + dly_flush_slots
+            slot_per_iter = 8 + dly_flush_min
             iters = slots // slot_per_iter
             rem = slots % slot_per_iter
             out = _make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
@@ -1657,9 +1688,8 @@ def _expand_timed_bundle(
                 out.extend(_emit_flush_aware_slots(rem, is_pure=True))
             return out, False
         else:
-            steps = max(0, int(round(target_clks / step_clks)))
-            if steps == 0:
-                return [], False
+            # Never silently drop a positive explicit delay (e.g. `delay 1 slots` with div >= 1) to 0 steps
+            steps = max(1, int(round(target_clks / step_clks)))
             if steps <= 2 or (div_br_flush > 0 and steps <= 6):
                 return [
                     ScheduledItem("bundle", bundle=VliwBundle(is_pure_delay=True, loc=b.loc))
@@ -1689,7 +1719,7 @@ def _expand_timed_bundle(
                 ops=list(b.ops), loc=b.loc,
             )
             return [ScheduledItem("bundle", bundle=nb)], False
-        if slots <= max_single and slots > 1 + dly_flush_slots:
+        if not dly_flush_varies and slots <= max_single and slots > 1 + dly_flush_slots:
             nb = VliwBundle(
                 tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc,
                 flow=b.flow, dly=slots - 1 - dly_flush_slots, imm=b.imm, imm_hi=b.imm_hi,
@@ -1697,7 +1727,7 @@ def _expand_timed_bundle(
             )
             return [ScheduledItem("bundle", bundle=nb)], False
         if slots <= 24:
-            if slots <= 1 + dly_flush_slots:
+            if dly_flush_varies or slots <= 1 + dly_flush_slots:
                 first_dly = 0
                 first_used = 1
             else:
@@ -1719,7 +1749,7 @@ def _expand_timed_bundle(
         if not free_regs:
             raise ResourceError("no free counter register (X/Y) available for long pulse", b.loc)
         reg = free_regs[0]
-        slot_per_iter = 8 + dly_flush_slots
+        slot_per_iter = 8 + dly_flush_min
         if is_shift:
             # Shift once (8 + flush slots), then hold remainder
             out = [ScheduledItem("bundle", bundle=VliwBundle(tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc, dly=7, ops=list(b.ops), loc=b.loc))]
@@ -2313,7 +2343,7 @@ def schedule_thread(
     fwd_hiz_at_label: Dict[str, Set[int]] = {}
     fwd_staged_at_label: Dict[str, Set[int]] = {}
     fwd_hiz_staged_at_label: Dict[str, Set[int]] = {}
-    exact_dly_flush = _wheel_dly_flush_slots(wheel_sol.wheel, tid, d_min)
+    min_dly_flush, exact_dly_flush = _wheel_dly_flush_bounds(wheel_sol.wheel, tid, d_min, d_max)
     div_br_flush = _wheel_div_br_flush_slots(wheel_sol.wheel, tid, d_min) if div > 0 else 0
 
     def _get_last_bundle(items: List[ScheduledItem]) -> Optional[VliwBundle]:
@@ -2403,6 +2433,7 @@ def schedule_thread(
                             lbl_gen,
                             d_min=d_min,
                             dly_flush_override=exact_dly_flush,
+                            dly_flush_min_override=min_dly_flush,
                             div_br_flush=div_br_flush,
                         )
                         if not folded:

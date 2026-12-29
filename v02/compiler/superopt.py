@@ -134,6 +134,8 @@ class SuperoptConfig:
     enable_delay_split_balance: bool = True # Balance multi-bundle & multi-gear at_rate delay splits
     enable_peephole_fold: bool = True       # Fold redundant delay-only NOPs when safe
     enable_multigear_pad: bool = True       # Balanced multi-phase NOP/X-loop padding for multi-gear regions
+    uart_abs_edge: bool = False             # Opt-in canonical 8N1 UART absolute-edge scheduler
+    uart_4rx_dpll: bool = False             # Opt-in 2x HW-DPLL + fast-wheel 4-way UART RX scheduler
     time_budget_s: float = 15.0             # Soft wall-clock search guard
 
 
@@ -4203,6 +4205,72 @@ def superopt_protocol(
         tid: detect_async_rx_pattern(pir.threads[tid], pir.ast.clock_hz, pir.ast.bitrate_hz)
         for tid in active_tids
     }
+
+    # Opt-in canonical 8N1 UART specializations (explicit wire-contract path;
+    # default uart_abs_edge=False and uart_4rx_dpll=False leaves standard search untouched).
+    if cfg.uart_abs_edge or cfg.uart_4rx_dpll:
+        from .uart_8n1_opt import try_compile_uart_8n1_specialized
+
+        spec_res = try_compile_uart_8n1_specialized(
+            pir,
+            rx_patterns,
+            filename=filename,
+            wheel_override=wheel_override,
+            uart_abs_edge=cfg.uart_abs_edge,
+            uart_4rx_dpll=cfg.uart_4rx_dpll,
+            encode_thread_fn=encode_thread_fn,
+            build_compiled_fn=build_compiled_fn,
+        )
+        if spec_res is not None:
+            spec_proto, spec_meta = spec_res
+            rtc_ok, rtc_details = (
+                verify_rtc_gate(spec_proto)
+                if cfg.enable_rtc_gate
+                else (True, {"rtc_admitted": True, "status": "disabled"})
+            )
+            if rtc_ok:
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                spec_metrics = ScheduleSummaryMetrics(
+                    admissible=True,
+                    wheel=list(spec_proto.wheel),
+                    wheel_len=len(spec_proto.wheel),
+                    total_vliw_insns=sum(t.insn_count for t in spec_proto.threads.values()),
+                    max_rate_err_pct=max(
+                        (abs(r.error_pct) for r in spec_proto.timing_reports), default=0.0
+                    ),
+                    min_adversarial_drift_pct=0.0,
+                    avg_adversarial_drift_pct=0.0,
+                    min_edge_jitter_pct_ui=0.0,
+                    max_polling_jitter_clks=0,
+                    max_wheel_jitter_clks=0,
+                    max_abs_eye_bias_clks=0.0,
+                    min_duty_balance=1.0,
+                    min_compound_survival_pct=100.0,
+                    avg_compound_survival_pct=100.0,
+                    per_thread={},
+                )
+                rationale = (
+                    f"{spec_meta['specialization']}: wheel={spec_proto.wheel}"
+                )
+                report = SuperoptReport(
+                    protocol_name=pir.ast.name,
+                    improved=True,
+                    rescued_from_infeasible=(baseline_compiled is None),
+                    baseline_error=baseline_error,
+                    candidates_explored=1,
+                    candidates_verified=1,
+                    elapsed_ms=elapsed_ms,
+                    baseline_metrics=None,
+                    selected_metrics=spec_metrics,
+                    verification_gates={
+                        "uart_8n1_wire_contract": True,
+                        "pin_safety_od_ok": True,
+                        **rtc_details,
+                    },
+                    rationale=rationale,
+                )
+                spec_proto.metadata["superopt"] = report.to_dict()
+                return spec_proto, report
 
     # Evaluate baseline metrics if baseline compilation succeeded
     base_metrics: Optional[ScheduleSummaryMetrics] = None

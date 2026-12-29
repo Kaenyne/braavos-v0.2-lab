@@ -1,0 +1,824 @@
+{
+  "suite": "invented_unseen_protocols_independent_peers_v0312",
+  "rtl_target": "frozen_5c15dbb",
+  "compiler_target": "unmodified_v0311",
+  "attempted": 12,
+  "compile_refusals": 0,
+  "positive_passed": 12,
+  "positive_total": 12,
+  "negative_caught": 12,
+  "negative_total": 12,
+  "total_bus_contention_cycles": 0,
+  "total_open_drain_violations": 0,
+  "silent_errors": 0,
+  "wall_s": 49.98,
+  "protocols": {
+    "P01_TriPulse9": {
+      "protocol": "P01_TriPulse9",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "decoded": [
+          {
+            "data_hex": "0xa5",
+            "parity": 0,
+            "sync_ns": 1200.0,
+            "sync_ok": true,
+            "width_ok": true,
+            "parity_ok": true,
+            "turnaround_ok": true,
+            "ack_sent": true,
+            "widths_ns": [
+              600.0,
+              300.0,
+              600.0,
+              300.0,
+              300.0,
+              600.0,
+              300.0,
+              600.0,
+              300.0
+            ]
+          },
+          {
+            "data_hex": "0x3c",
+            "parity": 0,
+            "sync_ns": 1200.0,
+            "sync_ok": true,
+            "width_ok": true,
+            "parity_ok": true,
+            "turnaround_ok": true,
+            "ack_sent": true,
+            "widths_ns": [
+              300.0,
+              300.0,
+              600.0,
+              600.0,
+              600.0,
+              600.0,
+              300.0,
+              300.0,
+              300.0
+            ]
+          }
+        ],
+        "chip_acks": [
+          1,
+          1
+        ]
+      },
+      "negative": {
+        "decoded": [
+          {
+            "data_hex": "0xa5",
+            "parity": 1,
+            "sync_ns": 1200.0,
+            "sync_ok": true,
+            "width_ok": true,
+            "parity_ok": false,
+            "turnaround_ok": true,
+            "ack_sent": false,
+            "widths_ns": [
+              600.0,
+              300.0,
+              600.0,
+              300.0,
+              300.0,
+              600.0,
+              300.0,
+              600.0,
+              600.0
+            ]
+          },
+          {
+            "data_hex": "0x3c",
+            "parity": 0,
+            "sync_ns": 1200.0,
+            "sync_ok": true,
+            "width_ok": true,
+            "parity_ok": true,
+            "turnaround_ok": true,
+            "ack_sent": false,
+            "widths_ns": [
+              300.0,
+              300.0,
+              600.0,
+              600.0,
+              600.0,
+              600.0,
+              300.0,
+              300.0,
+              300.0
+            ]
+          }
+        ],
+        "chip_acks": [
+          0,
+          0
+        ]
+      },
+      "elapsed_s": 14.32,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 21,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P02_SyncBurstCRC8": {
+      "protocol": "P02_SyncBurstCRC8",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "bytes_hex": [
+              "0xa2",
+              "0x4b",
+              "0x92",
+              "0xa5"
+            ],
+            "sync_ok": true,
+            "crc_rx": "0xa5",
+            "crc_calc": "0xa5",
+            "crc_ok": true,
+            "timing_ok": true,
+            "ack_sent": false
+          },
+          {
+            "attempt": 2,
+            "bytes_hex": [
+              "0xa2",
+              "0x4b",
+              "0x92",
+              "0xa5"
+            ],
+            "sync_ok": true,
+            "crc_rx": "0xa5",
+            "crc_calc": "0xa5",
+            "crc_ok": true,
+            "timing_ok": true,
+            "ack_sent": true
+          }
+        ],
+        "chip_ack_n_samples": [
+          1,
+          0
+        ]
+      },
+      "negative": {
+        "attempts": [
+          {
+            "attempt": 1,
+            "bytes_hex": [
+              "0xa2",
+              "0x4b",
+              "0x92",
+              "0xad"
+            ],
+            "sync_ok": true,
+            "crc_rx": "0xad",
+            "crc_calc": "0xa5",
+            "crc_ok": false,
+            "timing_ok": true,
+            "ack_sent": false
+          }
+        ],
+        "chip_ack_n_samples": [
+          1
+        ]
+      },
+      "elapsed_s": 16.79,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 30,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P03_DualEdgeToken": {
+      "protocol": "P03_DualEdgeToken",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "peer": {
+          "tx_token_decoded": "0xd6",
+          "diff_violations": 0,
+          "turnaround_clks": 44,
+          "turnaround_ok": true,
+          "reply_bits_sent": 8
+        },
+        "chip_rx_reply": "0x5a"
+      },
+      "negative": {
+        "peer": {
+          "tx_token_decoded": "0xd7",
+          "diff_violations": 0,
+          "turnaround_clks": 44,
+          "turnaround_ok": true,
+          "reply_bits_sent": 8
+        },
+        "chip_rx_reply": "0x2a"
+      },
+      "elapsed_s": 15.11,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 2,
+        "vliw_words": 17,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 2
+      }
+    },
+    "P04_OddParityNRZ7": {
+      "protocol": "P04_OddParityNRZ7",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "tx_decoded": [
+          {
+            "data7": "0x2a",
+            "parity": 0,
+            "odd_parity_ok": true,
+            "start_ok": true,
+            "stop_2p5_ok": true
+          },
+          {
+            "data7": "0x55",
+            "parity": 1,
+            "odd_parity_ok": true,
+            "start_ok": true,
+            "stop_2p5_ok": true
+          },
+          {
+            "data7": "0x71",
+            "parity": 1,
+            "odd_parity_ok": true,
+            "start_ok": true,
+            "stop_2p5_ok": true
+          }
+        ],
+        "rx_words": [
+          "0x9d",
+          "0xe3",
+          "0xce"
+        ]
+      },
+      "negative": {
+        "tx_decoded": [
+          {
+            "data7": "0x2a",
+            "parity": 0,
+            "odd_parity_ok": true,
+            "start_ok": true,
+            "stop_2p5_ok": true
+          },
+          {
+            "data7": "0x55",
+            "parity": 0,
+            "odd_parity_ok": false,
+            "start_ok": true,
+            "stop_2p5_ok": true
+          },
+          {
+            "data7": "0x71",
+            "parity": 1,
+            "odd_parity_ok": true,
+            "start_ok": true,
+            "stop_2p5_ok": true
+          }
+        ],
+        "rx_words": [
+          "0x9d",
+          "0x63",
+          "0xce"
+        ]
+      },
+      "elapsed_s": 16.62,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "threads": 2,
+        "vliw_words": 19,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P05_ManchSlip": {
+      "protocol": "P05_ManchSlip",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "tx_decoded": [
+          {
+            "payload12": "0xa3c",
+            "check_nibble": "0x0",
+            "check_ok": true,
+            "slip_sync_ns": 1500.0,
+            "slip_ok": true,
+            "manchester_ok": true
+          },
+          {
+            "payload12": "0x5f1",
+            "check_nibble": "0xe",
+            "check_ok": true,
+            "slip_sync_ns": 1500.0,
+            "slip_ok": true,
+            "manchester_ok": true
+          }
+        ],
+        "rx_word16": "0x7d4b"
+      },
+      "negative": {
+        "tx_decoded": [
+          {
+            "payload12": "0xa3c",
+            "check_nibble": "0x3",
+            "check_ok": false,
+            "slip_sync_ns": 1500.0,
+            "slip_ok": true,
+            "manchester_ok": true
+          }
+        ],
+        "rx_word16": "0x7d4e"
+      },
+      "elapsed_s": 15.7,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 2,
+        "vliw_words": 24,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P06_ODWireArb": {
+      "protocol": "P06_ODWireArb",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "open_drain_violations": 0,
+      "positive": {
+        "clock_stretch_tx": {
+          "id4_rx": "0x3",
+          "payload_rx": "0xb7",
+          "clock_stretched": true,
+          "stretch_ns": 1800.0,
+          "ack_driven": true
+        },
+        "ack_rx": 0,
+        "arb_loss_test": {
+          "arb_lost_detected": true,
+          "arb_wait_clks": 18,
+          "bus_released_ok": true
+        }
+      },
+      "negative": {
+        "nack_test": {
+          "id4_rx": "0x3",
+          "payload_rx": "0xb7",
+          "clock_stretched": true,
+          "stretch_ns": 500.0,
+          "ack_driven": false
+        },
+        "chip_ack_rx": 1
+      },
+      "elapsed_s": 22.77,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 28,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P07_ReqReplyPingPong": {
+      "protocol": "P07_ReqReplyPingPong",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "rounds": [
+          {
+            "req_op": "0x3",
+            "req_arg": "0xa",
+            "stop_ok": true,
+            "turnaround_ok": true,
+            "reply_sent": "0xcf"
+          },
+          {
+            "req_op": "0x9",
+            "req_arg": "0x4",
+            "stop_ok": true,
+            "turnaround_ok": true,
+            "reply_sent": "0x61"
+          }
+        ],
+        "chip_rx_replies": [
+          "0xcf",
+          "0x61"
+        ]
+      },
+      "negative": {
+        "rounds": [
+          {
+            "req_op": "0x3",
+            "req_arg": "0xa",
+            "stop_ok": true,
+            "turnaround_ok": true,
+            "reply_sent": "0xef"
+          }
+        ],
+        "chip_rx_replies": [
+          "0xef"
+        ]
+      },
+      "elapsed_s": 15.66,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 26,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P08_RLEStrobe": {
+      "protocol": "P08_RLEStrobe",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "strobes": 8,
+        "widths_ns": [
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0
+        ],
+        "gaps_ns": [
+          1200.0,
+          2000.0,
+          2000.0,
+          1200.0,
+          1200.0,
+          2000.0,
+          2000.0
+        ],
+        "width_ok": true,
+        "gap_valid": true,
+        "watchdog_fired": true,
+        "expanded_bits": [
+          1,
+          0,
+          0,
+          1,
+          1,
+          0,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0
+        ]
+      },
+      "negative": {
+        "strobes": 8,
+        "widths_ns": [
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0,
+          300.0
+        ],
+        "gaps_ns": [
+          1200.0,
+          2000.0,
+          1500.0,
+          1200.0,
+          1200.0,
+          2000.0,
+          2000.0
+        ],
+        "width_ok": true,
+        "gap_valid": false,
+        "watchdog_fired": true,
+        "expanded_bits": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          1,
+          0
+        ]
+      },
+      "elapsed_s": 12.6,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 1,
+        "vliw_words": 16,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P09_Framed4b5b": {
+      "protocol": "P09_Framed4b5b",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "tx_decoded": [
+          "0x5a",
+          "0xc3"
+        ],
+        "rx_decoded": [
+          "0x9e",
+          "0x27"
+        ]
+      },
+      "negative": {
+        "tx_reject": "illegal_5b_sym=0b00000",
+        "rx_reject": "illegal_5b_sym=0b00000"
+      },
+      "elapsed_s": 14.8,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3,
+          2
+        ],
+        "threads": 2,
+        "vliw_words": 9,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P10_PulseTrainWatchdog": {
+      "protocol": "P10_PulseTrainWatchdog",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "tx_decoded": [
+          {
+            "byte_hex": "0xb4",
+            "sync_ok": true,
+            "slot_ok": true,
+            "positions_ns": [
+              650.0,
+              650.0,
+              250.0,
+              650.0,
+              250.0,
+              250.0,
+              650.0,
+              250.0
+            ]
+          },
+          {
+            "byte_hex": "0x69",
+            "sync_ok": true,
+            "slot_ok": true,
+            "positions_ns": [
+              250.0,
+              650.0,
+              650.0,
+              250.0,
+              650.0,
+              250.0,
+              250.0,
+              650.0
+            ]
+          }
+        ],
+        "rx_byte": "0x5a",
+        "fault_out": 0
+      },
+      "negative": {
+        "dropped_slot": 4,
+        "fault_out": 1
+      },
+      "elapsed_s": 18.09,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "threads": 2,
+        "vliw_words": 36,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P11_MirrorSPIOdd11": {
+      "protocol": "P11_MirrorSPIOdd11",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "positive": {
+        "frames": [
+          {
+            "bits_clocked": 11,
+            "mosi_hex": "0x5a3",
+            "miso_sent": "0x555",
+            "cs_setup_ns": 933.3,
+            "cs_hold_ns": 1133.3,
+            "guards_ok": true
+          },
+          {
+            "bits_clocked": 11,
+            "mosi_hex": "0x2cd",
+            "miso_sent": "0x25c",
+            "cs_setup_ns": 933.3,
+            "cs_hold_ns": 1133.3,
+            "guards_ok": true
+          },
+          {
+            "bits_clocked": 11,
+            "mosi_hex": "0x719",
+            "miso_sent": "0x532",
+            "cs_setup_ns": 933.3,
+            "cs_hold_ns": 1133.3,
+            "guards_ok": true
+          }
+        ],
+        "chip_rx_words": [
+          "0x555",
+          "0x25c",
+          "0x532"
+        ]
+      },
+      "negative": {
+        "frames": [
+          {
+            "bits_clocked": 11,
+            "mosi_hex": "0x5a3",
+            "miso_sent": "0x555",
+            "cs_setup_ns": 933.3,
+            "cs_hold_ns": 1133.3,
+            "guards_ok": true
+          },
+          {
+            "bits_clocked": 11,
+            "mosi_hex": "0x2cd",
+            "miso_sent": "0x21c",
+            "cs_setup_ns": 933.3,
+            "cs_hold_ns": 1133.3,
+            "guards_ok": true
+          }
+        ],
+        "chip_rx_words": [
+          "0x555",
+          "0x21c"
+        ]
+      },
+      "elapsed_s": 14.8,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 15,
+        "clcs": 0,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    },
+    "P12_AlertBusPoll": {
+      "protocol": "P12_AlertBusPoll",
+      "positive_pass": true,
+      "negative_caught": true,
+      "contention_cycles": 0,
+      "bursts": [
+        {
+          "label": "valid_1",
+          "wake_latency_ns": 200.0,
+          "clocks_seen": 10,
+          "good_led_cycles": 10,
+          "err_led_cycles": 0
+        },
+        {
+          "label": "bad_stop",
+          "wake_latency_ns": 183.3,
+          "clocks_seen": 10,
+          "good_led_cycles": 0,
+          "err_led_cycles": 10
+        },
+        {
+          "label": "bad_start",
+          "wake_latency_ns": 183.3,
+          "clocks_seen": 10,
+          "good_led_cycles": 0,
+          "err_led_cycles": 10
+        },
+        {
+          "label": "valid_recovery",
+          "wake_latency_ns": 183.3,
+          "clocks_seen": 10,
+          "good_led_cycles": 10,
+          "err_led_cycles": 0
+        }
+      ],
+      "rx_fifo_bytes": [
+        "0x7e",
+        "0xc5"
+      ],
+      "malformed_rejected_onchip": 2,
+      "elapsed_s": 10.52,
+      "compiler": {
+        "compiled": true,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "threads": 1,
+        "vliw_words": 32,
+        "clcs": 2,
+        "tcam_rules": 0,
+        "ext_csrs": 0
+      }
+    }
+  }
+}
