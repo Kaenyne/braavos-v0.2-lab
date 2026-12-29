@@ -2415,9 +2415,14 @@ def test_regression_w13c_04_05_06_nonuniform_divpad_and_dmin_flush():
         }
     }
     """
-    comp_nu = compile_protocol(src_nu, strict_rate_tol_pct=2.0)
+    comp_nu = compile_protocol(src_nu)
     assert comp_nu.timing_reports[0].achieved_cycles == 10
+    assert comp_nu.timing_reports[0].min_path_cycles == 8
     assert abs(comp_nu.timing_reports[0].error_pct) < 1e-6
+    # First bit enters on gap=3 (no ex_dly_flush -> 8 clks = -20%), so strict mode MUST reject!
+    assert comp_nu.timing_reports[0].two_sided_ok is False
+    with pytest.raises(TimingError, match="two-sided exact-rate"):
+        compile_protocol(src_nu, strict_rate_tol_pct=2.0)
 
     # BUG-W13C-05: div>0 repeat with 2-bundle body & target_steps=4 pads 2 NOPs -> 60 clks (0.00% err)
     src_os4 = """
@@ -3346,6 +3351,154 @@ def test_v04_transactional_dma_helpers():
     assert d1.txn_resume_write() == (D.EXT2_DMA1_CTRL, 1 | D.EXT2_DMA_TXN_RESUME)
     assert d1.txn_undo_resume_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
 
+
+def test_v0310_bug3_uneven_wheel_first_bit_strict_rate_tol():
+    """v0.3.10 Bug 3: uneven-wheel first-bit short period sets two_sided_ok=False and raises TimingError under strict_rate_tol_pct."""
+    import random as _rand
+
+    # 1. Exact shares 5:2 uneven wheel [0,0,0,1,0,0,1] (gaps=[1,1,2,1,2]):
+    #    div=11 two-step loop gives 34 clks on first iteration (entry phase 1/3) and 35 clks steady-state (-2.86% > 2.0%).
+    src_5_2 = """
+    protocol UNEVEN_5_2_FIRST_BIT {
+        clock 60 MHz;
+        pins { p0: uio[0] push_pull init=0; p1: uio[1] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, div=11] {
+            loop {
+                at_rate 1714285.714 Hz {
+                    drive p0=1;
+                    drive p0=0;
+                }
+            }
+        }
+        thread t1 [mode=tx, bits=8, order=msb] { loop { toggle p1; } }
+    }
+    """
+    comp_ns = compile_protocol(src_5_2, wheel_override=[0, 0, 0, 1, 0, 0, 1], strict_rate_tol_pct=None)
+    rep = comp_ns.timing_reports[0]
+    assert rep.min_path_cycles == 34
+    assert rep.achieved_cycles == 35
+    assert rep.two_sided_ok is False, "two_sided_ok must be False when first-bit min_path_cycles violates 2% tol!"
+    with pytest.raises(TimingError, match="two-sided exact-rate"):
+        compile_protocol(src_5_2, wheel_override=[0, 0, 0, 1, 0, 0, 1], strict_rate_tol_pct=2.0)
+
+    # 2. 9 random seeds of strict loops across uneven wheels: 0 false `two_sided_ok=True` leaks!
+    uneven_wheels = [
+        [0, 0, 0, 1, 0, 0, 1],
+        [0, 1, 0, 2, 3],
+        [0, 0, 1, 0, 1, 2],
+        [0, 1, 0, 1, 2, 0, 2],
+        [0, 0, 1, 2, 0, 1, 2, 3],
+    ]
+    false_leaks = 0
+    checked = 0
+    for seed in range(9):
+        rng = _rand.Random(0x0310B3 + seed)
+        w = uneven_wheels[seed % len(uneven_wheels)]
+        n_tids = max(w) + 1
+        div_val = rng.choice([0, 2, 5, 7, 11, 14])
+        op_body = rng.choice(["drive p0=1; drive p0=0;", "drive p0=0; drive p0=1;"])
+        # Target slightly above steady-state or exact steady-state on uneven wheel
+        pin_decls = "\n".join(f"            p{k}: uio[{k}] push_pull init=0;" for k in range(n_tids))
+        bg_thrs = "\n".join(
+            f"        thread t{k} [mode=tx, bits=8, order=msb] {{ loop {{ toggle p{k}; }} }}"
+            for k in range(1, n_tids)
+        )
+        # First probe steady achieved_cycles on a loose rate so we can target exact steady-state!
+        probe_src = f"""
+        protocol UNEVEN_PROBE_{seed} {{
+            clock 60 MHz;
+            pins {{
+{pin_decls}
+            }}
+            thread t0 [mode=tx, bits=8, order=msb, div={div_val}] {{
+                loop {{ at_rate 100000 Hz {{ {op_body} }} }}
+            }}
+{bg_thrs}
+        }}
+        """
+        c_probe = compile_protocol(probe_src, wheel_override=w)
+        steady_clks = c_probe.timing_reports[0].achieved_cycles
+        target_hz = 60_000_000.0 / float(steady_clks)
+        test_src = probe_src.replace("100000 Hz", f"{target_hz:.3f} Hz")
+        c_ns = compile_protocol(test_src, wheel_override=w, strict_rate_tol_pct=None)
+        r_ns = c_ns.timing_reports[0]
+        min_err_pct = abs((r_ns.min_path_cycles - r_ns.target_cycles) / r_ns.target_cycles) * 100.0
+        max_err_pct = abs(r_ns.error_pct)
+        violates_2pct = max(min_err_pct, max_err_pct) > 2.0 + 1e-6
+        checked += 1
+        if violates_2pct:
+            if r_ns.two_sided_ok is not False:
+                false_leaks += 1
+            with pytest.raises(TimingError, match="two-sided exact-rate"):
+                compile_protocol(test_src, wheel_override=w, strict_rate_tol_pct=2.0)
+        else:
+            assert r_ns.two_sided_ok is True
+            c_st = compile_protocol(test_src, wheel_override=w, strict_rate_tol_pct=2.0)
+            assert c_st.timing_reports[0].two_sided_ok is True
+    assert checked == 9
+    assert false_leaks == 0, f"Detected {false_leaks} false two_sided_ok=True leaks across 9 uneven-wheel seeds!"
+
+
+def test_v0310_bug4_cli_strict_rate_tol_and_underrun_warning(tmp_path, capsys):
+    """v0.3.10 Bug 4: CLI `--strict-rate-tol` enforcement & clear warning on untimed `-66.7%` under-run."""
+    from v02.compiler.cli import main as cli_main
+
+    src_underrun = """
+    protocol BUG4_UNDERRUN {
+        clock 60 MHz;
+        pins { sig: uio[0] push_pull init=0; }
+        thread main [mode=tx, bits=8, order=msb] {
+            repeat 5 {
+                at_rate 600 kHz { toggle sig; }
+                at_rate 200 kHz { toggle sig; }
+            }
+            halt;
+        }
+    }
+    """
+    bproto_path = tmp_path / "underrun.bproto"
+    bproto_path.write_text(src_underrun, encoding="utf-8")
+
+    # 1. Non-strict compile: second at_rate (-66.7%) emits WARN:UNDERRUN (never silent PASS!)
+    comp = compile_protocol(src_underrun)
+    assert len(comp.timing_reports) == 2
+    assert comp.timing_reports[0].status == "PASS"
+    assert comp.timing_reports[0].warning is None
+    assert comp.timing_reports[1].status == "WARN:UNDERRUN"
+    assert comp.timing_reports[1].error_pct == pytest.approx(-66.6667, abs=0.05)
+    assert comp.timing_reports[1].warning is not None and "-66.67%" in comp.timing_reports[1].warning
+    rep_text = comp.format_report()
+    assert "[WARN:UNDERRUN]" in rep_text
+    assert "[PASS] T0 (main) region#1" not in rep_text
+
+    # 2. CLI without --strict-rate-tol: exits 0, shows [WARN:UNDERRUN] in report & warning on stderr
+    rc_ok = cli_main([str(bproto_path), "--report"])
+    captured = capsys.readouterr()
+    assert rc_ok == 0
+    assert "[WARN:UNDERRUN]" in captured.out
+    assert "warning:" in captured.err and "-66.67%" in captured.err
+
+    # 3. CLI with --strict-rate-tol 2.0: fails cleanly with exit code 1 & TimingError on stderr
+    rc_strict = cli_main([str(bproto_path), "--strict-rate-tol", "2.0"])
+    captured_st = capsys.readouterr()
+    assert rc_strict == 1
+    assert "two-sided exact-rate" in captured_st.err
+
+    # 4. CLI rejects invalid negative --strict-rate-tol cleanly
+    rc_bad = cli_main([str(bproto_path), "--strict-rate-tol", "-1.0"])
+    captured_bad = capsys.readouterr()
+    assert rc_bad == 1
+    assert "invalid --strict-rate-tol" in captured_bad.err
+
+    # 5. Exact-rate program with step_rate=60 MHz passes CLI --strict-rate-tol 2.0 cleanly with 0 warnings!
+    src_exact = src_underrun.replace("[mode=tx, bits=8, order=msb]", "[mode=tx, bits=8, order=msb, step_rate=60 MHz]")
+    exact_path = tmp_path / "exact.bproto"
+    exact_path.write_text(src_exact, encoding="utf-8")
+    rc_ex = cli_main([str(exact_path), "--strict-rate-tol", "2.0", "--report"])
+    captured_ex = capsys.readouterr()
+    assert rc_ex == 0
+    assert "[WARN:UNDERRUN]" not in captured_ex.out
+    assert "warning:" not in captured_ex.err
 
 
 

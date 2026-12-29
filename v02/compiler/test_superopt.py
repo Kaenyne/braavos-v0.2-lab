@@ -1432,6 +1432,362 @@ def test_live_rtl_multigear_inthread_and_shared_wheel() -> None:
         list(ex.map(_check_gear, [(0, 115200, +3.0), (2, 460800, -3.0), (3, 921600, +3.0)]))
 
 
+def test_v0310_bug1_asymmetric_pulse_for_never_rebalanced_28_cases() -> None:
+    """v0.3.10 Bug 1: `--superopt` must NEVER rebalance explicit asymmetric `pulse ... for` durations toward 50/50."""
+    import random as _rand
+    from v02.compiler.frontend import parse_bproto
+    from v02.compiler.ir import lower_protocol, validate_pins
+    from v02.compiler.lut_synth import synthesize_frontend
+    from v02.compiler.superopt import simulate_thread_words, verify_superopt_equivalence
+
+    def _measure_pulses(comp: CompiledProtocol, tid: int = 0) -> List[int]:
+        tb = comp.threads[tid]
+        tr = simulate_thread_words(
+            tb.words32, comp.wheel, tid, div=tb.div, shift=tb.shift, lanecfg=tb.lanecfg, max_cycles=120000
+        )
+        return [tr.pin_events[i + 1][0] - tr.pin_events[i][0] for i in range(1, len(tr.pin_events) - 1)]
+
+    # 1. Exact reproducer: 2.5 MHz (24 clks) with 116.667 ns (7 clks) high / 283.333 ns (17 clks) low
+    #    Baseline gives 8/24 high & 16/24 low; `--superopt` must stay 8/24, NOT 12/24!
+    exact_src = """
+    protocol ASYM_PULSE_EXACT {
+        clock 60 MHz;
+        pins { sig: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb] {
+            repeat 8 {
+                at_rate 2500000 Hz {
+                    pulse sig=1 for 116.667 ns;
+                    pulse sig=0 for 283.333 ns;
+                }
+            }
+            halt;
+        }
+    }
+    """
+    c_base = compile_protocol(exact_src, superopt=False)
+    c_opt = compile_protocol(exact_src, superopt=True)
+    d_base = _measure_pulses(c_base)
+    d_opt = _measure_pulses(c_opt)
+    assert d_base[:4] == [8, 16, 8, 16], f"unexpected baseline pulses: {d_base[:6]}"
+    assert d_opt[:4] == [8, 16, 8, 16], f"superopt corrupted asymmetric pulses: {d_opt[:6]}"
+
+    # Direct fail-closed check on `verify_superopt_equivalence`: a corrupted 12/12 candidate MUST be rejected!
+    sym_src = exact_src.replace("116.667 ns", "200.0 ns").replace("283.333 ns", "200.0 ns")
+    c_corrupt = compile_protocol(sym_src, wheel_override=[0, 1, 2, 3], superopt=False)
+    ast = parse_bproto(exact_src)
+    pins = validate_pins(ast, exact_src)
+    tids = {td.name: i for i, td in enumerate(ast.threads)}
+    pir = lower_protocol(ast, synthesize_frontend(ast, pins, tids, exact_src), pins, tids, exact_src)
+    eq_ok, eq_msg = verify_superopt_equivalence(
+        pir, c_corrupt.threads, c_corrupt.wheel, c_base.threads, c_base.wheel, {0: None}
+    )
+    assert eq_ok is False and ("duration shifted" in eq_msg or "duty ratio shifted" in eq_msg), (
+        f"equivalence gate failed to reject corrupted 12/12 pulse candidate: {(eq_ok, eq_msg)}"
+    )
+
+    # 2. 28 random asymmetric `pulse ... for` programs: 0/28 may shift pulse width by > 5% with `--superopt`!
+    rng = _rand.Random(0x0310B1)
+    shifted = 0
+    cases_tested = 0
+    attempt = 0
+    while cases_tested < 28:
+        attempt += 1
+        period_clks = rng.choice([24, 32, 36, 40, 48, 60, 72, 80, 96])
+        # Pick asymmetric high duration (16%..38% or 62%..84% of period, >= 4 clks each)
+        lo_hi = max(4, int(round(period_clks * 0.16)))
+        hi_hi = max(lo_hi + 1, int(round(period_clks * 0.38)))
+        t1_clks = rng.randint(lo_hi, hi_hi)
+        if attempt % 2 == 1:
+            t1_clks = period_clks - t1_clks
+        t2_clks = period_clks - t1_clks
+        hz = 60_000_000.0 / period_clks
+        if cases_tested % 3 == 0:
+            p1_str = f"pulse sig=1 for {t1_clks} cycles;"
+            p2_str = f"pulse sig=0 for {t2_clks} cycles;"
+            t0_opts = "mode=tx, bits=8, order=msb, div=0"
+        else:
+            p1_str = f"pulse sig=1 for {t1_clks * (1e9 / 60e6):.3f} ns;"
+            p2_str = f"pulse sig=0 for {t2_clks * (1e9 / 60e6):.3f} ns;"
+            t0_opts = "mode=tx, bits=8, order=msb"
+        extra_thr = (
+            ""
+            if cases_tested % 4 != 0
+            else "\n        thread bg [mode=tx, bits=8, order=msb] { loop { toggle aux; } }"
+        )
+        extra_pin = "" if cases_tested % 4 != 0 else "\n            aux: uio[1] push_pull init=0;"
+        src = f"""
+        protocol ASYM_RAND_{cases_tested:02d} {{
+            clock 60 MHz;
+            pins {{ sig: uio[0] push_pull init=0;{extra_pin} }}
+            thread t0 [{t0_opts}] {{
+                repeat 6 {{
+                    at_rate {hz:.4f} Hz {{
+                        {p1_str}
+                        {p2_str}
+                    }}
+                }}
+                halt;
+            }}{extra_thr}
+        }}
+        """
+        try:
+            cb = compile_protocol(src, superopt=False)
+        except TimingError:
+            continue
+        co = compile_protocol(src, superopt=True)
+        db = _measure_pulses(cb, 0)
+        do = _measure_pulses(co, 0)
+        assert len(db) >= 4 and len(do) >= 4, f"case {cases_tested} produced too few pulses: {db} vs {do}"
+        n_cmp = min(len(db), len(do))
+        max_rel = max(abs(do[k] - db[k]) / max(1.0, float(db[k])) for k in range(n_cmp))
+        cases_tested += 1
+        if max_rel > 0.05 + 1e-9:
+            shifted += 1
+    assert cases_tested == 28
+    assert shifted == 0, f"{shifted}/28 random asymmetric pulse programs shifted width by >5% under --superopt!"
+
+
+def test_v0310_bug2_manchester_and_differential_rx_24_cases() -> None:
+    """v0.3.10 Bug 2: Manchester & differential RX must never be misclassified as 1.5x UART or have sample phase corrupted."""
+    from v02.compiler.frontend import parse_bproto
+    from v02.compiler.ir import lower_protocol, validate_pins
+    from v02.compiler.lut_synth import synthesize_frontend
+    from v02.compiler.superopt import detect_async_rx_pattern, simulate_thread_words
+
+    def _detect_pat(src: str, tid: int = 0) -> Any:
+        ast = parse_bproto(src)
+        pins = validate_pins(ast, src)
+        tids = {td.name: i for i, td in enumerate(ast.threads)}
+        pir = lower_protocol(ast, synthesize_frontend(ast, pins, tids, src), pins, tids, src)
+        return detect_async_rx_pattern(pir.threads[tid], ast.clock_hz, ast.bitrate_hz)
+
+    # 1. Canonical UART RX MUST still be detected; Manchester/half-bit RX MUST return None!
+    uart_ok = """
+    protocol UART_CANON {
+        clock 60 MHz;
+        pins { rx: uio[0] input; }
+        thread rx0 [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+            loop { wait_low rx; delay 13 ticks; repeat 8 { at_rate 115200 bps { shift_in rx; } } wait_high rx; }
+        }
+    }
+    """
+    assert _detect_pat(uart_ok, 0) is not None
+
+    manch_stream_cases = [
+        ("wait_low", "883.33 ns", "shift_in io;"),
+        ("wait_fall", "53 cycles", "shift_in io;"),
+        ("wait_low", "0.75 bits", "shift_in io;"),
+        ("wait_fall", "883.33 ns", "shift_in io inv;"),
+    ]
+    for w_kw, d_str, s_stmt in manch_stream_cases:
+        msrc = f"""
+        protocol MANCH_STREAM {{
+            clock 60 MHz;
+            bitrate 1250000 bps;
+            pins {{ io: uio[0] input; }}
+            thread manch_rx [mode=rx, bits=8, order=lsb, autopush, div=0] {{
+                loop {{
+                    {w_kw} io;
+                    delay {d_str};
+                    repeat 8 {{ at_rate 1250000 bps {{ {s_stmt} }} }}
+                    wait_high io;
+                }}
+            }}
+        }}
+        """
+        assert _detect_pat(msrc, 0) is None, f"Manchester RX ({w_kw}, {d_str}) misclassified as UART!"
+        cb = compile_protocol(msrc, superopt=False)
+        co = compile_protocol(msrc, superopt=True)
+        # Verify wait-to-first-sample offset stays centered in Bit 0 Phase 2 (not shifted to 1.5x = 72..78!)
+        tb_b, tb_o = cb.threads[0], co.threads[0]
+        tr_b = simulate_thread_words(
+            tb_b.words32, cb.wheel, 0, div=tb_b.div, shift=tb_b.shift, lanecfg=tb_b.lanecfg,
+            lane_in_fn=lambda cyc: 0 if cyc >= 100 else 0xF, max_cycles=3000,
+        )
+        tr_o = simulate_thread_words(
+            tb_o.words32, co.wheel, 0, div=tb_o.div, shift=tb_o.shift, lanecfg=tb_o.lanecfg,
+            lane_in_fn=lambda cyc: 0 if cyc >= 100 else 0xF, max_cycles=3000,
+        )
+        s0_b = tr_b.rx_sample_cycles[0] - tr_b.wait_exit_cycles[0][0]
+        s0_o = tr_o.rx_sample_cycles[0] - tr_o.wait_exit_cycles[0][0]
+        assert abs(s0_o - s0_b) <= 3, f"Manchester RX phase shifted: base={s0_b} vs opt={s0_o}"
+
+    # 2. 24 half-duplex Manchester & differential RX programs (proto_space_bench style):
+    #    16 single-pin half-duplex Manchester (IEEE/Thomas x lsb/msb x 8b/12b x 500k/1M/1.25M/2M)
+    #    + 8 differential Manchester RX (half_duplex & push_pull x lsb/msb x 1M/2M/5M/10M)
+    def _make_manch_wave(words: List[int], wbits: int, order: str, t_bit: float, is_ieee: bool) -> Tuple[Any, int]:
+        segs: List[Tuple[float, int]] = []
+        t = 120.0
+        for w in words:
+            segs.append((t, 1))
+            t += 0.5 * t_bit
+            segs.append((t, 0))
+            for bi in range(wbits):
+                b = ((w >> bi) & 1) if order == "lsb" else ((w >> (wbits - 1 - bi)) & 1)
+                p1, p2 = (1 - b, b) if is_ieee else (b, 1 - b)
+                t += 0.5 * t_bit
+                segs.append((t, p1))
+                t += 0.5 * t_bit
+                segs.append((t, p2))
+            t += 1.5 * t_bit
+            segs.append((t, 1))
+
+        def _fn(cyc: int) -> int:
+            if cyc < 120:
+                return 0xF
+            for end_t, val in segs:
+                if cyc < end_t:
+                    return (0xF & ~1) | val
+            return 0xF
+
+        return _fn, int(t) + 600
+
+    manch_24_configs = [
+        # 16 half-duplex single-pin Manchester RX cases (IEEE & Thomas)
+        ("ieee", "lsb", 8, 500000),
+        ("ieee", "msb", 8, 500000),
+        ("ieee", "lsb", 12, 1000000),
+        ("ieee", "msb", 12, 1000000),
+        ("ieee", "lsb", 8, 1250000),
+        ("ieee", "msb", 8, 1250000),
+        ("ieee", "lsb", 8, 2000000),
+        ("ieee", "msb", 8, 2000000),
+        ("thomas", "lsb", 8, 500000),
+        ("thomas", "msb", 8, 500000),
+        ("thomas", "lsb", 12, 1000000),
+        ("thomas", "msb", 12, 1000000),
+        ("thomas", "lsb", 8, 1250000),
+        ("thomas", "msb", 8, 1250000),
+        ("thomas", "lsb", 8, 2000000),
+        ("thomas", "msb", 8, 2000000),
+    ]
+    passed_24 = 0
+    for idx, (mode_m, order, wbits, rate) in enumerate(manch_24_configs):
+        is_ieee = mode_m == "ieee"
+        t_bit = 60_000_000.0 / rate
+        t_rate_ns = t_bit * (1e9 / 60e6) + 0.001
+        d_clks = 1.25 * t_bit - 7.0
+        d_ns = d_clks * (1e9 / 60e6)
+        tx_body = "shift_out_manchester io;" if is_ieee else "shift_out io peek; shift_out io inv;"
+        rx_body = "shift_in io;" if is_ieee else "shift_in io inv;"
+        src = f"""
+        protocol MANCH_HD_{idx:02d} {{
+            clock 60 MHz;
+            pins {{
+                io: uio[0] push_pull init=hiz;
+                done: uo[0] push_pull init=0;
+            }}
+            thread manch_tx [mode=tx, bits={wbits}, order={order}, autopull] {{
+                enable_oe io; pull;
+                do {{ at_rate {rate} bps {{ {tx_body} }} }} while tsr_has;
+                tristate io; drive done=1; halt;
+            }}
+            thread manch_rx [mode=rx, bits={wbits}, order={order}, autopush, div=0] {{
+                wait_high done;
+                repeat 2 {{
+                    wait_low io;
+                    delay {d_ns:.2f} ns;
+                    repeat {wbits} {{ at_rate {t_rate_ns:.4f} ns {{ {rx_body} }} }}
+                    wait_high io;
+                }}
+                halt;
+            }}
+        }}
+        """
+        assert _detect_pat(src, 1) is None, f"half-duplex Manchester #{idx} misclassified as UART!"
+        cb = compile_protocol(src, superopt=False)
+        co = compile_protocol(src, superopt=True)
+        words = [0xA5 & ((1 << wbits) - 1), 0x3C & ((1 << wbits) - 1)]
+        wave, max_c = _make_manch_wave(words, wbits, order, t_bit, is_ieee)
+        tb_b, tb_o = cb.threads[1], co.threads[1]
+        tr_b = simulate_thread_words(
+            tb_b.words32, cb.wheel, 1, div=tb_b.div, shift=tb_b.shift, lanecfg=tb_b.lanecfg,
+            lane_in_fn=wave, max_cycles=max_c,
+        )
+        tr_o = simulate_thread_words(
+            tb_o.words32, co.wheel, 1, div=tb_o.div, shift=tb_o.shift, lanecfg=tb_o.lanecfg,
+            lane_in_fn=wave, max_cycles=max_c,
+        )
+        assert tr_b.rx_pushes == words and tr_o.rx_pushes == words, (
+            f"half-duplex Manchester #{idx} decode mismatch: exp={words}, base={tr_b.rx_pushes}, opt={tr_o.rx_pushes}"
+        )
+        passed_24 += 1
+
+    # 8 differential Manchester RX cases (half-duplex & full-duplex)
+    diff_8_configs = [
+        ("half_duplex", "lsb", 8, 1000000),
+        ("half_duplex", "msb", 8, 1250000),
+        ("half_duplex", "lsb", 12, 2000000),
+        ("half_duplex", "msb", 16, 5000000),
+        ("push_pull", "lsb", 8, 1000000),
+        ("push_pull", "msb", 8, 2000000),
+        ("push_pull", "lsb", 12, 5000000),
+        ("push_pull", "msb", 16, 10000000),
+    ]
+    for idx, (bmode, order, wbits, rate) in enumerate(diff_8_configs):
+        if bmode == "half_duplex":
+            pins_blk = "dp: uio[0] push_pull init=hiz; dn: uio[1] push_pull init=hiz; done: uo[0] push_pull init=0;"
+            tdp, tdn, rdp, rdn = "dp", "dn", "dp", "dn"
+            rx_pre, tx_post = "wait_high done;", "drive done=1;"
+        else:
+            pins_blk = "tdp: uio[0] push_pull init=hiz; tdn: uio[1] push_pull init=hiz; rdp: uio[2] input; rdn: uio[3] input;"
+            tdp, tdn, rdp, rdn = "tdp", "tdn", "rdp", "rdn"
+            rx_pre, tx_post = "", ""
+        src = f"""
+        protocol DIFF_RX_{idx:02d} {{
+            clock 60 MHz;
+            pins {{ {pins_blk} }}
+            thread diff_tx [mode=tx, bits={wbits}, order={order}, autopull] {{
+                pull;
+                do {{ at_rate {rate} bps {{ enable_oe {tdp}, {tdn}; shift_out_manchester {tdp}, {tdn}; }} }} while tsr_has;
+                idle_diff {tdp}, {tdn}; {tx_post} halt;
+            }}
+            thread diff_rx [mode=rx, bits={wbits}, order={order}, autopush] {{
+                {rx_pre}
+                wait_diff_active {rdp}, {rdn};
+                loop {{ at_rate {rate} bps {{ shift_in_diff {rdp}, {rdn}; if eof {{ halt; }} }} }}
+            }}
+        }}
+        """
+        assert _detect_pat(src, 1) is None, f"differential RX #{idx} misclassified as UART!"
+        cb = compile_protocol(src, superopt=False)
+        co = compile_protocol(src, superopt=True)
+        # Verify differential RX thread decodes identical words on a complementary waveform!
+        words = [0xA5 & ((1 << wbits) - 1)]
+        t_bit = 60_000_000.0 / rate
+        segs_d: List[Tuple[float, int, int]] = []
+        t = 120.0
+        for bi in range(wbits):
+            b = ((words[0] >> bi) & 1) if order == "lsb" else ((words[0] >> (wbits - 1 - bi)) & 1)
+            t += t_bit
+            segs_d.append((t, b, 1 - b))
+        t_end = t + 2.0 * t_bit
+
+        def _diff_wave(cyc: int, _segs=segs_d) -> int:
+            if cyc < 120:
+                return 0x3  # lanes 2,3 = (0,0) idle, lanes 0,1 = high (done=1 if on lane 0)
+            for end_t, l2, l3 in _segs:
+                if cyc < end_t:
+                    return 0x3 | (l2 << 2) | (l3 << 3)
+            return 0x3  # SE0 -> eof
+
+        tb_b, tb_o = cb.threads[1], co.threads[1]
+        tr_b = simulate_thread_words(
+            tb_b.words32, cb.wheel, 1, div=tb_b.div, shift=tb_b.shift, lanecfg=tb_b.lanecfg,
+            lane_in_fn=_diff_wave, max_cycles=int(t_end) + 500,
+        )
+        tr_o = simulate_thread_words(
+            tb_o.words32, co.wheel, 1, div=tb_o.div, shift=tb_o.shift, lanecfg=tb_o.lanecfg,
+            lane_in_fn=_diff_wave, max_cycles=int(t_end) + 500,
+        )
+        assert tr_b.rx_pushes == words and tr_o.rx_pushes == words, (
+            f"differential RX #{idx} decode mismatch: exp={words}, base={tr_b.rx_pushes}, opt={tr_o.rx_pushes}"
+        )
+        passed_24 += 1
+
+    assert passed_24 == 24
+
+
 # =============================================================================
 # Full Benchmark Generator -> `v02/verif/results/superopt_v038.json`
 # =============================================================================

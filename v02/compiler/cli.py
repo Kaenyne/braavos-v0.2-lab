@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 
 from .backend import compile_file
@@ -25,17 +26,35 @@ def main(argv=None) -> int:
     ap.add_argument("--bitrate", type=float, default=None, help="Override protocol bitrate in bps")
     ap.add_argument("--clock", type=float, default=None, help="Override system clock in Hz")
     ap.add_argument(
+        "--strict-rate-tol",
+        dest="strict_rate_tol",
+        type=float,
+        default=None,
+        metavar="PCT",
+        help="Enforce strict two-sided rate tolerance in percent (e.g. 2.0) across all at_rate regions",
+    )
+    ap.add_argument(
         "--superopt",
         action="store_true",
         help="Run bounded adversarial VLIW superoptimizer (maximizes timing robustness & concurrency)",
     )
     args = ap.parse_args(argv)
 
+    if args.strict_rate_tol is not None and (
+        not math.isfinite(args.strict_rate_tol) or args.strict_rate_tol < 0.0
+    ):
+        print(
+            f"error: invalid --strict-rate-tol {args.strict_rate_tol!r}: must be a finite number >= 0",
+            file=sys.stderr,
+        )
+        return 1
+
     try:
         compiled = compile_file(
             args.input,
             bitrate_override=args.bitrate,
             clock_override=args.clock,
+            strict_rate_tol_pct=args.strict_rate_tol,
             superopt=args.superopt,
         )
     except CompilerError as exc:
@@ -47,6 +66,13 @@ def main(argv=None) -> int:
 
     if args.report or not args.json_out:
         print(compiled.format_report())
+
+    for r in compiled.timing_reports:
+        if r.warning:
+            print(
+                f"warning: T{r.tid} ({r.thread_name}) region#{r.region_id}: {r.warning}",
+                file=sys.stderr,
+            )
 
     return 0
 

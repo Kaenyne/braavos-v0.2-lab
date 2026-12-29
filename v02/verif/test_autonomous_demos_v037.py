@@ -22,6 +22,24 @@ on-chip hardware capabilities with ZERO host SPI intervention during each sessio
        Attempt 2 transaction with `/usr/bin/sigrok-cli -P i2c`, verifying 0 open-drain
        violations and 0 host SPI transactions.
 
+  1b. `test_demo1b_i2c_first_nack_clean_retry`:
+      - Runs the EXACT SAME unmodified I2C Controller + Byte-Engine supervisor binary
+        against a well-behaved sensor that NACKs only the first address (`0x50` -> `0xA0`)
+        and ACKs the retry.
+      - Proves Thread 0 + Byte-Engine cleanly flush all leftover TX FIFO bytes on NACK
+        so Attempt 2 transmits exact `[Addr 0x50 (0xA0), 0xA5, 0x3C]` with ZERO stale
+        bytes, independently verified by `/usr/bin/sigrok-cli -P i2c` with 0 host SPI
+        transactions and 0 open-drain violations.
+
+  1c. `test_demo1c_i2c_stuck_scl_bounded_abort`:
+      - Runs the EXACT SAME unmodified I2C Controller + Byte-Engine supervisor binary
+        against a faulty bus holding `SCL` permanently LOW (infinite clock-stretch /
+        shorted `SCL` while `SDA` is driven LOW).
+      - Proves bounded watchdog termination (no infinite hang), immediate release of
+        BOTH `SCL` and `SDA` to Hi-Z (`oe=0`, `SDA` released HIGH), explicit failure
+        status (`0xFA11 != 0xACED`) in SRAM #3, and `HOST_IRQ` assertion with 0 host
+        SPI transactions and 0 open-drain violations.
+
   2. `test_autonomous_crossbar_cable_discovery`:
      - Connects a remote 4-wire peer to `uio[3:0]` through 3 distinct unknown cable
        permutations (`[2, 0, 3, 1]`, `[3, 2, 1, 0]`, `[1, 3, 0, 2]` for
@@ -83,12 +101,16 @@ SYS_CLK_HZ = 60_000_000
 CLK_NS = 1_000_000_000.0 / SYS_CLK_HZ
 SIGROK_CLI = shutil.which("sigrok-cli") or "/usr/bin/sigrok-cli"
 
-# Demo 1 constants: Hung-I2C Bus Auto-Recovery
+# Demo 1 constants: Hung-I2C Bus Auto-Recovery + NACK/Stuck-SCL Hardening
 I2C_SCL_PIN = 0
 I2C_SDA_PIN = 1
 I2C_TARGET_ADDR = 0x50
 I2C_DATA_BYTES = [0xA5, 0x3C]
 I2C_DIV = 9  # 40 clks/step -> 200 clks/bit = 300 kHz Fast-Mode I2C
+I2C_STATUS_OK = 0xACED
+I2C_STATUS_SCL_TIMEOUT = 0xFA11
+I2C_STATUS_RETRY_FAIL = 0xDEAD
+I2C_STATUS_REC_FAIL = 0xBAD0
 
 # Demo 2 constants: Autonomous Hardware Pin-Crossbar Cable Auto-Discovery
 # Each permutation maps logical [MOSI, SCLK, MISO, CSN] -> physical uio[0..3]
@@ -159,7 +181,19 @@ endmodule
 # Demo 1 On-Chip Programs: I2C Controller + 9-Clock Recovery + BE Supervisor
 # =============================================================================
 def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
-    """Build Thread 0 open-drain I2C Controller/Recovery VLIW + Byte-Engine supervisor."""
+    """Build hardened Thread 0 open-drain I2C Controller/Recovery VLIW + Byte-Engine supervisor.
+
+    Hardened pure-firmware guarantees (zero RTL changes):
+      1. Bounded SCL-high watchdog timeout on every bit, ACK, STOP, and 9-clock recovery phase
+         (never spins forever if SCL is shorted/stretched low; always jumps to `bus_fault` and
+         releases BOTH SCL & SDA to Hi-Z `oe=0`).
+      2. Unconditional TX FIFO flush (`drain_tx`) on NACK, STOP, and bus_fault — plus a
+         belt-and-suspenders `txf_empty` check in the Byte-Engine before loading any retry
+         frame — so leftover payload bytes can NEVER spill onto a retry transaction.
+      3. Bounded Byte-Engine watchdog & explicit failure reporting (`0xFA11` stuck-SCL timeout,
+         `0xDEAD` retry exhaustion, `0xBAD0` recovery exhaustion) with guaranteed `oe=0` line
+         release and `HOST_IRQ` assertion to alert the host.
+    """
     asm = V02Asm()
     asm.label("tx_entry")
     # Pre-START bus-idle check: abort immediately if SDA or SCL already stuck low
@@ -168,33 +202,46 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
     # START condition: SDA 1->0 while SCL=1, then pull SCL=0
     asm.insn(tx="C0")
     asm.insn(ss="L1_0")
-    # Multi-byte write loop with per-bit stuck-SDA / arbitration-loss detection
+    # Multi-byte write loop with per-bit stuck-SDA detection AND bounded SCL-low watchdog
     asm.label("byte_loop")
-    asm.rpt(body_len=5, count=8, tx="PULL")
+    asm.set_y(7, tx="PULL")                                      # 8 bits (Y=7..0 -> 8 iterations)
+    asm.label("bit_loop")
     asm.insn(tx="TSR", ss="L1_0")                                # Q1: SCL=0, SDA=bit (open-drain)
-    asm.insn(ss="L1_1")                                          # Q2: release SCL=1
-    asm.wait("PIN_1", 1)                                         # Q3: wait SCL=1 (stretch safe)
+    asm.set_x(16, ss="L1_1")                                     # Q2: release SCL=1, arm bounded SCL timeout
+    asm.label("bit_scl_wait")
+    asm.jpin(1, 1, "bit_scl_hi")                                 # Q3: SCL rose HIGH?
+    asm.jnz_x("bit_scl_wait")                                    # Bounded wait for clock stretch
+    asm.jmp("bus_fault")                                         # SCL stuck LOW -> release SDA/SCL & abort!
+    asm.label("bit_scl_hi")
     asm.jflag("ARB", "bus_fault", rx="ARB_CHK")                  # Q4: detect SDA stuck LOW while driving 1
-    asm.insn(ss="L1_0")                                          # Q5: pull SCL=0
-    # 9th bit: release SDA, clock SCL, sample ACK(0)/NACK(1)
+    asm.jnz_y("bit_loop", ss="L1_0")                             # Q5: pull SCL=0, repeat 8 bits
+    # 9th bit: release SDA, clock SCL with bounded wait, sample ACK(0)/NACK(1)
     asm.insn(tx="C1", ss="L1_0")
-    asm.insn(ss="L1_1")
-    asm.wait("PIN_1", 1)
+    asm.set_x(16, ss="L1_1")
+    asm.label("ack_scl_wait")
+    asm.jpin(1, 1, "ack_scl_hi")
+    asm.jnz_x("ack_scl_wait")
+    asm.jmp("bus_fault")
+    asm.label("ack_scl_hi")
     asm.jpin(0, 1, "nack_stop", rx="SAMP_L0")
     asm.jflag("TX_NEMPTY", "byte_loop", rx="PUSH", ss="L1_0")
     asm.jmp("do_stop")
     asm.label("nack_stop")
     asm.insn(rx="PUSH", ss="L1_0")
-    # STOP condition: SDA=0, SCL=0 -> SCL=1 -> wait SCL=1 -> release SDA=1
+    # STOP condition: SDA=0, SCL=0 -> SCL=1 -> bounded wait SCL=1 -> release SDA=1
     asm.label("do_stop")
     asm.insn(tx="C0", ss="L1_0")
-    asm.insn(ss="L1_1")
-    asm.wait("PIN_1", 1)
+    asm.set_x(16, ss="L1_1")
+    asm.label("stop_scl_wait")
+    asm.jpin(1, 1, "stop_scl_hi")
+    asm.jnz_x("stop_scl_wait")
+    asm.jmp("bus_fault")
+    asm.label("stop_scl_hi")
     asm.insn(tx="C1")
     asm.insn(tx="C1")                                            # Settle for 2-FF sync
     asm.jpin(0, 0, "bus_fault")                                  # Confirm SDA actually rose HIGH
-    asm.irq(host_irq=0)
-    asm.halt()
+    # Drain any leftover TX FIFO bytes (e.g. after address/data NACK) before waking BE!
+    asm.jmp("drain_tx")
 
     # Bus-fault handler: release both OD lines immediately, drain leftover TX FIFO, wake BE
     asm.label("bus_fault")
@@ -207,25 +254,36 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
     asm.irq(host_irq=0)
     asm.halt()
 
-    # NXP UM10204 Section 3.1.16: 9 SCL clock pulses with SDA released + clean STOP
+    # NXP UM10204 Section 3.1.16: 9 SCL clock pulses with SDA released + clean STOP (bounded SCL wait)
     asm.label("recover_entry")
-    asm.rpt(body_len=4, count=9, tx="C1")
+    asm.set_y(8, tx="C1")                                        # 9 SCL recovery clocks (Y=8..0)
+    asm.label("rec_loop")
     asm.insn(tx="C1", ss="L1_0")
-    asm.insn(tx="C1", ss="L1_1")
-    asm.wait("PIN_1", 1)
-    asm.insn(tx="C1", ss="L1_0")
+    asm.set_x(16, tx="C1", ss="L1_1")
+    asm.label("rec_scl_wait")
+    asm.jpin(1, 1, "rec_scl_hi")
+    asm.jnz_x("rec_scl_wait")
+    asm.jmp("bus_fault")
+    asm.label("rec_scl_hi")
+    asm.jnz_y("rec_loop", tx="C1", ss="L1_0")
     # Post-recovery STOP condition to reset all target state machines
     asm.insn(tx="C0", ss="L1_0")
-    asm.insn(ss="L1_1")
-    asm.wait("PIN_1", 1)
+    asm.set_x(16, ss="L1_1")
+    asm.label("rstop_scl_wait")
+    asm.jpin(1, 1, "rstop_scl_hi")
+    asm.jnz_x("rstop_scl_wait")
+    asm.jmp("bus_fault")
+    asm.label("rstop_scl_hi")
     asm.insn(tx="C1")
     asm.insn(tx="C1")
     asm.irq(host_irq=0)
     asm.halt()
 
     asm.assemble()
+    assert len(asm._items) <= 128, f"T0 VLIW overflow: {len(asm._items)} > 128"
     tx_pc = asm.labels["tx_entry"]
     rec_pc = asm.labels["recover_entry"]
+    drain_pc = asm.labels["drain_tx"]
 
     be_words, _ = byte_assemble(
         """
@@ -237,6 +295,27 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             st     r0, [r6 + 4]          ; [0x184] = status_magic
 
         attempt_tx:
+            ; Belt-and-suspenders: guarantee T0 TX FIFO is 100% empty before queuing frame!
+            in     r2, T0_CTRL
+            andi   r2, 0x04              ; bit 2 = txf_empty
+            bne    txf_clean
+            ldi    r1, DRAIN_PC
+            out    r1, T0_PC_CFG
+            ldi    r1, 0x01
+            out    r1, G_CTRL
+            li     r7, 200
+        wait_drain:
+            in     r2, T0_CTRL
+            andi   r2, 0x01
+            beq    drain_done
+            addi   r7, r7, -1
+            bne    wait_drain
+            jal    r0, scl_timeout_fail
+        drain_done:
+            ldi    r1, 0x40
+            out    r1, T0_CTRL
+
+        txf_clean:
             ld     r1, [r6 + 0]
             addi   r1, r1, 1
             st     r1, [r6 + 0]
@@ -253,12 +332,17 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             ldi    r1, 0x01
             out    r1, G_CTRL            ; Kick Thread 0 I2C Controller
 
-            waitev 0x40                  ; Sleep until T0 raises IRQ
+            ; Bounded watchdog wait for Thread 0 completion (never hangs forever!)
+            li     r7, 600
         wait_t0_halt1:
             in     r2, T0_CTRL
             andi   r2, 0x01
+            beq    t0_halted1
+            addi   r7, r7, -1
             bne    wait_t0_halt1
+            jal    r0, scl_timeout_fail
 
+        t0_halted1:
             in     r5, T0_STATUS         ; Capture T0_STATUS (bit 13 = arb/stuck-SDA fault)
             ldi    r1, 0x40
             out    r1, T0_CTRL           ; Clear T0 IRQ (W1C), keep T0 stopped
@@ -266,8 +350,13 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             ; Inspect live external pins via CSR_PIN_OBS (bit0=SCL, bit1=SDA)
             in     r1, PIN_OBS
             andi   r1, 0x03
-            cmpi   r1, 0x01              ; SCL==1 & SDA==0 -> bus wedged!
+            cmpi   r1, 0x01              ; SCL==1 & SDA==0 -> stuck-SDA wedge!
             beq    do_recovery
+
+            ; If SCL is LOW (bit0 == 0), run bounded SCL-low watchdog!
+            mov    r2, r1
+            andi   r2, 0x01
+            beq    wait_scl_release
 
             mov    r2, r5
             shri   r2, 13
@@ -295,7 +384,7 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             cmpi   r1, 0x03
             bne    do_recovery
 
-            li     r1, 0xACED
+            li     r1, STATUS_OK
             st     r1, [r6 + 4]
             ld     r2, [r6 + 0]
             out    r2, MB_DATA
@@ -309,13 +398,39 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             out    r1, HOST_IRQ          ; Assert external uo_out[6] completion signal
             halt
 
+        wait_scl_release:
+            ; Ensure T0 OD lines are released Hi-Z (oe=0) while watching for SCL release
+            li     r1, 0x0333
+            out    r1, T0_LANECFG
+            li     r7, 120               ; Bounded SCL-low watchdog timeout (~2800 clks)
+        scl_wd_loop:
+            in     r1, PIN_OBS
+            andi   r1, 0x01
+            bne    scl_released
+            addi   r7, r7, -1
+            bne    scl_wd_loop
+            b      scl_timeout_fail
+        scl_released:
+            in     r1, PIN_OBS
+            andi   r1, 0x03
+            cmpi   r1, 0x01
+            beq    do_recovery
+            b      retry_or_fail
+
         retry_or_fail:
             ld     r1, [r6 + 0]
             cmpi   r1, 4
-            bcs    attempt_tx
-            li     r1, 0xDEAD
-            st     r1, [r6 + 4]
-            halt
+            bcc    retry_exhausted
+            ; Inter-transaction bus-free time (t_BUF) before clean retry
+            ldi    r4, 15
+        retry_buf_dly:
+            addi   r4, r4, -1
+            bne    retry_buf_dly
+            jal    r0, attempt_tx
+
+        retry_exhausted:
+            li     r1, STATUS_RETRY_FAIL
+            b      abort_with_status
 
         do_recovery:
             ld     r1, [r6 + 1]
@@ -332,12 +447,16 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             ldi    r1, 0x01
             out    r1, G_CTRL
 
-            waitev 0x40
+            li     r7, 400               ; Bounded watchdog for 9-clock recovery
         wait_rec_halt:
             in     r2, T0_CTRL
             andi   r2, 0x01
+            beq    rec_halted
+            addi   r7, r7, -1
             bne    wait_rec_halt
+            b      scl_timeout_fail
 
+        rec_halted:
             ldi    r1, 0x40
             out    r1, T0_CTRL
 
@@ -348,30 +467,54 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             in     r1, PIN_OBS
             andi   r1, 0x03
             cmpi   r1, 0x03
-            bne    do_recovery
+            beq    rec_ok
+            ; If SCL is stuck low during/after recovery, escalate to bounded SCL watchdog!
+            andi   r1, 0x01
+            beq    wait_scl_release
+            b      do_recovery
 
+        rec_ok:
             ; Inter-transaction bus-free time (t_BUF)
             ldi    r4, 15
         buf_dly:
             addi   r4, r4, -1
             bne    buf_dly
-
-            b      attempt_tx
+            jal    r0, attempt_tx
 
         rec_fail:
-            li     r1, 0xBAD0
-            st     r1, [r6 + 4]
+            li     r1, STATUS_REC_FAIL
+            b      abort_with_status
+
+        scl_timeout_fail:
+            li     r1, STATUS_SCL_TIMEOUT
+
+        abort_with_status:
+            ; Stop T0, immediately release BOTH SCL & SDA to Hi-Z (oe=0), report explicit failure & HOST_IRQ!
+            ldi    r2, 0x10              ; g_stop[0] = 1
+            out    r2, G_CTRL
+            li     r2, 0x0333            ; od_mask=0x3, init_out=0x3 (released), init_oe=0x3 -> lane_oe=0!
+            out    r2, T0_LANECFG
+            st     r1, [r6 + 4]          ; Explicit failure status in SRAM #3 [0x184]
+            out    r1, MB_DATA           ; Also report failure code via host mailbox
+            ldi    r2, 0x01
+            out    r2, HOST_IRQ          ; Assert external uo_out[6] to notify host of failure!
             halt
         """,
         consts={
             "STAT_BASE": 0x180,
             "TX_PC": tx_pc,
             "REC_PC": rec_pc,
+            "DRAIN_PC": drain_pc,
             "I2C_ADDR_W": (I2C_TARGET_ADDR << 1) | 0,
             "I2C_BYTE0": I2C_DATA_BYTES[0],
             "I2C_BYTE1": I2C_DATA_BYTES[1],
+            "STATUS_OK": I2C_STATUS_OK,
+            "STATUS_SCL_TIMEOUT": I2C_STATUS_SCL_TIMEOUT,
+            "STATUS_RETRY_FAIL": I2C_STATUS_RETRY_FAIL,
+            "STATUS_REC_FAIL": I2C_STATUS_REC_FAIL,
             "T0_CTRL": D.T_CTRL,
             "T0_PC_CFG": D.T_PC_CFG,
+            "T0_LANECFG": D.T_LANECFG,
             "T0_TXDATA": D.T_TXDATA,
             "T0_RXDATA": D.T_RXDATA,
             "T0_STATUS": D.T_STATUS,
@@ -382,7 +525,7 @@ def build_demo1_i2c_programs() -> Tuple[V02Asm, List[int], Dict[str, int]]:
             "PIN_OBS": D.PIN_OBS,
         },
     )
-    return asm, be_words, {"tx_pc": tx_pc, "rec_pc": rec_pc}
+    return asm, be_words, {"tx_pc": tx_pc, "rec_pc": rec_pc, "drain_pc": drain_pc}
 
 
 # =============================================================================
@@ -680,9 +823,10 @@ if os.environ.get("AUTODEMO_COCOTB") == "1":
     class SessionLockedHost:
         """Host SPI driver that locks out all transactions once the autonomous session begins."""
 
-        def __init__(self, dut, half: int = 4):
+        def __init__(self, dut, half: int = 4, half_wr: int = 2):
             self.dut = dut
             self.half = half
+            self.half_wr = half_wr
             self.ui = 1 << CSN
             self.locked = False
             self.session_txns = 0
@@ -703,34 +847,35 @@ if os.environ.get("AUTODEMO_COCOTB") == "1":
                 self.ui &= ~(1 << bit)
             self.dut.ui_in.value = self.ui
 
-        async def xfer(self, data):
+        async def xfer(self, data, half: Optional[int] = None):
             if self.locked:
                 self.session_txns += 1
                 raise AssertionError("Host SPI transaction attempted during zero-host autonomous session!")
             clk = self.dut.clk
+            h = self.half if half is None else half
             out = []
             self._set(CSN, 0)
-            await ClockCycles(clk, self.half)
+            await ClockCycles(clk, h)
             for byte in data:
                 rx = 0
                 for i in range(7, -1, -1):
                     self._set(MOSI, (byte >> i) & 1)
-                    await ClockCycles(clk, self.half)
+                    await ClockCycles(clk, h)
                     rx = (rx << 1) | ((int(self.dut.uo_out.value) >> MISO) & 1)
                     self._set(SCK, 1)
-                    await ClockCycles(clk, self.half)
+                    await ClockCycles(clk, h)
                     self._set(SCK, 0)
                 out.append(rx)
-            await ClockCycles(clk, self.half)
+            await ClockCycles(clk, h)
             self._set(CSN, 1)
-            await ClockCycles(clk, self.half)
+            await ClockCycles(clk, h)
             return out
 
         async def write(self, addr: int, words):
-            await self.xfer(L.encode_write_frame(addr, words))
+            await self.xfer(L.encode_write_frame(addr, words), half=self.half_wr)
 
         async def read(self, addr: int, n: int = 1):
-            rx = await self.xfer(L.encode_read_frame(addr, n))
+            rx = await self.xfer(L.encode_read_frame(addr, n), half=self.half)
             words = L.decode_read_frame(rx, n)
             return words[0] if n == 1 else words
 
@@ -749,9 +894,8 @@ if os.environ.get("AUTODEMO_COCOTB") == "1":
         await ClockCycles(dut.clk, 4)
         return SessionLockedHost(dut)
 
-    @cocotb.test()
-    async def sim_i2c_hang_recovery(dut):
-        """Demo 1: Autonomous Hung-I2C Bus Auto-Recovery (0 host SPI during hang + recovery + retry)."""
+    async def _boot_demo1_i2c(dut) -> SessionLockedHost:
+        """Boot identical Demo 1 hardened I2C VLIW + Byte-Engine firmware, then lock out Host SPI."""
         host = await init_dut(dut)
         i2c_asm, be_words, meta = build_demo1_i2c_programs()
 
@@ -781,6 +925,12 @@ if os.environ.get("AUTODEMO_COCOTB") == "1":
         await host.write(D.csr_addr(D.G_CTRL), 1 << 8)
         host.lock_for_session()
         dut.session_active.value = 1
+        return host
+
+    @cocotb.test()
+    async def sim_i2c_hang_recovery(dut):
+        """Demo 1: Autonomous Hung-I2C Bus Auto-Recovery (0 host SPI during hang + recovery + retry)."""
+        host = await _boot_demo1_i2c(dut)
 
         # External reactive buggy I2C sensor on uio[0]=SCL, uio[1]=SDA (open-drain pull-down)
         wedged_once = False
@@ -889,7 +1039,199 @@ if os.environ.get("AUTODEMO_COCOTB") == "1":
         stat = await host.read(0x180, 5)
         assert stat[0] == 2, f"Expected 2 attempts (Attempt 1 hang + Attempt 2 retry), got {stat[0]}"
         assert stat[1] == 1, f"Expected 1 autonomous 9-clock recovery, got {stat[1]}"
-        assert stat[4] == 0xACED, f"Unexpected Byte-Engine completion magic: 0x{stat[4]:04X}"
+        assert stat[4] == I2C_STATUS_OK, f"Unexpected Byte-Engine completion magic: 0x{stat[4]:04X}"
+
+    @cocotb.test()
+    async def sim_i2c_first_nack_clean_retry(dut):
+        """Demo 1b: Well-behaved sensor NACKs only Attempt 1 address (0xA0), ACKs Attempt 2 -> exact [0xA5, 0x3C]."""
+        host = await _boot_demo1_i2c(dut)
+
+        nacked_once = False
+        state = "IDLE"
+        prev_scl = 1
+        prev_sda = 1
+        bit_cnt = 0
+        shift = 0
+        byte_idx = 0
+        attempt1_addr: List[int] = []
+        attempt2_rx: List[int] = []
+
+        async def first_nack_sensor():
+            nonlocal nacked_once, state, prev_scl, prev_sda, bit_cnt, shift, byte_idx
+            while True:
+                await RisingEdge(dut.clk)
+                uin = int(dut.uio_in.value)
+                scl = (uin >> I2C_SCL_PIN) & 1
+                sda = (uin >> I2C_SDA_PIN) & 1
+
+                is_start = (scl == 1 and prev_scl == 1 and prev_sda == 1 and sda == 0)
+                is_stop = (scl == 1 and prev_scl == 1 and prev_sda == 0 and sda == 1)
+                scl_rise = (prev_scl == 0 and scl == 1)
+                scl_fall = (prev_scl == 1 and scl == 0)
+
+                if is_start:
+                    state = "RX_BYTE"
+                    bit_cnt = 0
+                    shift = 0
+                    byte_idx = 0
+                    dut.uio_ext_low.value = 0
+                elif is_stop:
+                    state = "IDLE"
+                    dut.uio_ext_low.value = 0
+                elif state == "RX_BYTE":
+                    if scl_rise:
+                        shift = ((shift << 1) | sda) & 0xFF
+                        bit_cnt += 1
+                    elif scl_fall and bit_cnt == 8:
+                        if byte_idx == 0:
+                            addr_ok = ((shift >> 1) == I2C_TARGET_ADDR) and ((shift & 1) == 0)
+                            if addr_ok and not nacked_once:
+                                # Busy/refused on first address attempt: NACK (keep SDA released HIGH)!
+                                nacked_once = True
+                                attempt1_addr.append(shift)
+                                dut.uio_ext_low.value = 0
+                                state = "IDLE"
+                            elif addr_ok:
+                                dut.uio_ext_low.value = 1 << I2C_SDA_PIN
+                                attempt2_rx.append(shift)
+                                state = "ACK_HOLD"
+                            else:
+                                state = "IDLE"
+                        else:
+                            dut.uio_ext_low.value = 1 << I2C_SDA_PIN
+                            attempt2_rx.append(shift)
+                            state = "ACK_HOLD"
+                elif state == "ACK_HOLD":
+                    if scl_fall:
+                        dut.uio_ext_low.value = 0
+                        bit_cnt = 0
+                        shift = 0
+                        byte_idx += 1
+                        state = "RX_BYTE"
+
+                prev_scl = scl
+                prev_sda = sda
+
+        sensor_task = cocotb.start_soon(first_nack_sensor())
+
+        done = False
+        for _ in range(30000):
+            await RisingEdge(dut.clk)
+            if (int(dut.uo_out.value) >> 6) & 1:
+                done = True
+                break
+        assert done, "First-NACK clean retry did not assert external HOST_IRQ (uo_out[6])!"
+        await ClockCycles(dut.clk, 200)
+        sensor_task.cancel()
+
+        assert host.session_txns == 0, f"Host SPI transactions during session: {host.session_txns}"
+        assert nacked_once, "Sensor never injected first-attempt address NACK!"
+        assert attempt1_addr == [(I2C_TARGET_ADDR << 1)], f"Unexpected Attempt 1 addr: {attempt1_addr}"
+        assert attempt2_rx == [(I2C_TARGET_ADDR << 1), *I2C_DATA_BYTES], (
+            f"Stale TX FIFO bytes leaked onto Attempt 2! exp={[I2C_TARGET_ADDR << 1, *I2C_DATA_BYTES]}, got={attempt2_rx}"
+        )
+
+        # Post-session telemetry readback (outside session_active window)
+        dut.session_active.value = 0
+        await ClockCycles(dut.clk, 10)
+        host.unlock_post_session()
+        stat = await host.read(0x180, 5)
+        assert stat[0] == 2, f"Expected 2 attempts (Attempt 1 NACK + Attempt 2 clean retry), got {stat[0]}"
+        assert stat[1] == 0, f"Expected 0 9-clock recoveries on clean address NACK, got {stat[1]}"
+        assert stat[4] == I2C_STATUS_OK, f"Expected 0xACED status, got 0x{stat[4]:04X}"
+        Path("i2c_meta.json").write_text(
+            json.dumps({
+                "attempts": stat[0],
+                "recoveries": stat[1],
+                "status_hex": f"0x{stat[4]:04X}",
+                "sensor_attempt1_addr_hex": [f"0x{b:02X}" for b in attempt1_addr],
+                "sensor_attempt2_frame_hex": [f"0x{b:02X}" for b in attempt2_rx],
+                "sensor_attempt2_payload_hex": [f"0x{b:02X}" for b in attempt2_rx[1:]],
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    @cocotb.test()
+    async def sim_i2c_stuck_scl_bounded_abort(dut):
+        """Demo 1c: Faulty bus holds SCL permanently LOW -> bounded abort, SDA released Hi-Z, status!=0xACED, HOST_IRQ."""
+        host = await _boot_demo1_i2c(dut)
+
+        scl_clamped = False
+        sda_was_low_during_clamp = False
+
+        async def stuck_scl_fault_bus():
+            nonlocal scl_clamped, sda_was_low_during_clamp
+            prev_scl = 1
+            prev_sda = 1
+            saw_start = False
+            scl_falls = 0
+            while True:
+                await RisingEdge(dut.clk)
+                uin = int(dut.uio_in.value)
+                uoe = int(dut.uio_oe.value)
+                scl = (uin >> I2C_SCL_PIN) & 1
+                sda = (uin >> I2C_SDA_PIN) & 1
+
+                if scl == 1 and prev_scl == 1 and prev_sda == 1 and sda == 0:
+                    saw_start = True
+                if saw_start and prev_scl == 1 and scl == 0:
+                    scl_falls += 1
+                    # Clamp SCL permanently LOW on 2nd SCL falling edge (bit 6 of 0xA0 drives SDA=0!)
+                    if scl_falls == 2 and not scl_clamped:
+                        dut.uio_ext_low.value = 1 << I2C_SCL_PIN
+                        scl_clamped = True
+                if scl_clamped and ((uoe >> I2C_SDA_PIN) & 1) == 1 and sda == 0:
+                    sda_was_low_during_clamp = True
+
+                prev_scl = scl
+                prev_sda = sda
+
+        fault_task = cocotb.start_soon(stuck_scl_fault_bus())
+
+        # Must terminate in bounded time (no infinite hang!) and assert HOST_IRQ (uo_out[6])
+        done = False
+        for _ in range(15000):
+            await RisingEdge(dut.clk)
+            if (int(dut.uo_out.value) >> 6) & 1:
+                done = True
+                break
+        assert done, "Stuck-SCL fault caused infinite hang — HOST_IRQ (uo_out[6]) never asserted!"
+        await ClockCycles(dut.clk, 100)
+
+        # At abort: chip MUST have released BOTH SCL and SDA to Hi-Z (oe=0) and SDA MUST be HIGH!
+        uoe_at_abort = int(dut.uio_oe.value) & 0x3
+        uin_at_abort = int(dut.uio_in.value) & 0x3
+        assert uoe_at_abort == 0, f"Chip left I2C pin driven at stuck-SCL abort: uio_oe[1:0]=0b{uoe_at_abort:02b}"
+        assert ((uin_at_abort >> I2C_SDA_PIN) & 1) == 1, f"SDA not released HIGH at abort: uio_in[1:0]=0b{uin_at_abort:02b}"
+        assert ((uin_at_abort >> I2C_SCL_PIN) & 1) == 0, "Expected external fault still holding SCL LOW"
+
+        fault_task.cancel()
+        assert host.session_txns == 0, f"Host SPI transactions during session: {host.session_txns}"
+        assert scl_clamped, "External stuck-SCL fault was never injected!"
+        assert sda_was_low_during_clamp, "Expected master driving SDA=0 during stuck-SCL clamp before release!"
+
+        # Post-session SRAM #3 telemetry readback (outside session_active window)
+        dut.session_active.value = 0
+        await ClockCycles(dut.clk, 10)
+        host.unlock_post_session()
+        stat = await host.read(0x180, 5)
+        assert stat[4] != I2C_STATUS_OK, f"Stuck-SCL abort falsely reported success 0x{stat[4]:04X}!"
+        assert stat[4] == I2C_STATUS_SCL_TIMEOUT, (
+            f"Expected explicit stuck-SCL timeout status 0x{I2C_STATUS_SCL_TIMEOUT:04X}, got 0x{stat[4]:04X}"
+        )
+        Path("i2c_meta.json").write_text(
+            json.dumps({
+                "attempts": stat[0],
+                "recoveries": stat[1],
+                "status_hex": f"0x{stat[4]:04X}",
+                "status_is_explicit_failure": (stat[4] != I2C_STATUS_OK),
+                "uio_oe_at_abort": uoe_at_abort,
+                "sda_released_high_at_abort": bool((uin_at_abort >> I2C_SDA_PIN) & 1),
+                "sda_was_driven_low_during_clamp": sda_was_low_during_clamp,
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
 
     async def _run_xbar_permutation(dut, perm: Tuple[int, int, int, int]):
         """Demo 2: Run identical firmware across scrambled cable `perm = (p_mosi, p_sclk, p_miso, p_csn)`."""
@@ -1278,6 +1620,8 @@ def _run_all_live_rtl_vcds() -> Dict[str, Path]:
 
     scenarios = [
         "sim_i2c_hang_recovery",
+        "sim_i2c_first_nack_clean_retry",
+        "sim_i2c_stuck_scl_bounded_abort",
         "sim_xbar_perm_2031",
         "sim_xbar_perm_3210",
         "sim_xbar_perm_1302",
@@ -1329,6 +1673,12 @@ def _get_samples(scen_name: str) -> Dict[str, List[int]]:
         vcds = _ensure_live_rtl_vcds()
         _SIM_CACHE[key] = parse_vcd_external_pins(vcds[scen_name])
     return _SIM_CACHE[key]
+
+
+def _get_i2c_meta(scen_name: str) -> Dict[str, Any]:
+    _ensure_live_rtl_vcds()
+    meta_path = WORK_DIR / scen_name / "i2c_meta.json"
+    return json.loads(meta_path.read_text(encoding="utf-8"))
 
 
 def _get_tool_version(cmd: List[str]) -> str:
@@ -1506,6 +1856,193 @@ def test_autonomous_i2c_hang_recovery_sigrok():
 
 
 # =============================================================================
+# Demo 1b Verification: First-Message Address NACK Clean Retry (Zero Stale TX)
+# =============================================================================
+def test_demo1b_i2c_first_nack_clean_retry():
+    """Verify first-attempt address NACK flushes TX FIFO cleanly so Attempt 2 delivers exact [0xA5, 0x3C]."""
+    samples = _get_samples("sim_i2c_first_nack_clean_retry")
+    meta = _get_i2c_meta("sim_i2c_first_nack_clean_retry")
+
+    # 1. Strict hardware open-drain rule !(uio_oe & uio_out) across ENTIRE trace
+    od_violations = sum(
+        1 for o, e in zip(samples["uio_out"], samples["uio_oe"]) if ((o & e) & 0x3) != 0
+    )
+    assert od_violations == 0, f"I2C open-drain violation !(oe & out) on {od_violations} cycles!"
+
+    # 2. Strictly ZERO host SPI transactions during autonomous NACK + TX drain + retry session
+    spi_stats = verify_zero_host_spi_from_vcd(samples)
+    assert spi_stats["session_cycles"] > 1000, f"Session too short: {spi_stats}"
+    assert spi_stats["host_spi_transactions_during_session"] == 0, f"Host SPI touched bus: {spi_stats}"
+    assert spi_stats["csn_low_cycles_during_session"] == 0
+    assert spi_stats["sck_high_cycles_during_session"] == 0
+
+    # 3. Extract session-only external bus trace
+    sess_idxs = [i for i, s in enumerate(samples["session_active"]) if s]
+    s_lo, s_hi = sess_idxs[0], sess_idxs[-1] + 1
+    scl = [(samples["uio_in"][i] >> I2C_SCL_PIN) & 1 for i in range(s_lo, s_hi)]
+    sda = [(samples["uio_in"][i] >> I2C_SDA_PIN) & 1 for i in range(s_lo, s_hi)]
+    hirq = [(samples["uo_out"][i] >> 6) & 1 for i in range(s_lo, s_hi)]
+    n = len(scl)
+
+    assert any(hirq), "External HOST_IRQ (uo_out[6]) never asserted!"
+    hirq_rise = next(i for i, v in enumerate(hirq) if v == 1)
+
+    starts = [i for i in range(1, n) if scl[i] == 1 and scl[i - 1] == 1 and sda[i - 1] == 1 and sda[i] == 0]
+    stops = [i for i in range(1, n) if scl[i] == 1 and scl[i - 1] == 1 and sda[i - 1] == 0 and sda[i] == 1]
+    assert len(starts) == 2, f"Expected 2 I2C STARTs (Attempt 1 NACK + Attempt 2 retry), got {starts}"
+    assert len(stops) == 2, f"Expected 2 I2C STOPs (Attempt 1 STOP + Attempt 2 STOP), got {stops}"
+    a1_start, a2_start = starts[0], starts[1]
+    a1_stop, a2_stop = stops[0], stops[1]
+    assert a1_start < a1_stop < a2_start < a2_stop < hirq_rise
+
+    # 4. Independently decode BOTH Attempt 1 (NACK) and Attempt 2 (clean retry) via sigrok-cli -P i2c
+    full_lo = max(0, a1_start - 80)
+    full_hi = min(n, a2_stop + 80)
+    rows = [(scl[i], sda[i]) for i in range(full_lo, full_hi)]
+    csv_path = WORK_DIR / "demo1b_i2c_first_nack_retry.csv"
+    write_sigrok_csv(csv_path, ["scl", "sda"], rows)
+
+    sigrok_lines = run_sigrok(
+        csv_path,
+        "i2c:scl=scl:sda=sda:address_format=shifted",
+        annotations="i2c=addr-data",
+    )
+    decoded_events = [ln.split(":", 1)[1].strip() for ln in sigrok_lines]
+    expected_events = [
+        # Attempt 1: refused address -> clean NACK + STOP (zero data leaked!)
+        "Start",
+        "Write",
+        f"Address write: {I2C_TARGET_ADDR:02X}",
+        "NACK",
+        "Stop",
+        # Attempt 2: clean retry with exact [Addr 0x50, 0xA5, 0x3C] (zero stale FIFO bytes!)
+        "Start",
+        "Write",
+        f"Address write: {I2C_TARGET_ADDR:02X}",
+        "ACK",
+        f"Data write: {I2C_DATA_BYTES[0]:02X}",
+        "ACK",
+        f"Data write: {I2C_DATA_BYTES[1]:02X}",
+        "ACK",
+        "Stop",
+    ]
+
+    assert meta["status_hex"] == f"0x{I2C_STATUS_OK:04X}", f"Unexpected status: {meta}"
+    assert meta["sensor_attempt2_payload_hex"] == [f"0x{b:02X}" for b in I2C_DATA_BYTES]
+
+    ok = (
+        decoded_events == expected_events
+        and od_violations == 0
+        and spi_stats["host_spi_transactions_during_session"] == 0
+        and meta["status_hex"] == f"0x{I2C_STATUS_OK:04X}"
+    )
+
+    _REPORT_RESULTS["demo1b_i2c_first_nack_clean_retry"] = {
+        "pass": ok,
+        "pins": {"SCL": f"uio[{I2C_SCL_PIN}]", "SDA": f"uio[{I2C_SDA_PIN}]"},
+        "target_addr_hex": f"0x{I2C_TARGET_ADDR:02X}",
+        "expected_payload_hex": [f"0x{b:02X}" for b in I2C_DATA_BYTES],
+        "sensor_attempt2_payload_hex": meta["sensor_attempt2_payload_hex"],
+        "attempts": meta["attempts"],
+        "recoveries": meta["recoveries"],
+        "sram3_status_hex": meta["status_hex"],
+        "host_spi_transactions_during_session": spi_stats["host_spi_transactions_during_session"],
+        "open_drain_violations": od_violations,
+        "timing": {
+            "attempt1_start_cycle": a1_start,
+            "attempt1_stop_cycle": a1_stop,
+            "attempt2_start_cycle": a2_start,
+            "attempt2_stop_cycle": a2_stop,
+            "host_irq_assert_cycle": hirq_rise,
+            "total_autonomous_session_us": round(hirq_rise * CLK_NS / 1000.0, 2),
+        },
+        "sigrok_decoder": "sigrok-cli -P i2c:scl=scl:sda=sda:address_format=shifted",
+        "sigrok_expected_events": expected_events,
+        "sigrok_decoded_events": decoded_events,
+        "sigrok_raw_output": sigrok_lines,
+    }
+
+    assert decoded_events == expected_events, (
+        f"sigrok-cli I2C first-NACK retry decode mismatch:\nexp={expected_events}\ngot={decoded_events}"
+    )
+
+
+# =============================================================================
+# Demo 1c Verification: Stuck-Low SCL Bounded Watchdog Abort & Explicit Failure
+# =============================================================================
+def test_demo1c_i2c_stuck_scl_bounded_abort():
+    """Verify permanently stuck-low SCL triggers bounded abort, SDA Hi-Z release, status!=0xACED, and HOST_IRQ."""
+    samples = _get_samples("sim_i2c_stuck_scl_bounded_abort")
+    meta = _get_i2c_meta("sim_i2c_stuck_scl_bounded_abort")
+
+    # 1. Strict hardware open-drain rule !(uio_oe & uio_out) across ENTIRE trace
+    od_violations = sum(
+        1 for o, e in zip(samples["uio_out"], samples["uio_oe"]) if ((o & e) & 0x3) != 0
+    )
+    assert od_violations == 0, f"I2C open-drain violation !(oe & out) on {od_violations} cycles!"
+
+    # 2. Strictly ZERO host SPI transactions during autonomous stuck-SCL watchdog abort session
+    spi_stats = verify_zero_host_spi_from_vcd(samples)
+    assert spi_stats["session_cycles"] > 500, f"Session too short: {spi_stats}"
+    assert spi_stats["host_spi_transactions_during_session"] == 0, f"Host SPI touched bus: {spi_stats}"
+    assert spi_stats["csn_low_cycles_during_session"] == 0
+    assert spi_stats["sck_high_cycles_during_session"] == 0
+
+    # 3. Extract session-only external bus trace
+    sess_idxs = [i for i, s in enumerate(samples["session_active"]) if s]
+    s_lo, s_hi = sess_idxs[0], sess_idxs[-1] + 1
+    scl = [(samples["uio_in"][i] >> I2C_SCL_PIN) & 1 for i in range(s_lo, s_hi)]
+    sda = [(samples["uio_in"][i] >> I2C_SDA_PIN) & 1 for i in range(s_lo, s_hi)]
+    uoe = [samples["uio_oe"][i] & 0x3 for i in range(s_lo, s_hi)]
+    hirq = [(samples["uo_out"][i] >> 6) & 1 for i in range(s_lo, s_hi)]
+
+    # Bounded termination: HOST_IRQ must assert well within bounded watchdog budget!
+    assert any(hirq), "External HOST_IRQ (uo_out[6]) never asserted on stuck-SCL abort!"
+    hirq_rise = next(i for i, v in enumerate(hirq) if v == 1)
+    assert hirq_rise < 15000, f"Stuck-SCL abort exceeded bounded cycle budget: {hirq_rise}"
+
+    # Verify SDA WAS actively driven low during the fault and cleanly released Hi-Z (oe=0, SDA=1) at abort!
+    assert any(((e >> I2C_SDA_PIN) & 1) == 1 for e in uoe[:hirq_rise]), (
+        "Expected master to drive SDA=0 before stuck-SCL abort!"
+    )
+    assert all(e == 0 for e in uoe[hirq_rise:]), (
+        f"Chip did not keep both SCL & SDA Hi-Z (oe=0) at/after abort: {set(uoe[hirq_rise:])}"
+    )
+    assert all(v == 1 for v in sda[hirq_rise:]), "SDA was not released HIGH at/after stuck-SCL abort!"
+    assert all(v == 0 for v in scl[hirq_rise:]), "Expected external fault still clamping SCL LOW at abort!"
+
+    assert meta["status_is_explicit_failure"] is True
+    assert meta["status_hex"] == f"0x{I2C_STATUS_SCL_TIMEOUT:04X}"
+    assert meta["status_hex"] != f"0x{I2C_STATUS_OK:04X}"
+
+    ok = (
+        od_violations == 0
+        and spi_stats["host_spi_transactions_during_session"] == 0
+        and meta["status_hex"] == f"0x{I2C_STATUS_SCL_TIMEOUT:04X}"
+        and meta["sda_released_high_at_abort"]
+        and meta["uio_oe_at_abort"] == 0
+    )
+
+    _REPORT_RESULTS["demo1c_i2c_stuck_scl_bounded_abort"] = {
+        "pass": ok,
+        "pins": {"SCL": f"uio[{I2C_SCL_PIN}]", "SDA": f"uio[{I2C_SDA_PIN}]"},
+        "sram3_status_hex": meta["status_hex"],
+        "status_is_explicit_failure": meta["status_is_explicit_failure"],
+        "host_irq_asserted": True,
+        "sda_was_driven_low_during_clamp": meta["sda_was_driven_low_during_clamp"],
+        "sda_released_high_at_abort": meta["sda_released_high_at_abort"],
+        "uio_oe_at_abort": meta["uio_oe_at_abort"],
+        "host_spi_transactions_during_session": spi_stats["host_spi_transactions_during_session"],
+        "open_drain_violations": od_violations,
+        "timing": {
+            "host_irq_assert_cycle": hirq_rise,
+            "bounded_abort_us": round(hirq_rise * CLK_NS / 1000.0, 2),
+        },
+    }
+    assert ok
+
+
+# =============================================================================
 # Demo 2 Verification: Autonomous Pin-Crossbar Cable Auto-Discovery (3 Cables)
 # =============================================================================
 def _verify_one_xbar_permutation(name: str, perm: Tuple[int, int, int, int]) -> Dict[str, Any]:
@@ -1653,6 +2190,8 @@ def test_autonomous_crossbar_cable_discovery():
 def main() -> int:
     tests = [
         ("test_autonomous_i2c_hang_recovery_sigrok", test_autonomous_i2c_hang_recovery_sigrok),
+        ("test_demo1b_i2c_first_nack_clean_retry", test_demo1b_i2c_first_nack_clean_retry),
+        ("test_demo1c_i2c_stuck_scl_bounded_abort", test_demo1c_i2c_stuck_scl_bounded_abort),
         ("test_autonomous_crossbar_cable_discovery", test_autonomous_crossbar_cable_discovery),
     ]
     print("=" * 76)

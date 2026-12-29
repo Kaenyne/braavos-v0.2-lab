@@ -940,10 +940,31 @@ def materialize_rows(
     return rows
 
 
+_CSV_ROW_LUTS: Dict[int, Dict[Tuple[int, ...], str]] = {}
+
+
+def _csv_lut(width: int) -> Dict[Tuple[int, ...], str]:
+    lut = _CSV_ROW_LUTS.get(width)
+    if lut is None:
+        lut = {
+            tuple((m >> (width - 1 - b)) & 1 for b in range(width)): ",".join(
+                "1" if (m >> (width - 1 - b)) & 1 else "0" for b in range(width)
+            )
+            for m in range(1 << width)
+        }
+        _CSV_ROW_LUTS[width] = lut
+    return lut
+
+
 def write_sigrok_csv(csv_path: Path, col_names: Sequence[str], rows: Sequence[Tuple[int, ...]]) -> None:
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     header = ",".join(col_names)
-    body = "\n".join(",".join("1" if v else "0" for v in r) for r in rows)
+    w = len(col_names)
+    if w <= 8:
+        lut = _csv_lut(w)
+        body = "\n".join(map(lut.__getitem__, rows))
+    else:
+        body = "\n".join(",".join("1" if v else "0" for v in r) for r in rows)
     csv_path.write_text(header + "\n" + body + "\n", encoding="utf-8")
 
 
@@ -987,8 +1008,8 @@ def run_tshark_ethernet(pcap_path: Path) -> Dict[str, Any]:
     ]
     fields = [
         "eth.src", "eth.dst", "eth.type", "eth.fcs", "eth.fcs.status",
-        "ip.src", "ip.dst", "ip.proto", "ip.checksum.status",
-        "udp.srcport", "udp.dstport", "udp.checksum.status", "data.data",
+        "ip.src", "ip.dst", "ip.proto", "ip.len", "ip.id", "ip.ttl", "ip.checksum.status",
+        "udp.srcport", "udp.dstport", "udp.length", "udp.checksum.status", "data.data",
     ]
     cmd_f = base_cmd + ["-T", "fields", "-E", "separator=|"]
     for f in fields:
@@ -999,10 +1020,13 @@ def run_tshark_ethernet(pcap_path: Path) -> Dict[str, Any]:
     line = next((ln for ln in pf.stdout.splitlines() if ln.strip()), "")
     parts = line.split("|")
     parsed = {k: (parts[i] if i < len(parts) else "") for i, k in enumerate(fields)}
-    pv = subprocess.run(base_cmd + ["-V"], capture_output=True, text=True, timeout=30)
-    if pv.returncode != 0:
-        raise RuntimeError(f"tshark -V failed: {pv.stderr}")
-    parsed["verbose_text"] = pv.stdout
+    if parsed.get("eth.fcs.status") == "1":
+        pv = subprocess.run(base_cmd + ["-V"], capture_output=True, text=True, timeout=30)
+        if pv.returncode != 0:
+            raise RuntimeError(f"tshark -V failed: {pv.stderr}")
+        parsed["verbose_text"] = pv.stdout
+    else:
+        parsed["verbose_text"] = ""
     return parsed
 
 
@@ -1063,6 +1087,7 @@ def run_one_protocol(
     vvp_path: Path,
     work_root: Path,
     run_spoil: bool = True,
+    run_spoil_audit: bool = True,
 ) -> Dict[str, Any]:
     t0 = time.monotonic()
     pdir = work_root / entry.id
@@ -1095,7 +1120,11 @@ def run_one_protocol(
     if not summary["halted"] and not entry.allow_timeout:
         raise AssertionError(f"[{entry.id}] RTL threads did not halt within {entry.max_cycles} cycles")
 
-    # 3. External decoding + mandatory `--spoil` negative control
+    # 3. External decoding + mandatory `--spoil` negative control + multi-bit payload-flip audit
+    audit_mutations: List[Dict[str, Any]] = []
+    audit_caught = 0
+    audit_total = 0
+
     if entry.decoder_tool == "tshark":
         eth_frame = decode_manchester_10baset_from_events(events)
         pcap_pos = pdir / "pos.pcap"
@@ -1118,6 +1147,28 @@ def run_one_protocol(
             spoil_detail = f"fcs_status={ts_neg['eth.fcs.status']} udp_csum={ts_neg['udp.checksum.status']}"
             if not spoil_ok:
                 raise AssertionError(f"[{entry.id}] tshark --spoil FAILED to catch 1-bit flip: {spoil_detail}")
+
+        if run_spoil_audit:
+            flips = entry.audit_eth_flips
+            if len(flips) < 4:
+                raise AssertionError(f"[{entry.id}] Expected >=4 audit_eth_flips, got {len(flips)}")
+            audit_total = len(flips)
+            missed: List[str] = []
+            for m_idx, (byte_off, bit_mask, desc) in enumerate(flips):
+                mut_frame = bytearray(eth_frame)
+                mut_frame[byte_off] ^= bit_mask
+                pcap_mut = pdir / f"audit_{m_idx}.pcap"
+                write_pcap_ethernet(pcap_mut, bytes(mut_frame))
+                ts_mut = run_tshark_ethernet(pcap_mut)
+                mut_pos_ok, _ = entry.verify_tshark(ts_mut)
+                caught = not mut_pos_ok
+                if caught:
+                    audit_caught += 1
+                else:
+                    missed.append(f"{desc} (byte={byte_off}, mask=0x{bit_mask:02x})")
+                audit_mutations.append({"label": desc, "caught": caught})
+            if missed:
+                raise AssertionError(f"[{entry.id}] --spoil-audit MISSED single-bit mutations: {missed}")
     else:
         rows = materialize_rows(
             events,
@@ -1139,8 +1190,8 @@ def run_one_protocol(
         if not pos_ok:
             raise AssertionError(
                 f"[{entry.id}] sigrok positive decode failed: {pos_detail}\n"
-                f"  spec={entry.sigrok_spec} sr={eff_sr} rows={len(rows)}\n"
-                f"  lines={pos_lines[:20]}"
+                f"  spec={entry.sigrok_spec} ann={entry.sigrok_annotations} sr={eff_sr} rows={len(rows)}\n"
+                f"  lines={pos_lines[:25]}"
             )
 
         spoil_ok = True
@@ -1163,6 +1214,28 @@ def run_one_protocol(
                     f"  spoil={spoil_desc}\n  pos_lines={pos_lines[:10]}\n  neg_lines={neg_lines[:10]}"
                 )
 
+        if run_spoil_audit:
+            if len(entry.audit_spoils) < 4:
+                raise AssertionError(f"[{entry.id}] Expected >=4 audit_spoils, got {len(entry.audit_spoils)}")
+            audit_total = len(entry.audit_spoils)
+            missed = []
+            for m_idx, mut_fn in enumerate(entry.audit_spoils):
+                mut_rows, mut_desc = mut_fn(rows, eff_sr)
+                csv_mut = pdir / f"audit_{m_idx}.csv"
+                write_sigrok_csv(csv_mut, col_names, mut_rows)
+                mut_lines = run_sigrok(csv_mut, entry.sigrok_spec, entry.sigrok_annotations, eff_sr)
+                mut_pos_ok, _ = entry.verify_fn(mut_lines)
+                caught = not mut_pos_ok
+                if caught:
+                    audit_caught += 1
+                else:
+                    missed.append(mut_desc)
+                audit_mutations.append({"label": mut_desc, "caught": caught})
+            if missed:
+                raise AssertionError(
+                    f"[{entry.id}] --spoil-audit MISSED {len(missed)}/{audit_total} single-bit mutations: {missed}"
+                )
+
     elapsed = round(time.monotonic() - t0, 3)
     return {
         "id": entry.id,
@@ -1171,6 +1244,7 @@ def run_one_protocol(
         "decoder_id": entry.decoder_id,
         "decoder_tool": entry.decoder_tool,
         "sigrok_spec": entry.sigrok_spec,
+        "sigrok_annotations": entry.sigrok_annotations,
         "realtime_1x": entry.scale_factor == 1,
         "scale_factor": entry.scale_factor,
         "compile_1x_ok": True,
@@ -1186,6 +1260,14 @@ def run_one_protocol(
         "spoil_checked": bool(run_spoil),
         "spoil_pass": bool(spoil_ok),
         "spoil_detail": spoil_detail,
+        "payload_bitflip_audit": {
+            "checked": bool(run_spoil_audit),
+            "caught": audit_caught,
+            "total": audit_total,
+            "rate_pct": round(100.0 * audit_caught / audit_total, 2) if audit_total else 0.0,
+            "pass": (audit_caught == audit_total and audit_total >= 4) if run_spoil_audit else True,
+            "mutations": audit_mutations,
+        },
         "elapsed_s": elapsed,
     }
 
@@ -1201,6 +1283,7 @@ def _tool_version(cmd: List[str]) -> str:
 def run_suite(
     workers: int = 4,
     run_spoil: bool = True,
+    run_spoil_audit: bool = True,
     out_path: Optional[Path] = DEFAULT_RESULTS_PATH,
     only_ids: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
@@ -1224,7 +1307,7 @@ def run_suite(
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         fut_map = {
-            pool.submit(run_one_protocol, entry, vvp_path, work_root, run_spoil): entry
+            pool.submit(run_one_protocol, entry, vvp_path, work_root, run_spoil, run_spoil_audit): entry
             for entry in ordered
         }
         for fut in as_completed(fut_map):
@@ -1239,13 +1322,30 @@ def run_suite(
     rt_1x_count = sum(1 for r in ordered_results if r["realtime_1x"])
     pos_pass = sum(1 for r in ordered_results if r["positive_pass"])
     spoil_pass = sum(1 for r in ordered_results if r["spoil_pass"])
+    audit_caught_total = sum(r["payload_bitflip_audit"]["caught"] for r in ordered_results)
+    audit_total = sum(r["payload_bitflip_audit"]["total"] for r in ordered_results)
+    min_audit_per_proto = min((r["payload_bitflip_audit"]["total"] for r in ordered_results), default=0)
+    audit_all_caught = (
+        len(ordered_results) == len(specs)
+        and audit_total >= 4 * len(specs)
+        and audit_caught_total == audit_total
+    )
     od_total = sum(r["open_drain_violations"] for r in ordered_results)
     cont_total = sum(r["contention_events"] for r in ordered_results)
     elapsed_total = round(time.monotonic() - t_all, 2)
 
+    audit_summary = {
+        "checked": bool(run_spoil_audit),
+        "caught": audit_caught_total,
+        "total": audit_total,
+        "rate_pct": round(100.0 * audit_caught_total / audit_total, 2) if audit_total else 0.0,
+        "min_per_protocol": min_audit_per_proto,
+        "all_caught": bool(audit_all_caught) if run_spoil_audit else True,
+    }
+
     payload = {
         "schema_version": "1.0",
-        "suite": "BRAAVOS v0.3.8 50+ Named Real-World .bproto + Unmodified External Decoder --spoil Suite",
+        "suite": "BRAAVOS v0.3.10 59-Protocol Strict Every-Byte Payload Oracle + Unmodified External Decoder --spoil Suite",
         "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02 + behavioral IHP SRAM macros)",
         "tools": {
             "sigrok_cli": _tool_version([SIGROK_CLI, "--version"]),
@@ -1257,6 +1357,7 @@ def run_suite(
             "positive_passed": pos_pass,
             "spoil_checked": run_spoil,
             "spoil_passed": spoil_pass,
+            "payload_bitflip_audit": audit_summary,
             "failed_count": len(errors),
             "distinct_external_decoders": len(distinct_decoders),
             "distinct_decoder_list": distinct_decoders,
@@ -1264,10 +1365,18 @@ def run_suite(
             "scaled_sim_count": len(ordered_results) - rt_1x_count,
             "total_open_drain_violations": od_total,
             "total_contention_events": cont_total,
-            "all_passed": (len(errors) == 0 and pos_pass == len(specs) and (not run_spoil or spoil_pass == len(specs)) and od_total == 0 and cont_total == 0),
+            "all_passed": (
+                len(errors) == 0
+                and pos_pass == len(specs)
+                and (not run_spoil or spoil_pass == len(specs))
+                and (not run_spoil_audit or audit_all_caught)
+                and od_total == 0
+                and cont_total == 0
+            ),
             "elapsed_s": elapsed_total,
             "workers": workers,
         },
+        "payload_bitflip_audit": audit_summary,
         "protocols": ordered_results,
         "errors": errors,
     }
@@ -1292,6 +1401,7 @@ try:
             _PYTEST_CACHE = run_suite(
                 workers=min(4, os.cpu_count() or 4),
                 run_spoil=True,
+                run_spoil_audit=True,
                 out_path=DEFAULT_RESULTS_PATH,
             )
         return _PYTEST_CACHE
@@ -1307,14 +1417,29 @@ try:
         assert r["contention_events"] == 0
         assert r["positive_pass"] is True
         assert r["spoil_pass"] is True
+        audit = r["payload_bitflip_audit"]
+        assert audit["checked"] is True
+        assert audit["total"] >= 4
+        assert audit["caught"] == audit["total"], f"Protocol {pid} missed payload bit-flips: {audit}"
+        assert audit["pass"] is True
+
+    def test_payload_bitflip_oracle_strictness_audit():
+        res = _get_pytest_results()
+        audit = res["summary"]["payload_bitflip_audit"]
+        assert audit["checked"] is True
+        assert audit["total"] >= 4 * len(CAT.PROTOCOLS)
+        assert audit["min_per_protocol"] >= 4
+        assert audit["caught"] == audit["total"], f"Bit-flip audit missed mutations: {audit}"
+        assert audit["rate_pct"] == 100.0
+        assert audit["all_caught"] is True
 
     def test_suite_global_invariants():
         res = _get_pytest_results()
         s = res["summary"]
         assert s["all_passed"] is True, f"Suite errors: {res['errors']}"
-        assert s["protocol_count"] >= 50
-        assert s["distinct_external_decoders"] >= 35
-        assert s["realtime_1x_count"] >= 45
+        assert s["protocol_count"] == 59
+        assert s["distinct_external_decoders"] == 56
+        assert s["realtime_1x_count"] >= 55
         assert s["total_open_drain_violations"] == 0
         assert s["total_contention_events"] == 0
 except ImportError:
@@ -1322,41 +1447,54 @@ except ImportError:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="BRAAVOS 50+ Real-World .bproto + External Decoder --spoil Suite")
+    ap = argparse.ArgumentParser(description="BRAAVOS 59-Protocol Strict Every-Byte .bproto + External Decoder --spoil Suite")
     ap.add_argument("--spoil", action="store_true", default=True, help="Run mandatory --spoil negative controls (default: on)")
     ap.add_argument("--no-spoil", dest="spoil", action="store_false", help="Skip negative controls")
+    ap.add_argument("--spoil-audit", dest="spoil_audit", action="store_true", default=None, help="Run multi-bit payload-flip oracle strictness audit (>=4 bits/protocol; default: on when --spoil)")
+    ap.add_argument("--no-spoil-audit", dest="spoil_audit", action="store_false", help="Skip multi-bit payload-flip audit")
     ap.add_argument("--workers", type=int, default=4, help="Parallel simulation/decode workers")
     ap.add_argument("--out", type=Path, default=DEFAULT_RESULTS_PATH, help="Output JSON results path")
     ap.add_argument("--only", nargs="*", default=None, help="Optional subset of protocol IDs to run")
     args = ap.parse_args(argv)
 
-    payload = run_suite(workers=args.workers, run_spoil=args.spoil, out_path=args.out, only_ids=args.only)
+    run_spoil_audit = args.spoil if args.spoil_audit is None else args.spoil_audit
+    payload = run_suite(
+        workers=args.workers,
+        run_spoil=args.spoil,
+        run_spoil_audit=run_spoil_audit,
+        out_path=args.out,
+        only_ids=args.only,
+    )
     s = payload["summary"]
-    print("=" * 104)
-    print(f"BRAAVOS 50+ REAL-WORLD .bproto + UNMODIFIED EXTERNAL DECODER SUITE ({s['protocol_count']} protocols)")
-    print("=" * 104)
+    aud = s["payload_bitflip_audit"]
+    print("=" * 112)
+    print(f"BRAAVOS 59-PROTOCOL STRICT EVERY-BYTE .bproto + UNMODIFIED EXTERNAL DECODER SUITE ({s['protocol_count']} protocols)")
+    print("=" * 112)
     for idx, r in enumerate(payload["protocols"], 1):
         scale_tag = "1x " if r["realtime_1x"] else f"{r['scale_factor']}x"
-        st = "PASS" if (r["positive_pass"] and r["spoil_pass"]) else "FAIL"
+        ra = r["payload_bitflip_audit"]
+        st = "PASS" if (r["positive_pass"] and r["spoil_pass"] and ra["pass"]) else "FAIL"
+        aud_tag = f"{ra['caught']}/{ra['total']}" if ra["checked"] else "skip"
         print(
             f" {idx:2d}. [{st}] {r['id']:22s} | {r['decoder_id']:16s} | {scale_tag:>3s} | "
-            f"{r['vliw_words']:2d}w | cyc={r['rtl_cycles']:6d} | {r['elapsed_s']:5.2f}s | {r['positive_detail'][:34]}"
+            f"{r['vliw_words']:2d}w | aud={aud_tag:4s} | {r['elapsed_s']:5.2f}s | {r['positive_detail'][:30]}"
         )
     if payload["errors"]:
-        print("-" * 104)
+        print("-" * 112)
         print("ERRORS:")
         for pid, err in payload["errors"].items():
             print(f"  [FAIL] {pid}: {err}")
-    print("-" * 104)
+    print("-" * 112)
     print(
         f"TOTAL: {s['positive_passed']}/{s['protocol_count']} POS | "
         f"{s['spoil_passed']}/{s['protocol_count']} SPOIL | "
+        f"AUDIT: {aud['caught']}/{aud['total']} ({aud['rate_pct']:.1f}%) | "
         f"Decoders: {s['distinct_external_decoders']} | "
         f"1x RT: {s['realtime_1x_count']}/{s['protocol_count']} | "
         f"OD=0({s['total_open_drain_violations']}) Cont=0({s['total_contention_events']}) | "
         f"Time: {s['elapsed_s']:.2f}s"
     )
-    print("=" * 104)
+    print("=" * 112)
     return 0 if s["all_passed"] else 1
 
 
