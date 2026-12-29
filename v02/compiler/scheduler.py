@@ -2346,7 +2346,7 @@ def schedule_thread(
     min_dly_flush, exact_dly_flush = _wheel_dly_flush_bounds(wheel_sol.wheel, tid, d_min, d_max)
     div_br_flush = _wheel_div_br_flush_slots(wheel_sol.wheel, tid, d_min) if div > 0 else 0
 
-    def _get_last_bundle(items: List[ScheduledItem]) -> Optional[VliwBundle]:
+    def _get_last_bundle(items: List[ScheduledItem], allow_cross_rate_end: bool = False) -> Optional[VliwBundle]:
         for it in reversed(items):
             if it.kind == "bundle":
                 if it.bundle is not None and it.bundle.in_rpt_body:
@@ -2354,7 +2354,9 @@ def schedule_thread(
                 return it.bundle
             if it.kind == "label":
                 return None
-            if it.kind in ("rate_start", "rate_end"):
+            if it.kind == "rate_start":
+                return None
+            if it.kind == "rate_end" and not allow_cross_rate_end:
                 return None
         return None
 
@@ -2468,7 +2470,8 @@ def schedule_thread(
                         if bit.kind == "bundle" and bit.bundle is not None:
                             bit.bundle.in_rpt_body = True
                     rpt_imm = ((b_cnt - 1) & 0x7) << 7  # count == 0 -> hardware reads X[6:0]
-                    prev_b = _get_last_bundle(out)
+                    rpt_zero_flush = not (d_min == 1 and div == 0 and b_cnt == 1)
+                    prev_b = _get_last_bundle(out, allow_cross_rate_end=rpt_zero_flush)
                     if (
                         prev_b is not None
                         and prev_b.flow == "FLOW_NEXT"
@@ -2708,7 +2711,8 @@ def schedule_thread(
                             bit.bundle.in_rpt_body = True
                     rpt_imm = (((b_cnt - 1) & 0x7) << 7) | (nd.count & 0x7F)
                     # Pack FLOW_RPT into preceding bundle if its FLOW slot is free & dly == 0
-                    prev_b = _get_last_bundle(out)
+                    rpt_zero_flush = not (d_min == 1 and div == 0 and b_cnt == 1)
+                    prev_b = _get_last_bundle(out, allow_cross_rate_end=rpt_zero_flush)
                     if prev_b is not None and prev_b.flow == "FLOW_NEXT" and prev_b.dly == 0 and not prev_b.is_pure_delay:
                         prev_b.flow = "FLOW_RPT"
                         prev_b.imm = rpt_imm
@@ -2818,7 +2822,7 @@ def schedule_thread(
                             insert_pos += 1
 
                     # Emit `set_reg (count - 1)` — pack into preceding bundle if FLOW free & not a delay/branch
-                    prev_b = _get_last_bundle(out)
+                    prev_b = _get_last_bundle(out, allow_cross_rate_end=True)
                     if prev_b is not None and prev_b.flow == "FLOW_NEXT" and prev_b.dly == 0 and not prev_b.is_pure_delay:
                         prev_b.flow = set_op
                         prev_b.imm = nd.count - 1
