@@ -440,6 +440,29 @@ class CompiledProtocol:
             lines.append(f"  --- Thread {tid}: {tb.role} ---")
             lines.extend(tb.disassembly)
 
+        if isinstance(self.metadata.get("superopt"), dict):
+            so = self.metadata["superopt"]
+            sel = so.get("selected_metrics", {})
+            lines.append("")
+            lines.append("Bounded Adversarial Superoptimizer (--superopt):")
+            status = "IMPROVED" if so.get("improved") else "KEPT BASELINE (fail-closed)"
+            if so.get("rescued_from_infeasible"):
+                status += " [RESCUED FROM BASELINE TIMING ERROR]"
+            lines.append(f"  Status     : {status}")
+            lines.append(
+                f"  Search     : {so.get('candidates_explored', 0)} explored, "
+                f"{so.get('candidates_verified', 0)} verified in {so.get('elapsed_ms', 0.0):.1f} ms"
+            )
+            lines.append(
+                f"  Minimax    : drift=+/-{sel.get('min_adversarial_drift_pct', 0.0):.2f}%, "
+                f"edge_eye={sel.get('min_edge_jitter_pct_ui', 0.0):.1f}% UI, "
+                f"poll_jitter={sel.get('max_polling_jitter_clks', 0)} clks, "
+                f"max_err={sel.get('max_rate_err_pct', 0.0):.3f}%, "
+                f"duty={sel.get('min_duty_balance', 1.0):.3f}"
+            )
+            if so.get("rationale"):
+                lines.append(f"  Rationale  : {so['rationale']}")
+
         return "\n".join(lines)
 
 
@@ -529,105 +552,18 @@ def _encode_thread(tir: ThreadIR, st: ScheduledThread, pir: ProtocolIR) -> Compi
     )
 
 
-# =============================================================================
-# Top-Level Compiler Driver (All 5 Passes)
-# =============================================================================
-def compile_protocol(
-    source: str,
-    filename: str = "<input>",
-    bitrate_override: Optional[float] = None,
-    clock_override: Optional[float] = None,
-    wheel_override: Optional[List[int]] = None,
-    strict_rate_tol_pct: Optional[float] = None,
+def _assemble_compiled_protocol(
+    pir: ProtocolIR,
+    filename: str,
+    wheel_sol: WheelSolution,
+    compiled_threads: Dict[int, CompiledThread],
+    timing_reports: List[TimingReportEntry],
 ) -> CompiledProtocol:
-    """Compile `.bproto` protocol source through all 5 passes into a verified `CompiledProtocol`."""
-    # Frontend: Lex & Parse -> AST
-    ast = parse_bproto(source, filename=filename)
-    if clock_override is not None:
-        if isinstance(clock_override, bool) or not isinstance(clock_override, (int, float)):
-            raise SemanticError(
-                f"invalid clock_override {clock_override!r}: expected positive finite number",
-                ast.loc,
-                source,
-            )
-        clk = float(clock_override)
-        if not math.isfinite(clk) or clk <= 0.0:
-            raise SemanticError(
-                f"invalid clock_override {clock_override!r}: must be finite and > 0",
-                ast.loc,
-                source,
-            )
-        ast.clock_hz = clk
-    if not math.isfinite(ast.clock_hz) or ast.clock_hz <= 0.0:
-        raise SemanticError(
-            f"invalid system clock {ast.clock_hz!r} Hz: must be finite and > 0",
-            ast.loc,
-            source,
-        )
-    if bitrate_override is not None:
-        if isinstance(bitrate_override, bool) or not isinstance(bitrate_override, (int, float)):
-            raise SemanticError(
-                f"invalid bitrate_override {bitrate_override!r}: expected positive finite number",
-                ast.loc,
-                source,
-            )
-        br = float(bitrate_override)
-        if not math.isfinite(br) or br <= 0.0:
-            raise SemanticError(
-                f"invalid bitrate_override {bitrate_override!r}: must be finite and > 0",
-                ast.loc,
-                source,
-            )
-        ast.bitrate_hz = br
-        ast.bit_time_ns = 1e9 / ast.bitrate_hz
-    if ast.bitrate_hz is not None:
-        if not math.isfinite(ast.bitrate_hz) or ast.bitrate_hz <= 0.0:
-            raise SemanticError(
-                f"invalid bitrate {ast.bitrate_hz!r} Hz: must be finite and > 0",
-                ast.loc,
-                source,
-            )
-        if ast.bitrate_hz > ast.clock_hz + 1e-6:
-            raise TimingError(
-                f"protocol bitrate {ast.bitrate_hz:g} Hz exceeds system clock {ast.clock_hz:g} Hz",
-                ast.loc,
-                source,
-            )
-
-    # Validate pins & assign deterministic thread IDs 0..3
-    pins = validate_pins(ast, source)
-    thread_ids: Dict[str, int] = {}
-    for idx, td in enumerate(ast.threads):
-        if td.name in thread_ids:
-            raise SemanticError(f"duplicate thread name '{td.name}'", td.loc, source)
-        thread_ids[td.name] = idx
-
-    # Pass 5: Synthesize Pin-CLC LUT4 triggers & Wildcard TCAM reflex rules
-    frontend_syn: FrontEndSynthesis = synthesize_frontend(ast, pins, thread_ids, source)
-
-    # Pass 1: Lower structured AST to Micro-Op Basic-Block IR & allocate lanes
-    pir: ProtocolIR = lower_protocol(ast, frontend_syn, pins, thread_ids, source)
-
-    # Pass 2: Solve optimal TDM schedule wheel & per-thread dividers
-    wheel_sol: WheelSolution = solve_tdm_wheel(
-        pir,
-        wheel_override=wheel_override,
-        strict_rate_tol_pct=strict_rate_tol_pct,
-    )
-
-    # Pass 3: DAG VLIW bundle packing + duration lowering + RPT vs X/Y repeat lowering
-    scheduled: Dict[int, ScheduledThread] = {}
-    for tid, tir in sorted(pir.threads.items()):
-        scheduled[tid] = schedule_thread(tir, wheel_sol, ast.clock_hz, ast.bitrate_hz)
-
-    # Pass 4: Exact delay-slot scheduling & static timing / safety / resource verification
-    timing_reports = verify_protocol(pir, scheduled, strict_rate_tol_pct=strict_rate_tol_pct)
-
-    # Backend: Resolve labels & emit unified 32-bit VLIW image + CSRs
-    compiled_threads: Dict[int, CompiledThread] = {}
+    """Assemble final `CompiledProtocol` image, CSR write table, and summaries."""
+    ast = pir.ast
+    frontend_syn = pir.frontend
     pinsel: List[Tuple[int, int, int, int]] = []
     for tid in sorted(pir.threads.keys()):
-        compiled_threads[tid] = _encode_thread(pir.threads[tid], scheduled[tid], pir)
         pinsel.extend(pir.threads[tid].lanes.pinsel)
 
     clc_tuples = [c.as_tuple() for c in frontend_syn.clcs]
@@ -757,12 +693,148 @@ def compile_protocol(
     )
 
 
+# =============================================================================
+# Top-Level Compiler Driver (All 5 Passes + Opt-In Bounded Superoptimizer)
+# =============================================================================
+def compile_protocol(
+    source: str,
+    filename: str = "<input>",
+    bitrate_override: Optional[float] = None,
+    clock_override: Optional[float] = None,
+    wheel_override: Optional[List[int]] = None,
+    strict_rate_tol_pct: Optional[float] = None,
+    superopt: bool = False,
+    superopt_config: Optional[Any] = None,
+) -> CompiledProtocol:
+    """Compile `.bproto` protocol source through all 5 passes into a verified `CompiledProtocol`.
+
+    When `superopt=True` (opt-in `--superopt`), runs the Bounded Adversarial VLIW Superoptimizer
+    to maximize worst-case adversarial timing robustness and multi-thread concurrency while
+    guaranteeing exact functional equivalence, Dual-Bound/OD safety, Z3 formal verification,
+    and whole-chip RTC admission. Default (`superopt=False`) is 100% unchanged.
+    """
+    # Frontend: Lex & Parse -> AST
+    ast = parse_bproto(source, filename=filename)
+    if clock_override is not None:
+        if isinstance(clock_override, bool) or not isinstance(clock_override, (int, float)):
+            raise SemanticError(
+                f"invalid clock_override {clock_override!r}: expected positive finite number",
+                ast.loc,
+                source,
+            )
+        clk = float(clock_override)
+        if not math.isfinite(clk) or clk <= 0.0:
+            raise SemanticError(
+                f"invalid clock_override {clock_override!r}: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        ast.clock_hz = clk
+    if not math.isfinite(ast.clock_hz) or ast.clock_hz <= 0.0:
+        raise SemanticError(
+            f"invalid system clock {ast.clock_hz!r} Hz: must be finite and > 0",
+            ast.loc,
+            source,
+        )
+    if bitrate_override is not None:
+        if isinstance(bitrate_override, bool) or not isinstance(bitrate_override, (int, float)):
+            raise SemanticError(
+                f"invalid bitrate_override {bitrate_override!r}: expected positive finite number",
+                ast.loc,
+                source,
+            )
+        br = float(bitrate_override)
+        if not math.isfinite(br) or br <= 0.0:
+            raise SemanticError(
+                f"invalid bitrate_override {bitrate_override!r}: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        ast.bitrate_hz = br
+        ast.bit_time_ns = 1e9 / ast.bitrate_hz
+    if ast.bitrate_hz is not None:
+        if not math.isfinite(ast.bitrate_hz) or ast.bitrate_hz <= 0.0:
+            raise SemanticError(
+                f"invalid bitrate {ast.bitrate_hz!r} Hz: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        if ast.bitrate_hz > ast.clock_hz + 1e-6:
+            raise TimingError(
+                f"protocol bitrate {ast.bitrate_hz:g} Hz exceeds system clock {ast.clock_hz:g} Hz",
+                ast.loc,
+                source,
+            )
+
+    # Validate pins & assign deterministic thread IDs 0..3
+    pins = validate_pins(ast, source)
+    thread_ids: Dict[str, int] = {}
+    for idx, td in enumerate(ast.threads):
+        if td.name in thread_ids:
+            raise SemanticError(f"duplicate thread name '{td.name}'", td.loc, source)
+        thread_ids[td.name] = idx
+
+    # Pass 5: Synthesize Pin-CLC LUT4 triggers & Wildcard TCAM reflex rules
+    frontend_syn: FrontEndSynthesis = synthesize_frontend(ast, pins, thread_ids, source)
+
+    # Pass 1: Lower structured AST to Micro-Op Basic-Block IR & allocate lanes
+    pir: ProtocolIR = lower_protocol(ast, frontend_syn, pins, thread_ids, source)
+
+    def _run_baseline() -> Tuple[CompiledProtocol, Dict[int, ScheduledThread]]:
+        wheel_sol: WheelSolution = solve_tdm_wheel(
+            pir,
+            wheel_override=wheel_override,
+            strict_rate_tol_pct=strict_rate_tol_pct,
+        )
+        sched: Dict[int, ScheduledThread] = {}
+        for tid, tir in sorted(pir.threads.items()):
+            sched[tid] = schedule_thread(tir, wheel_sol, ast.clock_hz, ast.bitrate_hz)
+        treps = verify_protocol(pir, sched, strict_rate_tol_pct=strict_rate_tol_pct)
+        cthreads: Dict[int, CompiledThread] = {}
+        for tid in sorted(pir.threads.keys()):
+            cthreads[tid] = _encode_thread(pir.threads[tid], sched[tid], pir)
+        comp = _assemble_compiled_protocol(pir, filename, wheel_sol, cthreads, treps)
+        return comp, sched
+
+    if not superopt:
+        compiled, _ = _run_baseline()
+        return compiled
+
+    # Opt-in `--superopt`: run baseline first (catching TimingError so superopt can rescue
+    # baseline-infeasible schedules), then invoke Bounded Adversarial VLIW Superoptimizer.
+    from .superopt import superopt_protocol
+
+    base_compiled: Optional[CompiledProtocol] = None
+    base_sched: Optional[Dict[int, ScheduledThread]] = None
+    base_err: Optional[str] = None
+    try:
+        base_compiled, base_sched = _run_baseline()
+    except TimingError as exc:
+        base_err = str(exc)
+
+    chosen, _report = superopt_protocol(
+        pir,
+        filename=filename,
+        wheel_override=wheel_override,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+        baseline_compiled=base_compiled,
+        baseline_scheduled=base_sched,
+        baseline_error=base_err,
+        config=superopt_config,
+        build_compiled_fn=_assemble_compiled_protocol,
+        encode_thread_fn=_encode_thread,
+    )
+    return chosen
+
+
 def compile_file(
     path: str,
     bitrate_override: Optional[float] = None,
     clock_override: Optional[float] = None,
     wheel_override: Optional[List[int]] = None,
     strict_rate_tol_pct: Optional[float] = None,
+    superopt: bool = False,
+    superopt_config: Optional[Any] = None,
 ) -> CompiledProtocol:
     """Read and compile a `.bproto` file from disk."""
     with open(path, "r", encoding="utf-8") as f:
@@ -774,4 +846,6 @@ def compile_file(
         clock_override=clock_override,
         wheel_override=wheel_override,
         strict_rate_tol_pct=strict_rate_tol_pct,
+        superopt=superopt,
+        superopt_config=superopt_config,
     )

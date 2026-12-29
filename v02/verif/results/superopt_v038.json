@@ -1,0 +1,1009 @@
+{
+  "suite": "braavos_v038_bounded_adversarial_vliw_superopt",
+  "clock_hz": 60000000.0,
+  "rtl_target": "tt_um_lucasew0_braavos_v02 (frozen v0.3.3 RTL + IHP 512x16 SRAM behavioral models)",
+  "zero_rtl_changes": true,
+  "single_port_benchmarks": [
+    {
+      "benchmark": "uart_fd_115200bps",
+      "baseline_admissible": true,
+      "superopt_admissible": true,
+      "rescued": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "baseline_rx_poll_clks": 52,
+      "superopt_rx_poll_clks": 4,
+      "baseline_rx_drift_pct": 4.3336,
+      "superopt_rx_drift_pct": 5.8168,
+      "baseline_rx_eye_pct_ui": 40.256,
+      "superopt_rx_eye_pct_ui": 48.704,
+      "baseline_mc_survival_pct": 95.83,
+      "superopt_mc_survival_pct": 100.0,
+      "max_rate_err_pct": 0.16,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 2556.41
+    },
+    {
+      "benchmark": "uart_fd_230400bps",
+      "baseline_admissible": true,
+      "superopt_admissible": true,
+      "rescued": false,
+      "baseline_wheel": [
+        0,
+        1
+      ],
+      "superopt_wheel": [
+        0,
+        1
+      ],
+      "baseline_rx_poll_clks": 24,
+      "superopt_rx_poll_clks": 2,
+      "baseline_rx_drift_pct": 3.0106,
+      "superopt_rx_drift_pct": 5.7315,
+      "baseline_rx_eye_pct_ui": 24.832,
+      "superopt_rx_eye_pct_ui": 48.64,
+      "baseline_mc_survival_pct": 85.83,
+      "superopt_mc_survival_pct": 100.0,
+      "max_rate_err_pct": 0.2697,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 1575.25
+    },
+    {
+      "benchmark": "uart_fd_460800bps",
+      "baseline_admissible": false,
+      "superopt_admissible": true,
+      "rescued": true,
+      "baseline_wheel": null,
+      "superopt_wheel": [
+        0,
+        1
+      ],
+      "baseline_rx_poll_clks": null,
+      "superopt_rx_poll_clks": 2,
+      "baseline_rx_drift_pct": 0.0,
+      "superopt_rx_drift_pct": 5.6461,
+      "baseline_rx_eye_pct_ui": 0.0,
+      "superopt_rx_eye_pct_ui": 47.872,
+      "baseline_mc_survival_pct": 0.0,
+      "superopt_mc_survival_pct": 100.0,
+      "max_rate_err_pct": 0.3794,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 881.06
+    },
+    {
+      "benchmark": "uart_fd_921600bps",
+      "baseline_admissible": false,
+      "superopt_admissible": true,
+      "rescued": true,
+      "baseline_wheel": null,
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3,
+        2
+      ],
+      "baseline_rx_poll_clks": null,
+      "superopt_rx_poll_clks": 5,
+      "baseline_rx_drift_pct": 0.0,
+      "superopt_rx_drift_pct": 5.303,
+      "baseline_rx_eye_pct_ui": 0.0,
+      "superopt_rx_eye_pct_ui": 44.8,
+      "baseline_mc_survival_pct": 0.0,
+      "superopt_mc_survival_pct": 99.17,
+      "max_rate_err_pct": 0.16,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 448.02
+    },
+    {
+      "benchmark": "uart_fd_1000000bps",
+      "baseline_admissible": true,
+      "superopt_admissible": true,
+      "rescued": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_rx_poll_clks": 6,
+      "superopt_rx_poll_clks": 3,
+      "baseline_rx_drift_pct": 4.1667,
+      "superopt_rx_drift_pct": 5.3254,
+      "baseline_rx_eye_pct_ui": 40.0,
+      "superopt_rx_eye_pct_ui": 45.0,
+      "baseline_mc_survival_pct": 94.17,
+      "superopt_mc_survival_pct": 100.0,
+      "max_rate_err_pct": 0.0,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 562.98
+    },
+    {
+      "benchmark": "uart_fd_1500000bps",
+      "baseline_admissible": true,
+      "superopt_admissible": true,
+      "rescued": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "baseline_rx_poll_clks": 4,
+      "superopt_rx_poll_clks": 4,
+      "baseline_rx_drift_pct": 4.1667,
+      "superopt_rx_drift_pct": 4.7619,
+      "baseline_rx_eye_pct_ui": 40.0,
+      "superopt_rx_eye_pct_ui": 40.0,
+      "baseline_mc_survival_pct": 88.33,
+      "superopt_mc_survival_pct": 100.0,
+      "max_rate_err_pct": 0.0,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 444.63
+    },
+    {
+      "benchmark": "spi_mode0_3mhz_w4",
+      "baseline_admissible": false,
+      "superopt_admissible": true,
+      "rescued": true,
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "max_rate_err_pct": 0.0,
+      "min_duty_balance": 0.8,
+      "superopt_drift_pct": 4.15,
+      "superopt_mc_survival_pct": 100.0,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 13.28
+    },
+    {
+      "benchmark": "i2c_od_400khz",
+      "baseline_admissible": true,
+      "superopt_admissible": true,
+      "rescued": false,
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "max_rate_err_pct": 0.0,
+      "min_duty_balance": 0.78,
+      "superopt_drift_pct": 4.5483,
+      "superopt_mc_survival_pct": 100.0,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 374.2
+    }
+  ],
+  "multi_port_4thread_benchmarks": [
+    {
+      "benchmark": "quad_uart_hetero_115k_230k_460k_921k",
+      "threads": 4,
+      "baseline_admissible": false,
+      "baseline_error": "<input>:19:57: [timing] thread 'uart_460k': at_rate 460800 bps budget is 130.21 cycles (2170.1 ns), but scheduled path requires 160 cycles (2666.7 ns) \u2014 overshoot of +29.79 cycles (+496.5 ns, +22.9%)",
+      "superopt_admissible": true,
+      "rescued": true,
+      "superopt_wheel": [
+        1,
+        3,
+        0,
+        1,
+        3,
+        2
+      ],
+      "total_vliw_insns": 40,
+      "max_rate_err_pct": 1.376,
+      "min_adversarial_drift_pct": 5.5743,
+      "min_edge_jitter_pct_ui": 38.24,
+      "min_duty_balance": 1.0,
+      "max_polling_jitter_clks": 6,
+      "min_compound_survival_pct": 98.33,
+      "per_thread": {
+        "0": {
+          "tid": 0,
+          "role": "uart_115k",
+          "kind": "async_rx",
+          "wheel_d_min": 6,
+          "wheel_d_max": 6,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 6,
+          "polling_jitter_clks": 6,
+          "target_clks": 520.8333,
+          "achieved_clks": 522.0,
+          "rate_error_pct": 0.224,
+          "minimax_drift_pct": 5.7742,
+          "neg_drift_max_pct": 5.7742,
+          "pos_drift_max_pct": 5.8604,
+          "edge_jitter_margin_clks": 247.167,
+          "edge_jitter_margin_pct_ui": 47.456,
+          "eye_bias_clks": -6.167,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 99.17,
+          "insn_count": 10,
+          "init_sample_clks": 768.0,
+          "bit_sample_clks": 522.0,
+          "stop_rearm_clks": 4428.0
+        },
+        "1": {
+          "tid": 1,
+          "role": "uart_230k",
+          "kind": "async_rx",
+          "wheel_d_min": 3,
+          "wheel_d_max": 3,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 3,
+          "polling_jitter_clks": 3,
+          "target_clks": 260.4167,
+          "achieved_clks": 261.0,
+          "rate_error_pct": 0.224,
+          "minimax_drift_pct": 5.7742,
+          "neg_drift_max_pct": 5.7742,
+          "pos_drift_max_pct": 5.8604,
+          "edge_jitter_margin_clks": 123.583,
+          "edge_jitter_margin_pct_ui": 47.456,
+          "eye_bias_clks": -3.083,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 100.0,
+          "insn_count": 10,
+          "init_sample_clks": 384.0,
+          "bit_sample_clks": 261.0,
+          "stop_rearm_clks": 2214.0
+        },
+        "2": {
+          "tid": 2,
+          "role": "uart_460k",
+          "kind": "async_rx",
+          "wheel_d_min": 6,
+          "wheel_d_max": 6,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 6,
+          "polling_jitter_clks": 6,
+          "target_clks": 130.2083,
+          "achieved_clks": 132.0,
+          "rate_error_pct": 1.376,
+          "minimax_drift_pct": 5.5743,
+          "neg_drift_max_pct": 5.6461,
+          "pos_drift_max_pct": 5.5743,
+          "edge_jitter_margin_clks": 49.792,
+          "edge_jitter_margin_pct_ui": 38.24,
+          "eye_bias_clks": -6.042,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 100.0,
+          "insn_count": 10,
+          "init_sample_clks": 180.0,
+          "bit_sample_clks": 132.0,
+          "stop_rearm_clks": 1110.0
+        },
+        "3": {
+          "tid": 3,
+          "role": "uart_921k",
+          "kind": "async_rx",
+          "wheel_d_min": 3,
+          "wheel_d_max": 3,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 3,
+          "polling_jitter_clks": 3,
+          "target_clks": 65.1042,
+          "achieved_clks": 66.0,
+          "rate_error_pct": 1.376,
+          "minimax_drift_pct": 5.5743,
+          "neg_drift_max_pct": 5.6461,
+          "pos_drift_max_pct": 5.5743,
+          "edge_jitter_margin_clks": 24.896,
+          "edge_jitter_margin_pct_ui": 38.24,
+          "eye_bias_clks": -3.021,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 98.33,
+          "insn_count": 10,
+          "init_sample_clks": 90.0,
+          "bit_sample_clks": 66.0,
+          "stop_rearm_clks": 555.0
+        }
+      },
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 15484.51
+    },
+    {
+      "benchmark": "quad_uart_1mbps_4port",
+      "threads": 4,
+      "baseline_admissible": true,
+      "baseline_error": null,
+      "superopt_admissible": true,
+      "rescued": false,
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "total_vliw_insns": 36,
+      "max_rate_err_pct": 0.0,
+      "min_adversarial_drift_pct": 5.4687,
+      "min_edge_jitter_pct_ui": 46.667,
+      "min_duty_balance": 1.0,
+      "max_polling_jitter_clks": 4,
+      "min_compound_survival_pct": 98.33,
+      "per_thread": {
+        "0": {
+          "tid": 0,
+          "role": "u0",
+          "kind": "async_rx",
+          "wheel_d_min": 4,
+          "wheel_d_max": 4,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 4,
+          "polling_jitter_clks": 4,
+          "target_clks": 60.0,
+          "achieved_clks": 60.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 5.4687,
+          "neg_drift_max_pct": 5.5118,
+          "pos_drift_max_pct": 5.4687,
+          "edge_jitter_margin_clks": 28.0,
+          "edge_jitter_margin_pct_ui": 46.667,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 99.17,
+          "insn_count": 9,
+          "init_sample_clks": 88.0,
+          "bit_sample_clks": 60.0,
+          "stop_rearm_clks": 512.0
+        },
+        "1": {
+          "tid": 1,
+          "role": "u1",
+          "kind": "async_rx",
+          "wheel_d_min": 4,
+          "wheel_d_max": 4,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 4,
+          "polling_jitter_clks": 4,
+          "target_clks": 60.0,
+          "achieved_clks": 60.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 5.4687,
+          "neg_drift_max_pct": 5.5118,
+          "pos_drift_max_pct": 5.4687,
+          "edge_jitter_margin_clks": 28.0,
+          "edge_jitter_margin_pct_ui": 46.667,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 99.17,
+          "insn_count": 9,
+          "init_sample_clks": 88.0,
+          "bit_sample_clks": 60.0,
+          "stop_rearm_clks": 512.0
+        },
+        "2": {
+          "tid": 2,
+          "role": "u2",
+          "kind": "async_rx",
+          "wheel_d_min": 4,
+          "wheel_d_max": 4,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 4,
+          "polling_jitter_clks": 4,
+          "target_clks": 60.0,
+          "achieved_clks": 60.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 5.4687,
+          "neg_drift_max_pct": 5.5118,
+          "pos_drift_max_pct": 5.4687,
+          "edge_jitter_margin_clks": 28.0,
+          "edge_jitter_margin_pct_ui": 46.667,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 100.0,
+          "insn_count": 9,
+          "init_sample_clks": 88.0,
+          "bit_sample_clks": 60.0,
+          "stop_rearm_clks": 512.0
+        },
+        "3": {
+          "tid": 3,
+          "role": "u3",
+          "kind": "async_rx",
+          "wheel_d_min": 4,
+          "wheel_d_max": 4,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 4,
+          "polling_jitter_clks": 4,
+          "target_clks": 60.0,
+          "achieved_clks": 60.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 5.4687,
+          "neg_drift_max_pct": 5.5118,
+          "pos_drift_max_pct": 5.4687,
+          "edge_jitter_margin_clks": 28.0,
+          "edge_jitter_margin_pct_ui": 46.667,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 98.33,
+          "insn_count": 9,
+          "init_sample_clks": 88.0,
+          "bit_sample_clks": 60.0,
+          "stop_rearm_clks": 512.0
+        }
+      },
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 5004.68
+    },
+    {
+      "benchmark": "mixed_4port_uart460k_spi3m_i2c400k_nrz1m5",
+      "threads": 4,
+      "baseline_admissible": false,
+      "baseline_error": "<input>:16:57: [timing] thread 'uart_rx': at_rate 460800 bps two-sided exact-rate tolerance (+/-2.00%) violated: target is 130.21 cycles (460800.0 Hz), but fastest CFG path runs at 120 cycles (500000.0 Hz, error -7.84%; path range [120, 120] cycles)",
+      "superopt_admissible": true,
+      "rescued": true,
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3,
+        2
+      ],
+      "total_vliw_insns": 35,
+      "max_rate_err_pct": 0.16,
+      "min_adversarial_drift_pct": 4.1667,
+      "min_edge_jitter_pct_ui": 28.667,
+      "min_duty_balance": 0.6,
+      "max_polling_jitter_clks": 5,
+      "min_compound_survival_pct": 99.17,
+      "per_thread": {
+        "0": {
+          "tid": 0,
+          "role": "uart_rx",
+          "kind": "async_rx",
+          "wheel_d_min": 5,
+          "wheel_d_max": 5,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 5,
+          "polling_jitter_clks": 5,
+          "target_clks": 130.2083,
+          "achieved_clks": 130.0,
+          "rate_error_pct": -0.16,
+          "minimax_drift_pct": 5.5743,
+          "neg_drift_max_pct": 5.7315,
+          "pos_drift_max_pct": 5.5743,
+          "edge_jitter_margin_clks": 60.417,
+          "edge_jitter_margin_pct_ui": 46.4,
+          "eye_bias_clks": 1.458,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 99.17,
+          "insn_count": 10,
+          "init_sample_clks": 195.0,
+          "bit_sample_clks": 130.0,
+          "stop_rearm_clks": 1110.0
+        },
+        "1": {
+          "tid": 1,
+          "role": "spi_m",
+          "kind": "clocked_io",
+          "wheel_d_min": 5,
+          "wheel_d_max": 5,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 5,
+          "polling_jitter_clks": 5,
+          "target_clks": 20.0,
+          "achieved_clks": 20.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 4.5,
+          "neg_drift_max_pct": 4.5,
+          "pos_drift_max_pct": 4.5,
+          "edge_jitter_margin_clks": 9.0,
+          "edge_jitter_margin_pct_ui": 45.0,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 100.0,
+          "insn_count": 5,
+          "init_sample_clks": 0.0,
+          "bit_sample_clks": 0.0,
+          "stop_rearm_clks": 0.0
+        },
+        "2": {
+          "tid": 2,
+          "role": "i2c_m",
+          "kind": "clocked_io",
+          "wheel_d_min": 2,
+          "wheel_d_max": 3,
+          "wheel_jitter_clks": 1,
+          "div": 11,
+          "step_clks": 30,
+          "polling_jitter_clks": 36,
+          "target_clks": 150.0,
+          "achieved_clks": 150.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 4.1667,
+          "neg_drift_max_pct": 4.1667,
+          "pos_drift_max_pct": 4.1667,
+          "edge_jitter_margin_clks": 43.0,
+          "edge_jitter_margin_pct_ui": 28.667,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 0.6,
+          "compound_survival_pct": 100.0,
+          "insn_count": 17,
+          "init_sample_clks": 0.0,
+          "bit_sample_clks": 0.0,
+          "stop_rearm_clks": 0.0
+        },
+        "3": {
+          "tid": 3,
+          "role": "nrz_tx",
+          "kind": "tx_timed",
+          "wheel_d_min": 5,
+          "wheel_d_max": 5,
+          "wheel_jitter_clks": 0,
+          "div": 0,
+          "step_clks": 5,
+          "polling_jitter_clks": 5,
+          "target_clks": 40.0,
+          "achieved_clks": 40.0,
+          "rate_error_pct": 0.0,
+          "minimax_drift_pct": 5.0,
+          "neg_drift_max_pct": 5.0,
+          "pos_drift_max_pct": 5.0,
+          "edge_jitter_margin_clks": 20.0,
+          "edge_jitter_margin_pct_ui": 50.0,
+          "eye_bias_clks": 0.0,
+          "duty_balance": 1.0,
+          "compound_survival_pct": 100.0,
+          "insn_count": 3,
+          "init_sample_clks": 0.0,
+          "bit_sample_clks": 0.0,
+          "stop_rearm_clks": 0.0
+        }
+      },
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 5190.97
+    }
+  ],
+  "live_rtl_head_to_head_uart_115200": {
+    "payload_hex": [
+      "0x55",
+      "0xAA",
+      "0xA5",
+      "0x3C"
+    ],
+    "mode": "4-byte continuous zero-gap back-to-back streaming on frozen tt_um_lucasew0_braavos_v02",
+    "baseline_pass_count": 5,
+    "superopt_pass_count": 9,
+    "total_points": 11,
+    "baseline_survival_pct": 45.45,
+    "superopt_survival_pct": 81.82,
+    "gain_pp": 36.36,
+    "sweep": [
+      {
+        "drift_pct": -6.0,
+        "baseline_rtl_pass": false,
+        "superopt_rtl_pass": false
+      },
+      {
+        "drift_pct": -5.5,
+        "baseline_rtl_pass": true,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": -5.0,
+        "baseline_rtl_pass": true,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": -4.5,
+        "baseline_rtl_pass": true,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": -4.0,
+        "baseline_rtl_pass": true,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": 0.0,
+        "baseline_rtl_pass": true,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": 4.0,
+        "baseline_rtl_pass": false,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": 4.5,
+        "baseline_rtl_pass": false,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": 5.0,
+        "baseline_rtl_pass": false,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": 5.5,
+        "baseline_rtl_pass": false,
+        "superopt_rtl_pass": true
+      },
+      {
+        "drift_pct": 6.0,
+        "baseline_rtl_pass": false,
+        "superopt_rtl_pass": false
+      }
+    ]
+  },
+  "live_rtl_verification_summary": [
+    {
+      "name": "uart_fd_460800bps_drift_3p5pct_jitter",
+      "rtl_pass": true,
+      "wheel": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "uart_fd_921600bps_drift_3p5pct_jitter",
+      "rtl_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        2
+      ]
+    },
+    {
+      "name": "spi_mode0_3mhz_w4_balanced_duty",
+      "rtl_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "sclk_period_clks": 20,
+      "sclk_low_clks": 8,
+      "sclk_high_clks": 12
+    },
+    {
+      "name": "4port_hetero_uart_115k_230k_460k_921k_drift_3pct",
+      "rtl_pass": true,
+      "wheel": [
+        1,
+        3,
+        0,
+        1,
+        3,
+        2
+      ]
+    },
+    {
+      "name": "4port_mixed_uart460k_spi3m_i2c400k_nrz1m5",
+      "rtl_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3,
+        2
+      ],
+      "od_violations": 0,
+      "spi_sclk_clks": 20,
+      "i2c_scl_clks": 150
+    },
+    {
+      "name": "4port_uart_1mbps_drift_4pct",
+      "rtl_pass": true,
+      "wheel": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "example_regression_audit": [
+    {
+      "file": "arm_swd.bproto",
+      "improved": true,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 4,
+      "superopt_poll_clks": 3,
+      "baseline_insns": 21,
+      "superopt_insns": 21,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 66.45
+    },
+    {
+      "file": "asym_4thr_wheel.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        0,
+        2,
+        0,
+        1,
+        0,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        0,
+        2,
+        0,
+        1,
+        0,
+        3
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 8,
+      "superopt_poll_clks": 8,
+      "baseline_insns": 15,
+      "superopt_insns": 15,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 117.67
+    },
+    {
+      "file": "dpll_eth_rx.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 3,
+      "superopt_poll_clks": 3,
+      "baseline_insns": 5,
+      "superopt_insns": 5,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 27.58
+    },
+    {
+      "file": "eth_10baset_fd.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 3,
+      "superopt_poll_clks": 3,
+      "baseline_insns": 8,
+      "superopt_insns": 8,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 46.82
+    },
+    {
+      "file": "i2c_tcam_clc.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "baseline_drift_pct": 4.5,
+      "superopt_drift_pct": 4.5,
+      "baseline_poll_clks": 40,
+      "superopt_poll_clks": 40,
+      "baseline_insns": 29,
+      "superopt_insns": 29,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 479.76
+    },
+    {
+      "file": "pair_lockstep_rx.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 3,
+      "superopt_poll_clks": 3,
+      "baseline_insns": 8,
+      "superopt_insns": 8,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 40.12
+    },
+    {
+      "file": "spi_mode0.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "baseline_drift_pct": 4.375,
+      "superopt_drift_pct": 4.375,
+      "baseline_poll_clks": 8,
+      "superopt_poll_clks": 8,
+      "baseline_insns": 6,
+      "superopt_insns": 6,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 79.98
+    },
+    {
+      "file": "uart_fd.bproto",
+      "improved": true,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "baseline_drift_pct": 4.3336,
+      "superopt_drift_pct": 4.84,
+      "baseline_poll_clks": 52,
+      "superopt_poll_clks": 4,
+      "baseline_insns": 14,
+      "superopt_insns": 15,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 2470.75
+    },
+    {
+      "file": "ws2812b.bproto",
+      "improved": false,
+      "baseline_wheel": [
+        0,
+        1,
+        2
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 3,
+      "superopt_poll_clks": 3,
+      "baseline_insns": 8,
+      "superopt_insns": 8,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 38.42
+    },
+    {
+      "file": "xbar_dma_bridge.bproto",
+      "improved": true,
+      "baseline_wheel": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "superopt_wheel": [
+        0,
+        1,
+        2
+      ],
+      "baseline_drift_pct": 5.0,
+      "superopt_drift_pct": 5.0,
+      "baseline_poll_clks": 16,
+      "superopt_poll_clks": 12,
+      "baseline_insns": 15,
+      "superopt_insns": 15,
+      "z3_formal_ok": true,
+      "rtc_admitted": true,
+      "elapsed_ms": 74.95
+    }
+  ],
+  "summary": {
+    "single_port_baseline_admissible": 5,
+    "single_port_superopt_admissible": 8,
+    "single_port_total": 8,
+    "multi_port_4thr_baseline_admissible": 1,
+    "multi_port_4thr_superopt_admissible": 3,
+    "multi_port_4thr_total": 3,
+    "live_rtl_proofs_passed": 6,
+    "live_rtl_proofs_total": 6,
+    "uart_115200_live_rtl_baseline_survival_pct": 45.45,
+    "uart_115200_live_rtl_superopt_survival_pct": 81.82,
+    "uart_115200_live_rtl_gain_pp": 36.36,
+    "total_benchmark_elapsed_s": 112.9
+  }
+}

@@ -103,7 +103,7 @@ jobs:
           make WAVES=0
           python -m cocotb_tools.check_results results.xml
 
-      - name: Run Python unit, compiler, RTC & physical floorplan/PDN tests
+      - name: Run Python unit, compiler, superoptimizer, RTC & physical floorplan/PDN tests
         shell: bash
         run: |
           pytest -v \
@@ -111,6 +111,7 @@ jobs:
             v02/sw/test_rp2350_loader.py \
             v02/compiler/test_compiler_unit.py \
             v02/compiler/test_rtc_admission.py \
+            v02/compiler/test_superopt.py \
             v02/physical/test_pdn_v02.py \
             v02/physical/test_parse_librelane_summary.py
           python3 v02/verif/redteam_software_audit.py --skip-smt --out /tmp/ci_redteam_audit.json
@@ -137,11 +138,13 @@ jobs:
         shell: bash
         run: python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json
 
-      - name: Run v0.3.5–v0.3.7 external-decoder, on-chip 10BASE-T, 16-protocol catalog, autonomous demos & drand verification suites
+      - name: Run v0.3.5–v0.3.8 external-decoder, 59-protocol sigrok --spoil pack, on-chip 10BASE-T, autonomous & fault-diagnosis demos
         shell: bash
         run: |
           pytest -v v02/verif/test_external_decoders.py
           pytest -v v02/verif/test_eth10_onchip_responder.py
           pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
           pytest -v v02/verif/test_autonomous_demos_v037.py
+          pytest -v v02/verif/test_fault_diagnosis_v038.py
+          pytest -v v02/verif/sigrok_50_pack/test_sigrok_50_pack.py
           python3 v02/verif/drand_blind_pack/draw.py --verify --offline
