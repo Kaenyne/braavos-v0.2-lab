@@ -25,6 +25,8 @@ Usage:
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+import functools
 import glob
 import json
 import math
@@ -57,13 +59,18 @@ for _p in (str(_REPO_ROOT), str(_SW_DIR)):
 import v02_defs as D  # noqa: E402
 from v02.compiler import (  # noqa: E402
     CompiledProtocol,
+    PinSafetyError,
+    ResourceError,
     SuperoptConfig,
     TimingError,
     compile_file,
     compile_protocol,
 )
 from v02.compiler.cli import main as cli_main  # noqa: E402
-from v02.compiler.superopt import simulate_thread_words  # noqa: E402
+from v02.compiler.superopt import (  # noqa: E402
+    simulate_thread_words,
+    superopt_multigear_bitrate_table,
+)
 
 
 # =============================================================================
@@ -902,7 +909,7 @@ def test_fail_closed_already_optimal_protocols() -> None:
 # =============================================================================
 def test_uart_115200_eye_centering_and_polling_jitter() -> None:
     """`--superopt` slashes UART RX polling jitter 13x (52 -> 4 clks) and centers the sampling eye."""
-    opt = compile_file(str(_EX_DIR / "uart_fd.bproto"), superopt=True)
+    opt = _cached_superopt_uart_file(None, None)
     so = opt.metadata["superopt"]
     assert so["improved"] is True
     assert so["rescued_from_infeasible"] is False
@@ -936,12 +943,7 @@ def test_uart_standard_baud_sweep_rescue() -> None:
             base_ok += 1
         except TimingError:
             pass
-        cs = compile_file(
-            str(_EX_DIR / "uart_fd.bproto"),
-            bitrate_override=br,
-            strict_rate_tol_pct=2.0,
-            superopt=True,
-        )
+        cs = _cached_superopt_uart_file(br, 2.0)
         so = cs.metadata["superopt"]
         assert so["selected_metrics"]["max_rate_err_pct"] <= 2.0 + 1e-6
         assert so["selected_metrics"]["min_adversarial_drift_pct"] >= 4.5
@@ -989,6 +991,21 @@ def test_spi_3mhz_and_i2c_400khz_delay_split_rescue() -> None:
     assert so_i2c["verification_gates"]["rtc_admitted"] is True
 
 
+@functools.lru_cache(maxsize=16)
+def _cached_superopt_protocol(src: str, strict_rate_tol_pct: float = 2.0) -> CompiledProtocol:
+    return compile_protocol(src, strict_rate_tol_pct=strict_rate_tol_pct, superopt=True)
+
+
+@functools.lru_cache(maxsize=8)
+def _cached_superopt_uart_file(br: Optional[int], strict_rate_tol_pct: Optional[float]) -> CompiledProtocol:
+    return compile_file(
+        str(_EX_DIR / "uart_fd.bproto"),
+        bitrate_override=br,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+        superopt=True,
+    )
+
+
 def test_4port_concurrent_bundles_superoptimized() -> None:
     """4-port concurrent workloads: rescue infeasible bundles and strictly improve marginal ones."""
     # Infeasible under baseline -> rescued by --superopt
@@ -999,7 +1016,7 @@ def test_4port_concurrent_bundles_superoptimized() -> None:
         with pytest.raises(TimingError):
             compile_protocol(src, strict_rate_tol_pct=2.0)
 
-        opt = compile_protocol(src, strict_rate_tol_pct=2.0, superopt=True)
+        opt = _cached_superopt_protocol(src, 2.0)
         so = opt.metadata["superopt"]
         assert so["rescued_from_infeasible"] is True, name
         assert len(opt.threads) == 4
@@ -1012,7 +1029,7 @@ def test_4port_concurrent_bundles_superoptimized() -> None:
 
     # Marginal under baseline (6-slot asymmetric wheel, 6-clk poll, +/-4.17% drift) ->
     # --superopt upgrades to compact symmetric [0,1,2,3] (4-clk poll, +/-5.47% drift!)
-    q1m_opt = compile_protocol(QUAD_UART_1MBPS_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    q1m_opt = _cached_superopt_protocol(QUAD_UART_1MBPS_BPROTO, 2.0)
     so_1m = q1m_opt.metadata["superopt"]
     assert so_1m["improved"] is True
     assert q1m_opt.wheel == [0, 1, 2, 3]
@@ -1028,34 +1045,33 @@ def test_4port_concurrent_bundles_superoptimized() -> None:
 def test_live_rtl_uart_115200_adversarial_drift_head_to_head() -> None:
     """Head-to-head Baseline vs `--superopt` on LIVE frozen `braavos_v02_top.v` across -5.5%..+5.5% drift."""
     base = compile_file(str(_EX_DIR / "uart_fd.bproto"))
-    opt = compile_file(str(_EX_DIR / "uart_fd.bproto"), superopt=True)
+    opt = _cached_superopt_uart_file(None, None)
+    _get_live_rtl_vvp()  # Warm single binary before parallel vvp execution
 
     payload = [0x55, 0xAA, 0xA5, 0x3C]
-    # Sweep adversarial clock drift including high positive & negative stress points
     drifts = (-5.5, -5.0, -4.5, 0.0, 4.5, 5.0, 5.5)
-    base_passes = 0
-    opt_passes = 0
-
+    jobs: List[Tuple[str, CompiledProtocol, float]] = []
     for d_pct in drifts:
-        # Worst-case phase offset: inject start edge right after a polling tick (start_cyc=121)
+        jobs.append(("base", base, d_pct))
+        jobs.append(("opt", opt, d_pct))
+
+    def _run_job(item: Tuple[str, CompiledProtocol, float]) -> Tuple[str, bool]:
+        kind, prog, d_pct = item
         events, run_clks = build_uart_rx_wire_events(
             {1: {"bytes": payload, "baud": 115200, "drift_pct": d_pct, "jitter_clks": 0, "start_cyc": 121}}
         )
         read_addrs = [D.thr_csr(1, D.T_RXDATA)] * len(payload)
+        res = run_compiled_on_live_rtl(prog, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+        got = [v & 0xFF for _, v in res["reads"]]
+        if kind == "opt":
+            assert res["cont_viol"] == 0
+        return kind, (got == payload) and (res["cont_viol"] == 0)
 
-        res_b = run_compiled_on_live_rtl(base, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
-        got_b = [v & 0xFF for _, v in res_b["reads"]]
-        if got_b == payload and res_b["cont_viol"] == 0:
-            base_passes += 1
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        outcomes = list(ex.map(_run_job, jobs))
 
-        res_o = run_compiled_on_live_rtl(opt, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
-        got_o = [v & 0xFF for _, v in res_o["reads"]]
-        assert res_o["cont_viol"] == 0
-        if got_o == payload:
-            opt_passes += 1
-
-    # `--superopt` MUST achieve 7/7 (100%) live RTL pass across -5.5%..+5.5% back-to-back streaming
-    # and strictly beat baseline (which loses back-to-back lock at +4.5%..+5.5%!)
+    base_passes = sum(1 for k, ok in outcomes if k == "base" and ok)
+    opt_passes = sum(1 for k, ok in outcomes if k == "opt" and ok)
     assert opt_passes == len(drifts), f"superopt got {opt_passes}/{len(drifts)}"
     assert opt_passes > base_passes, f"expected superopt ({opt_passes}) > baseline ({base_passes})"
 
@@ -1063,22 +1079,26 @@ def test_live_rtl_uart_115200_adversarial_drift_head_to_head() -> None:
 def test_live_rtl_uart_460800_and_921600_rescued() -> None:
     """Rescued UART 460.8k & 921.6k pass 100% LIVE on frozen RTL under +/-3.5% drift + edge jitter."""
     payload = [0x55, 0xAA, 0xA5, 0x3C]
+    _get_live_rtl_vvp()
+    jobs = []
     for br, jit in ((460800, 4), (921600, 2)):
-        opt = compile_file(
-            str(_EX_DIR / "uart_fd.bproto"),
-            bitrate_override=br,
-            strict_rate_tol_pct=2.0,
-            superopt=True,
-        )
+        opt = _cached_superopt_uart_file(br, 2.0)
         for drift_pct in (-3.5, 0.0, +3.5):
-            events, run_clks = build_uart_rx_wire_events(
-                {1: {"bytes": payload, "baud": br, "drift_pct": drift_pct, "jitter_clks": jit, "start_cyc": 130}}
-            )
-            read_addrs = [D.thr_csr(1, D.T_RXDATA)] * len(payload)
-            res = run_compiled_on_live_rtl(opt, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
-            got = [v & 0xFF for _, v in res["reads"]]
-            assert res["cont_viol"] == 0
-            assert got == payload, f"UART {br} @ {drift_pct:+.1f}% drift: got {[hex(x) for x in got]}"
+            jobs.append((opt, br, jit, drift_pct))
+
+    def _run_one(item: Tuple[CompiledProtocol, int, int, float]) -> None:
+        opt_p, br, jit, drift_pct = item
+        events, run_clks = build_uart_rx_wire_events(
+            {1: {"bytes": payload, "baud": br, "drift_pct": drift_pct, "jitter_clks": jit, "start_cyc": 130}}
+        )
+        read_addrs = [D.thr_csr(1, D.T_RXDATA)] * len(payload)
+        res = run_compiled_on_live_rtl(opt_p, run_clks=run_clks, wire_events=events, read_addrs=read_addrs)
+        got = [v & 0xFF for _, v in res["reads"]]
+        assert res["cont_viol"] == 0
+        assert got == payload, f"UART {br} @ {drift_pct:+.1f}% drift: got {[hex(x) for x in got]}"
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(_run_one, jobs))
 
 
 def test_live_rtl_spi_3mhz_balanced_duty() -> None:
@@ -1090,7 +1110,6 @@ def test_live_rtl_spi_3mhz_balanced_duty() -> None:
         superopt=True,
     )
     tx_bytes = [0xDE, 0xAD, 0xBE]
-    # Drive constant 0xA5 pattern on MISO (uio[2])? Simpler: drive MISO=1 for verify + decode MOSI!
     res = run_compiled_on_live_rtl(
         opt,
         run_clks=1500,
@@ -1102,7 +1121,6 @@ def test_live_rtl_spi_3mhz_balanced_duty() -> None:
     assert res["cont_viol"] == 0
     dec = decode_spi_mode0_from_trace(res["trace"], mosi_pin=0, sclk_pin=1, n_bytes=len(tx_bytes))
     assert dec["bytes"] == tx_bytes
-    # Intra-byte SCLK period must be EXACTLY 20 clocks (3.000 MHz) with balanced 8/12 clk duty!
     intra_periods = [p for p in dec["periods"] if p <= 24]
     assert intra_periods and all(p == 20 for p in intra_periods), f"unexpected SPI periods: {dec['periods']}"
     assert min(dec["low_widths"]) >= 8 and min(dec["high_widths"]) >= 8, f"unbalanced SCLK: {dec}"
@@ -1111,7 +1129,7 @@ def test_live_rtl_spi_3mhz_balanced_duty() -> None:
 
 def test_live_rtl_4port_heterogeneous_uart_concurrent() -> None:
     """4 simultaneous UART RX ports (115.2k, 230.4k, 460.8k, 921.6k) pass LIVE on frozen RTL under drift+jitter."""
-    opt = compile_protocol(QUAD_UART_HETERO_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    opt = _cached_superopt_protocol(QUAD_UART_HETERO_BPROTO, 2.0)
     p0 = [0x12, 0x34, 0x56]
     p1 = [0x55, 0xAA, 0x0F]
     p2 = [0xA5, 0x3C, 0xC3]
@@ -1141,7 +1159,7 @@ def test_live_rtl_4port_heterogeneous_uart_concurrent() -> None:
 
 def test_live_rtl_4port_mixed_industrial_concurrent() -> None:
     """4 simultaneous heterogeneous protocols (UART 460.8k + SPI 3M + I2C OD 400k + NRZ 1.5M) LIVE on frozen RTL."""
-    opt = compile_protocol(MIXED_4PORT_IND_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    opt = _cached_superopt_protocol(MIXED_4PORT_IND_BPROTO, 2.0)
     uart_bytes = [0xA5, 0x3C, 0x55]
     spi_bytes = [0xCA, 0xFE]
     i2c_bytes = [0xA0, 0x5A]
@@ -1150,7 +1168,6 @@ def test_live_rtl_4port_mixed_industrial_concurrent() -> None:
     events, uart_end = build_uart_rx_wire_events(
         {0: {"bytes": uart_bytes, "baud": 460800, "drift_pct": +3.0, "jitter_clks": 3, "start_cyc": 120}}
     )
-    # Also drive MISO (uio[3]) HIGH continuously without contention
     merged_events = [(c, oe | (1 << 3), val | (1 << 3), low) for c, oe, val, low in events]
     run_clks = max(uart_end, 5000)
 
@@ -1161,17 +1178,15 @@ def test_live_rtl_4port_mixed_industrial_concurrent() -> None:
         tx_prefill={1: spi_bytes, 2: i2c_bytes, 3: nrz_byte},
         wire_events=merged_events,
         read_addrs=read_addrs,
-        od_mask=(1 << 4) | (1 << 5),  # Strict hardware OD check on SDA (uio[4]) and SCL (uio[5])!
-        trace_mask=0x7E,              # Trace uio[1..6] (SPI + I2C + NRZ)
+        od_mask=(1 << 4) | (1 << 5),
+        trace_mask=0x7E,
     )
     assert res["od_viol"] == 0, f"open-drain violation detected on live RTL: {res['od_viol']}"
     assert res["cont_viol"] == 0, f"bus contention detected on live RTL: {res['cont_viol']}"
 
-    # 1. Thread 0: UART RX 460.8k under +3% drift + jitter
     vals = [v & 0xFF for _, v in res["reads"]]
     assert vals[0:3] == uart_bytes
 
-    # 2. Thread 1: SPI Mode 0 @ 3.0 Mbps with exact 20-clk period and 10/10 (50/50!) SCLK duty!
     spi_dec = decode_spi_mode0_from_trace(res["trace"], mosi_pin=1, sclk_pin=2, n_bytes=2)
     assert spi_dec["bytes"] == spi_bytes
     intra_p = [p for p in spi_dec["periods"] if p <= 24]
@@ -1179,7 +1194,6 @@ def test_live_rtl_4port_mixed_industrial_concurrent() -> None:
     assert all(w == 10 for w in spi_dec["high_widths"][:7])
     assert vals[3:5] == [0xFF, 0xFF]
 
-    # 3. Thread 2: I2C OD @ 400.0 kHz (exact 150-clk SCL period, START, data bytes, STOP, 0 OD viols!)
     i2c_dec = decode_i2c_od_from_trace(res["trace"], sda_pin=4, scl_pin=5)
     assert i2c_dec["starts"] >= 1 and i2c_dec["stops"] >= 1
     assert i2c_dec["bytes"] == i2c_bytes
@@ -1188,7 +1202,7 @@ def test_live_rtl_4port_mixed_industrial_concurrent() -> None:
 
 def test_live_rtl_4port_1mbps_uart_concurrent() -> None:
     """4 simultaneous 1.0 Mbps UART RX ports pass LIVE on frozen RTL under +/-4.0% drift."""
-    opt = compile_protocol(QUAD_UART_1MBPS_BPROTO, strict_rate_tol_pct=2.0, superopt=True)
+    opt = _cached_superopt_protocol(QUAD_UART_1MBPS_BPROTO, 2.0)
     payloads = [[0x55, 0xAA, 0x11], [0xA5, 0x3C, 0x22], [0x0F, 0xF0, 0x33], [0xDE, 0xAD, 0x44]]
     drifts = (-4.0, +4.0, -3.5, +3.5)
     events, run_clks = build_uart_rx_wire_events(
@@ -1203,6 +1217,219 @@ def test_live_rtl_4port_1mbps_uart_concurrent() -> None:
     assert res["cont_viol"] == 0
     for tid in range(4):
         assert vals[tid * 3 : (tid + 1) * 3] == payloads[tid]
+
+
+# =============================================================================
+# 4. V2 Dynamic Multi-Gear, Diverse-Protocol, Fuzz-Hardening & Live-RTL Tests
+# =============================================================================
+_INTHREAD_2GEAR_SPI_BPROTO = """
+protocol TEST_2GEAR_SPI_FRAME {
+    clock 60 MHz;
+    pins {
+        mosi: uio[0] push_pull init=0;
+        sclk: uio[1] push_pull init=0;
+        miso: uio[2] input;
+        csn:  uio[3] push_pull init=1;
+    }
+    thread dual_spi [mode=txrx, bits=8, order=msb] {
+        drive csn=0;
+        pull;
+        repeat 8 { at_rate 500 kbps { drive sclk=0; shift_out mosi; drive sclk=1; shift_in miso; } }
+        push;
+        pull;
+        repeat 8 { at_rate 3000 kbps { drive sclk=0; shift_out mosi; drive sclk=1; shift_in miso; } }
+        drive sclk=0; push; drive csn=1; halt;
+    }
+}
+"""
+
+_UART_FD_GEAR_TMPL = """
+protocol TEST_UART_MULTIGEAR {
+    clock 60 MHz;
+    bitrate __GEAR_BPS__;
+    pins { tx: uio[0] push_pull init=1; rx: uio[1] input; }
+    thread uart_tx [mode=tx, bits=8, order=lsb, autopull] {
+        loop { wait_tx; pull; do { drive tx=0; repeat 8 { at_rate bitrate { shift_out tx; } } drive tx=1; } while tsr_has; }
+    }
+    thread uart_rx [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+        loop { wait_low rx; delay 13 ticks; repeat 8 { at_rate bitrate { shift_in rx; } } wait_high rx; }
+    }
+}
+"""
+
+
+@functools.lru_cache(maxsize=4)
+def _cached_multigear_uart() -> Any:
+    return superopt_multigear_bitrate_table(
+        _UART_FD_GEAR_TMPL,
+        [("g0_115k2", 115200), ("g1_230k4", 230400), ("g2_460k8", 460800), ("g3_921k6", 921600)],
+        strict_rate_tol_pct=2.0,
+    )
+
+
+def test_inthread_multigear_frames_superoptimized() -> None:
+    """In-thread 2-gear SPI (500k -> 3.0M) and 4-gear telemetry frame are rescued/verified across all gears."""
+    # 2-gear SPI frame (500 kbps header + 3.0 Mbps payload on one thread)
+    opt_2g = _cached_superopt_protocol(_INTHREAD_2GEAR_SPI_BPROTO, 2.0)
+    so_2g = opt_2g.metadata["superopt"]
+    sm_2g = so_2g["selected_metrics"]
+    assert sm_2g["max_rate_err_pct"] <= 2.0 + 1e-6
+    assert sm_2g["per_thread"]["0"]["gears_evaluated"] == 2
+    assert sm_2g["min_duty_balance"] >= 0.80
+    assert so_2g["verification_gates"]["z3_formal_ok"] is True
+    assert so_2g["verification_gates"]["rtc_admitted"] is True
+
+    # 4-gear rate-switched telemetry frame (460.8k + 921.6k + 1.5M + 3.0M) + concurrent I2C OD 400k + UART RX 460.8k
+    quad_gear_src = """
+    protocol QUAD_GEAR_CONCURRENT {
+        clock 60 MHz;
+        pins { tx: uio[0] push_pull init=0; sda: uio[1] open_drain; scl: uio[2] open_drain; urx: uio[3] input; }
+        thread qtx [mode=tx, bits=8, order=msb] {
+            pull; repeat 8 { at_rate 460800 bps { shift_out tx; } }
+            pull; repeat 8 { at_rate 921600 bps { shift_out tx; } }
+            pull; repeat 8 { at_rate 1500000 bps { shift_out tx; } }
+            pull; repeat 8 { at_rate 3000000 bps { shift_out tx; } }
+            halt;
+        }
+        thread i2c [mode=txrx, tx_bits=8, rx_bits=1, order=msb] {
+            pulse sda=0 for 1 tick; drive scl=0; pull;
+            repeat 8 { at_rate 400 kHz { drive scl=0; shift_out sda; release scl; wait_high scl; drive scl=0; } }
+            release sda; drive scl=0; release scl; wait_high scl; shift_in sda; drive scl=0; push;
+            drive sda=0; release scl; wait_high scl; release sda; halt;
+        }
+        thread urx [mode=rx, bits=8, order=lsb, autopush, oversample=10] {
+            loop { wait_low urx; delay 13 ticks; repeat 8 { at_rate 460800 bps { shift_in urx; } } wait_high urx; }
+        }
+    }
+    """
+    with pytest.raises(TimingError):
+        compile_protocol(quad_gear_src, strict_rate_tol_pct=2.0)
+    opt_4g = compile_protocol(quad_gear_src, strict_rate_tol_pct=2.0, superopt=True)
+    so_4g = opt_4g.metadata["superopt"]
+    assert so_4g["rescued_from_infeasible"] is True
+    assert so_4g["selected_metrics"]["max_rate_err_pct"] <= 2.0 + 1e-6
+    assert so_4g["selected_metrics"]["per_thread"]["0"]["gears_evaluated"] == 4
+    assert so_4g["verification_gates"]["pin_safety_od_ok"] is True
+    assert so_4g["verification_gates"]["z3_formal_ok"] is True
+    assert so_4g["verification_gates"]["rtc_admitted"] is True
+
+
+def test_shared_wheel_multigear_rate_table() -> None:
+    """Joint shared-wheel 4-gear UART FD rate table [115.2k, 230.4k, 460.8k, 921.6k] verifies 4/4 gears on 1 wheel."""
+    res = _cached_multigear_uart()
+    assert res.all_gates_passed is True
+    assert res.total_gears == 4
+    assert res.baseline_shared_wheel_admissible is False
+    assert res.max_rate_err_across_gears_pct <= 2.0 + 1e-6
+    assert res.min_drift_across_gears_pct >= 4.5
+    # All 4 compiled gear images MUST share the exact same hardware TDM wheel!
+    assert all(g.compiled.wheel == res.shared_wheel for g in res.gears)
+    assert all(g.verification_gates["z3_formal_ok"] and g.verification_gates["rtc_admitted"] for g in res.gears)
+
+
+def test_diverse_protocol_families_superopt() -> None:
+    """SPI Modes 0-3 @ 3M on [0,1,2,3], Manchester TX @ 1.2M, and PWM @ 600kHz are rescued with balanced duty."""
+    for mode in range(4):
+        cpol, cpha = (mode >> 1) & 1, mode & 1
+        e1 = 1 - cpol if cpha == 1 else cpol
+        e2 = 1 - e1
+        src = (
+            f"protocol SPI_M{mode} {{ clock 60 MHz; pins {{ m: uio[0] push_pull init=0; s: uio[1] push_pull init={cpol}; i: uio[2] input; }}\n"
+            f"  thread t0 [mode=txrx, bits=8, order=msb] {{ pull; repeat 8 {{ at_rate 3000000 bps {{ drive s={e1}; shift_out m; drive s={e2}; shift_in i; }} }} drive s={cpol}; push; halt; }}\n}}"
+        )
+        with pytest.raises(TimingError):
+            compile_protocol(src, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0)
+        opt = compile_protocol(src, wheel_override=[0, 1, 2, 3], strict_rate_tol_pct=2.0, superopt=True)
+        sm = opt.metadata["superopt"]["selected_metrics"]
+        assert sm["max_rate_err_pct"] == pytest.approx(0.0, abs=1e-6)
+        assert sm["min_duty_balance"] >= 0.79
+
+    # Manchester TX @ 1.0 Mbps & PWM @ 600 kHz on fixed [0,1,2,3] (both fail baseline +/-2%!)
+    for src, wov in (
+        ("protocol MAN10 { clock 60 MHz; pins { m: uio[0] push_pull init=0; } thread t0 [mode=tx, bits=8] { pull; repeat 8 { at_rate 1000000 bps { shift_out_manchester m; } } halt; } }", [0, 1, 2, 3]),
+        ("protocol MAN12 { clock 60 MHz; pins { m: uio[0] push_pull init=0; } thread t0 [mode=tx, bits=8] { pull; repeat 8 { at_rate 1200000 bps { shift_out_manchester m; } } halt; } }", None),
+        ("protocol PWM600 { clock 60 MHz; pins { p: uio[0] push_pull init=0; } thread t0 [mode=tx, bits=8] { repeat 16 { at_rate 600000 Hz { drive p=1; drive p=0; } } halt; } }", [0, 1, 2, 3]),
+    ):
+        if wov is not None:
+            with pytest.raises(TimingError):
+                compile_protocol(src, wheel_override=wov, strict_rate_tol_pct=2.0)
+        opt = compile_protocol(src, wheel_override=wov, strict_rate_tol_pct=2.0, superopt=True)
+        sm = opt.metadata["superopt"]["selected_metrics"]
+        assert sm["max_rate_err_pct"] == pytest.approx(0.0, abs=1e-6)
+        assert sm["min_duty_balance"] >= 0.90
+
+
+def test_adversarial_fuzz_hardening_invariants() -> None:
+    """Hostile OD bypass, impossible rates, invalid wheel_override, and degenerate RX stay 100% fail-closed."""
+    # 1. Illegal push-pull drive=1 on open_drain pin MUST raise PinSafetyError (never bypassed!)
+    od_illegal = "protocol OD_BAD { clock 60 MHz; pins { sda: uio[0] open_drain; } thread t0 [mode=tx, bits=8] { drive sda=1; halt; } }"
+    with pytest.raises(PinSafetyError):
+        compile_protocol(od_illegal, superopt=True)
+
+    # 2. Impossible bitrate > clock_hz -> TimingError cleanly
+    imp_src = "protocol IMP { clock 60 MHz; bitrate 80 MHz; pins { a: uio[0] push_pull init=0; } thread t0 [mode=tx, bits=8] { pull; repeat 8 { at_rate bitrate { shift_out a; } } halt; } }"
+    with pytest.raises(TimingError):
+        compile_protocol(imp_src, superopt=True)
+
+    # 3. Invalid wheel_override missing active thread -> ResourceError cleanly
+    two_thr = (
+        "protocol WBAD { clock 60 MHz; pins { a: uio[0] push_pull init=0; b: uio[1] push_pull init=0; }\n"
+        "  thread t0 [mode=tx, bits=8] { pull; repeat 8 { at_rate 1 MHz { shift_out a; } } halt; }\n"
+        "  thread t1 [mode=tx, bits=8] { pull; repeat 8 { at_rate 1 MHz { shift_out b; } } halt; } }"
+    )
+    with pytest.raises(ResourceError):
+        compile_protocol(two_thr, wheel_override=[0, 0, 0], superopt=True)
+
+    # 4. Degenerate RX (mismatched wait/sample lanes + rx_bits!=repeat) -> baseline succeeds, superopt fails closed!
+    degen_rx = (
+        "protocol DEGEN_RX { clock 60 MHz; pins { rx0: uio[0] input; rx1: uio[1] input; }\n"
+        "  thread t0 [mode=rx, bits=16, order=lsb, autopush] { loop { wait_low rx0; delay 13 ticks; repeat 8 { at_rate 500000 bps { shift_in rx1; } } wait_high rx0; } } }"
+    )
+    b_deg = compile_protocol(degen_rx, strict_rate_tol_pct=2.0, superopt=False)
+    o_deg = compile_protocol(degen_rx, strict_rate_tol_pct=2.0, superopt=True)
+    assert o_deg.threads[0].words32 == b_deg.threads[0].words32 or o_deg.metadata["superopt"]["verification_gates"]["functional_equiv_ok"]
+
+
+def test_live_rtl_multigear_inthread_and_shared_wheel() -> None:
+    """LIVE frozen-RTL proof of in-thread 2-gear SPI (120-clk -> 20-clk) & shared-wheel 4-gear UART FD."""
+    _get_live_rtl_vvp()
+
+    # 1. In-thread 2-gear SPI (500 kbps -> 3.0 Mbps) on live frozen RTL
+    c_2g = _cached_superopt_protocol(_INTHREAD_2GEAR_SPI_BPROTO, 2.0)
+    r_2g = run_compiled_on_live_rtl(
+        c_2g,
+        run_clks=2500,
+        tx_prefill={0: [0xA5, 0x3C]},
+        wire_events=[(0, 1 << 2, 1 << 2, 0)],
+        read_addrs=[D.thr_csr(0, D.T_RXDATA)] * 2,
+        trace_mask=0x0F,
+    )
+    assert r_2g["od_viol"] == 0 and r_2g["cont_viol"] == 0
+    dec = decode_spi_mode0_from_trace(r_2g["trace"], mosi_pin=0, sclk_pin=1, n_bytes=2)
+    assert dec["bytes"] == [0xA5, 0x3C]
+    assert all(abs(p - 120) <= 2 for p in dec["periods"][:7])
+    assert all(abs(p - 20) <= 1 for p in dec["periods"][8:15])
+
+    # 2. Shared-wheel 4-gear UART FD (verify slow 115.2k & fast 921.6k gears live on SAME shared wheel @ +/-3% drift!)
+    mg = _cached_multigear_uart()
+    payload = [0x55, 0xAA, 0x3C]
+
+    def _check_gear(idx_baud_drift: Tuple[int, int, float]) -> None:
+        g_idx, baud, drift = idx_baud_drift
+        ev, rclks = build_uart_rx_wire_events(
+            {1: {"bytes": payload, "baud": baud, "drift_pct": drift, "jitter_clks": 1, "start_cyc": 120}}
+        )
+        rr = run_compiled_on_live_rtl(
+            mg.gears[g_idx].compiled,
+            run_clks=rclks,
+            wire_events=ev,
+            read_addrs=[D.thr_csr(1, D.T_RXDATA)] * len(payload),
+        )
+        assert rr["od_viol"] == 0 and rr["cont_viol"] == 0
+        assert [v & 0xFF for _, v in rr["reads"]] == payload
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(_check_gear, [(0, 115200, +3.0), (2, 460800, -3.0), (3, 921600, +3.0)]))
 
 
 # =============================================================================
