@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "suite": "BRAAVOS v0.3.8 50+ Named Real-World .bproto + Unmodified External Decoder --spoil Suite",
+  "suite": "BRAAVOS v0.3.10 59-Protocol Strict Every-Byte Payload Oracle + Unmodified External Decoder --spoil Suite",
   "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02 + behavioral IHP SRAM macros)",
   "tools": {
     "sigrok_cli": "sigrok-cli 0.7.2",
@@ -12,6 +12,14 @@
     "positive_passed": 59,
     "spoil_checked": true,
     "spoil_passed": 59,
+    "payload_bitflip_audit": {
+      "checked": true,
+      "caught": 249,
+      "total": 249,
+      "rate_pct": 100.0,
+      "min_per_protocol": 4,
+      "all_caught": true
+    },
     "failed_count": 0,
     "distinct_external_decoders": 56,
     "distinct_decoder_list": [
@@ -77,8 +85,16 @@
     "total_open_drain_violations": 0,
     "total_contention_events": 0,
     "all_passed": true,
-    "elapsed_s": 34.12,
+    "elapsed_s": 86.27,
     "workers": 4
+  },
+  "payload_bitflip_audit": {
+    "checked": true,
+    "caught": 249,
+    "total": 249,
+    "rate_pct": 100.0,
+    "min_per_protocol": 4,
+    "all_caught": true
   },
   "protocols": [
     {
@@ -88,6 +104,7 @@
       "decoder_id": "uart",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "uart:tx=tx:baudrate=115200:data_bits=8:parity=none:stop_bits=1:bit_order=lsb-first:format=hex",
+      "sigrok_annotations": "uart=tx-data:tx-warnings",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -107,8 +124,33 @@
       "positive_detail": "bytes=['0x42', '0x52', '0x56', '0x38']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip bit0 of UART byte 0 (start=40, win=59..73) -> pos_ok_on_spoiled=False (bytes=['0x43', '0x52', '0x56', '0x38'])",
-      "elapsed_s": 1.861
+      "spoil_detail": "flip bit0 of UART byte 0 (start=40, win=59..73) -> pos_ok_on_spoiled=False (mismatch (got 4 lines, exp 4): uart-1: 43 | uart-1: 52 | uart-1: 56 | uart-1: 38)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "UART 8N1 byte 0 bit 0 (byte=0, bit=0, win=60..72)",
+            "caught": true
+          },
+          {
+            "label": "UART 8N1 byte 1 bit 3 (byte=1, bit=3, win=286..298)",
+            "caught": true
+          },
+          {
+            "label": "UART 8N1 byte 2 bit 7 (byte=2, bit=7, win=529..541)",
+            "caught": true
+          },
+          {
+            "label": "UART 8N1 byte 3 bit 5 (byte=3, bit=5, win=668..680)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 4.784
     },
     {
       "id": "uart_rs232_7e1",
@@ -117,6 +159,7 @@
       "decoder_id": "uart",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "uart:tx=tx:baudrate=1500000:data_bits=7:parity=even:stop_bits=1:bit_order=lsb-first:format=hex",
+      "sigrok_annotations": "uart=tx-data:tx-parity-err:tx-warnings",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -133,11 +176,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "7E1=['0x41', '0x54', '0x4f', '0x4b'] warns=0",
+      "positive_detail": "7E1=['0x41', '0x54', '0x4f', '0x4b']",
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip 7E1 parity bit (start=40, win=202..218) -> parity_err=True",
-      "elapsed_s": 0.825
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "UART 7E1 byte 0 bit 0 (byte=0, bit=0, win=63..77)",
+            "caught": true
+          },
+          {
+            "label": "UART 7E1 byte 1 bit 5 (byte=1, bit=5, win=363..377)",
+            "caught": true
+          },
+          {
+            "label": "UART 7E1 byte 2 even-parity bit (byte=2, bit=7, win=603..617)",
+            "caught": true
+          },
+          {
+            "label": "UART 7E1 byte 3 bit 2 (byte=3, bit=2, win=703..717)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.876
     },
     {
       "id": "uart_9bit_multidrop",
@@ -146,6 +214,7 @@
       "decoder_id": "uart",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "uart:tx=tx:baudrate=1000000:data_bits=9:parity=none:stop_bits=1:bit_order=lsb-first:format=hex",
+      "sigrok_annotations": "uart=tx-data:tx-warnings",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -165,8 +234,33 @@
       "positive_detail": "9bit=['0x155', '0xaa', '0x3c']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip 9th address/data mark bit (start=40, win=222..238) -> pos_ok_on_spoiled=False (9bit=['0x55', '0xaa', '0x3c'])",
-      "elapsed_s": 0.77
+      "spoil_detail": "flip 9th address/data mark bit (start=40, win=222..238) -> pos_ok_on_spoiled=False (mismatch (got 3 lines, exp 3): uart-1: 055 | uart-1: 0AA | uart-1: 03C)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "UART 9-bit word 0 mark bit 8 (byte=0, bit=8, win=223..237)",
+            "caught": true
+          },
+          {
+            "label": "UART 9-bit word 0 bit 0 (byte=0, bit=0, win=63..77)",
+            "caught": true
+          },
+          {
+            "label": "UART 9-bit word 1 bit 4 (byte=1, bit=4, win=363..377)",
+            "caught": true
+          },
+          {
+            "label": "UART 9-bit word 2 bit 7 (byte=2, bit=7, win=643..657)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.109
     },
     {
       "id": "midi_1_0",
@@ -174,7 +268,8 @@
       "category": "Async Serial",
       "decoder_id": "midi",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "uart:rx=tx:baudrate=31250:data_bits=8:parity=none:stop_bits=1,midi",
+      "sigrok_spec": "uart:rx=tx:baudrate=31250:data_bits=8:parity=none:stop_bits=1:format=hex,midi",
+      "sigrok_annotations": "uart=rx-data:rx-warnings,midi=text-verbose",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -191,11 +286,40 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "midi-1: Channel 1: note on (note = 60 'C4', velocity = 100) | midi-1: Channel 1:",
+      "positive_detail": "midi-1: Channel 1: note on (note = 60 'C4', velocity = 100) | midi-1: Channel 1: note off (note",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt MIDI status byte (start=40, win=74..87) -> pos_ok_on_spoiled=False (midi-1: Channel 3: note on (note = 60 'C4', velocity = 100) | midi-1: Channel 1:)",
-      "elapsed_s": 7.676
+      "spoil_detail": "corrupt MIDI status byte (start=40, win=74..87) -> pos_ok_on_spoiled=False (uart=['92', '3C', '64', '80', '3C', '40'] stacked=[\"midi-1: Channel 3: note on (note = 60 'C4', velocity = 100)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "MIDI Note-On status byte 0x90 (byte=0, bit=4, win=122..134)",
+            "caught": true
+          },
+          {
+            "label": "MIDI Note-On pitch byte 0x3C (byte=1, bit=0, win=218..230)",
+            "caught": true
+          },
+          {
+            "label": "MIDI Note-On velocity byte 0x64 (byte=2, bit=0, win=378..390)",
+            "caught": true
+          },
+          {
+            "label": "MIDI Note-Off pitch byte 0x3C (byte=4, bit=1, win=714..726)",
+            "caught": true
+          },
+          {
+            "label": "MIDI Note-Off velocity byte 0x40 (byte=5, bit=0, win=858..870)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 20.146
     },
     {
       "id": "dmx512a_lighting",
@@ -204,10 +328,11 @@
       "decoder_id": "dmx512",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "dmx512:dmx=dmx",
+      "sigrok_annotations": "dmx512=break:mab:startcode:channel:data:error",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
-      "vliw_words": 17,
+      "vliw_words": 18,
       "threads": 1,
       "wheel": [
         0,
@@ -215,16 +340,49 @@
         2,
         3
       ],
-      "rtl_cycles": 26237,
+      "rtl_cycles": 27675,
       "halted": true,
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "dmx512-1: Break | dmx512-1: MAB | dmx512-1: Start code | dmx512-1: Channel 1 | dmx512-1: C",
+      "positive_detail": "DMX512 slots=['0x0', '0xff', '0x80', '0x40', '0x1', '0xaa']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt DMX512 BREAK pulse (col=0, samples=353..626) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 2.25
+      "spoil_detail": "corrupt DMX512 BREAK pulse (col=0, samples=368..656) -> pos_ok_on_spoiled=False (mismatch (got 0 lines, exp 14): )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 6,
+        "total": 6,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "DMX512 Start code byte 0x00 (byte=0, bit=0, win=663..677)",
+            "caught": true
+          },
+          {
+            "label": "DMX512 Channel 1 byte 0xFF (byte=1, bit=0, win=903..917)",
+            "caught": true
+          },
+          {
+            "label": "DMX512 Channel 2 byte 0x80 (byte=2, bit=3, win=1203..1217)",
+            "caught": true
+          },
+          {
+            "label": "DMX512 Channel 3 byte 0x40 (byte=3, bit=1, win=1403..1417)",
+            "caught": true
+          },
+          {
+            "label": "DMX512 Channel 4 byte 0x01 (byte=4, bit=0, win=1623..1637)",
+            "caught": true
+          },
+          {
+            "label": "DMX512 Channel 5 byte 0xAA (byte=5, bit=7, win=2003..2017)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 5.351
     },
     {
       "id": "modbus_rtu_crc16",
@@ -232,7 +390,8 @@
       "category": "Lighting & Fieldbus",
       "decoder_id": "modbus",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "uart:tx=tx:baudrate=115200:data_bits=8:parity=none:stop_bits=1,modbus:cschannel=TX",
+      "sigrok_spec": "uart:tx=tx:baudrate=115200:data_bits=8:parity=none:stop_bits=1:format=hex,modbus:cschannel=TX",
+      "sigrok_annotations": "uart=tx-data:tx-warnings,modbus",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -249,11 +408,44 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "modbus-1: Function 3: Read Holding Registers | modbus-1: CRC correct",
+      "positive_detail": "modbus-1: Slave ID: 1 | modbus-1: Function 3: Read Holding Registers | modbus-1: Start at addre",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip Modbus address/data bit -> CRC-16 fail (start=96, win=166..180) -> pos_ok_on_spoiled=False (modbus-1: Function 3: Read Holding Registers)",
-      "elapsed_s": 3.153
+      "spoil_detail": "flip Modbus address/data bit -> CRC-16 fail (start=96, win=166..180) -> pos_ok_on_spoiled=False (uart=['09', '03', '00', '10', '00', '02', 'C5', 'CE'] stacked=['modbus-1: Slave ID: 9', 'modbus-1: Function 3:)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 6,
+        "total": 6,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Modbus Slave ID byte 0x01 (byte=0, bit=0, win=116..128)",
+            "caught": true
+          },
+          {
+            "label": "Modbus Function byte 0x03 (byte=1, bit=1, win=307..319)",
+            "caught": true
+          },
+          {
+            "label": "Modbus Start Addr byte 0x10 (byte=3, bit=4, win=706..718)",
+            "caught": true
+          },
+          {
+            "label": "Modbus Reg Count byte 0x02 (byte=5, bit=1, win=1001..1014)",
+            "caught": true
+          },
+          {
+            "label": "Modbus CRC-16 Lo byte (byte=6, bit=0, win=1158..1170)",
+            "caught": true
+          },
+          {
+            "label": "Modbus CRC-16 Hi byte (byte=7, bit=7, win=1453..1465)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 7.814
     },
     {
       "id": "lin_automotive",
@@ -261,7 +453,8 @@
       "category": "Automotive & Fieldbus",
       "decoder_id": "lin",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "uart:rx=tx:baudrate=19200:data_bits=8:parity=none:stop_bits=1,lin:version=2",
+      "sigrok_spec": "uart:rx=tx:baudrate=19200:data_bits=8:parity=none:stop_bits=1:format=hex,lin:version=2",
+      "sigrok_annotations": "uart=rx-data,lin",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -281,8 +474,37 @@
       "positive_detail": "lin-1: Break condition | lin-1: Sync | lin-1: ID: 12 Parity: 2 (ok) | lin-1: Data: 0xA5 | lin-1",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt LIN data/checksum bit (col=0, samples=704..739) -> pos_ok_on_spoiled=False (lin-1: Break condition | lin-1: Sync | lin-1: ID: 12 Parity: 2 (ok) | lin-1: Data: 0x95 | lin-1)",
-      "elapsed_s": 13.796
+      "spoil_detail": "corrupt LIN data/checksum bit (col=0, samples=704..739) -> pos_ok_on_spoiled=False (uart=['00', '55', '92', '95', 'C7', '00'] stacked=['lin-1: Break condition', 'lin-1: Sync', 'lin-1: ID: 12 Par)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "LIN Sync byte 0x55 bit 2 (byte=0, bit=2, win=359..370)",
+            "caught": true
+          },
+          {
+            "label": "LIN PID ID bit 0 (byte=1, bit=0, win=484..495)",
+            "caught": true
+          },
+          {
+            "label": "LIN PID parity bit P1 (byte=1, bit=7, win=594..605)",
+            "caught": true
+          },
+          {
+            "label": "LIN Data byte 0xA5 bit 3 (byte=2, bit=3, win=687..698)",
+            "caught": true
+          },
+          {
+            "label": "LIN Checksum byte bit 0 (byte=3, bit=0, win=797..808)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 38.377
     },
     {
       "id": "dali_lighting",
@@ -291,6 +513,7 @@
       "decoder_id": "dali",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "dali:dali=dali:polarity=active-low",
+      "sigrok_annotations": "dali",
       "realtime_1x": false,
       "scale_factor": 25,
       "compile_1x_ok": true,
@@ -307,11 +530,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "1: Raw data: 05 | dali-1: Arc Power Level | dali-1: BROADCAST | dali-1: Arc Power Level: 5",
+      "positive_detail": "DALI Start=1 Addr=0xFE Cmd=0x05 ArcPower=5",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt DALI Manchester half-bit (col=0, samples=1042..1124) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 3.884
+      "spoil_detail": "corrupt DALI Manchester half-bit (col=0, samples=1042..1124) -> pos_ok_on_spoiled=False (mismatch (got 0 lines, exp 24): )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "DALI Start bit (Manchester 1->0) (cell=0, win=300..400)",
+            "caught": true
+          },
+          {
+            "label": "DALI Addr 0xFE bit 6 (Manchester 1->0) (cell=4, win=500..600)",
+            "caught": true
+          },
+          {
+            "label": "DALI Addr 0xFE LSB (Manchester 0->1) (cell=16, win=1100..1200)",
+            "caught": true
+          },
+          {
+            "label": "DALI Cmd 0x05 LSB (Manchester 1->0) (cell=32, win=1900..2000)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 9.044
     },
     {
       "id": "morse_cw",
@@ -320,6 +568,7 @@
       "decoder_id": "morse",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "morse:data=data:timeunit=0.00005",
+      "sigrok_annotations": "morse",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -336,11 +585,40 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "decoded='ok'",
+      "positive_detail": "decoded='ok' units=11",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt Morse dash into dot (col=0, samples=303..339) -> pos_ok_on_spoiled=False (decoded='zk')",
-      "elapsed_s": 7.923
+      "spoil_detail": "corrupt Morse dash into dot (col=0, samples=303..339) -> pos_ok_on_spoiled=False (decoded='zk' units=6)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Morse 'O' dash 1 center (cell=1, win=162..182)",
+            "caught": true
+          },
+          {
+            "label": "Morse 'O' dash 2 center (cell=5, win=242..262)",
+            "caught": true
+          },
+          {
+            "label": "Morse 'K' dash 1 center (cell=15, win=442..462)",
+            "caught": true
+          },
+          {
+            "label": "Morse 'K' dot bit (cell=18, win=502..522)",
+            "caught": true
+          },
+          {
+            "label": "Morse 'K' dash 2 center (cell=21, win=562..582)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 19.845
     },
     {
       "id": "can_20a_1mbps",
@@ -349,6 +627,7 @@
       "decoder_id": "can",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "can:can_rx=can_rx:nominal_bitrate=1000000:sample_point=70.0",
+      "sigrok_annotations": "can=fields:warnings",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -365,11 +644,40 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "can-1: Start of frame | can-1: Identifier: 291 (0x123) | can-1: Identifier extension bit: stand",
+      "positive_detail": "CAN ID=0x123 data=['0xab', '0xcd'] CRC=0x7f3c ACK",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt CAN payload/CRC bit (col=0, samples=639..671) -> pos_ok_on_spoiled=False (can-1: Start of frame | can-1: Identifier: 291 (0x123) | can-1: Identifier extension bit: stand)",
-      "elapsed_s": 0.751
+      "spoil_detail": "corrupt CAN payload/CRC bit (col=0, samples=639..671) -> pos_ok_on_spoiled=False (mismatch (got 14 lines, exp 13): can-1: Start of frame | can-1: Identifier: 291 (0x123) | can-1: Identifier extension bit: )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "CAN ID 0x123 bit (cell=5, win=286..306)",
+            "caught": true
+          },
+          {
+            "label": "CAN Data byte 0 (0xAB) bit (cell=22, win=626..646)",
+            "caught": true
+          },
+          {
+            "label": "CAN Data byte 1 (0xCD) bit (cell=31, win=806..826)",
+            "caught": true
+          },
+          {
+            "label": "CAN CRC-15 bit (cell=44, win=1066..1086)",
+            "caught": true
+          },
+          {
+            "label": "CAN ACK slot bit -> NACK (cell=53, win=1246..1266)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.378
     },
     {
       "id": "ir_nec_remote",
@@ -378,6 +686,7 @@
       "decoder_id": "ir_nec",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "ir_nec:ir=ir:polarity=active-low",
+      "sigrok_annotations": "ir_nec",
       "realtime_1x": false,
       "scale_factor": 75,
       "compile_1x_ok": true,
@@ -393,11 +702,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "ir_nec-1: Address: 0x12 | ir_nec-1: Command: 0x45",
+      "positive_detail": "NEC Addr=0x12/~0xED Cmd=0x45/~0xBA",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt NEC command complement -> error (col=0, samples=1557..1638) -> pos_ok_on_spoiled=False (ir_nec-1: Address: 0x12 | ir_nec-1: Command: 0x91)",
-      "elapsed_s": 4.227
+      "spoil_detail": "corrupt NEC command complement -> error (col=0, samples=1557..1638) -> pos_ok_on_spoiled=False (mismatch (got 36 lines, exp 39): ir_nec-1: AGC pulse | ir_nec-1: Long pause | ir_nec-1: Leader code | ir_nec-1: 0 | ir_nec-)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "NEC Address bit 1 (nec_bit=1, win=684..718)",
+            "caught": true
+          },
+          {
+            "label": "NEC Address# complement bit 2 (nec_bit=10, win=1224..1258)",
+            "caught": true
+          },
+          {
+            "label": "NEC Command bit 2 (nec_bit=18, win=1854..1888)",
+            "caught": true
+          },
+          {
+            "label": "NEC Command# complement bit 4 (nec_bit=28, win=2484..2518)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 9.388
     },
     {
       "id": "ir_rc5_philips",
@@ -406,6 +740,7 @@
       "decoder_id": "ir_rc5",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "ir_rc5:ir=ir:polarity=active-low",
+      "sigrok_annotations": "ir_rc5",
       "realtime_1x": false,
       "scale_factor": 50,
       "compile_1x_ok": true,
@@ -422,11 +757,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "it: 1 | ir_rc5-1: Address: 5 (Video cassette recorder 1) | ir_rc5-1: Command: 42 (Unknown)",
+      "positive_detail": "RC-5 Toggle=1 Addr=5 Cmd=42",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt RC-5 biphase bit (col=0, samples=774..857) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 3.227
+      "spoil_detail": "corrupt RC-5 biphase bit (col=0, samples=774..857) -> pos_ok_on_spoiled=False (mismatch (got 0 lines, exp 19): )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "RC-5 Toggle bit (cell=4, win=293..347)",
+            "caught": true
+          },
+          {
+            "label": "RC-5 Address bit (cell=10, win=613..667)",
+            "caught": true
+          },
+          {
+            "label": "RC-5 Command MSB (cell=18, win=1040..1093)",
+            "caught": true
+          },
+          {
+            "label": "RC-5 Command LSB (cell=25, win=1413..1467)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 7.117
     },
     {
       "id": "spi_mode0_fd",
@@ -435,6 +795,7 @@
       "decoder_id": "spi",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
+      "sigrok_annotations": "spi=mosi-data:miso-data",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -455,7 +816,32 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SPI Mode 0 MOSI bit (edge#4, samples=102..111) -> pos_ok_on_spoiled=False (mosi=['0xb5', '0x3c', '0x96'] miso=['0x5a', '0xc3', '0x69'])",
-      "elapsed_s": 0.841
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SPI M0 MOSI byte 0 MSB (edge#1, samples=66..75)",
+            "caught": true
+          },
+          {
+            "label": "SPI M0 MOSI byte 2 LSB (edge#24, samples=368..373)",
+            "caught": true
+          },
+          {
+            "label": "SPI M0 MISO byte 0 bit 4 (edge#4, samples=102..111)",
+            "caught": true
+          },
+          {
+            "label": "SPI M0 MISO byte 2 bit 1 (edge#23, samples=354..363)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.837
     },
     {
       "id": "spi_mode3_fd",
@@ -464,6 +850,7 @@
       "decoder_id": "spi",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=1:cpha=1:bitorder=msb-first:wordsize=8",
+      "sigrok_annotations": "spi=mosi-data:miso-data",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -484,7 +871,32 @@
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip SPI Mode 3 MOSI bit (edge#4, samples=102..111) -> pos_ok_on_spoiled=False (mosi=['0x2', '0x8f', '0xd4'] miso=['0xe1', '0x47', '0x3b'])",
-      "elapsed_s": 0.859
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SPI M3 MOSI byte 0 bit 6 (edge#2, samples=78..87)",
+            "caught": true
+          },
+          {
+            "label": "SPI M3 MOSI byte 2 LSB (edge#24, samples=368..373)",
+            "caught": true
+          },
+          {
+            "label": "SPI M3 MISO byte 1 bit 3 (edge#13, samples=222..231)",
+            "caught": true
+          },
+          {
+            "label": "SPI M3 MISO byte 2 MSB (edge#17, samples=282..291)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.01
     },
     {
       "id": "max7219_led_driver",
@@ -493,6 +905,7 @@
       "decoder_id": "max7219",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:cpol=0:cpha=0,max7219",
+      "sigrok_annotations": "spi=mosi-data,max7219",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -512,8 +925,33 @@
       "positive_detail": "max7219-1: Shutdown: off | max7219-1: Intensity: 7 | max7219-1: Digit 1: 5A",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip MAX7219 Digit 1 value bit (edge#44, samples=738..747) -> pos_ok_on_spoiled=False (max7219-1: Shutdown: off | max7219-1: Intensity: 7 | max7219-1: Digit 1: 4A)",
-      "elapsed_s": 1.635
+      "spoil_detail": "flip MAX7219 Digit 1 value bit (edge#44, samples=738..747) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0xc', '0x1', '0xa', '0x7', '0x1', '0x4a'] miso=[] stacked=['max7219-1: Shutdown: off', 'ma)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "MAX7219 Shutdown addr upper bit (edge#2, samples=78..87)",
+            "caught": true
+          },
+          {
+            "label": "MAX7219 Shutdown data upper bit (edge#10, samples=186..195)",
+            "caught": true
+          },
+          {
+            "label": "MAX7219 Intensity value bit (edge#31, samples=510..519)",
+            "caught": true
+          },
+          {
+            "label": "MAX7219 Digit 1 LSB (edge#48, samples=788..793)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.432
     },
     {
       "id": "nrf24l01_rf",
@@ -522,6 +960,7 @@
       "decoder_id": "nrf24l01",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,nrf24l01",
+      "sigrok_annotations": "spi=mosi-data:miso-data,nrf24l01",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -541,8 +980,33 @@
       "positive_detail": "nrf24l01-1: Reg STATUS = \"0E\" | nrf24l01-1: Cmd W_REGISTER: RF_CH = \"4C\"",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip nRF24L01 RF_CH channel bit (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (nrf24l01-1: Reg STATUS = \"0E\" | nrf24l01-1: Cmd W_REGISTER: RF_CH = \"48\")",
-      "elapsed_s": 0.838
+      "spoil_detail": "flip nRF24L01 RF_CH channel bit (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x25', '0x48'] miso=['0xe', '0x0'] stacked=['nrf24l01-1: Reg STATUS = \"0E\"', 'nrf24l01-1: )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "nRF24L01 W_REGISTER cmd/reg bit (edge#5, samples=114..123)",
+            "caught": true
+          },
+          {
+            "label": "nRF24L01 RF_CH payload bit (edge#15, samples=246..255)",
+            "caught": true
+          },
+          {
+            "label": "nRF24L01 MISO STATUS byte bit (edge#4, samples=102..111)",
+            "caught": true
+          },
+          {
+            "label": "nRF24L01 MISO byte 1 bit (edge#12, samples=210..219)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.213
     },
     {
       "id": "spiflash_jedec",
@@ -551,6 +1015,7 @@
       "decoder_id": "spiflash",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,spiflash",
+      "sigrok_annotations": "spi=mosi-data:miso-data,spiflash",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -567,11 +1032,40 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "spiflash-1: Command: Read identification (RDID) | spiflash-1: Manufacturer ID: 0xef | spif",
+      "positive_detail": "spiflash-1: Command: Read identification (RDID) | spiflash-1: Manufacturer ID: 0xef | spiflash-",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip SPI Flash Manufacturer ID MISO bit (edge#12, samples=210..219) -> pos_ok_on_spoiled=False (spiflash-1: Command: Read identification (RDID) | spiflash-1: Manufacturer ID: 0xff | spif)",
-      "elapsed_s": 0.89
+      "spoil_detail": "flip SPI Flash Manufacturer ID MISO bit (edge#12, samples=210..219) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x9f', '0x0', '0x0', '0x0'] miso=['0x0', '0xff', '0x40', '0x18'] stacked=['spiflash-1: Com)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SPI Flash RDID opcode 0x9F LSB (edge#8, samples=146..163)",
+            "caught": true
+          },
+          {
+            "label": "SPI Flash MOSI dummy byte 2 bit (edge#20, samples=318..327)",
+            "caught": true
+          },
+          {
+            "label": "SPI Flash Manufacturer ID 0xEF bit (edge#12, samples=210..219)",
+            "caught": true
+          },
+          {
+            "label": "SPI Flash Memory type 0x40 bit (edge#22, samples=342..351)",
+            "caught": true
+          },
+          {
+            "label": "SPI Flash Device ID 0x18 bit (edge#30, samples=450..459)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.434
     },
     {
       "id": "sdcard_spi_cmd0",
@@ -580,6 +1074,7 @@
       "decoder_id": "sdcard_spi",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,sdcard_spi",
+      "sigrok_annotations": "spi=mosi-data:miso-data,sdcard_spi",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -596,11 +1091,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "sdcard_spi-1: Start bit: 0 | sdcard_spi-1: Transmitter bit: 1 | sdcard_spi-1: Command: CMD",
+      "positive_detail": "SD CMD0 Arg=0x0000 CRC7=0x4a R1=0x01",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip SD CMD0 command index bit (edge#8, samples=146..163) -> pos_ok_on_spoiled=False (sdcard_spi-1: Start bit: 0 | sdcard_spi-1: Transmitter bit: 1 | sdcard_spi-1: Command: CMD)",
-      "elapsed_s": 0.88
+      "spoil_detail": "flip SD CMD0 command index bit (edge#8, samples=146..163) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x41', '0x0', '0x0', '0x0', '0x0', '0x95', '0xff', '0xff'] miso=['0xff', '0xff', '0xff', ')",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SD CMD0 command index bit (edge#8, samples=146..163)",
+            "caught": true
+          },
+          {
+            "label": "SD CMD0 argument bit (edge#20, samples=318..327)",
+            "caught": true
+          },
+          {
+            "label": "SD CMD0 CRC7 bit (edge#44, samples=642..651)",
+            "caught": true
+          },
+          {
+            "label": "SD R1 idle response bit (edge#64, samples=908..913)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.523
     },
     {
       "id": "rgb_led_apa102_spi",
@@ -609,6 +1129,7 @@
       "decoder_id": "rgb_led_spi",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:cpol=0:cpha=0,rgb_led_spi",
+      "sigrok_annotations": "spi=mosi-data,rgb_led_spi",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -628,8 +1149,33 @@
       "positive_detail": "rgb_led_spi-1: #123456 | rgb_led_spi-1: #abcdef",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip SPI RGB LED red channel bit (edge#6, samples=126..135) -> pos_ok_on_spoiled=False (rgb_led_spi-1: #163456 | rgb_led_spi-1: #abcdef)",
-      "elapsed_s": 0.936
+      "spoil_detail": "flip SPI RGB LED red channel bit (edge#6, samples=126..135) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x16', '0x34', '0x56', '0xab', '0xcd', '0xef'] miso=[] stacked=['rgb_led_spi-1: #163456', )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SPI RGB LED0 R bit (edge#4, samples=102..111)",
+            "caught": true
+          },
+          {
+            "label": "SPI RGB LED0 B bit (edge#22, samples=342..351)",
+            "caught": true
+          },
+          {
+            "label": "SPI RGB LED1 G bit (edge#36, samples=534..543)",
+            "caught": true
+          },
+          {
+            "label": "SPI RGB LED1 B LSB (edge#48, samples=692..697)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.334
     },
     {
       "id": "st7735_tft_lcd",
@@ -638,6 +1184,7 @@
       "decoder_id": "st7735",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "st7735:cs=cs:clk=sclk:mosi=mosi:dc=dc",
+      "sigrok_annotations": "st7735",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -654,11 +1201,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": " | st7735-1: 0 | st7735-1: 0 | st7735-1: 1 | st7735-1: 29 | st7735-1: CASET: Column address set",
+      "positive_detail": "ST7735 CASET bytes=['0x2a', '0x0', '0x2', '0x0', '0x81', '0x29']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip ST7735 CASET opcode bit (edge#7, samples=120..129) -> pos_ok_on_spoiled=False (-1: 1 | st7735-1: 0 | st7735-1: 0 | st7735-1: 1 | st7735-1: 29 | st7735-1: DISPOFF: Display off)",
-      "elapsed_s": 0.946
+      "spoil_detail": "flip ST7735 CASET opcode bit (edge#7, samples=120..129) -> pos_ok_on_spoiled=False (mismatch (got 55 lines, exp 55): st7735-1: 0 | st7735-1: 0 | st7735-1: 1 | st7735-1: 0 | st7735-1: 1 | st7735-1: 0 | st7735)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "ST7735 CASET opcode 0x2A bit (edge#7, samples=120..129)",
+            "caught": true
+          },
+          {
+            "label": "ST7735 CASET param byte 1 bit (edge#12, samples=204..213)",
+            "caught": true
+          },
+          {
+            "label": "ST7735 CASET param byte 4 (0x81) MSB (edge#33, samples=492..501)",
+            "caught": true
+          },
+          {
+            "label": "ST7735 DISPON opcode 0x29 bit (edge#47, samples=684..693)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.467
     },
     {
       "id": "enc28j60_eth_ctrl",
@@ -667,6 +1239,7 @@
       "decoder_id": "enc28j60",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,enc28j60",
+      "sigrok_annotations": "spi=mosi-data:miso-data,enc28j60",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -683,11 +1256,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "enc28j60-1: Write Control Register | enc28j60-1: Reg Bank ? Addr 0x1F | enc28j60-1: Warning: Re",
+      "positive_detail": "ENC28J60 WCR Addr=0x1F Data=0x03",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip ENC28J60 ECON1 bank select bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (enc28j60-1: Write Control Register | enc28j60-1: Reg Bank ? Addr 0x1F | enc28j60-1: Warning: Re)",
-      "elapsed_s": 0.766
+      "spoil_detail": "flip ENC28J60 ECON1 bank select bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x5f', '0x2'] miso=['0x0', '0x0'] stacked=['enc28j60-1: Write Control Register', 'enc28j60)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "ENC28J60 WCR opcode bit (edge#2, samples=78..87)",
+            "caught": true
+          },
+          {
+            "label": "ENC28J60 Addr 0x1F bit (edge#7, samples=138..147)",
+            "caught": true
+          },
+          {
+            "label": "ENC28J60 Data 0x03 LSB (edge#16, samples=260..265)",
+            "caught": true
+          },
+          {
+            "label": "ENC28J60 MISO byte 1 bit (edge#12, samples=210..219)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.911
     },
     {
       "id": "avr_isp_prog",
@@ -696,6 +1294,7 @@
       "decoder_id": "avr_isp",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,avr_isp",
+      "sigrok_annotations": "spi=mosi-data:miso-data,avr_isp",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -715,8 +1314,33 @@
       "positive_detail": "avr_isp-1: Programming enable | avr_isp-1: Vendor code: 0x1e (Atmel)",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt AVR vendor code 0x1E on MISO (edge#60, samples=858..867) -> pos_ok_on_spoiled=False (avr_isp-1: Programming enable)",
-      "elapsed_s": 0.94
+      "spoil_detail": "corrupt AVR vendor code 0x1E on MISO (edge#60, samples=858..867) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0xac', '0x53', '0x0', '0x0', '0x30', '0x0', '0x0', '0x0'] miso=['0x0', '0xac', '0x53', '0x)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "AVR ISP ProgEnable 0xAC bit (edge#4, samples=102..111)",
+            "caught": true
+          },
+          {
+            "label": "AVR ISP ReadSig 0x30 bit (edge#36, samples=534..543)",
+            "caught": true
+          },
+          {
+            "label": "AVR ISP MISO echo 0x53 bit (edge#20, samples=318..327)",
+            "caught": true
+          },
+          {
+            "label": "AVR ISP MISO Vendor 0x1E bit (edge#60, samples=858..867)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.526
     },
     {
       "id": "mrf24j40_zigbee",
@@ -725,6 +1349,7 @@
       "decoder_id": "mrf24j40",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,mrf24j40",
+      "sigrok_annotations": "spi=mosi-data:miso-data,mrf24j40",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -744,8 +1369,33 @@
       "positive_detail": "mrf24j40-1: SOFTRST: 0x7",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip MRF24J40 SOFTRST data bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (mrf24j40-1: SOFTRST: 0x6)",
-      "elapsed_s": 0.727
+      "spoil_detail": "flip MRF24J40 SOFTRST data bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x55', '0x6'] miso=['0x0', '0x0'] stacked=['mrf24j40-1: SOFTRST: 0x6'] extra=[])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "MRF24J40 SOFTRST reg addr bit (edge#5, samples=114..123)",
+            "caught": true
+          },
+          {
+            "label": "MRF24J40 SOFTRST high data bit (edge#10, samples=186..195)",
+            "caught": true
+          },
+          {
+            "label": "MRF24J40 SOFTRST LSB (edge#16, samples=260..265)",
+            "caught": true
+          },
+          {
+            "label": "MRF24J40 MISO byte 0 bit (edge#6, samples=126..135)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.203
     },
     {
       "id": "adns5020_mouse",
@@ -754,6 +1404,7 @@
       "decoder_id": "adns5020",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=1:cpha=1,adns5020",
+      "sigrok_annotations": "spi=mosi-data:miso-data,adns5020",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -773,8 +1424,33 @@
       "positive_detail": "adns5020-1: Mouse_Control: 0x1",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip ADNS-5020 Mouse_Control bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (adns5020-1: Mouse_Control: 0x0)",
-      "elapsed_s": 0.815
+      "spoil_detail": "flip ADNS-5020 Mouse_Control bit (edge#16, samples=260..265) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x8d', '0x0'] miso=['0x0', '0x0'] stacked=['adns5020-1: Mouse_Control: 0x0'] extra=[])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "ADNS-5020 reg addr bit (edge#6, samples=126..135)",
+            "caught": true
+          },
+          {
+            "label": "ADNS-5020 high data bit (edge#10, samples=186..195)",
+            "caught": true
+          },
+          {
+            "label": "ADNS-5020 Mouse_Control LSB (edge#16, samples=260..265)",
+            "caught": true
+          },
+          {
+            "label": "ADNS-5020 MISO byte 1 bit (edge#13, samples=222..231)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.92
     },
     {
       "id": "adf435x_pll",
@@ -783,6 +1459,7 @@
       "decoder_id": "adf435x",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:cpol=0:cpha=0,adf435x",
+      "sigrok_annotations": "spi=mosi-data,adf435x",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -802,8 +1479,33 @@
       "positive_detail": "adf435x-1: Register: 0 | adf435x-1: FRAC: 16 | adf435x-1: INT: 100",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip ADF435x INT divider bit (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (adf435x-1: Register: 0 | adf435x-1: FRAC: 16 | adf435x-1: INT: 108)",
-      "elapsed_s": 1.112
+      "spoil_detail": "flip ADF435x INT divider bit (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x0', '0x36', '0x0', '0x80', '0x0'] miso=[] stacked=['adf435x-1: Register: 0', 'adf435x-1:)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "ADF435x reserved bit 31 (edge#1, samples=66..75)",
+            "caught": true
+          },
+          {
+            "label": "ADF435x INT divider bit (edge#14, samples=234..243)",
+            "caught": true
+          },
+          {
+            "label": "ADF435x FRAC divider bit (edge#26, samples=402..411)",
+            "caught": true
+          },
+          {
+            "label": "ADF435x Register select C-bit (edge#31, samples=462..471)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.824
     },
     {
       "id": "microwire_bus",
@@ -812,6 +1514,7 @@
       "decoder_id": "microwire",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "microwire:cs=cs:sk=sclk:si=mosi:so=miso",
+      "sigrok_annotations": "microwire",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -828,11 +1531,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "microwire-1: Start bit | microwire-1: SI bit: 1 | microwire-1: SO bit: 0 | microwire-1: SI",
+      "positive_detail": "Microwire SI=['0xc5', '0x40', '0x0'] SO=['0x0', '0x5a', '0xc3']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip Microwire Start bit -> no packet (edge#1, samples=66..75) -> pos_ok_on_spoiled=False (microwire-1: Busy | microwire-1: Busy | microwire-1: Busy | microwire-1: Busy | microwire-)",
-      "elapsed_s": 0.754
+      "spoil_detail": "flip Microwire Start bit -> no packet (edge#1, samples=66..75) -> pos_ok_on_spoiled=False (mismatch (got 6 lines, exp 47): microwire-1: Busy | microwire-1: Busy | microwire-1: Busy | microwire-1: Busy | microwire-)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Microwire Start bit (edge#1, samples=66..75)",
+            "caught": true
+          },
+          {
+            "label": "Microwire SI mid-payload bit (edge#9, samples=174..183)",
+            "caught": true
+          },
+          {
+            "label": "Microwire SO byte 1 bit (edge#12, samples=216..225)",
+            "caught": true
+          },
+          {
+            "label": "Microwire SO byte 2 LSB (edge#24, samples=380..385)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.06
     },
     {
       "id": "eeprom93xx_mw",
@@ -841,6 +1569,7 @@
       "decoder_id": "eeprom93xx",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "microwire:cs=cs:sk=sk:si=si:so=so,eeprom93xx:addresssize=6:wordsize=16",
+      "sigrok_annotations": "microwire,eeprom93xx",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -860,8 +1589,33 @@
       "positive_detail": "eeprom93xx-1: Write word | eeprom93xx-1: Address: 0x0015 | eeprom93xx-1: Data: 0xcafe",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip 93C46 EEPROM data bit (edge#12, samples=192..201) -> pos_ok_on_spoiled=False (eeprom93xx-1: Write word | eeprom93xx-1: Address: 0x0015 | eeprom93xx-1: Data: 0xeafe)",
-      "elapsed_s": 0.782
+      "spoil_detail": "flip 93C46 EEPROM data bit (edge#12, samples=192..201) -> pos_ok_on_spoiled=False (tr_ok=False (49/49) stacked=['eeprom93xx-1: Write word', 'eeprom93xx-1: Address: 0x0015', 'eeprom93xx-1: Data:)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "93C46 opcode bit (edge#3, samples=84..93)",
+            "caught": true
+          },
+          {
+            "label": "93C46 address 0x15 bit (edge#8, samples=144..153)",
+            "caught": true
+          },
+          {
+            "label": "93C46 data 0xCAFE high byte bit (edge#12, samples=192..201)",
+            "caught": true
+          },
+          {
+            "label": "93C46 data 0xCAFE low byte bit (edge#24, samples=336..345)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.823
     },
     {
       "id": "tlc5620_quad_dac",
@@ -870,6 +1624,7 @@
       "decoder_id": "tlc5620",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "tlc5620:clk=clk:data=data:load=load",
+      "sigrok_annotations": "tlc5620",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -886,11 +1641,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "tlc5620-1: DAC select: DACC | tlc5620-1: Gain: x2 | tlc5620-1: DAC value: 128 | tlc5620-1: 1 | ",
+      "positive_detail": "TLC5620 DACC Gain=x2 Val=128 LOAD=3.30V",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip TLC5620 DAC value MSB (edge#5, samples=90..99) -> pos_ok_on_spoiled=False (tlc5620-1: DAC select: DACC | tlc5620-1: Gain: x2 | tlc5620-1: DAC value: 192 | tlc5620-1: 1 | )",
-      "elapsed_s": 0.686
+      "spoil_detail": "flip TLC5620 DAC value MSB (edge#5, samples=90..99) -> pos_ok_on_spoiled=False (mismatch (got 16 lines, exp 16): tlc5620-1: DAC select: DACC | tlc5620-1: Gain: x2 | tlc5620-1: DAC value: 192 | tlc5620-1:)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "TLC5620 DAC select A1 bit (edge#1, samples=42..51)",
+            "caught": true
+          },
+          {
+            "label": "TLC5620 Gain RNG bit (edge#3, samples=66..75)",
+            "caught": true
+          },
+          {
+            "label": "TLC5620 DAC value MSB (edge#4, samples=78..87)",
+            "caught": true
+          },
+          {
+            "label": "TLC5620 DAC value LSB (edge#11, samples=164..169)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.77
     },
     {
       "id": "nes_gamepad_ctrl",
@@ -899,6 +1679,7 @@
       "decoder_id": "nes_gamepad",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,nes_gamepad",
+      "sigrok_annotations": "spi=mosi-data:miso-data,nes_gamepad",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -918,8 +1699,37 @@
       "positive_detail": "nes_gamepad-1: A + Start",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip NES A-button MISO bit (edge#1, samples=66..75) -> pos_ok_on_spoiled=False (nes_gamepad-1: Start)",
-      "elapsed_s": 0.734
+      "spoil_detail": "flip NES A-button MISO bit (edge#1, samples=66..75) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x0'] miso=['0xef'] stacked=['nes_gamepad-1: Start'] extra=[])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "NES MISO A-button bit (edge#1, samples=66..75)",
+            "caught": true
+          },
+          {
+            "label": "NES MISO B-button bit (edge#2, samples=78..87)",
+            "caught": true
+          },
+          {
+            "label": "NES MISO Start-button bit (edge#4, samples=102..111)",
+            "caught": true
+          },
+          {
+            "label": "NES MISO Right-Dpad bit (edge#8, samples=152..157)",
+            "caught": true
+          },
+          {
+            "label": "NES MOSI byte bit (edge#5, samples=114..123)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.132
     },
     {
       "id": "ssi32_sync_serial",
@@ -928,6 +1738,7 @@
       "decoder_id": "ssi32",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0,ssi32:msgsize=6",
+      "sigrok_annotations": "spi=mosi-data:miso-data,ssi32",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -947,8 +1758,37 @@
       "positive_detail": "ssi32-1: > CTRL:0x01, LUN:0x02, SIZE:0x02, CRC:0x5a, DATA:0xdead | ssi32-1: < CTRL:0x01, LUN:0x",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip SSI32 MOSI payload bit (edge#36, samples=534..543) -> pos_ok_on_spoiled=False (ssi32-1: > CTRL:0x01, LUN:0x02, SIZE:0x02, CRC:0x5a, DATA:0xcead | ssi32-1: < CTRL:0x01, LUN:0x)",
-      "elapsed_s": 0.973
+      "spoil_detail": "flip SSI32 MOSI payload bit (edge#36, samples=534..543) -> pos_ok_on_spoiled=False (spi_ok=False mosi=['0x1', '0x2', '0x2', '0x5a', '0xce', '0xad'] miso=['0x1', '0x2', '0x2', '0xa5', '0xbe', '0x)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SSI32 MOSI CTRL byte bit (edge#8, samples=146..163)",
+            "caught": true
+          },
+          {
+            "label": "SSI32 MOSI CRC byte bit (edge#28, samples=426..435)",
+            "caught": true
+          },
+          {
+            "label": "SSI32 MOSI DATA 0xDEAD bit (edge#40, samples=578..595)",
+            "caught": true
+          },
+          {
+            "label": "SSI32 MISO LUN byte bit (edge#15, samples=246..255)",
+            "caught": true
+          },
+          {
+            "label": "SSI32 MISO DATA 0xBEEF bit (edge#46, samples=666..675)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.503
     },
     {
       "id": "i2c_std_100k",
@@ -957,6 +1797,7 @@
       "decoder_id": "i2c",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted",
+      "sigrok_annotations": "i2c=addr-data",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -972,11 +1813,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "Start | Write | Address write: 50 | ACK | Data write: A5 | ACK | Data write: 3C | ACK | Stop",
+      "positive_detail": "I2C W addr=0x50 data=[0xA5, 0x3C] ACK",
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "drop I2C ACK #0 -> NACK (samples=211..227) -> nack_detected=True",
-      "elapsed_s": 2.049
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "I2C addr 0x50 bit (SCL rise #4, samples=108..121)",
+            "caught": true
+          },
+          {
+            "label": "I2C data byte 0 (0xA5) bit (SCL rise #12, samples=273..286)",
+            "caught": true
+          },
+          {
+            "label": "I2C data byte 1 (0x3C) bit (SCL rise #24, samples=518..531)",
+            "caught": true
+          },
+          {
+            "label": "drop I2C ACK #1 -> NACK (samples=396..412)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 5.006
     },
     {
       "id": "eeprom24xx_i2c",
@@ -984,7 +1850,8 @@
       "category": "I2C & Devices",
       "decoder_id": "eeprom24xx",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,eeprom24xx:chip=generic",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,eeprom24xx:chip=generic",
+      "sigrok_annotations": "i2c=addr-data,eeprom24xx",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1001,11 +1868,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "eeprom24xx-1: Control code bits: 1010 | eeprom24xx-1: Address bit 2: 0 | eeprom24xx-1: Address ",
+      "positive_detail": "24C02 addr=0x50 mem=0x10 data=[0xCA, 0xFE]",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip 24C02 EEPROM written data bit (SCL rise #21, samples=350..359) -> pos_ok_on_spoiled=False (eeprom24xx-1: Control code bits: 1010 | eeprom24xx-1: Address bit 2: 0 | eeprom24xx-1: Address )",
-      "elapsed_s": 1.175
+      "spoil_detail": "flip 24C02 EEPROM written data bit (SCL rise #21, samples=350..359) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 50', 'ACK', 'Data write: 10', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "24C02 I2C device addr bit (SCL rise #5, samples=112..121)",
+            "caught": true
+          },
+          {
+            "label": "24C02 word address 0x10 bit (SCL rise #14, samples=244..255)",
+            "caught": true
+          },
+          {
+            "label": "24C02 data byte 0 (0xCA) bit (SCL rise #21, samples=350..359)",
+            "caught": true
+          },
+          {
+            "label": "24C02 data byte 1 (0xFE) bit (SCL rise #33, samples=526..535)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.335
     },
     {
       "id": "ds1307_rtc",
@@ -1013,7 +1905,8 @@
       "category": "I2C & Devices",
       "decoder_id": "ds1307",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,ds1307",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,ds1307",
+      "sigrok_annotations": "i2c=addr-data,ds1307=read-date-time",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1032,8 +1925,33 @@
       "positive_detail": "ds1307-1: Read date/time: Monday, 28.12.2026 14:30:45",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip DS1307 seconds BCD bit (SCL rise #33, samples=528..539) -> pos_ok_on_spoiled=False (ds1307-1: Read date/time: Sunday, 02.-1.  -1 02:00:01)",
-      "elapsed_s": 2.53
+      "spoil_detail": "flip DS1307 seconds BCD bit (SCL rise #33, samples=528..539) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 68', 'ACK', 'Data write: 00', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "DS1307 reg pointer 0x00 bit (SCL rise #14, samples=243..254)",
+            "caught": true
+          },
+          {
+            "label": "DS1307 seconds CH bit 7 (SCL rise #29, samples=468..479)",
+            "caught": true
+          },
+          {
+            "label": "DS1307 hours 0x14 bit (SCL rise #50, samples=783..794)",
+            "caught": true
+          },
+          {
+            "label": "DS1307 year 0x26 bit (SCL rise #89, samples=1368..1379)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 6.214
     },
     {
       "id": "lm75_temp_sensor",
@@ -1041,7 +1959,8 @@
       "category": "I2C & Devices",
       "decoder_id": "lm75",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,lm75",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,lm75",
+      "sigrok_annotations": "i2c=addr-data,lm75=celsius",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1060,8 +1979,33 @@
       "positive_detail": "lm75-1: Temperature: 25.5 \u00b0C",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip LM75 temperature integer bit (SCL rise #14, samples=240..251) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 1.508
+      "spoil_detail": "flip LM75 temperature integer bit (SCL rise #14, samples=240..251) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Read', 'Address read: 48', 'ACK', 'Stop'] stacked=[])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "LM75 I2C addr 0x48 bit (SCL rise #4, samples=90..101)",
+            "caught": true
+          },
+          {
+            "label": "LM75 temp integer byte 0x19 bit (SCL rise #14, samples=240..251)",
+            "caught": true
+          },
+          {
+            "label": "LM75 temp frac 0.5C bit 7 (SCL rise #19, samples=315..326)",
+            "caught": true
+          },
+          {
+            "label": "LM75 temp LSB reserved bit 1 (SCL rise #25, samples=405..416)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.955
     },
     {
       "id": "mlx90614_ir_temp",
@@ -1069,7 +2013,8 @@
       "category": "I2C & Devices",
       "decoder_id": "mlx90614",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,mlx90614",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,mlx90614",
+      "sigrok_annotations": "i2c=addr-data,mlx90614",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1089,8 +2034,33 @@
       "positive_detail": "mlx90614-1: Temperature: 26.85 \u00b0C | mlx90614-1: Temperature: 300.00 K",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip MLX90614 IR temperature bit (SCL rise #32, samples=519..528) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 1.691
+      "spoil_detail": "flip MLX90614 IR temperature bit (SCL rise #32, samples=519..528) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 5A', 'ACK', 'Data write: 07', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "MLX90614 reg 0x07 bit (SCL rise #14, samples=244..255)",
+            "caught": true
+          },
+          {
+            "label": "MLX90614 data Lo 0x98 bit (SCL rise #32, samples=519..528)",
+            "caught": true
+          },
+          {
+            "label": "MLX90614 data Hi 0x3A bit (SCL rise #42, samples=665..676)",
+            "caught": true
+          },
+          {
+            "label": "MLX90614 PEC byte 0x00 bit (SCL rise #52, samples=814..823)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 4.583
     },
     {
       "id": "wii_nunchuk_i2c",
@@ -1098,7 +2068,8 @@
       "category": "I2C & Devices",
       "decoder_id": "nunchuk",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,nunchuk",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,nunchuk",
+      "sigrok_annotations": "i2c=addr-data,nunchuk",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1114,11 +2085,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "nunchuk-1: Analog stick X position: 0x80 | nunchuk-1: Analog stick Y position: 0x7F | nunchuk-1",
+      "positive_detail": "Nunchuk stick=128/127 accel=340/408/476 Z/C=up",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip Wii Nunchuk stick X bit (SCL rise #12, samples=210..221) -> pos_ok_on_spoiled=False (nunchuk-1: Analog stick X position: 0xF9 | nunchuk-1: Analog stick Y position: 0xA9 | nunchuk-1)",
-      "elapsed_s": 1.749
+      "spoil_detail": "flip Wii Nunchuk stick X bit (SCL rise #12, samples=210..221) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Read', 'Address read: 52', 'ACK', 'Start repeat', 'Read'] sta)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Nunchuk stick X 0x80 bit (SCL rise #12, samples=210..221)",
+            "caught": true
+          },
+          {
+            "label": "Nunchuk stick Y 0x7F bit (SCL rise #22, samples=360..371)",
+            "caught": true
+          },
+          {
+            "label": "Nunchuk accel Y 0x66 bit (SCL rise #39, samples=615..626)",
+            "caught": true
+          },
+          {
+            "label": "Nunchuk buttons/LSB 0x03 bit (SCL rise #61, samples=945..956)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 4.72
     },
     {
       "id": "pca9571_gpio_exp",
@@ -1126,7 +2122,8 @@
       "category": "I2C & Devices",
       "decoder_id": "pca9571",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,pca9571",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,pca9571",
+      "sigrok_annotations": "i2c=addr-data,pca9571",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1146,8 +2143,33 @@
       "positive_detail": "pca9571-1: Outputs set: A5",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip PCA9571 GPIO port bit (SCL rise #12, samples=215..226) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 0.958
+      "spoil_detail": "flip PCA9571 GPIO port bit (SCL rise #12, samples=215..226) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 25', 'ACK', 'Stop'] stacked=[])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "PCA9571 I2C addr 0x25 bit (SCL rise #5, samples=112..121)",
+            "caught": true
+          },
+          {
+            "label": "PCA9571 output MSB (SCL rise #10, samples=188..197)",
+            "caught": true
+          },
+          {
+            "label": "PCA9571 output LSB (SCL rise #17, samples=287..298)",
+            "caught": true
+          },
+          {
+            "label": "drop I2C ACK #1 -> NACK (samples=304..317)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.949
     },
     {
       "id": "tca6408a_gpio_exp",
@@ -1155,7 +2177,8 @@
       "category": "I2C & Devices",
       "decoder_id": "tca6408a",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,tca6408a",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,tca6408a",
+      "sigrok_annotations": "i2c=addr-data,tca6408a",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1175,8 +2198,33 @@
       "positive_detail": "tca6408a-1: Output port | tca6408a-1: Outputs set: 5A",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip TCA6408A output port data bit (SCL rise #22, samples=364..373) -> pos_ok_on_spoiled=False (tca6408a-1: Output port)",
-      "elapsed_s": 1.009
+      "spoil_detail": "flip TCA6408A output port data bit (SCL rise #22, samples=364..373) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 20', 'ACK', 'Data write: 01', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "TCA6408A I2C addr 0x20 bit (SCL rise #4, samples=98..107)",
+            "caught": true
+          },
+          {
+            "label": "TCA6408A reg cmd 0x01 bit (SCL rise #17, samples=287..298)",
+            "caught": true
+          },
+          {
+            "label": "TCA6408A output port 0x5A bit (SCL rise #22, samples=364..373)",
+            "caught": true
+          },
+          {
+            "label": "drop I2C ACK #2 -> NACK (samples=437..450)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.02
     },
     {
       "id": "rtc8564_epson",
@@ -1184,7 +2232,8 @@
       "category": "I2C & Devices",
       "decoder_id": "rtc8564",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,rtc8564",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,rtc8564",
+      "sigrok_annotations": "i2c=addr-data,rtc8564",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1201,11 +2250,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "rtc8564-1: Write register 02: 42 | rtc8564-1: Voltage low: 0 | rtc8564-1: Second: 42 | rtc8564-",
+      "positive_detail": "RTC-8564 reg02..04 = 18:35:42 (VL=0)",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip RTC-8564 seconds BCD bit (SCL rise #22, samples=364..373) -> pos_ok_on_spoiled=False (rtc8564-1: Read register 02: 50 | rtc8564-1: Voltage low: 0 | rtc8564-1: Second: 50 | rtc8564-1)",
-      "elapsed_s": 1.483
+      "spoil_detail": "flip RTC-8564 seconds BCD bit (SCL rise #22, samples=364..373) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 51', 'ACK', 'Data write: 02', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "RTC-8564 start reg 0x02 bit (SCL rise #16, samples=274..283)",
+            "caught": true
+          },
+          {
+            "label": "RTC-8564 VL bit 7 (SCL rise #19, samples=321..330)",
+            "caught": true
+          },
+          {
+            "label": "RTC-8564 minute reserved bit 7 (SCL rise #28, samples=454..463)",
+            "caught": true
+          },
+          {
+            "label": "RTC-8564 hour 0x18 bit (SCL rise #41, samples=645..654)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.507
     },
     {
       "id": "atsha204a_crypto",
@@ -1213,7 +2287,8 @@
       "category": "I2C & Devices",
       "decoder_id": "atsha204a",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,atsha204a",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,atsha204a",
+      "sigrok_annotations": "i2c=addr-data,atsha204a",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1230,11 +2305,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "atsha204a-1: Word addr: COMMAND | atsha204a-1: Count: 7 | atsha204a-1: Opcode: Random | atsha20",
+      "positive_detail": "ATSHA204A CMD Random Mode=00 CRC=24CD",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip ATSHA204A opcode bit (SCL rise #31, samples=496..507) -> pos_ok_on_spoiled=False (atsha204a-1: Word addr: COMMAND | atsha204a-1: Count: 7 | atsha204a-1: Warning: Invalid frame l)",
-      "elapsed_s": 1.784
+      "spoil_detail": "flip ATSHA204A opcode bit (SCL rise #31, samples=496..507) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 64', 'ACK', 'Data write: 03', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "ATSHA204A WordAddr 0x03 bit (SCL rise #16, samples=274..283)",
+            "caught": true
+          },
+          {
+            "label": "ATSHA204A Opcode Random 0x1B bit (SCL rise #31, samples=496..507)",
+            "caught": true
+          },
+          {
+            "label": "ATSHA204A Mode 0x00 bit (SCL rise #42, samples=658..669)",
+            "caught": true
+          },
+          {
+            "label": "ATSHA204A CRC-16 Hi byte bit (SCL rise #78, samples=1192..1201)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 4.048
     },
     {
       "id": "mxc6225xu_accel",
@@ -1242,7 +2342,8 @@
       "category": "I2C & Devices",
       "decoder_id": "mxc6225xu",
       "decoder_tool": "sigrok-cli",
-      "sigrok_spec": "i2c:scl=scl:sda=sda,mxc6225xu",
+      "sigrok_spec": "i2c:scl=scl:sda=sda:address_format=shifted,mxc6225xu",
+      "sigrok_annotations": "i2c=addr-data,mxc6225xu",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1261,8 +2362,33 @@
       "positive_detail": "mxc6225xu-1: XOUT: 42 | mxc6225xu-1: YOUT: 20",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip MXC6225XU XOUT acceleration bit (SCL rise #32, samples=513..524) -> pos_ok_on_spoiled=False ()",
-      "elapsed_s": 2.006
+      "spoil_detail": "flip MXC6225XU XOUT acceleration bit (SCL rise #32, samples=513..524) -> pos_ok_on_spoiled=False (i2c_ok=False stacked_ok=False got_i2c=['Start', 'Write', 'Address write: 15', 'ACK', 'Data write: 00', 'ACK'] )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "MXC6225XU I2C addr 0x15 bit (SCL rise #5, samples=108..119)",
+            "caught": true
+          },
+          {
+            "label": "MXC6225XU reg 0x00 bit (SCL rise #15, samples=258..269)",
+            "caught": true
+          },
+          {
+            "label": "MXC6225XU XOUT 0x2A bit (SCL rise #32, samples=513..524)",
+            "caught": true
+          },
+          {
+            "label": "MXC6225XU YOUT 0x14 bit (SCL rise #42, samples=663..674)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 5.597
     },
     {
       "id": "i2s_philips_stereo",
@@ -1271,6 +2397,7 @@
       "decoder_id": "i2s",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "i2s:sck=sck:ws=ws:sd=sd",
+      "sigrok_annotations": "i2s=left:right",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1287,11 +2414,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "i2s-1: Left channel: 00001234 | i2s-1: Right channel: 00005678 | i2s-1: Left channel: 0000abcd ",
+      "positive_detail": "I2S L/R=['0x1234', '0x5678', '0xabcd', '0xef01']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip I2S SD audio sample bit (edge#6, samples=144..157) -> pos_ok_on_spoiled=False (i2s-1: Left channel: 00001a34 | i2s-1: Right channel: 00005678 | i2s-1: Left channel: 0000abcd )",
-      "elapsed_s": 1.027
+      "spoil_detail": "flip I2S SD audio sample bit (edge#6, samples=144..157) -> pos_ok_on_spoiled=False (mismatch (got 4 lines, exp 4): i2s-1: Left channel: 00001a34 | i2s-1: Right channel: 00005678 | i2s-1: Left channel: 0000)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "I2S Ch0 Left 0x1234 bit (edge#3, samples=84..97)",
+            "caught": true
+          },
+          {
+            "label": "I2S Ch1 Right 0x5678 bit (edge#25, samples=524..537)",
+            "caught": true
+          },
+          {
+            "label": "I2S Ch2 Left 0xABCD bit (edge#44, samples=904..917)",
+            "caught": true
+          },
+          {
+            "label": "I2S Ch3 Right 0xEF01 bit (edge#60, samples=1224..1237)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.827
     },
     {
       "id": "tdm_audio_4ch",
@@ -1300,6 +2452,7 @@
       "decoder_id": "tdm_audio",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "tdm_audio:clock=bclk:frame=fsync:data=data:bps=16:channels=4:edge=rising",
+      "sigrok_annotations": "tdm_audio",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1316,11 +2469,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "tdm_audio-1: Channel 1: 1122 | tdm_audio-1: Channel 2: 3344 | tdm_audio-1: Channel 3: 5566 | td",
+      "positive_detail": "TDM 4ch=['0x1122', '0x3344', '0x5566', '0x7788']",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip TDM Ch0 audio sample bit (edge#6, samples=114..123) -> pos_ok_on_spoiled=False (tdm_audio-1: Channel 1: 1922 | tdm_audio-1: Channel 2: 3344 | tdm_audio-1: Channel 3: 5566 | td)",
-      "elapsed_s": 0.723
+      "spoil_detail": "flip TDM Ch0 audio sample bit (edge#6, samples=114..123) -> pos_ok_on_spoiled=False (mismatch (got 4 lines, exp 4): tdm_audio-1: Channel 1: 1922 | tdm_audio-1: Channel 2: 3344 | tdm_audio-1: Channel 3: 5566)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "TDM Ch1 0x1122 bit (edge#6, samples=114..123)",
+            "caught": true
+          },
+          {
+            "label": "TDM Ch2 0x3344 bit (edge#24, samples=330..339)",
+            "caught": true
+          },
+          {
+            "label": "TDM Ch3 0x5566 bit (edge#42, samples=546..555)",
+            "caught": true
+          },
+          {
+            "label": "TDM Ch4 0x7788 bit (edge#60, samples=762..771)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.862
     },
     {
       "id": "spdif_iec60958",
@@ -1329,6 +2507,7 @@
       "decoder_id": "spdif",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "spdif:data=spdif",
+      "sigrok_annotations": "spdif",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1340,16 +2519,41 @@
         2,
         3
       ],
-      "rtl_cycles": 5915,
+      "rtl_cycles": 6155,
       "halted": true,
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "spdif-1: Signal Bitrate: 1500000 Mbit/s (=> 23437 kHz) | spdif-1: Preamble B | spdif-1: 0 | spd",
+      "positive_detail": "S/PDIF B=0x5a3c10 W=0x123450 M=0xabcde0 (all bits+parity OK)",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt S/PDIF biphase audio bit (col=0, samples=1021..1097) -> pos_ok_on_spoiled=False (spdif-1: Signal Bitrate: 1500000 Mbit/s (=> 23437 kHz) | spdif-1: Preamble B | spdif-1: 0 | spd)",
-      "elapsed_s": 1.022
+      "spoil_detail": "corrupt S/PDIF biphase audio bit (col=0, samples=1065..1144) -> pos_ok_on_spoiled=False (mismatch (110/110 lines))",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "S/PDIF Preamble B audio bit (cell=80, win=801..811)",
+            "caught": true
+          },
+          {
+            "label": "S/PDIF Preamble B parity bit (cell=124, win=1241..1251)",
+            "caught": true
+          },
+          {
+            "label": "S/PDIF Preamble W audio bit (cell=150, win=1501..1511)",
+            "caught": true
+          },
+          {
+            "label": "S/PDIF Preamble M audio bit (cell=215, win=2151..2161)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.118
     },
     {
       "id": "jtag_ieee1149",
@@ -1358,6 +2562,7 @@
       "decoder_id": "jtag",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "jtag:tdi=tdi:tdo=tdo:tck=tck:tms=tms",
+      "sigrok_annotations": "jtag",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1374,11 +2579,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "ts | jtag-1: DR TDO: 00011011101000000001010001110111 (0x1ba01477), 32 bits | jtag-1: UPDATE-DR",
+      "positive_detail": "JTAG TDI=0x3cc3a55a TDO=0x1ba01477 (32b)",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip JTAG TDI bit in Shift-DR (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (ts | jtag-1: DR TDO: 00011011101000000001010001110111 (0x1ba01477), 32 bits | jtag-1: UPDATE-DR)",
-      "elapsed_s": 1.147
+      "spoil_detail": "flip JTAG TDI bit in Shift-DR (edge#14, samples=234..243) -> pos_ok_on_spoiled=False (non_bits=['jtag-1: EXIT1-DR', 'jtag-1: DR TDI: 00111100110000111010010101001010 (0x3cc3a54a), 32 bits', 'jtag-1: DR TDO: 00011011101000000001010001110111 (0x1ba01477), 32 bits', 'jtag-1: UPDATE-DR'] bits=64)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "JTAG Shift-DR TDI bit 1 (edge#11, samples=198..207)",
+            "caught": true
+          },
+          {
+            "label": "JTAG Shift-DR TDI bit 25 (edge#35, samples=492..501)",
+            "caught": true
+          },
+          {
+            "label": "JTAG Shift-DR TDO IDCODE bit 5 (edge#15, samples=246..255)",
+            "caught": true
+          },
+          {
+            "label": "JTAG Shift-DR TDO IDCODE bit 29 (edge#39, samples=540..549)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.328
     },
     {
       "id": "arm_swd_dpidr",
@@ -1387,6 +2617,7 @@
       "decoder_id": "swd",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "swd:swclk=swclk:swdio=swdio",
+      "sigrok_annotations": "swd",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1406,8 +2637,37 @@
       "positive_detail": "swd-1: IDCODE | swd-1: OK | swd-1: 0x2ba01477",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip SWD DPIDR data bit -> parity mismatch (edge#18, samples=264..273) -> pos_ok_on_spoiled=False (swd-1: IDCODE | swd-1: OK | swd-1: 0x2ba01437 | swd-1: 10)",
-      "elapsed_s": 0.545
+      "spoil_detail": "flip SWD DPIDR data bit -> parity mismatch (edge#18, samples=264..273) -> pos_ok_on_spoiled=False (mismatch (got 4 lines, exp 3): swd-1: IDCODE | swd-1: OK | swd-1: 0x2ba01437 | swd-1: 10)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "SWD Request header bit (edge#4, samples=84..93)",
+            "caught": true
+          },
+          {
+            "label": "SWD ACK bit (edge#10, samples=168..177)",
+            "caught": true
+          },
+          {
+            "label": "SWD DPIDR data low bit (edge#18, samples=264..273)",
+            "caught": true
+          },
+          {
+            "label": "SWD DPIDR data high bit (edge#40, samples=528..537)",
+            "caught": true
+          },
+          {
+            "label": "SWD data parity bit (edge#44, samples=576..585)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.408
     },
     {
       "id": "mdio_ieee8023",
@@ -1416,6 +2676,7 @@
       "decoder_id": "mdio",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "mdio:mdc=mdc:mdio=mdio",
+      "sigrok_annotations": "mdio",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1432,11 +2693,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 |",
+      "positive_detail": "MDIO C22 WRITE PHYAD=01 REGAD=00 DATA=1140 (64b)",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip MDIO register write data bit (edge#56, samples=696..705) -> pos_ok_on_spoiled=False (mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 | mdio-1: 1 |)",
-      "elapsed_s": 0.628
+      "spoil_detail": "flip MDIO register write data bit (edge#56, samples=696..705) -> pos_ok_on_spoiled=False (bits=64/64 non_bits=['mdio-1: PRE #32', 'mdio-1: ST (Clause 22)', 'mdio-1: OP: WRITE', 'mdio-1: PHYAD: 01', 'mdio-1: REGAD: 00', 'mdio-1: TA', 'mdio-1: DATA: 1040', 'mdio-1: WRITE: 1040 PHYAD: 01 REGAD: 00'])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "MDIO PHYAD 0x01 bit (edge#41, samples=516..525)",
+            "caught": true
+          },
+          {
+            "label": "MDIO REGAD 0x00 bit (edge#46, samples=576..585)",
+            "caught": true
+          },
+          {
+            "label": "MDIO DATA 0x1140 MSB (edge#49, samples=612..621)",
+            "caught": true
+          },
+          {
+            "label": "MDIO DATA 0x1140 LSB (edge#64, samples=794..799)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.562
     },
     {
       "id": "ps2_keyboard_hid",
@@ -1445,6 +2731,7 @@
       "decoder_id": "ps2",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "ps2:clk=clk:data=data",
+      "sigrok_annotations": "ps2",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1461,11 +2748,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "ps2-1: 0 | ps2-1: 0 | ps2-1: 0 | ps2-1: 1 | ps2-1: 1 | ps2-1: 1 | ps2-1: 0 | ps2-1: 0 | ps2-1: ",
+      "positive_detail": "PS/2 Data=0x1c Parity=OK (11b)",
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "flip PS/2 odd parity bit (edge#10, samples=408..433) -> parity_err=True",
-      "elapsed_s": 3.823
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "PS/2 Data bit 0 (edge#2, samples=88..113)",
+            "caught": true
+          },
+          {
+            "label": "PS/2 Data bit 4 (edge#6, samples=248..273)",
+            "caught": true
+          },
+          {
+            "label": "PS/2 Data bit 7 (edge#9, samples=368..393)",
+            "caught": true
+          },
+          {
+            "label": "PS/2 Odd parity bit (edge#10, samples=408..433)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 9.071
     },
     {
       "id": "onewire_link_reset",
@@ -1474,6 +2786,7 @@
       "decoder_id": "onewire_link",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "onewire_link:owr=owr",
+      "sigrok_annotations": "onewire_link",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1490,11 +2803,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "onewire_link-1: Reset | onewire_link-1: Presence: true | onewire_link-1: Bit: 0 | onewire_link-",
+      "positive_detail": "1-Wire Reset+Presence+0xCC (8b)",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt 1-Wire write slot bit (col=0, samples=1030..1072) -> pos_ok_on_spoiled=False (onewire_link-1: Reset | onewire_link-1: Presence: true | onewire_link-1: Bit: 0 | onewire_link-)",
-      "elapsed_s": 6.292
+      "spoil_detail": "corrupt 1-Wire write slot bit (col=0, samples=1030..1072) -> pos_ok_on_spoiled=False (mismatch (got 11 lines, exp 10): onewire_link-1: Reset | onewire_link-1: Presence: true | onewire_link-1: Bit: 0 | onewire_)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "1-Wire Link bit 0 (slot=0, win=981..1007)",
+            "caught": true
+          },
+          {
+            "label": "1-Wire Link bit 2 (slot=2, win=1111..1137)",
+            "caught": true
+          },
+          {
+            "label": "1-Wire Link bit 5 (slot=5, win=1306..1332)",
+            "caught": true
+          },
+          {
+            "label": "1-Wire Link bit 7 (slot=7, win=1436..1462)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 15.576
     },
     {
       "id": "onewire_network_rom",
@@ -1503,6 +2841,7 @@
       "decoder_id": "onewire_network",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "onewire_link:owr=owr,onewire_network",
+      "sigrok_annotations": "onewire_link,onewire_network",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1522,8 +2861,33 @@
       "positive_detail": "onewire_network-1: Reset/presence: true | onewire_network-1: ROM command: 0xcc 'Skip ROM'",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt 1-Wire ROM command byte (col=0, samples=1030..1072) -> pos_ok_on_spoiled=False (onewire_network-1: Reset/presence: true)",
-      "elapsed_s": 6.517
+      "spoil_detail": "corrupt 1-Wire ROM command byte (col=0, samples=1030..1072) -> pos_ok_on_spoiled=False (tr_ok=False (11/10) stacked=['onewire_network-1: Reset/presence: true'] extra=[])",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "1-Wire Network ROM cmd bit 0 (slot=0, win=981..1007)",
+            "caught": true
+          },
+          {
+            "label": "1-Wire Network ROM cmd bit 3 (slot=3, win=1176..1202)",
+            "caught": true
+          },
+          {
+            "label": "1-Wire Network ROM cmd bit 6 (slot=6, win=1371..1397)",
+            "caught": true
+          },
+          {
+            "label": "1-Wire Network ROM cmd bit 7 (slot=7, win=1436..1462)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 15.079
     },
     {
       "id": "am230x_dht22",
@@ -1532,6 +2896,7 @@
       "decoder_id": "am230x",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "am230x:sda=sda:device=am230x",
+      "sigrok_annotations": "am230x",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1548,11 +2913,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "am230x-1: Start | am230x-1: Response | am230x-1: Bit: 0 | am230x-1: Bit: 0 | am230x-1: Bit: 0 |",
+      "positive_detail": "DHT22 RH=55.2% T=24.5C Bytes=02,28,00,F5,1F Checksum=OK",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt DHT22 data pulse -> checksum mismatch (col=0, samples=3728..3799) -> pos_ok_on_spoiled=False (am230x-1: Start | am230x-1: Response | am230x-1: Bit: 0 | am230x-1: Bit: 0 | am230x-1: Bit: 0 |)",
-      "elapsed_s": 16.669
+      "spoil_detail": "corrupt DHT22 data pulse -> checksum mismatch (col=0, samples=3728..3799) -> pos_ok_on_spoiled=False (mismatch (got 36 lines, exp 51): am230x-1: Start | am230x-1: Response | am230x-1: Bit: 0 | am230x-1: Bit: 0 | am230x-1: Bit)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "DHT22 Humidity Hi 0x02 bit 1 (bit=6, 0->1, win=1508..1549)",
+            "caught": true
+          },
+          {
+            "label": "DHT22 Humidity Lo 0x28 bit 3 (bit=12, 0->1, win=2056..2097)",
+            "caught": true
+          },
+          {
+            "label": "DHT22 Temp Lo 0xF5 bit 0 (bit=31, 0->1, win=3778..3819)",
+            "caught": true
+          },
+          {
+            "label": "DHT22 Checksum 0x1F bit 0 (bit=39, 1->0, win=4563..4609)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 41.608
     },
     {
       "id": "ws2812b_rgb_led",
@@ -1561,6 +2951,7 @@
       "decoder_id": "rgb_led_ws281x",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "rgb_led_ws281x:din=din",
+      "sigrok_annotations": "rgb_led_ws281x=rgb",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1579,8 +2970,33 @@
       "positive_detail": "rgb_led_ws281x-1: #aa5533 | rgb_led_ws281x-1: #00ff81",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt WS2812B pulse width (col=0, samples=577..612) -> pos_ok_on_spoiled=False (rgb_led_ws281x-1: #a15519 | rgb_led_ws281x-1: #80ff40)",
-      "elapsed_s": 1.231
+      "spoil_detail": "corrupt WS2812B pulse width (col=0, samples=577..612) -> pos_ok_on_spoiled=False (mismatch (got 2 lines, exp 2): rgb_led_ws281x-1: #a15519 | rgb_led_ws281x-1: #80ff40)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "WS2812B LED0 Green bit (led_bit=3, 1->0, win=255..268)",
+            "caught": true
+          },
+          {
+            "label": "WS2812B LED0 Blue LSB (led_bit=23, 1->0, win=1005..1018)",
+            "caught": true
+          },
+          {
+            "label": "WS2812B LED1 Red bit (led_bit=35, 0->1, win=1456..1468)",
+            "caught": true
+          },
+          {
+            "label": "WS2812B LED1 Blue LSB (led_bit=47, 1->0, win=1905..1918)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.164
     },
     {
       "id": "wiegand_26bit",
@@ -1589,6 +3005,7 @@
       "decoder_id": "wiegand",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "wiegand:d0=d0:d1=d1:active=low:bitwidth_ms=1",
+      "sigrok_annotations": "wiegand=bits",
       "realtime_1x": false,
       "scale_factor": 25,
       "compile_1x_ok": true,
@@ -1608,8 +3025,33 @@
       "positive_detail": "bits=10101101000010010001101001",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt Wiegand D0 pulse (col=0, samples=782..907) -> pos_ok_on_spoiled=False (bits=101011010000010010001101001)",
-      "elapsed_s": 5.559
+      "spoil_detail": "corrupt Wiegand D0 pulse (col=0, samples=782..907) -> pos_ok_on_spoiled=False (mismatch (got 27 lines, exp 26): wiegand-1: 1 | wiegand-1: 0 | wiegand-1: 1 | wiegand-1: 0 | wiegand-1: 1 | wiegand-1: 1 | )",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Wiegand-26 Even parity bit (wg_bit=0, d1->d0, win=31..36)",
+            "caught": true
+          },
+          {
+            "label": "Wiegand-26 Facility 0x5A bit (wg_bit=4, d1->d0, win=431..436)",
+            "caught": true
+          },
+          {
+            "label": "Wiegand-26 Card 0x1234 bit (wg_bit=16, d0->d1, win=1631..1636)",
+            "caught": true
+          },
+          {
+            "label": "Wiegand-26 Odd parity bit (wg_bit=25, d1->d0, win=2531..2536)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 12.128
     },
     {
       "id": "graycode_rotary",
@@ -1618,6 +3060,7 @@
       "decoder_id": "graycode",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "graycode:d0=d0:d1=d1",
+      "sigrok_annotations": "graycode",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1634,11 +3077,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "seq=['0', '0', '1', '1', '2', '2', '3', '3', '0', '4', '1', '5']",
+      "positive_detail": "seq=['0', '0', '1', '1', '2', '2', '3', '3', '0', '4', '1', '5'] lines=24",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "corrupt Gray code quadrature phase (col=0, samples=44..47) -> pos_ok_on_spoiled=False (seq=['0', '0', '1', '1', '2', '2', '3', '3', '2', '2', '3', '3', '0', '4', '1', '5'])",
-      "elapsed_s": 0.485
+      "spoil_detail": "corrupt Gray code quadrature phase (col=0, samples=44..47) -> pos_ok_on_spoiled=False (seq=['0', '0', '1', '1', '2', '2', '3', '3', '2', '2', '3', '3', '0', '4', '1', '5'] lines=34)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Gray code state 1 D0 bit (dwell=0, col=0, win=41..42)",
+            "caught": true
+          },
+          {
+            "label": "Gray code state 2 D1 bit (dwell=1, col=1, win=44..45)",
+            "caught": true
+          },
+          {
+            "label": "Gray code state 3 D0 bit (dwell=2, col=0, win=46..48)",
+            "caught": true
+          },
+          {
+            "label": "Gray code state 4 D1 bit (dwell=3, col=1, win=49..50)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.372
     },
     {
       "id": "stepper_motor_drv",
@@ -1647,6 +3115,7 @@
       "decoder_id": "stepper_motor",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "stepper_motor:step=step:dir=dir:unit=steps",
+      "sigrok_annotations": "stepper_motor",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1663,11 +3132,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "/s | stepper_motor-1: 7 steps | stepper_motor-1: 500000 steps/s | stepper_motor-1: 6 steps",
+      "positive_detail": "steps=['1 steps', '2 steps', '3 steps', '4 steps', '5 steps', '6 steps', '7 steps', '8 steps', ",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip stepper DIR polarity mid-move (col=1, samples=95..205) -> pos_ok_on_spoiled=False ( | stepper_motor-1: -3 steps | stepper_motor-1: 500000 steps/s | stepper_motor-1: -4 steps)",
-      "elapsed_s": 0.498
+      "spoil_detail": "flip stepper DIR polarity mid-move (col=1, samples=95..205) -> pos_ok_on_spoiled=False (steps=['1 steps', '2 steps', '3 steps', '2 steps', '1 steps', '0 steps', '-1 steps', '-2 steps')",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Stepper DIR on step #1 (step=0, win=34..47)",
+            "caught": true
+          },
+          {
+            "label": "Stepper DIR on step #4 (step=3, win=94..107)",
+            "caught": true
+          },
+          {
+            "label": "Stepper DIR on step #7 (step=6, win=154..167)",
+            "caught": true
+          },
+          {
+            "label": "Stepper DIR on rev step #9 (step=8, win=204..217)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.5
     },
     {
       "id": "pwm_servo_ctrl",
@@ -1676,6 +3170,7 @@
       "decoder_id": "pwm",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "pwm:data=pwm:polarity=active-high",
+      "sigrok_annotations": "pwm=duty-cycle",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1691,11 +3186,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "pwm-1: 24.752475% | pwm-1: 25.000000% | pwm-1: 24.752475%",
+      "positive_detail": "duties=[24.75, 25.0, 24.75]%",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "stretch PWM high pulse duty cycle (col=0, samples=138..219) -> pos_ok_on_spoiled=False (pwm-1: 25.510204% | pwm-1: 10.714286% | pwm-1: 70.666667% | pwm-1: 24.752475%)",
-      "elapsed_s": 0.667
+      "spoil_detail": "stretch PWM high pulse duty cycle (col=0, samples=138..219) -> pos_ok_on_spoiled=False (duties=[25.51, 10.71, 70.67, 24.75]%)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "PWM cycle 1 duty stretch (cycle=0, win=65..77)",
+            "caught": true
+          },
+          {
+            "label": "PWM cycle 2 duty stretch (cycle=1, win=166..178)",
+            "caught": true
+          },
+          {
+            "label": "PWM cycle 3 duty stretch (cycle=2, win=266..278)",
+            "caught": true
+          },
+          {
+            "label": "PWM cycle 4 glitch pulse (col=0, samples=301..314)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 1.685
     },
     {
       "id": "parallel_4bit_bus",
@@ -1704,6 +3224,7 @@
       "decoder_id": "parallel",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "parallel:clk=clk:d0=d0:d1=d1:d2=d2:clock_edge=rising",
+      "sigrok_annotations": "parallel=items",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1722,8 +3243,33 @@
       "positive_detail": "parallel-1: 5 | parallel-1: 3 | parallel-1: 6 | parallel-1: 7",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip Parallel bus D0 on clock #2 (edge#2, samples=83..104) -> pos_ok_on_spoiled=False (parallel-1: 5 | parallel-1: 2 | parallel-1: 6 | parallel-1: 7)",
-      "elapsed_s": 0.922
+      "spoil_detail": "flip Parallel bus D0 on clock #2 (edge#2, samples=83..104) -> pos_ok_on_spoiled=False (mismatch (got 4 lines, exp 4): parallel-1: 5 | parallel-1: 2 | parallel-1: 6 | parallel-1: 7)",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Parallel word 0 D0 bit (edge#1, samples=53..74)",
+            "caught": true
+          },
+          {
+            "label": "Parallel word 1 D1 bit (edge#2, samples=83..104)",
+            "caught": true
+          },
+          {
+            "label": "Parallel word 2 D2 bit (edge#3, samples=113..134)",
+            "caught": true
+          },
+          {
+            "label": "Parallel word 3 D0 bit (edge#4, samples=143..164)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 2.039
     },
     {
       "id": "usb11_ls_packet",
@@ -1732,6 +3278,7 @@
       "decoder_id": "usb_packet",
       "decoder_tool": "sigrok-cli",
       "sigrok_spec": "usb_signalling:dp=dp:dm=dm:signalling=low-speed,usb_packet:signalling=low-speed",
+      "sigrok_annotations": "usb_packet=fields:packet:crc16-ok:crc16-err",
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1748,11 +3295,36 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "usb_packet-1: SYNC: 00000001 | usb_packet-1: PID: DATA0 | usb_packet-1: Databyte: FF | usb_pack",
+      "positive_detail": "USB DATA0 [FF 7E] CRC16=0x9F3F + ACK",
       "spoil_checked": true,
       "spoil_pass": true,
-      "spoil_detail": "flip 1 USB LS NRZI payload bit (sop=121, from sample 481 to SE0) -> crc16_err_detected=True",
-      "elapsed_s": 1.306
+      "spoil_detail": "flip 1 USB LS NRZI payload bit (sop=121, bit=18, from sample 481 to SE0) -> crc16_err_detected=True",
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 4,
+        "total": 4,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "USB PID DATA0 bit (sop=121, bit=10, from sample 321 to SE0)",
+            "caught": true
+          },
+          {
+            "label": "USB Payload byte 0 (0xFF) bit (sop=121, bit=18, from sample 481 to SE0)",
+            "caught": true
+          },
+          {
+            "label": "USB Payload byte 1 (0x7E) bit (sop=121, bit=27, from sample 661 to SE0)",
+            "caught": true
+          },
+          {
+            "label": "USB CRC-16 bit (sop=121, bit=38, from sample 881 to SE0)",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 3.37
     },
     {
       "id": "eth_10baset_udp",
@@ -1761,6 +3333,7 @@
       "decoder_id": "tshark_eth_ipv4_udp",
       "decoder_tool": "tshark",
       "sigrok_spec": "tshark -o eth.fcs:Always -o eth.check_fcs:TRUE",
+      "sigrok_annotations": null,
       "realtime_1x": true,
       "scale_factor": 1,
       "compile_1x_ok": true,
@@ -1776,11 +3349,40 @@
       "open_drain_violations": 0,
       "contention_events": 0,
       "positive_pass": true,
-      "positive_detail": "fcs=1 ip=1 udp=1",
+      "positive_detail": "fcs=1(0x3e3266a0) ip=1 udp=1",
       "spoil_checked": true,
       "spoil_pass": true,
       "spoil_detail": "fcs_status=0 udp_csum=0",
-      "elapsed_s": 1.573
+      "payload_bitflip_audit": {
+        "checked": true,
+        "caught": 5,
+        "total": 5,
+        "rate_pct": 100.0,
+        "pass": true,
+        "mutations": [
+          {
+            "label": "Ethernet Dst MAC bit",
+            "caught": true
+          },
+          {
+            "label": "IPv4 Src IP bit",
+            "caught": true
+          },
+          {
+            "label": "UDP Dst Port bit",
+            "caught": true
+          },
+          {
+            "label": "UDP Payload byte 2 bit",
+            "caught": true
+          },
+          {
+            "label": "Ethernet FCS CRC-32 bit",
+            "caught": true
+          }
+        ]
+      },
+      "elapsed_s": 5.053
     }
   ],
   "errors": {}

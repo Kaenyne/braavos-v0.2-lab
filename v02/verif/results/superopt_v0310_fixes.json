@@ -1,0 +1,113 @@
+{
+  "release": "v0.3.10",
+  "track": "C1_compiler_superopt_correctness_fixes",
+  "zero_rtl_changes": true,
+  "fixes": {
+    "bug1_asymmetric_pulse_for_rebalancing": {
+      "files": [
+        "v02/compiler/superopt.py",
+        "v02/compiler/test_superopt.py"
+      ],
+      "root_cause": "_balance_at_rate_delay_splits redistributed explicit pulse ... for durations toward 50/50 duty and _compute_per_region_duty_balance rewarded 50/50 distortion; verify_functional_equivalence checked pin transition order but not explicit pulse widths/duty ratios.",
+      "fix_summary": "Skip rebalancing in _balance_at_rate_delay_splits and 50/50 duty scoring in _compute_per_region_duty_balance for any at_rate region containing explicit pulse ... for or delay statements; strengthen verify_functional_equivalence (aliased as verify_superopt_equivalence) to fail-closed when explicit pulse widths or duty ratios diverge >5% from baseline.",
+      "exact_reproducer": {
+        "program": "repeat 8 { at_rate 2500000 Hz { pulse sig=1 for 116.667 ns; pulse sig=0 for 283.333 ns; } }",
+        "before_superopt_clks": [12, 12],
+        "after_superopt_clks": [8, 16],
+        "baseline_clks": [8, 16],
+        "corrupted_candidate_rejected_by_equiv_gate": true
+      },
+      "random_sweep_28_cases": {
+        "total": 28,
+        "shifted_gt_5pct_after": 0,
+        "passed": 28
+      }
+    },
+    "bug2_manchester_and_differential_rx_misclassification": {
+      "files": [
+        "v02/compiler/superopt.py",
+        "v02/compiler/test_superopt.py"
+      ],
+      "root_cause": "detect_async_rx_pattern classified any wait -> delay -> repeat -> shift_in loop as a 1.5x UART start-bit RX loop regardless of requested delay ratio, shifting Manchester/half-bit sample phase into the wrong half-bit; non-UART wait-triggered RX threads (e.g. half-duplex Manchester RX) also lacked polling-jitter eye accounting and wait-to-sample phase checks, and simulate_thread_words had an off-by-one RPT wrap-back check on d_min<=2 ex_dly_flush.",
+      "fix_summary": "Require canonical 1.5x UART start-bit delay ratio (1.30..1.70x bit period) in detect_async_rx_pattern; account for wait-polling jitter in _eval_tx_or_clocked_adversarial_oracle for explicit-delay/div=0 wait-RX threads; enforce wait-to-sample phase and polling-jitter preservation in verify_functional_equivalence; align simulate_thread_words ex_dly_flush RPT redirect with RTL.",
+      "before_psb_half_duplex_manchester_phase_corruptions": "16/16 half-duplex Manchester configs degraded wheel/sample phase (e.g. 1.25 Mbps wait_to_s0 shifted 60 -> 72 clks on 48-clk bit) and streaming LSB Manchester shifted 60 -> 69 clks",
+      "after_verification_24_cases": {
+        "total": 24,
+        "single_pin_half_duplex_manchester_passed": 16,
+        "differential_manchester_rx_passed": 8,
+        "uart_misclassifications": 0,
+        "corrupted_samples": 0,
+        "passed": 24
+      }
+    },
+    "bug3_uneven_wheel_first_bit_strict_rate_tol": {
+      "files": [
+        "v02/compiler/timing_verifier.py",
+        "v02/compiler/test_compiler_unit.py"
+      ],
+      "root_cause": "_compute_region_phase_bounds filtered row_steady_min_clks to recurrent phases only (reach[p][p]), masking shorter transient loop-entry (first-bit) iterations on uneven wheels so two_sided_ok falsely returned True.",
+      "fix_summary": "Include all reachable entry and steady-state phases in min_main_cycles returned by _compute_region_phase_bounds while still excluding post-final-bit loop-exit fallthrough (_EDGE_LOOP_EXIT).",
+      "exact_reproducer": {
+        "wheel": [0, 0, 0, 1, 0, 0, 1],
+        "min_path_cycles": 34,
+        "achieved_cycles": 35,
+        "target_cycles": 35.0,
+        "first_bit_error_pct": -2.86,
+        "before_two_sided_ok": true,
+        "after_two_sided_ok": false,
+        "after_strict_2pct_raises_timing_error": true
+      },
+      "random_uneven_wheel_seeds": {
+        "seeds_tested": 9,
+        "false_two_sided_ok_leaks": 0
+      }
+    },
+    "bug4_cli_strict_rate_tol_and_underrun_warning": {
+      "files": [
+        "v02/compiler/cli.py",
+        "v02/compiler/timing_verifier.py",
+        "v02/compiler/test_compiler_unit.py"
+      ],
+      "root_cause": "CLI lacked a --strict-rate-tol flag and TimingReportEntry hardcoded status='PASS' even on large untimed under-runs (e.g. -66.7%).",
+      "fix_summary": "Add validated --strict-rate-tol PCT flag to v02/compiler/cli.py passing strict_rate_tol_pct into compile_file; emit status='WARN:UNDERRUN' and a populated TimingReportEntry.warning whenever an untimed at_rate region finishes faster than target by >2%, surfaced both in format_report() and CLI stderr.",
+      "exact_reproducer": {
+        "program": "repeat 5 { at_rate 600 kHz { toggle sig; } at_rate 200 kHz { toggle sig; } }",
+        "region1_error_pct": -66.667,
+        "before_status": "PASS",
+        "after_status": "WARN:UNDERRUN",
+        "cli_strict_rate_tol_2pct_exit_code": 1,
+        "cli_nonstrict_exit_code": 0,
+        "cli_nonstrict_warns_stderr": true
+      }
+    }
+  },
+  "verification_suites": {
+    "pytest_v02_compiler": {
+      "command": "pytest -q v02/compiler/",
+      "before_passed": 154,
+      "after_passed": 158,
+      "failed": 0,
+      "regressions": 0
+    },
+    "mutate_compiler": {
+      "command": "python3 v02/verif/mutate_compiler.py",
+      "killed": 30,
+      "total": 30,
+      "kill_rate_pct": 100.0
+    },
+    "bench_superopt_v039": {
+      "command": "python3 v02/verif/bench_superopt_v039.py",
+      "blinded_120_bundle_baseline_admitted": 76,
+      "blinded_120_bundle_superopt_admitted": 119,
+      "blinded_120_bundle_rescued": 43,
+      "blinded_120_bundle_regressions": 0,
+      "multigear_inthread_admitted": "2/2",
+      "multigear_shared_wheel_4gear_verified": "2/2",
+      "live_frozen_rtl_passed": "12/12",
+      "fuzzer_120_cases_crashes": 0,
+      "fuzzer_120_cases_od_bypasses": 0,
+      "fuzzer_120_cases_func_regressions": 0,
+      "fuzzer_120_cases_fail_closed_violations": 0
+    }
+  }
+}

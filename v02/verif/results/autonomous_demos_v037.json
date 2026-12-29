@@ -6,11 +6,11 @@
     "iverilog": "Icarus Verilog version 12.0 (stable) ()"
   },
   "summary": {
-    "total": 2,
-    "passed": 2,
+    "total": 4,
+    "passed": 4,
     "failed": 0,
     "all_pass": true,
-    "elapsed_seconds": 7.438
+    "elapsed_seconds": 40.785
   },
   "demos": {
     "demo1_autonomous_i2c_hang_recovery": {
@@ -32,17 +32,17 @@
       "sda_stuck_low_at_detect": true,
       "sda_released_by_9th_recovery_clock": true,
       "timing": {
-        "attempt1_start_cycle": 191,
-        "hang_detect_cycle": 2191,
-        "recovery_first_scl_cycle": 2759,
-        "recovery_stop_cycle": 4279,
-        "attempt2_start_cycle": 4783,
-        "attempt2_stop_cycle": 10543,
-        "host_irq_assert_cycle": 11029,
+        "attempt1_start_cycle": 217,
+        "hang_detect_cycle": 2217,
+        "recovery_first_scl_cycle": 2785,
+        "recovery_stop_cycle": 4305,
+        "attempt2_start_cycle": 4849,
+        "attempt2_stop_cycle": 10609,
+        "host_irq_assert_cycle": 11195,
         "recovery_duration_cycles": 2088,
         "recovery_duration_us": 34.8,
-        "total_autonomous_session_cycles": 11029,
-        "total_autonomous_session_us": 183.82
+        "total_autonomous_session_cycles": 11195,
+        "total_autonomous_session_us": 186.58
       },
       "sigrok_decoder": "sigrok-cli -P i2c:scl=scl:sda=sda:address_format=shifted",
       "sigrok_expected_events": [
@@ -79,6 +79,103 @@
         "i2c-1: Stop"
       ]
     },
+    "demo1b_i2c_first_nack_clean_retry": {
+      "pass": true,
+      "pins": {
+        "SCL": "uio[0]",
+        "SDA": "uio[1]"
+      },
+      "target_addr_hex": "0x50",
+      "expected_payload_hex": [
+        "0xA5",
+        "0x3C"
+      ],
+      "sensor_attempt2_payload_hex": [
+        "0xA5",
+        "0x3C"
+      ],
+      "attempts": 2,
+      "recoveries": 0,
+      "sram3_status_hex": "0xACED",
+      "host_spi_transactions_during_session": 0,
+      "open_drain_violations": 0,
+      "timing": {
+        "attempt1_start_cycle": 217,
+        "attempt1_stop_cycle": 2257,
+        "attempt2_start_cycle": 3265,
+        "attempt2_stop_cycle": 9025,
+        "host_irq_assert_cycle": 9608,
+        "total_autonomous_session_us": 160.13
+      },
+      "sigrok_decoder": "sigrok-cli -P i2c:scl=scl:sda=sda:address_format=shifted",
+      "sigrok_expected_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "NACK",
+        "Stop",
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "sigrok_decoded_events": [
+        "Start",
+        "Write",
+        "Address write: 50",
+        "NACK",
+        "Stop",
+        "Start",
+        "Write",
+        "Address write: 50",
+        "ACK",
+        "Data write: A5",
+        "ACK",
+        "Data write: 3C",
+        "ACK",
+        "Stop"
+      ],
+      "sigrok_raw_output": [
+        "i2c-1: Start",
+        "i2c-1: Write",
+        "i2c-1: Address write: 50",
+        "i2c-1: NACK",
+        "i2c-1: Stop",
+        "i2c-1: Start",
+        "i2c-1: Write",
+        "i2c-1: Address write: 50",
+        "i2c-1: ACK",
+        "i2c-1: Data write: A5",
+        "i2c-1: ACK",
+        "i2c-1: Data write: 3C",
+        "i2c-1: ACK",
+        "i2c-1: Stop"
+      ]
+    },
+    "demo1c_i2c_stuck_scl_bounded_abort": {
+      "pass": true,
+      "pins": {
+        "SCL": "uio[0]",
+        "SDA": "uio[1]"
+      },
+      "sram3_status_hex": "0xFA11",
+      "status_is_explicit_failure": true,
+      "host_irq_asserted": true,
+      "sda_was_driven_low_during_clamp": true,
+      "sda_released_high_at_abort": true,
+      "uio_oe_at_abort": 0,
+      "host_spi_transactions_during_session": 0,
+      "open_drain_violations": 0,
+      "timing": {
+        "host_irq_assert_cycle": 5906,
+        "bounded_abort_us": 98.43
+      }
+    },
     "demo2_autonomous_crossbar_cable_discovery": {
       "pass": true,
       "permutations_tested": 3,
@@ -104,12 +201,12 @@
           "host_spi_transactions_during_session": 0,
           "contention_cycles": 0,
           "miso_pin_oe_cycles": 0,
-          "discovery_and_reconfig_cycles": 7431,
-          "discovery_and_reconfig_us": 123.85,
-          "spi_transfer_start_cycle": 7595,
-          "spi_transfer_end_cycle": 9055,
-          "host_irq_assert_cycle": 9328,
-          "total_autonomous_session_us": 155.47,
+          "discovery_and_reconfig_cycles": 7437,
+          "discovery_and_reconfig_us": 123.95,
+          "spi_transfer_start_cycle": 7603,
+          "spi_transfer_end_cycle": 9063,
+          "host_irq_assert_cycle": 9336,
+          "total_autonomous_session_us": 155.6,
           "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
           "expected_mosi_hex": [
             "0xDE",
@@ -165,12 +262,12 @@
           "host_spi_transactions_during_session": 0,
           "contention_cycles": 0,
           "miso_pin_oe_cycles": 0,
-          "discovery_and_reconfig_cycles": 7361,
-          "discovery_and_reconfig_us": 122.68,
-          "spi_transfer_start_cycle": 7527,
-          "spi_transfer_end_cycle": 8987,
-          "host_irq_assert_cycle": 9260,
-          "total_autonomous_session_us": 154.33,
+          "discovery_and_reconfig_cycles": 7367,
+          "discovery_and_reconfig_us": 122.78,
+          "spi_transfer_start_cycle": 7531,
+          "spi_transfer_end_cycle": 8991,
+          "host_irq_assert_cycle": 9264,
+          "total_autonomous_session_us": 154.4,
           "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
           "expected_mosi_hex": [
             "0xDE",
@@ -226,12 +323,12 @@
           "host_spi_transactions_during_session": 0,
           "contention_cycles": 0,
           "miso_pin_oe_cycles": 0,
-          "discovery_and_reconfig_cycles": 7326,
-          "discovery_and_reconfig_us": 122.1,
-          "spi_transfer_start_cycle": 7491,
-          "spi_transfer_end_cycle": 8951,
-          "host_irq_assert_cycle": 9224,
-          "total_autonomous_session_us": 153.73,
+          "discovery_and_reconfig_cycles": 7332,
+          "discovery_and_reconfig_us": 122.2,
+          "spi_transfer_start_cycle": 7499,
+          "spi_transfer_end_cycle": 8959,
+          "host_irq_assert_cycle": 9232,
+          "total_autonomous_session_us": 153.87,
           "sigrok_decoder": "sigrok-cli -P spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol=0:cpha=0:bitorder=msb-first:wordsize=8",
           "expected_mosi_hex": [
             "0xDE",

@@ -6,7 +6,7 @@ RTL (+ behavioral IHP 512x16 SRAM macros at 60 MHz) implementing a de Kleer & Wi
 General Diagnostic Engine (GDE) with adaptive Shannon information-gain probe selection
 and closed-loop "Diagnose -> Self-Heal -> Verify" on frozen silicon:
 
-  1. Simulated External Multi-Interface Peripheral with 11 Ground-Truth States:
+  1. Simulated External Multi-Interface Peripheral with 12 Ground-Truth States:
        - HEALTHY            : Nominal SPI Mode 0 / I2C / UART peripheral
        - WRONG_CPOL         : Peripheral expects SPI Mode 2 (CPOL=1, CPHA=0)
        - WRONG_CPHA         : Peripheral expects SPI Mode 1 (CPOL=0, CPHA=1)
@@ -15,6 +15,7 @@ and closed-loop "Diagnose -> Self-Heal -> Verify" on frozen silicon:
        - SWAPPED_WIRES      : Physical SCLK <-> CSN wire swap on 4-wire SPI cable
        - DROPPED_CLOCK_EDGE : Missing 4th SCLK rising edge in Byte 0 (7 clocks seen vs 8)
        - BAUD_DRIFT_FAST    : Async UART TX clock running +15% fast (52 vs 60 clks/bit)
+       - BAUD_DRIFT_SLOW    : Async UART TX clock running -13% slow (69 vs 60 clks/bit)
        - CRC_BIT_FLIP       : Single-bit corruption on SPI CRC byte (caught by HW CRC0)
        - MISSING_PULLUP     : Open-drain SDA lacks external pull-up (fails to return HIGH)
        - SHORTED_HIGH_MISO  : MISO pin permanently shorted to VDD (reads 0xFF)
@@ -25,17 +26,21 @@ and closed-loop "Diagnose -> Self-Heal -> Verify" on frozen silicon:
        - P3: Adaptive SPI CPOL/CPHA sweep across Mode 1, Mode 2, Mode 3 (Thread 0 + CRC0)
        - P4: Hardware LSB-first shift (T_SHIFT[8]=1) & 9-clock edge-count calibration (Thread 0)
        - P5: Hardware Pin-Crossbar (CSR_PINSEL_BASE) permutation sweep (Thread 0 + PINSEL)
-       - P6: Async UART bit-period measurement via 60 MHz RLE Logic Analyzer (Thread 2 + SRAM #4)
+       - P6: Async UART bit-period measurement via 60 MHz RLE Logic Analyzer (Thread 2 + SRAM #4,
+             detecting both fast `< nom * 0.94` and slow `> nom * 1.06` baud drift)
 
   3. Adaptive Shannon Information-Gain Selection:
        - At each step, selects p* = argmax_p I(H; O_p) over active hypotheses H until
          posterior entropy reaches 0.0 bits, reducing mean probes from 6.00 (exhaustive)
-         to 2.36 (max 4) with 11/11 (100%) exact localization accuracy and 0 false diagnoses.
+         to 2.42 (max 4) with 12/12 (100%) exact localization accuracy and 0 false diagnoses.
 
-  4. Closed-Loop "Diagnose -> Self-Heal -> Verify" (3 Recoverable Faults + sigrok-cli 0.7.2):
+  4. Closed-Loop "Diagnose -> Self-Heal -> Verify" (3 Single Faults + 2 Multi-Fault Pairs + sigrok-cli):
        - WRONG_CPHA    -> Switch Thread 0 to SPI Mode 1 -> verify fresh transaction via sigrok-cli -P spi
        - STUCK_LOW_SDA -> Run NXP UM10204 9-SCL recovery + STOP -> verify fresh I2C write via sigrok-cli -P i2c
        - SWAPPED_WIRES -> Reprogram CSR_PINSEL_BASE (zero VLIW reload!) -> verify fresh SPI via sigrok-cli -P spi
+       - Iterative Multi-Fault (2 simultaneous faults at once):
+           * WRONG_CPHA + STUCK_LOW_SDA (Pass 1 repair -> Pass 2 repair -> Pass 3 HEALTHY + sigrok-cli)
+           * SWAPPED_WIRES + WRONG_CPHA (Pass 1 repair -> Pass 2 repair -> Pass 3 HEALTHY + sigrok-cli)
 
 Usage:
   python3 v02/verif/test_fault_diagnosis_v038.py
@@ -55,7 +60,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 _THIS_DIR = Path(__file__).resolve().parent
 _V02_DIR = _THIS_DIR.parent
@@ -109,10 +114,11 @@ I2C_HEAL_DATA = [0xA5, 0x3C]
 
 # UART sync frame parameters (8N1 0x55: alternating 1-bit edges for exact RLE timing)
 UART_NOMINAL_CLKS_PER_BIT = 60   # 1.000 Mbps at 60 MHz
-UART_FAST_CLKS_PER_BIT = 52      # +15.38% fast (1.154 Mbps) -> outside +/-5% framing tolerance
+UART_FAST_CLKS_PER_BIT = 52      # +15.38% fast (1.154 Mbps) -> period < nom * 0.94
+UART_SLOW_CLKS_PER_BIT = 69      # -13.04% slow (0.870 Mbps) -> period > nom * 1.06
 UART_TEST_BYTE = 0x55            # 0b01010101 -> every bit toggles (Start=0,1,0,1,0,1,0,1,0,Stop=1)
 
-# 11 Ground-Truth Peripheral Fault States
+# 12 Ground-Truth Peripheral Fault States
 FAULT_STATES: Tuple[str, ...] = (
     "HEALTHY",
     "WRONG_CPOL",
@@ -122,6 +128,7 @@ FAULT_STATES: Tuple[str, ...] = (
     "SWAPPED_WIRES",
     "DROPPED_CLOCK_EDGE",
     "BAUD_DRIFT_FAST",
+    "BAUD_DRIFT_SLOW",
     "CRC_BIT_FLIP",
     "MISSING_PULLUP",
     "SHORTED_HIGH_MISO",
@@ -132,6 +139,12 @@ RECOVERABLE_FAULTS: Tuple[str, ...] = (
     "STUCK_LOW_SDA",
     "SWAPPED_WIRES",
 )
+
+# Simultaneous 2-fault combinations for closed-loop iterative diagnose -> heal -> re-diagnose -> verify
+MULTI_FAULT_SCENARIOS: Dict[str, Tuple[str, ...]] = {
+    "WRONG_CPHA_AND_STUCK_LOW_SDA": ("WRONG_CPHA", "STUCK_LOW_SDA"),
+    "SWAPPED_WIRES_AND_WRONG_CPHA": ("SWAPPED_WIRES", "WRONG_CPHA"),
+}
 
 # Candidate master-wire swap maps for Hardware Pin-Crossbar (PINSEL) Probe P5:
 # Tuple maps logical (MOSI, SCLK, MISO, CSN) -> physical uio[0..3]
@@ -149,7 +162,7 @@ PROBE_DESCRIPTIONS: Dict[str, str] = {
     "P3": "Adaptive SPI CPOL/CPHA sweep across Mode 1, 2, 3 (Thread 0 + CRC0)",
     "P4": "Hardware LSB-first (T_SHIFT[8]=1) & 9-clock edge-count calibration (Thread 0)",
     "P5": "Hardware Pin-Crossbar (CSR_PINSEL_BASE) permutation sweep (Thread 0 + PINSEL)",
-    "P6": "Async UART edge-period measurement via 60 MHz RLE Logic Analyzer (SRAM #4)",
+    "P6": "Async UART edge-period measurement via 60 MHz RLE Logic Analyzer (SRAM #4, fast & slow drift)",
 }
 
 
@@ -182,23 +195,24 @@ assert crc8_smbus(SPI_HEAL_EXPECTED_RX) == 0
 # =============================================================================
 # Model-Based Fault Signature Library & Pure Shannon Information-Gain GDE
 # =============================================================================
-# Internal GDE hypotheses: uniform 1/11 prior per fault class, with SWAPPED_WIRES
-# naturally refined over the 3 master-wire swap configurations (1/33 each) so
+# Internal GDE hypotheses: uniform 1/12 prior per fault class, with SWAPPED_WIRES
+# naturally refined over the 3 master-wire swap configurations (1/36 each) so
 # pure Shannon IG selects P5 (PINSEL sweep) to localize the exact swap for repair.
 GDE_HYPOTHESES: List[Tuple[str, str, float]] = [
-    ("HEALTHY", "HEALTHY", 1.0 / 11.0),
-    ("WRONG_CPOL", "WRONG_CPOL", 1.0 / 11.0),
-    ("WRONG_CPHA", "WRONG_CPHA", 1.0 / 11.0),
-    ("BIT_ORDER_LSB", "BIT_ORDER_LSB", 1.0 / 11.0),
-    ("STUCK_LOW_SDA", "STUCK_LOW_SDA", 1.0 / 11.0),
-    ("SWAPPED_WIRES:SWAP_SCLK_CSN", "SWAPPED_WIRES", 1.0 / 33.0),
-    ("SWAPPED_WIRES:SWAP_MOSI_SCLK", "SWAPPED_WIRES", 1.0 / 33.0),
-    ("SWAPPED_WIRES:SWAP_MOSI_CSN", "SWAPPED_WIRES", 1.0 / 33.0),
-    ("DROPPED_CLOCK_EDGE", "DROPPED_CLOCK_EDGE", 1.0 / 11.0),
-    ("BAUD_DRIFT_FAST", "BAUD_DRIFT_FAST", 1.0 / 11.0),
-    ("CRC_BIT_FLIP", "CRC_BIT_FLIP", 1.0 / 11.0),
-    ("MISSING_PULLUP", "MISSING_PULLUP", 1.0 / 11.0),
-    ("SHORTED_HIGH_MISO", "SHORTED_HIGH_MISO", 1.0 / 11.0),
+    ("HEALTHY", "HEALTHY", 1.0 / 12.0),
+    ("WRONG_CPOL", "WRONG_CPOL", 1.0 / 12.0),
+    ("WRONG_CPHA", "WRONG_CPHA", 1.0 / 12.0),
+    ("BIT_ORDER_LSB", "BIT_ORDER_LSB", 1.0 / 12.0),
+    ("STUCK_LOW_SDA", "STUCK_LOW_SDA", 1.0 / 12.0),
+    ("SWAPPED_WIRES:SWAP_SCLK_CSN", "SWAPPED_WIRES", 1.0 / 36.0),
+    ("SWAPPED_WIRES:SWAP_MOSI_SCLK", "SWAPPED_WIRES", 1.0 / 36.0),
+    ("SWAPPED_WIRES:SWAP_MOSI_CSN", "SWAPPED_WIRES", 1.0 / 36.0),
+    ("DROPPED_CLOCK_EDGE", "DROPPED_CLOCK_EDGE", 1.0 / 12.0),
+    ("BAUD_DRIFT_FAST", "BAUD_DRIFT_FAST", 1.0 / 12.0),
+    ("BAUD_DRIFT_SLOW", "BAUD_DRIFT_SLOW", 1.0 / 12.0),
+    ("CRC_BIT_FLIP", "CRC_BIT_FLIP", 1.0 / 12.0),
+    ("MISSING_PULLUP", "MISSING_PULLUP", 1.0 / 12.0),
+    ("SHORTED_HIGH_MISO", "SHORTED_HIGH_MISO", 1.0 / 12.0),
 ]
 
 
@@ -240,6 +254,8 @@ def build_fault_signature_table() -> Dict[str, Dict[str, str]]:
             sig["P5"] = f"XBAR_{swap_key}"
         elif fault_cls == "BAUD_DRIFT_FAST":
             sig["P6"] = "BAUD_FAST"
+        elif fault_cls == "BAUD_DRIFT_SLOW":
+            sig["P6"] = "BAUD_SLOW"
         table[hid] = sig
     return table
 
@@ -604,10 +620,12 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
     class HostSpiDriver:
         """Host SPI master driver over external chip pins ui_in[7:5] / uo_out[7]."""
 
-        def __init__(self, dut, half: int = 3):
+        def __init__(self, dut, half: int = 3, half_wr: int = 2):
             self.dut = dut
             self.half = half
+            self.half_wr = half_wr
             self.ui = 1 << CSN
+            self.spi_pinsel_state: Optional[Tuple[Tuple[int, int, int, int], int]] = None
             dut.ui_in.value = self.ui
 
         def _set(self, bit: int, val: int) -> None:
@@ -617,66 +635,76 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                 self.ui &= ~(1 << bit)
             self.dut.ui_in.value = self.ui
 
-        async def xfer(self, data: Sequence[int]) -> List[int]:
+        async def xfer(self, data: Sequence[int], half: Optional[int] = None) -> List[int]:
             clk = self.dut.clk
+            h = self.half if half is None else half
             out: List[int] = []
             self._set(CSN, 0)
-            await ClockCycles(clk, self.half)
+            await ClockCycles(clk, h)
             for byte in data:
                 rx = 0
                 for i in range(7, -1, -1):
                     self._set(MOSI, (byte >> i) & 1)
-                    await ClockCycles(clk, self.half)
+                    await ClockCycles(clk, h)
                     rx = (rx << 1) | ((int(self.dut.uo_out.value) >> MISO) & 1)
                     self._set(SCK, 1)
-                    await ClockCycles(clk, self.half)
+                    await ClockCycles(clk, h)
                     self._set(SCK, 0)
                 out.append(rx)
-            await ClockCycles(clk, self.half)
+            await ClockCycles(clk, h)
             self._set(CSN, 1)
-            await ClockCycles(clk, self.half)
+            await ClockCycles(clk, h)
             return out
 
         async def write(self, addr: int, words) -> None:
-            await self.xfer(L.encode_write_frame(addr, words))
+            await self.xfer(L.encode_write_frame(addr, words), half=self.half_wr)
 
         async def read(self, addr: int, n: int = 1):
-            rx = await self.xfer(L.encode_read_frame(addr, n))
+            rx = await self.xfer(L.encode_read_frame(addr, n), half=self.half)
             words = L.decode_read_frame(rx, n)
             return words[0] if n == 1 else words
 
     class MultiInterfacePeripheral:
-        """Simulated external SPI + I2C + UART peripheral with 11 ground-truth fault states."""
+        """Simulated external SPI + I2C + UART peripheral supporting 12 single faults or simultaneous multi-faults."""
 
-        def __init__(self, dut, fault_state: str):
+        def __init__(self, dut, fault_state: Union[str, Sequence[str]]):
             self.dut = dut
-            self.fault = fault_state
+            if isinstance(fault_state, str):
+                self.faults = {fault_state}
+                self.fault = fault_state
+            else:
+                self.faults = set(fault_state)
+                self.fault = "+".join(fault_state)
             self.ext_low = 0
             self.ext_oe = 0
             self.ext_val = 0
 
             # Physical SPI pin mapping (SWAPPED_WIRES swaps SCLK <-> CSN on the cable!)
-            if fault_state == "SWAPPED_WIRES":
+            if "SWAPPED_WIRES" in self.faults:
                 self.p_mosi, self.p_sclk, self.p_miso, self.p_csn = XBAR_SWAP_CANDIDATES[GROUND_TRUTH_SWAP_KEY]
             else:
                 self.p_mosi, self.p_sclk, self.p_miso, self.p_csn = (
                     PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_CSN
                 )
 
-            # SPI protocol parameters determined by ground-truth fault state
-            self.spi_cpol = 1 if fault_state == "WRONG_CPOL" else 0
-            self.spi_cpha = 1 if fault_state == "WRONG_CPHA" else 0
-            self.spi_lsb = (fault_state == "BIT_ORDER_LSB")
-            self.spi_drop_edge = (fault_state == "DROPPED_CLOCK_EDGE")
-            self.spi_crc_flip = (fault_state == "CRC_BIT_FLIP")
+            # SPI protocol parameters determined by ground-truth fault state(s)
+            self.spi_cpol = 1 if "WRONG_CPOL" in self.faults else 0
+            self.spi_cpha = 1 if "WRONG_CPHA" in self.faults else 0
+            self.spi_lsb = ("BIT_ORDER_LSB" in self.faults)
+            self.spi_drop_edge = ("DROPPED_CLOCK_EDGE" in self.faults)
+            self.spi_crc_flip = ("CRC_BIT_FLIP" in self.faults)
+            self.shorted_high_miso = ("SHORTED_HIGH_MISO" in self.faults)
 
-            # UART timing
-            self.uart_bit_clks = (
-                UART_FAST_CLKS_PER_BIT if fault_state == "BAUD_DRIFT_FAST" else UART_NOMINAL_CLKS_PER_BIT
-            )
+            # UART timing (nominal 60 clks/bit, fast +15% = 52 clks/bit, slow -13% = 69 clks/bit)
+            if "BAUD_DRIFT_FAST" in self.faults:
+                self.uart_bit_clks = UART_FAST_CLKS_PER_BIT
+            elif "BAUD_DRIFT_SLOW" in self.faults:
+                self.uart_bit_clks = UART_SLOW_CLKS_PER_BIT
+            else:
+                self.uart_bit_clks = UART_NOMINAL_CLKS_PER_BIT
 
             # I2C state (STUCK_LOW_SDA starts wedged holding SDA LOW until 9 SCL clocks + STOP)
-            self.i2c_state = "STUCK_LOW" if fault_state == "STUCK_LOW_SDA" else "IDLE"
+            self.i2c_state = "STUCK_LOW" if "STUCK_LOW_SDA" in self.faults else "IDLE"
             self.i2c_rec_rises = 0
             self.i2c_rx_bytes: List[int] = []
             self.spi_last_mosi_rx: List[int] = []
@@ -729,7 +757,7 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                     drop_this_pulse = False
                     resp_bytes = [SPI_RESP_HDR, 0x00, 0x00]
                     tx_rx_log = []
-                    if self.fault != "SHORTED_HIGH_MISO":
+                    if not self.shorted_high_miso:
                         self.ext_oe |= (1 << self.p_miso)
                         if self.spi_cpha == 0:
                             b0 = (resp_bytes[0] >> self._bit_pos(0)) & 1
@@ -775,7 +803,7 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                                     byte_idx += 1
                             else:
                                 # CPHA=1 leading edge: drive MISO bit
-                                if self.fault != "SHORTED_HIGH_MISO" and byte_idx < len(resp_bytes):
+                                if not self.shorted_high_miso and byte_idx < len(resp_bytes):
                                     b = (resp_bytes[byte_idx] >> self._bit_pos(bit_idx)) & 1
                                     if b:
                                         self.ext_val |= (1 << self.p_miso)
@@ -787,7 +815,7 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                         if not drop_this_pulse:
                             if self.spi_cpha == 0:
                                 # CPHA=0 trailing edge: shift out next MISO bit
-                                if self.fault != "SHORTED_HIGH_MISO" and byte_idx < len(resp_bytes):
+                                if not self.shorted_high_miso and byte_idx < len(resp_bytes):
                                     b = (resp_bytes[byte_idx] >> self._bit_pos(bit_idx)) & 1
                                     if b:
                                         self.ext_val |= (1 << self.p_miso)
@@ -907,8 +935,9 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                 else:
                     prev_req = req
 
-    async def init_braavos(dut, fault_state: str) -> Tuple[HostSpiDriver, Dict[str, int]]:
+    async def init_braavos(dut, fault_state: Union[str, Sequence[str]]) -> Tuple[HostSpiDriver, Dict[str, int]]:
         """Reset DUT, configure electrical fault environment, and load all VLIW probes ONCE."""
+        faults = {fault_state} if isinstance(fault_state, str) else set(fault_state)
         cocotb.start_soon(Clock(dut.clk, 16.668, unit="ns").start())
         dut.ena.value = 1
         dut.ui_in.value = 1 << CSN
@@ -917,8 +946,8 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
         dut.uio_ext_val.value = 0
         # Weak pull-down on MISO (uio[2]) so un-driven MISO reads 0 (distinct from SHORTED_HIGH_MISO=0xFF)
         dut.uio_ext_wpd.value = (1 << PIN_SPI_MISO)
-        dut.uio_ext_short_hi.value = (1 << PIN_SPI_MISO) if fault_state == "SHORTED_HIGH_MISO" else 0
-        dut.uio_missing_pu.value = (1 << PIN_I2C_SDA) if fault_state == "MISSING_PULLUP" else 0
+        dut.uio_ext_short_hi.value = (1 << PIN_SPI_MISO) if "SHORTED_HIGH_MISO" in faults else 0
+        dut.uio_missing_pu.value = (1 << PIN_I2C_SDA) if "MISSING_PULLUP" in faults else 0
         dut.heal_verify_active.value = 0
 
         dut.rst_n.value = 0
@@ -926,76 +955,90 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
         dut.rst_n.value = 1
         await ClockCycles(dut.clk, 4)
 
-        host = HostSpiDriver(dut, half=4)
+        host = HostSpiDriver(dut, half=4, half_wr=2)
         t0, t1, t2, pcs = build_vliw_programs()
 
         # Stop all threads & reset FIFOs/timer
         await host.write(D.csr_addr(D.G_CTRL), (0xF << 4) | (1 << 9) | (1 << 10) | (1 << 11))
         tdm_cfg, w0, w1 = D.pack_wheel([0, 1, 2, 3])
-        await host.write(D.csr_addr(D.TDM_WHEEL0), [w0, w1])
-        await host.write(D.csr_addr(D.TDM_CFG), tdm_cfg)
+        await host.write(D.csr_addr(D.TDM_CFG), [tdm_cfg, w0, w1])
 
         # Load Thread 0 (SPI suite), Thread 1 (OD/I2C suite), Thread 2 (UART trig) into Code SRAM
         await host.write(D.code_addr_lo(0, 0), t0.to_u16_words())
         await host.write(D.code_addr_lo(1, 0), t1.to_u16_words())
         await host.write(D.code_addr_lo(2, 0), t2.to_u16_words())
 
-        # Configure Thread 0 default SPI Mode 0
-        await host.write(D.thr_csr(0, D.T_DIV), SPI_DIV)
-        await host.write(D.thr_csr(0, D.T_SHIFT), (7 << 0) | (7 << 4) | (0 << 8))
-        await host.write(D.thr_csr(0, D.T_LANECFG), 0x0B80)  # CSN=1, SCLK=0, MOSI=0, OE=0b1011
-        await host.write(D.thr_csr(0, D.T_LANEIN1), PIN_SPI_MISO)  # Lane 2 input = MISO
+        # Burst-configure Thread 0 default SPI Mode 0 (T_DIV..T_LANEIN1)
+        await host.write(
+            D.thr_csr(0, D.T_DIV),
+            [SPI_DIV, (7 << 0) | (7 << 4) | (0 << 8), 0x0B80, 0, PIN_SPI_MISO],
+        )
 
-        # Configure Thread 1 strict hardware open-drain I2C (od_mask=0x3 on L0=SDA, L1=SCL)
-        await host.write(D.thr_csr(1, D.T_DIV), I2C_DIV)
-        await host.write(D.thr_csr(1, D.T_SHIFT), (7 << 0) | (0 << 4) | (0 << 8))
-        await host.write(D.thr_csr(1, D.T_LANECFG), (0x3 << 8) | (0x3 << 4) | 0x3)
-        await host.write(D.thr_csr(1, D.T_LANEIN0), (PIN_I2C_SCL << 8) | PIN_I2C_SDA)
+        # Burst-configure Thread 1 strict hardware open-drain I2C (T_DIV..T_LANEIN0)
+        await host.write(
+            D.thr_csr(1, D.T_DIV),
+            [I2C_DIV, (7 << 0) | (0 << 4) | (0 << 8), (0x3 << 8) | (0x3 << 4) | 0x3, (PIN_I2C_SCL << 8) | PIN_I2C_SDA],
+        )
 
         # Configure Thread 2 UART_REQ trigger (L0 = uio[7], idle HIGH)
         await host.write(D.thr_csr(2, D.T_DIV), 2)
         await host.write(D.thr_csr(2, D.T_LANECFG), (0x1 << 8) | (0x1 << 4) | 0x0)
 
-        # Configure Pin Crossbar: SPI nominal on uio[0..3], OD I2C on uio[4..5], UART_REQ on uio[7]
+        # Configure Pin Crossbar: enable CSN=1 first, then burst remaining pins cleanly
         await host.write(D.csr_addr(D.PINSEL_BASE + PIN_SPI_CSN), D.pinsel_val(1, 0, 3))
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_SPI_SCLK), D.pinsel_val(1, 0, 1))
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_SPI_MOSI), D.pinsel_val(1, 0, 0))
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_SPI_MISO), 0)
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_I2C_SCL), D.pinsel_val(1, 1, 1))
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_I2C_SDA), D.pinsel_val(1, 1, 0))
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_UART_TX), 0)
-        await host.write(D.csr_addr(D.PINSEL_BASE + PIN_UART_REQ), D.pinsel_val(1, 2, 0))
+        await host.write(
+            D.csr_addr(D.PINSEL_BASE),
+            [
+                D.pinsel_val(1, 0, 0),  # uio[0] = MOSI
+                D.pinsel_val(1, 0, 1),  # uio[1] = SCLK
+                0,                      # uio[2] = MISO (Hi-Z)
+                D.pinsel_val(1, 0, 3),  # uio[3] = CSN
+                D.pinsel_val(1, 1, 1),  # uio[4] = I2C SCL
+                D.pinsel_val(1, 1, 0),  # uio[5] = I2C SDA
+                0,                      # uio[6] = UART_TX (Hi-Z)
+                D.pinsel_val(1, 2, 0),  # uio[7] = UART_REQ
+            ],
+        )
+        host.spi_pinsel_state = ((PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_CSN), 0)
 
         # Configure Hardware CRC0: 8-bit SMBus CRC-8 (poly 0x07, init 0x00, live Thread 0 RX tap)
         await host.write(D.csr_addr(D.CRC0_BASE + 1), [0x0007, 0x0000, 0x0000, 0x0000])
         await host.write(D.csr_addr(D.CRC0_BASE + 0), 7 | (0 << 5) | (1 << 6) | (0 << 7) | (1 << 9))
 
-        await ClockCycles(dut.clk, 16)
+        await ClockCycles(dut.clk, 12)
         return host, pcs
 
-    async def wait_thread_done(host: HostSpiDriver, dut, tid: int, max_polls: int = 80) -> None:
+    async def wait_thread_done(host: HostSpiDriver, dut, tid: int, max_polls: int = 160) -> None:
         for _ in range(max_polls):
             ctrl = await host.read(D.thr_csr(tid, D.T_CTRL))
             if (ctrl & 0x01) == 0:
                 await host.write(D.thr_csr(tid, D.T_CTRL), 0x40)  # W1C IRQ
                 return
-            await ClockCycles(dut.clk, 80)
+            await ClockCycles(dut.clk, 32)
         raise TimeoutError(f"Thread {tid} did not halt within polling window!")
 
-    async def set_spi_pinsel(host: HostSpiDriver, dut, pin_map: Tuple[int, int, int, int], cpol: int = 0) -> None:
+    async def set_spi_pinsel(
+        host: HostSpiDriver,
+        dut,
+        pin_map: Tuple[int, int, int, int],
+        cpol: int = 0,
+        force: bool = False,
+    ) -> None:
         """Glitch-free hardware Pin-Crossbar reconfiguration for SPI (MOSI, SCLK, MISO, CSN)."""
+        state = (pin_map, cpol)
+        if not force and host.spi_pinsel_state == state:
+            return
         p_mosi, p_sclk, p_miso, p_csn = pin_map
-        # Release all 4 SPI pins first -> zero spurious edges
-        for p in range(4):
-            await host.write(D.csr_addr(D.PINSEL_BASE + p), 0)
+        # Release all 4 SPI pins first in one burst -> zero spurious edges
+        await host.write(D.csr_addr(D.PINSEL_BASE), [0, 0, 0, 0])
         lanecfg = 0x0BA0 if cpol else 0x0B80  # CSN=1, SCLK=cpol, MOSI=0, OE=0b1011
-        await host.write(D.thr_csr(0, D.T_LANECFG), lanecfg)
-        await host.write(D.thr_csr(0, D.T_LANEIN1), p_miso)
+        await host.write(D.thr_csr(0, D.T_LANECFG), [lanecfg, 0, p_miso])
         # Enable CSN=1 FIRST before SCLK and MOSI
         await host.write(D.csr_addr(D.PINSEL_BASE + p_csn), D.pinsel_val(1, 0, 3))
         await host.write(D.csr_addr(D.PINSEL_BASE + p_sclk), D.pinsel_val(1, 0, 1))
         await host.write(D.csr_addr(D.PINSEL_BASE + p_mosi), D.pinsel_val(1, 0, 0))
-        await ClockCycles(dut.clk, 16)
+        host.spi_pinsel_state = state
+        await ClockCycles(dut.clk, 12)
 
     async def run_spi_transaction(
         host: HostSpiDriver,
@@ -1045,8 +1088,18 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
         host: HostSpiDriver,
         dut,
         pcs: Dict[str, int],
+        diag_cfg: Optional[Dict[str, Any]] = None,
     ) -> Tuple[str, Dict[str, Any]]:
         """Execute a single BRAAVOS hardware diagnostic probe live on frozen v0.3.3 RTL."""
+        cfg = diag_cfg or {
+            "spi_pc_key": "spi_mode0",
+            "spi_cpol": 0,
+            "spi_pin_map": (PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_CSN),
+        }
+        active_pc_key: str = cfg["spi_pc_key"]
+        active_cpol: int = cfg["spi_cpol"]
+        active_pin_map: Tuple[int, int, int, int] = cfg["spi_pin_map"]
+
         if probe_id == "P1":
             # Probe P1: Open-Drain Idle & Release Sense (Thread 1 strict OD + PIN_OBS)
             idle_obs = await host.read(D.csr_addr(D.PIN_OBS))
@@ -1075,9 +1128,15 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
             }
 
         if probe_id == "P2":
-            # Probe P2: Baseline SPI Mode 0 echo + live HW CRC0 check
+            # Probe P2: Baseline configured SPI echo + live HW CRC0 check
             rx, crc_val = await run_spi_transaction(
-                host, dut, pcs["spi_mode0"], SPI_PROBE_TX, cpol=0, lsb_first=False
+                host,
+                dut,
+                pcs[active_pc_key],
+                SPI_PROBE_TX,
+                cpol=active_cpol,
+                lsb_first=False,
+                pin_map=active_pin_map,
             )
             if rx == SPI_PROBE_EXPECTED_RX and crc_val == 0:
                 outcome = "SPI_M0_PASS"
@@ -1088,6 +1147,8 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
             else:
                 outcome = "SPI_M0_FAIL"
             return outcome, {
+                "spi_mode": active_pc_key,
+                "pin_map_mosi_sclk_miso_csn": list(active_pin_map),
                 "tx_hex": [f"0x{b:02X}" for b in SPI_PROBE_TX],
                 "rx_hex": [f"0x{b:02X}" for b in rx],
                 "hw_crc0_residue": f"0x{crc_val:02X}",
@@ -1103,7 +1164,7 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                 ("MODE3", "spi_mode3", 1),
             ):
                 rx, crc_val = await run_spi_transaction(
-                    host, dut, pcs[pc_key], SPI_PROBE_TX, cpol=cpol, lsb_first=False
+                    host, dut, pcs[pc_key], SPI_PROBE_TX, cpol=cpol, lsb_first=False, pin_map=active_pin_map
                 )
                 passed = (rx == SPI_PROBE_EXPECTED_RX and crc_val == 0)
                 sweep_log[mode_name] = {
@@ -1114,14 +1175,20 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                 if passed:
                     outcome = f"{mode_name}_PASS"
                     break
-            # Restore Mode 0 idle
-            await set_spi_pinsel(host, dut, (PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_CSN), cpol=0)
+            # Restore configured idle polarity on active pin map
+            await set_spi_pinsel(host, dut, active_pin_map, cpol=active_cpol)
             return outcome, sweep_log
 
         if probe_id == "P4":
             # Probe P4: Step 4a Hardware LSB-first (T_SHIFT[8]=1) + Step 4b 9-clock edge-count calibration
             rx_lsb, crc_lsb = await run_spi_transaction(
-                host, dut, pcs["spi_mode0"], SPI_PROBE_TX, cpol=0, lsb_first=True
+                host,
+                dut,
+                pcs[active_pc_key],
+                SPI_PROBE_TX,
+                cpol=active_cpol,
+                lsb_first=True,
+                pin_map=active_pin_map,
             )
             if rx_lsb == SPI_PROBE_EXPECTED_RX and crc_lsb == 0:
                 return "LSB_PASS", {
@@ -1130,7 +1197,7 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                 }
 
             # Step 4b: 9-clock edge-count calibration frame (compensates 1 dropped clock in Byte 0)
-            await set_spi_pinsel(host, dut, (PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_CSN), cpol=0)
+            await set_spi_pinsel(host, dut, active_pin_map, cpol=active_cpol)
             await host.write(D.thr_csr(0, D.T_SHIFT), (7 << 0) | (7 << 4) | (0 << 8))
             await host.write(D.thr_csr(0, D.T_PC_CFG), pcs["spi_edge_cal"])
             await host.write(D.csr_addr(D.G_CTRL), 1 << 0)
@@ -1154,9 +1221,16 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
             # Probe P5: Hardware Pin-Crossbar (CSR_PINSEL_BASE) permutation sweep
             xbar_log: Dict[str, Any] = {}
             outcome = "XBAR_FAIL"
+            # Phase 5a (Fast path): try each candidate pin swap with the active SPI mode
             for swap_name, pin_map in XBAR_SWAP_CANDIDATES.items():
                 rx, crc_val = await run_spi_transaction(
-                    host, dut, pcs["spi_mode0"], SPI_PROBE_TX, cpol=0, lsb_first=False, pin_map=pin_map
+                    host,
+                    dut,
+                    pcs[active_pc_key],
+                    SPI_PROBE_TX,
+                    cpol=active_cpol,
+                    lsb_first=False,
+                    pin_map=pin_map,
                 )
                 passed = (rx == SPI_PROBE_EXPECTED_RX and crc_val == 0)
                 xbar_log[swap_name] = {
@@ -1168,6 +1242,36 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
                 if passed:
                     outcome = f"XBAR_{swap_name}"
                     break
+
+            # Phase 5b (Compound-fault fallback): if simultaneous wire-swap + CPOL/CPHA fault
+            # prevented Mode 0 match, sweep alternate SPI modes across candidate swaps to isolate
+            # ONLY the physical wire swap first (leaving protocol mode repair for the next pass!).
+            if outcome == "XBAR_FAIL":
+                for mode_name, pc_key, cpol in (
+                    ("MODE1", "spi_mode1", 0),
+                    ("MODE2", "spi_mode2", 1),
+                    ("MODE3", "spi_mode3", 1),
+                ):
+                    if pc_key == active_pc_key:
+                        continue
+                    for swap_name, pin_map in XBAR_SWAP_CANDIDATES.items():
+                        rx, crc_val = await run_spi_transaction(
+                            host, dut, pcs[pc_key], SPI_PROBE_TX, cpol=cpol, lsb_first=False, pin_map=pin_map
+                        )
+                        passed = (rx == SPI_PROBE_EXPECTED_RX and crc_val == 0)
+                        if passed:
+                            xbar_log[f"{swap_name}_compound_{mode_name}"] = {
+                                "pin_map_mosi_sclk_miso_csn": list(pin_map),
+                                "rx_hex": [f"0x{b:02X}" for b in rx],
+                                "hw_crc0_residue": f"0x{crc_val:02X}",
+                                "pass": True,
+                            }
+                            outcome = f"XBAR_{swap_name}"
+                            break
+                    if outcome != "XBAR_FAIL":
+                        break
+                await set_spi_pinsel(host, dut, active_pin_map, cpol=active_cpol)
+
             return outcome, xbar_log
 
         if probe_id == "P6":
@@ -1180,8 +1284,8 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
             await host.write(D.thr_csr(2, D.T_PC_CFG), pcs["uart_trig_entry"])
             await host.write(D.csr_addr(D.G_CTRL), 1 << 2)
             await wait_thread_done(host, dut, 2)
-            # Wait for 10-bit UART frame to complete (10 * 60 = 600 clks + margin)
-            await ClockCycles(dut.clk, 720)
+            # Wait for 10-bit UART frame to complete (10 * 69 = 690 clks for -13% slow drift + margin)
+            await ClockCycles(dut.clk, 820)
             # Stop LA and flush final RLE run to SRAM #4
             await host.write(D.csr_addr(D.LA_CTRL), 0x0002)
             await ClockCycles(dut.clk, 6)
@@ -1206,7 +1310,13 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
             bit_cells = [dur for _, dur in uart_runs[:9]]
             mean_clks = sum(bit_cells) / len(bit_cells) if bit_cells else 0.0
             drift_pct = ((UART_NOMINAL_CLKS_PER_BIT / mean_clks) - 1.0) * 100.0 if mean_clks > 0 else 0.0
-            outcome = "BAUD_FAST" if drift_pct > 5.0 else "BAUD_NOMINAL"
+            # Bidirectional bit-period classification: fast (< nom * 0.94) vs slow (> nom * 1.06) vs nominal
+            if mean_clks < UART_NOMINAL_CLKS_PER_BIT * 0.94:
+                outcome = "BAUD_FAST"
+            elif mean_clks > UART_NOMINAL_CLKS_PER_BIT * 1.06:
+                outcome = "BAUD_SLOW"
+            else:
+                outcome = "BAUD_NOMINAL"
             return outcome, {
                 "la_rle_words_captured": wptr,
                 "uart_bit_cell_clks": bit_cells,
@@ -1376,7 +1486,189 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
             encoding="utf-8",
         )
 
-    # Register one cocotb test entry point per ground-truth fault state
+    async def _run_multi_fault_scenario(dut, scen_key: str, injected_faults: Tuple[str, ...]) -> None:
+        """Closed-loop iterative multi-fault diagnosis & repair: Pass 1 -> Heal #1 -> Pass 2 -> Heal #2 -> Pass 3 HEALTHY."""
+        host, pcs = await init_braavos(dut, injected_faults)
+        periph = MultiInterfacePeripheral(dut, injected_faults)
+
+        tasks = [
+            cocotb.start_soon(periph.run_spi()),
+            cocotb.start_soon(periph.run_i2c()),
+            cocotb.start_soon(periph.run_uart()),
+        ]
+        await ClockCycles(dut.clk, 20)
+
+        diag_cfg: Dict[str, Any] = {
+            "spi_pc_key": "spi_mode0",
+            "spi_cpol": 0,
+            "spi_pin_map": (PIN_SPI_MOSI, PIN_SPI_SCLK, PIN_SPI_MISO, PIN_SPI_CSN),
+        }
+
+        passes: List[Dict[str, Any]] = []
+        repaired_faults: List[str] = []
+
+        for pass_idx in range(1, 5):
+            engine = AdaptiveDiagnosticEngine()
+            while True:
+                probe_id, ig_map = engine.select_next_probe()
+                if probe_id is None:
+                    break
+                outcome, telemetry = await execute_probe_live(
+                    probe_id, host, dut, pcs, diag_cfg=diag_cfg
+                )
+                engine.update(probe_id, outcome, ig_map, telemetry)
+
+            diagnosed_fault, diagnosed_hid = engine.diagnosed()
+            repair_record: Dict[str, Any] = {}
+
+            if diagnosed_fault == "HEALTHY":
+                passes.append({
+                    "pass_index": pass_idx,
+                    "diagnosed_fault": diagnosed_fault,
+                    "diagnosed_hypothesis": diagnosed_hid,
+                    "probes_executed": engine.used_probes,
+                    "probe_count": len(engine.used_probes),
+                    "final_entropy_bits": round(engine.entropy(), 6),
+                    "repair_action": "Confirmed HEALTHY — zero remaining faults",
+                })
+                break
+
+            if diagnosed_fault == "WRONG_CPHA":
+                diag_cfg["spi_pc_key"] = "spi_mode1"
+                diag_cfg["spi_cpol"] = 0
+                await set_spi_pinsel(host, dut, diag_cfg["spi_pin_map"], cpol=0)
+                repair_record = {
+                    "action": "Switch Thread 0 SPI mode to Mode 1 (CPOL=0, CPHA=1)",
+                    "active_spi_mode": "spi_mode1",
+                    "active_pin_map": list(diag_cfg["spi_pin_map"]),
+                }
+            elif diagnosed_fault == "WRONG_CPOL":
+                diag_cfg["spi_pc_key"] = "spi_mode2"
+                diag_cfg["spi_cpol"] = 1
+                await set_spi_pinsel(host, dut, diag_cfg["spi_pin_map"], cpol=1)
+                repair_record = {
+                    "action": "Switch Thread 0 SPI mode to Mode 2 (CPOL=1, CPHA=0)",
+                    "active_spi_mode": "spi_mode2",
+                    "active_pin_map": list(diag_cfg["spi_pin_map"]),
+                }
+            elif diagnosed_fault == "STUCK_LOW_SDA":
+                await host.write(D.thr_csr(1, D.T_PC_CFG), pcs["i2c_recover_9clk"])
+                await host.write(D.csr_addr(D.G_CTRL), 1 << 1)
+                await wait_thread_done(host, dut, 1)
+                await ClockCycles(dut.clk, 20)
+                post_obs = await host.read(D.csr_addr(D.PIN_OBS))
+                scl_hi = (post_obs >> PIN_I2C_SCL) & 1
+                sda_hi = (post_obs >> PIN_I2C_SDA) & 1
+                assert scl_hi == 1 and sda_hi == 1, f"I2C bus still wedged after 9-SCL recovery: obs=0x{post_obs:04X}"
+                repair_record = {
+                    "action": "Execute NXP UM10204 9-SCL open-drain bus recovery + STOP on Thread 1",
+                    "post_recovery_bus_idle": {"scl": scl_hi, "sda": sda_hi},
+                    "sda_released_after_scl_rises": periph.i2c_rec_rises,
+                }
+            elif diagnosed_fault == "SWAPPED_WIRES":
+                swap_key = diagnosed_hid.split(":", 1)[1]
+                healed_pin_map = XBAR_SWAP_CANDIDATES[swap_key]
+                diag_cfg["spi_pin_map"] = healed_pin_map
+                await set_spi_pinsel(host, dut, healed_pin_map, cpol=diag_cfg["spi_cpol"])
+                pinsel_readback = [await host.read(D.csr_addr(D.PINSEL_BASE + p)) for p in range(4)]
+                repair_record = {
+                    "action": f"Reprogram hardware CSR_PINSEL_BASE for {swap_key} (zero VLIW reload)",
+                    "discovered_swap": swap_key,
+                    "active_pin_map": list(healed_pin_map),
+                    "pinsel_csr_readback_hex": [f"0x{v:02X}" for v in pinsel_readback],
+                }
+            else:
+                raise AssertionError(f"Unexpected unrecoverable fault {diagnosed_fault} in multi-fault test {scen_key}")
+
+            repaired_faults.append(diagnosed_fault)
+            passes.append({
+                "pass_index": pass_idx,
+                "diagnosed_fault": diagnosed_fault,
+                "diagnosed_hypothesis": diagnosed_hid,
+                "probes_executed": engine.used_probes,
+                "probe_count": len(engine.used_probes),
+                "final_entropy_bits": round(engine.entropy(), 6),
+                "repair": repair_record,
+            })
+
+        assert len(passes) == 3, f"{scen_key}: expected 3 passes (Heal #1, Heal #2, Confirm HEALTHY), got {len(passes)}"
+        assert set(repaired_faults) == set(injected_faults), (
+            f"{scen_key}: repaired {repaired_faults} != injected {list(injected_faults)}"
+        )
+        assert passes[-1]["diagnosed_fault"] == "HEALTHY", f"{scen_key}: Pass 3 did not confirm HEALTHY: {passes[-1]}"
+
+        # Run fresh verified post-heal transactions inside `heal_verify_active` window for sigrok-cli
+        dut.heal_verify_active.value = 1
+        await ClockCycles(dut.clk, 24)
+        rx, crc_val = await run_spi_transaction(
+            host,
+            dut,
+            pcs[diag_cfg["spi_pc_key"]],
+            SPI_HEAL_TX,
+            cpol=diag_cfg["spi_cpol"],
+            lsb_first=False,
+            pin_map=diag_cfg["spi_pin_map"],
+        )
+        assert rx == SPI_HEAL_EXPECTED_RX and crc_val == 0, (
+            f"{scen_key}: post-heal SPI failed: rx={rx}, exp={SPI_HEAL_EXPECTED_RX}, crc={crc_val}"
+        )
+        assert periph.spi_last_mosi_rx == SPI_HEAL_TX, (
+            f"{scen_key}: post-heal SPI peripheral MOSI mismatch: {periph.spi_last_mosi_rx}"
+        )
+
+        i2c_verify_info: Dict[str, Any] = {}
+        if "STUCK_LOW_SDA" in injected_faults:
+            await ClockCycles(dut.clk, 24)
+            await host.write(D.thr_csr(1, D.T_PC_CFG), pcs["i2c_tx_verify"])
+            i2c_frame = [(I2C_TARGET_ADDR << 1) | 0, *I2C_HEAL_DATA]
+            for b in i2c_frame:
+                await host.write(D.thr_csr(1, D.T_TXDATA), b)
+            await host.write(D.csr_addr(D.G_CTRL), 1 << 1)
+            await wait_thread_done(host, dut, 1)
+            acks = [(await host.read(D.thr_csr(1, D.T_RXDATA))) & 1 for _ in range(len(i2c_frame))]
+            assert acks == [0, 0, 0], f"{scen_key}: post-heal I2C NACKed: {acks}"
+            assert periph.i2c_rx_bytes == i2c_frame, f"{scen_key}: post-heal I2C RX mismatch: {periph.i2c_rx_bytes}"
+            i2c_verify_info = {
+                "fresh_i2c_addr_hex": f"0x{I2C_TARGET_ADDR:02X}",
+                "fresh_i2c_data_hex": [f"0x{b:02X}" for b in I2C_HEAL_DATA],
+                "acks_received": acks,
+            }
+
+        await ClockCycles(dut.clk, 24)
+        dut.heal_verify_active.value = 0
+
+        await ClockCycles(dut.clk, 20)
+        for t in tasks:
+            t.cancel()
+
+        Path("diag_trace.json").write_text(
+            json.dumps(
+                {
+                    "scenario": scen_key,
+                    "injected_faults": list(injected_faults),
+                    "repaired_faults_order": repaired_faults,
+                    "pass_count": len(passes),
+                    "confirmed_healthy": (passes[-1]["diagnosed_fault"] == "HEALTHY"),
+                    "final_active_config": {
+                        "spi_pc_key": diag_cfg["spi_pc_key"],
+                        "spi_cpol": diag_cfg["spi_cpol"],
+                        "spi_cpha": 1 if diag_cfg["spi_pc_key"] in ("spi_mode1", "spi_mode3") else 0,
+                        "spi_pin_map": list(diag_cfg["spi_pin_map"]),
+                    },
+                    "passes": passes,
+                    "post_heal_spi": {
+                        "fresh_tx_hex": [f"0x{b:02X}" for b in SPI_HEAL_TX],
+                        "fresh_rx_hex": [f"0x{b:02X}" for b in rx],
+                        "hw_crc0_residue": f"0x{crc_val:02X}",
+                    },
+                    "post_heal_i2c": i2c_verify_info,
+                },
+                indent=2,
+            ) + "\n",
+            encoding="utf-8",
+        )
+
+    # Register one cocotb test entry point per ground-truth single-fault state (12 states)
     @cocotb.test()
     async def sim_fault_HEALTHY(dut):
         await _run_fault_scenario(dut, "HEALTHY")
@@ -1410,6 +1702,10 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
         await _run_fault_scenario(dut, "BAUD_DRIFT_FAST")
 
     @cocotb.test()
+    async def sim_fault_BAUD_DRIFT_SLOW(dut):
+        await _run_fault_scenario(dut, "BAUD_DRIFT_SLOW")
+
+    @cocotb.test()
     async def sim_fault_CRC_BIT_FLIP(dut):
         await _run_fault_scenario(dut, "CRC_BIT_FLIP")
 
@@ -1420,6 +1716,19 @@ if os.environ.get("FAULTDIAG_COCOTB") == "1":
     @cocotb.test()
     async def sim_fault_SHORTED_HIGH_MISO(dut):
         await _run_fault_scenario(dut, "SHORTED_HIGH_MISO")
+
+    # Register cocotb entry points for simultaneous 2-fault closed-loop iterative repair
+    @cocotb.test()
+    async def sim_multi_WRONG_CPHA_AND_STUCK_LOW_SDA(dut):
+        await _run_multi_fault_scenario(
+            dut, "WRONG_CPHA_AND_STUCK_LOW_SDA", MULTI_FAULT_SCENARIOS["WRONG_CPHA_AND_STUCK_LOW_SDA"]
+        )
+
+    @cocotb.test()
+    async def sim_multi_SWAPPED_WIRES_AND_WRONG_CPHA(dut):
+        await _run_multi_fault_scenario(
+            dut, "SWAPPED_WIRES_AND_WRONG_CPHA", MULTI_FAULT_SCENARIOS["SWAPPED_WIRES_AND_WRONG_CPHA"]
+        )
 
 
 # =============================================================================
@@ -1535,6 +1844,7 @@ _REPORT_DATA: Dict[str, Any] = {
     "model_verification": {},
     "scenarios": {},
     "self_heal_sigrok": {},
+    "multi_fault_iterative_heal": {},
 }
 _START_TIME = time.monotonic()
 
@@ -1596,8 +1906,7 @@ def _run_all_live_rtl_scenarios() -> Dict[str, Dict[str, Any]]:
     pygpi_ep = _cocotb_cfg("--pygpi-entry-point")
     pybin = _cocotb_cfg("--python-bin")
 
-    def _run_one(fault_state: str) -> Tuple[str, Dict[str, Any]]:
-        scen_name = f"sim_fault_{fault_state}"
+    def _run_one(run_key: str, scen_name: str) -> Tuple[str, Dict[str, Any]]:
         scen_dir = WORK_DIR / scen_name
         scen_dir.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
@@ -1640,7 +1949,7 @@ def _run_all_live_rtl_scenarios() -> Dict[str, Dict[str, Any]]:
         )
         contention_cycles = sum(1 for c in samples["uio_contention"] if c != 0)
 
-        return fault_state, {
+        return run_key, {
             "trace": trace,
             "vcd": vcd,
             "samples": samples,
@@ -1649,13 +1958,29 @@ def _run_all_live_rtl_scenarios() -> Dict[str, Dict[str, Any]]:
             "contention_cycles": contention_cycles,
         }
 
+    # Schedule longest scenarios first (multi-fault + 4-probe SWAPPED_WIRES) to balance multi-core workers
+    _heavy_first = [
+        "SWAPPED_WIRES",
+        "DROPPED_CLOCK_EDGE",
+        "BIT_ORDER_LSB",
+        "WRONG_CPHA",
+        "WRONG_CPOL",
+    ]
+    ordered_faults = [fs for fs in _heavy_first if fs in FAULT_STATES] + [
+        fs for fs in FAULT_STATES if fs not in _heavy_first
+    ]
+    jobs: List[Tuple[str, str]] = [
+        (f"multi:{mk}", f"sim_multi_{mk}") for mk in reversed(list(MULTI_FAULT_SCENARIOS))
+    ]
+    jobs += [(fs, f"sim_fault_{fs}") for fs in ordered_faults]
+
     runs: Dict[str, Dict[str, Any]] = {}
-    max_workers = min(len(FAULT_STATES), os.cpu_count() or 4)
+    max_workers = min(len(jobs), os.cpu_count() or 4)
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futs = [pool.submit(_run_one, fs) for fs in FAULT_STATES]
+        futs = [pool.submit(_run_one, rk, sn) for rk, sn in jobs]
         for fut in concurrent.futures.as_completed(futs):
-            fs, data = fut.result()
-            runs[fs] = data
+            rk, data = fut.result()
+            runs[rk] = data
 
     _SIM_CACHE["runs"] = runs
     return runs
@@ -1670,11 +1995,16 @@ def _get_tool_version(cmd: List[str]) -> str:
 
 
 def _write_results_json() -> None:
-    if not _REPORT_DATA["scenarios"] and not _REPORT_DATA["self_heal_sigrok"]:
+    if (
+        not _REPORT_DATA["scenarios"]
+        and not _REPORT_DATA["self_heal_sigrok"]
+        and not _REPORT_DATA["multi_fault_iterative_heal"]
+    ):
         return
     RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
     scens = _REPORT_DATA["scenarios"]
     heals = _REPORT_DATA["self_heal_sigrok"]
+    multis = _REPORT_DATA["multi_fault_iterative_heal"]
 
     total_states = len(scens)
     exact_matches = sum(1 for v in scens.values() if v.get("exact_match"))
@@ -1687,15 +2017,23 @@ def _write_results_json() -> None:
     probe_reduction_pct = (
         round((1.0 - (mean_probes / exhaustive_probes)) * 100.0, 2) if probe_counts else 0.0
     )
-    total_od_violations = sum(v.get("open_drain_violations", 0) for v in scens.values())
-    total_contention_cycles = sum(v.get("contention_cycles", 0) for v in scens.values())
+    total_od_violations = (
+        sum(v.get("open_drain_violations", 0) for v in scens.values())
+        + sum(v.get("open_drain_violations", 0) for v in multis.values())
+    )
+    total_contention_cycles = (
+        sum(v.get("contention_cycles", 0) for v in scens.values())
+        + sum(v.get("contention_cycles", 0) for v in multis.values())
+    )
 
     heals_total = len(heals)
     heals_passed = sum(1 for v in heals.values() if v.get("pass"))
+    multi_total = len(multis)
+    multi_passed = sum(1 for v in multis.values() if v.get("pass"))
 
     payload = {
-        "suite": "BRAAVOS v0.3.8 Model-Based Hardware Fault Diagnosis Autonomous Demo (Frozen v0.3.3 RTL)",
-        "methodology": "de Kleer & Williams GDE with Adaptive Shannon Information-Gain Probe Selection",
+        "suite": "BRAAVOS v0.3.8/v0.3.10 Model-Based Hardware Fault Diagnosis Autonomous Demo (Frozen v0.3.3 RTL)",
+        "methodology": "de Kleer & Williams GDE with Adaptive Shannon Information-Gain Probe Selection + Iterative Multi-Fault Repair",
         "sys_clk_hz": SYS_CLK_HZ,
         "tools": {
             "sigrok_cli": _get_tool_version([SIGROK_CLI, "--version"]),
@@ -1715,6 +2053,8 @@ def _write_results_json() -> None:
             "total_contention_cycles": total_contention_cycles,
             "closed_loop_self_heal_total": heals_total,
             "closed_loop_self_heal_passed": heals_passed,
+            "multi_fault_iterative_heal_total": multi_total,
+            "multi_fault_iterative_heal_passed": multi_passed,
             "all_pass": (
                 total_states == len(FAULT_STATES)
                 and exact_matches == len(FAULT_STATES)
@@ -1723,6 +2063,8 @@ def _write_results_json() -> None:
                 and total_contention_cycles == 0
                 and heals_total == len(RECOVERABLE_FAULTS)
                 and heals_passed == len(RECOVERABLE_FAULTS)
+                and multi_total == len(MULTI_FAULT_SCENARIOS)
+                and multi_passed == len(MULTI_FAULT_SCENARIOS)
             ),
             "elapsed_seconds": round(time.monotonic() - _START_TIME, 3),
         },
@@ -1730,6 +2072,7 @@ def _write_results_json() -> None:
         "model_verification": _REPORT_DATA["model_verification"],
         "scenarios": scens,
         "closed_loop_self_heal": heals,
+        "multi_fault_iterative_heal": multis,
     }
     RESULTS_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
@@ -1741,7 +2084,7 @@ atexit.register(_write_results_json)
 # Pytest Verification Suite
 # =============================================================================
 def test_diagnostic_engine_information_gain_model():
-    """Verify exact Shannon information-gain identifiability across all 11 fault states."""
+    """Verify exact Shannon information-gain identifiability across all 12 fault states."""
     # Every hypothesis in the fault signature table must have a unique 6-probe signature vector
     sig_vectors = {hid: tuple(FAULT_SIGNATURES[hid][p] for p in PROBE_IDS) for hid in FAULT_SIGNATURES}
     assert len(set(sig_vectors.values())) == len(sig_vectors), "Ambiguous fault signature collision!"
@@ -1769,7 +2112,7 @@ def test_diagnostic_engine_information_gain_model():
     counts = [v["probe_count"] for v in plan_summary.values()]
     mean_c = sum(counts) / len(counts)
     assert mean_c < len(PROBE_IDS), f"Adaptive engine failed to beat exhaustive scan: {mean_c}"
-    # Confirm every single probe P1..P6 is actively utilized across the 11-state diagnostic tree
+    # Confirm every single probe P1..P6 is actively utilized across the 12-state diagnostic tree
     used_set = {p for v in plan_summary.values() for p in v["probes"]}
     assert used_set == set(PROBE_IDS), f"Unused probes in diagnostic tree: {set(PROBE_IDS) - used_set}"
 
@@ -1783,8 +2126,8 @@ def test_diagnostic_engine_information_gain_model():
     }
 
 
-def test_fault_localization_all_11_states_live_rtl():
-    """Verify 11/11 (100%) exact fault localization on live frozen v0.3.3 RTL with 0 OD/contention violations."""
+def test_fault_localization_all_12_states_live_rtl():
+    """Verify 12/12 (100%) exact fault localization (including BAUD_DRIFT_SLOW -13%) on live frozen v0.3.3 RTL."""
     runs = _ensure_all_live_rtl_runs()
 
     for fs in FAULT_STATES:
@@ -1813,7 +2156,7 @@ def test_fault_localization_all_11_states_live_rtl():
 
     probe_counts = [runs[fs]["trace"]["probe_count"] for fs in FAULT_STATES]
     mean_probes = sum(probe_counts) / len(probe_counts)
-    assert len(probe_counts) == 11
+    assert len(probe_counts) == 12
     assert mean_probes < 3.0, f"Expected mean adaptive probes < 3.0, got {mean_probes:.2f}"
     assert max(probe_counts) <= 4, f"Expected max adaptive probes <= 4, got {max(probe_counts)}"
 
@@ -1974,19 +2317,131 @@ def test_closed_loop_self_heal_swapped_wires_sigrok():
     )
 
 
+def test_05_multi_fault_iterative_diagnose_and_heal():
+    """Verify closed-loop iterative multi-fault diagnosis & repair for 2 simultaneous faults at once."""
+    runs = _ensure_all_live_rtl_runs()
+
+    for scen_key, injected_faults in MULTI_FAULT_SCENARIOS.items():
+        r = runs[f"multi:{scen_key}"]
+        tr = r["trace"]
+        samples = r["samples"]
+
+        assert r["open_drain_violations"] == 0, f"{scen_key}: OD violations = {r['open_drain_violations']}"
+        assert r["contention_cycles"] == 0, f"{scen_key}: contention cycles = {r['contention_cycles']}"
+        assert tr["pass_count"] == 3, f"{scen_key}: expected 3 passes, got {tr['pass_count']}"
+        assert tr["confirmed_healthy"] is True, f"{scen_key}: Pass 3 did not confirm HEALTHY"
+        assert set(tr["repaired_faults_order"]) == set(injected_faults), (
+            f"{scen_key}: repaired {tr['repaired_faults_order']} != injected {list(injected_faults)}"
+        )
+
+        cfg = tr["final_active_config"]
+        p_mosi, p_sclk, p_miso, p_csn = cfg["spi_pin_map"]
+        cpol = cfg["spi_cpol"]
+        cpha = cfg["spi_cpha"]
+
+        lo, hi = _extract_heal_window(samples)
+        uin = samples["uio_in"][lo:hi]
+
+        # Independently verify post-heal SPI transaction via sigrok-cli on physical pins
+        spi_rows = [
+            (
+                (v >> p_csn) & 1,
+                (v >> p_sclk) & 1,
+                (v >> p_mosi) & 1,
+                (v >> p_miso) & 1,
+            )
+            for v in uin
+        ]
+        spi_csv = WORK_DIR / f"multi_heal_{scen_key.lower()}_spi.csv"
+        write_sigrok_csv(spi_csv, ["cs", "sclk", "mosi", "miso"], spi_rows)
+        spi_spec = (
+            f"spi:cs=cs:clk=sclk:mosi=mosi:miso=miso:cpol={cpol}:cpha={cpha}:bitorder=msb-first:wordsize=8"
+        )
+        mosi_lines = run_sigrok(spi_csv, spi_spec, annotations="spi=mosi-data")
+        miso_lines = run_sigrok(spi_csv, spi_spec, annotations="spi=miso-data")
+        dec_mosi = [int(ln.split(":", 1)[1].strip(), 16) for ln in mosi_lines]
+        dec_miso = [int(ln.split(":", 1)[1].strip(), 16) for ln in miso_lines]
+
+        assert dec_mosi == SPI_HEAL_TX, f"{scen_key}: sigrok SPI MOSI mismatch: exp {SPI_HEAL_TX}, got {dec_mosi}"
+        assert dec_miso == SPI_HEAL_EXPECTED_RX, (
+            f"{scen_key}: sigrok SPI MISO mismatch: exp {SPI_HEAL_EXPECTED_RX}, got {dec_miso}"
+        )
+
+        i2c_sigrok_report: Dict[str, Any] = {}
+        i2c_ok = True
+        if "STUCK_LOW_SDA" in injected_faults:
+            i2c_rows = [((v >> PIN_I2C_SCL) & 1, (v >> PIN_I2C_SDA) & 1) for v in uin]
+            i2c_csv = WORK_DIR / f"multi_heal_{scen_key.lower()}_i2c.csv"
+            write_sigrok_csv(i2c_csv, ["scl", "sda"], i2c_rows)
+            i2c_spec = "i2c:scl=scl:sda=sda:address_format=shifted"
+            i2c_lines = run_sigrok(i2c_csv, i2c_spec, annotations="i2c=addr-data")
+            dec_events = [ln.split(":", 1)[1].strip() for ln in i2c_lines]
+            exp_events = [
+                "Start",
+                "Write",
+                f"Address write: {I2C_TARGET_ADDR:02X}",
+                "ACK",
+                f"Data write: {I2C_HEAL_DATA[0]:02X}",
+                "ACK",
+                f"Data write: {I2C_HEAL_DATA[1]:02X}",
+                "ACK",
+                "Stop",
+            ]
+            i2c_ok = (dec_events == exp_events)
+            i2c_sigrok_report = {
+                "sigrok_decoder": f"sigrok-cli -P {i2c_spec}",
+                "sigrok_expected_events": exp_events,
+                "sigrok_decoded_events": dec_events,
+                "sigrok_raw_output": i2c_lines,
+            }
+            assert i2c_ok, f"{scen_key}: sigrok I2C decode mismatch:\nexp={exp_events}\ngot={dec_events}"
+
+        ok = (
+            dec_mosi == SPI_HEAL_TX
+            and dec_miso == SPI_HEAL_EXPECTED_RX
+            and i2c_ok
+            and r["open_drain_violations"] == 0
+            and r["contention_cycles"] == 0
+        )
+        _REPORT_DATA["multi_fault_iterative_heal"][scen_key] = {
+            "pass": ok,
+            "injected_faults": list(injected_faults),
+            "repaired_faults_order": tr["repaired_faults_order"],
+            "pass_count": tr["pass_count"],
+            "confirmed_healthy": tr["confirmed_healthy"],
+            "final_active_config": cfg,
+            "passes": tr["passes"],
+            "sigrok_spi": {
+                "sigrok_decoder": f"sigrok-cli -P {spi_spec}",
+                "expected_mosi_hex": [f"0x{b:02X}" for b in SPI_HEAL_TX],
+                "decoded_mosi_hex": [f"0x{b:02X}" for b in dec_mosi],
+                "expected_miso_hex": [f"0x{b:02X}" for b in SPI_HEAL_EXPECTED_RX],
+                "decoded_miso_hex": [f"0x{b:02X}" for b in dec_miso],
+                "sigrok_mosi_raw": mosi_lines,
+                "sigrok_miso_raw": miso_lines,
+            },
+            "sigrok_i2c": i2c_sigrok_report,
+            "total_sim_cycles": r["total_sim_cycles"],
+            "open_drain_violations": r["open_drain_violations"],
+            "contention_cycles": r["contention_cycles"],
+        }
+        assert ok
+
+
 # =============================================================================
 # Standalone Runner (`python3 v02/verif/test_fault_diagnosis_v038.py`)
 # =============================================================================
 def main() -> int:
     tests = [
         ("test_diagnostic_engine_information_gain_model", test_diagnostic_engine_information_gain_model),
-        ("test_fault_localization_all_11_states_live_rtl", test_fault_localization_all_11_states_live_rtl),
+        ("test_fault_localization_all_12_states_live_rtl", test_fault_localization_all_12_states_live_rtl),
         ("test_closed_loop_self_heal_wrong_cpha_sigrok", test_closed_loop_self_heal_wrong_cpha_sigrok),
         ("test_closed_loop_self_heal_stuck_low_sda_sigrok", test_closed_loop_self_heal_stuck_low_sda_sigrok),
         ("test_closed_loop_self_heal_swapped_wires_sigrok", test_closed_loop_self_heal_swapped_wires_sigrok),
+        ("test_05_multi_fault_iterative_diagnose_and_heal", test_05_multi_fault_iterative_diagnose_and_heal),
     ]
     print("=" * 78)
-    print("  BRAAVOS v0.3.8 — Model-Based Hardware Fault Diagnosis Demo (Frozen v0.3.3)")
+    print("  BRAAVOS v0.3.8/v0.3.10 — Model-Based Hardware Fault Diagnosis (Frozen v0.3.3)")
     print("=" * 78)
     failures = 0
     for name, fn in tests:

@@ -58,6 +58,7 @@ class TimingReportEntry:
     edge_max_ns: float = 0.0
     wheel_jitter_ns: float = 0.0
     two_sided_ok: bool = True
+    warning: Optional[str] = None
 
 
 def worst_slots_cycles(gaps: Sequence[int], num_slots: int) -> int:
@@ -949,15 +950,17 @@ def _compute_region_phase_bounds(
     rec_clks = [row_steady_min_clks[p] for p in range(w) if reach[p][p] and p in row_steady_min_clks]
 
     max_cycles = max(row_max_clks.values()) if row_max_clks else 0
-    min_recurrent_cycles = (
-        min(rec_clks)
-        if rec_clks
-        else (min(row_steady_min_clks.values()) if row_steady_min_clks else max_cycles)
+    min_all_steady_cycles = (
+        min(row_steady_min_clks.values()) if row_steady_min_clks else max_cycles
     )
+    min_recurrent_cycles = min(rec_clks) if rec_clks else min_all_steady_cycles
+    # Include transient loop-entry (first-bit) phases alongside steady-state recurrent phases
+    # so short first iterations on uneven wheels are never masked by steady-state phase lock.
+    min_main_cycles = min(min_all_steady_cycles, min_recurrent_cycles)
     max_slots = max(row_max_slots) if row_max_slots else 0
     min_cycles = min(row_min_clks) if row_min_clks else max_cycles
     min_slots = min(row_min_slots) if row_min_slots else max_slots
-    return min_cycles, min_recurrent_cycles, max_cycles, min_slots, max_slots
+    return min_cycles, min_main_cycles, max_cycles, min_slots, max_slots
 
 
 def _compute_region_bounds_detailed(
@@ -1632,9 +1635,10 @@ def verify_and_finalize_thread(
 
             # Dual-Bound Check 3: Two-sided exact-rate verification for async/oversampled
             # threads (always +/-2% on oversample) or explicit strict_rate_tol_pct callers.
-            # Enforce +/-tol across the full reachable steady-state path/phase span
-            # `[min_main_cycles, actual_cycles]` on BOTH uniform and non-uniform wheels so
-            # asymmetric CFG arms and fast-phase under-runs are never masked.
+            # Enforce +/-tol across the full reachable path/phase span
+            # `[min_main_cycles, actual_cycles]` (covering first-bit loop-entry phases,
+            # steady-state phases, and asymmetric CFG arms, excluding only post-final-bit
+            # loop-exit fallthrough) on BOTH uniform and non-uniform wheels.
             min_main_err_pct = (
                 ((min_main_cycles - target_cycles) / target_cycles) * 100.0
                 if target_cycles > 0
@@ -1708,6 +1712,16 @@ def verify_and_finalize_thread(
                         pir.source,
                     )
 
+            entry_status = "PASS"
+            entry_warning: Optional[str] = None
+            if err_pct < -2.0 - 1e-6:
+                entry_status = "WARN:UNDERRUN"
+                entry_warning = (
+                    f"at_rate {rinfo.rate_qty} finished faster than target "
+                    f"({actual_cycles} vs {target_cycles:.2f} clks, {err_pct:+.2f}%) "
+                    f"without strict rate enforcement; specify step_rate/div=0 or --strict-rate-tol to enforce"
+                )
+
             reports.append(
                 TimingReportEntry(
                     tid=tir.tid,
@@ -1722,7 +1736,7 @@ def verify_and_finalize_thread(
                     achieved_hz=achieved_hz,
                     error_ns=err_ns,
                     error_pct=err_pct,
-                    status="PASS",
+                    status=entry_status,
                     d_min=d_min,
                     d_max=d_max,
                     min_path_cycles=min_cycles,
@@ -1730,6 +1744,7 @@ def verify_and_finalize_thread(
                     edge_max_ns=edge_max_ns,
                     wheel_jitter_ns=wheel_jitter_ns,
                     two_sided_ok=two_sided_ok,
+                    warning=entry_warning,
                 )
             )
             idx = end_idx + 1
