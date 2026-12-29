@@ -1790,10 +1790,41 @@ def _thread_has_explicit_pulse_durations(tir: ThreadIR) -> Tuple[bool, bool]:
     return has_abs_pulse, has_at_rate_pulse
 
 
+def _thread_has_manchester_tx(tir: ThreadIR) -> Tuple[bool, int]:
+    """Return `(has_manchester_tx, tx_pin_mask)` for IEEE/Thomas Manchester TX threads."""
+    has_diff = False
+    has_peek = False
+    has_inv = False
+
+    def _walk(nodes: Sequence[IRNode]) -> None:
+        nonlocal has_diff, has_peek, has_inv
+        for nd in nodes:
+            if isinstance(nd, RepeatNode):
+                _walk(nd.body)
+            elif isinstance(nd, OpBlockNode):
+                for op in nd.ops:
+                    if op.slot == "TX":
+                        if op.op in ("TX_DIFF_PEEK", "TX_DIFF_SHIFT"):
+                            has_diff = True
+                        elif op.op == "TX_TSR_PEEK":
+                            has_peek = True
+                        elif op.op == "TX_TSR_INV":
+                            has_inv = True
+
+    _walk(tir.nodes)
+    if has_diff:
+        mask = 0x3 if (0 in tir.lanes.output_lanes and 1 in tir.lanes.output_lanes) else 0x1
+        return True, mask
+    if has_peek and has_inv:
+        return True, 0x1
+    return False, 0x1
+
+
 def _thread_is_wait_triggered_rx(tir: ThreadIR) -> Tuple[bool, bool, int, int]:
     """Return `(is_wait_rx, has_explicit_delay, wait_mode, wait_lane)` for non-UART wait-triggered RX threads."""
     has_wait = False
     has_samp = False
+    has_diff_samp = False
     has_explicit_delay = False
     wait_mode = 0
     wait_lane = 0
@@ -1801,7 +1832,7 @@ def _thread_is_wait_triggered_rx(tir: ThreadIR) -> Tuple[bool, bool, int, int]:
     wait_ops: List[Tuple[int, int]] = []
 
     def _walk(nodes: Sequence[IRNode]) -> None:
-        nonlocal has_wait, has_samp, has_explicit_delay, samp_lane
+        nonlocal has_wait, has_samp, has_diff_samp, has_explicit_delay, samp_lane
         for nd in nodes:
             if isinstance(nd, RepeatNode):
                 _walk(nd.body)
@@ -1822,6 +1853,7 @@ def _thread_is_wait_triggered_rx(tir: ThreadIR) -> Tuple[bool, bool, int, int]:
                             samp_lane = 2
                         elif op.op == "RX_SAMP_DIFF":
                             samp_lane = 2
+                            has_diff_samp = True
                         else:
                             samp_lane = 0
                     elif op.slot == "DELAY" and op.duration is not None:
@@ -1830,12 +1862,20 @@ def _thread_is_wait_triggered_rx(tir: ThreadIR) -> Tuple[bool, bool, int, int]:
 
     _walk(tir.nodes)
     if has_wait and has_samp:
-        # Prefer the wait matching the sampled RX lane (e.g. skip initial `wait_high done` on Lane 2)
-        matched = [w for w in wait_ops if w[1] == samp_lane]
-        if matched:
-            wait_mode, wait_lane = matched[0]
-        elif wait_ops:
-            wait_mode, wait_lane = wait_ops[-1]
+        if has_diff_samp:
+            # Prefer differential entry wait (`wait_diff_active`=2 or `wait_diff_idle`=7)
+            diff_waits = [w for w in wait_ops if w[0] in (2, 7)]
+            if diff_waits:
+                wait_mode, wait_lane = diff_waits[0]
+            elif wait_ops:
+                wait_mode, wait_lane = wait_ops[-1]
+        else:
+            # Prefer the wait matching the sampled RX lane (e.g. skip initial `wait_high done` on Lane 2)
+            matched = [w for w in wait_ops if w[1] == samp_lane]
+            if matched:
+                wait_mode, wait_lane = matched[0]
+            elif wait_ops:
+                wait_mode, wait_lane = wait_ops[-1]
     is_wait_rx = (tir.decl.mode == "rx") and has_wait and has_samp
     return is_wait_rx, has_explicit_delay, wait_mode, wait_lane
 
@@ -2896,12 +2936,17 @@ def _compute_per_region_duty_balance(st: ScheduledThread, tir: ThreadIR) -> Tupl
                 if it.kind == "bundle" and it.bundle is not None:
                     b = it.bundle
                     sl = unit + b.dly
-                    if b.flow == "FLOW_SET_X" and isinstance(b.imm, int) and _is_pure_nop_bundle(
+                    io_is_nop = _is_pure_nop_bundle(
                         VliwBundle(tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc)
-                    ):
+                    )
+                    if b.flow == "FLOW_SET_X" and isinstance(b.imm, int):
                         x_val = b.imm
-                        if phase_slots:
-                            phase_slots[-1] += sl
+                        if io_is_nop:
+                            if phase_slots:
+                                phase_slots[-1] += sl
+                        else:
+                            phase_slots.append(sl)
+                            phase_ss.append(b.ss)
                     elif b.flow == "FLOW_JNZ_X" and isinstance(b.imm, str) and b.imm in inner_lbl_pos and x_val is not None:
                         lpos = inner_lbl_pos[b.imm]
                         body_s = 0
@@ -2912,7 +2957,12 @@ def _compute_per_region_duty_balance(st: ScheduledThread, tir: ThreadIR) -> Tupl
                             phase_slots[-1] += sl + x_val * body_s
                         x_val = None
                     elif b.is_branch():
-                        pass
+                        if io_is_nop:
+                            if phase_slots:
+                                phase_slots[-1] += sl
+                        else:
+                            phase_slots.append(sl)
+                            phase_ss.append(b.ss)
                     elif _is_pure_nop_bundle(b) and phase_slots:
                         phase_slots[-1] += sl
                     elif b.is_wait() and phase_slots:
@@ -2921,6 +2971,23 @@ def _compute_per_region_duty_balance(st: ScheduledThread, tir: ThreadIR) -> Tupl
                         phase_slots.append(sl)
                         phase_ss.append(b.ss)
                 k += 1
+            # If the region is closed immediately by a pure-NOP loop back-edge (`do ... while tsr_has` / `repeat`),
+            # that branch holds the final phase on the wire for its execution slots.
+            if phase_slots and end_idx + 1 < len(st.items):
+                nxt = st.items[end_idx + 1]
+                if nxt.kind == "bundle" and nxt.bundle is not None and nxt.bundle.is_branch():
+                    nb = nxt.bundle
+                    if _is_pure_nop_bundle(
+                        VliwBundle(tx=nb.tx, rx=nb.rx, oe=nb.oe, ss=nb.ss, crc=nb.crc)
+                    ):
+                        # Check if target label precedes rate_start
+                        pre_lbls = {
+                            st.items[p].label
+                            for p in range(max(0, idx - 2), idx)
+                            if st.items[p].kind == "label"
+                        }
+                        if isinstance(nb.imm, str) and nb.imm in pre_lbls:
+                            phase_slots[-1] += unit + nb.dly
             # Wrap-around merge when first & last phase drive the same clock polarity (e.g. I2C SCL=0..SCL=1..SCL=0)
             if (
                 len(phase_slots) >= 3
@@ -3004,13 +3071,16 @@ def _eval_tx_or_clocked_adversarial_oracle(
     has_ss_or_diff = (not (has_abs_pulse or has_at_rate_pulse)) and any(
         (
             it.bundle is not None
-            and (it.bundle.ss != "SS_NONE" or it.bundle.tx in ("TX_DIFF_PEEK", "TX_DIFF_SHIFT"))
+            and (
+                it.bundle.ss != "SS_NONE"
+                or it.bundle.tx in ("TX_DIFF_PEEK", "TX_DIFF_SHIFT", "TX_TSR_PEEK", "TX_TSR_INV")
+            )
         )
         for it in st.items
         if it.kind == "bundle"
     )
-    is_wait_rx_raw, has_rx_delay, _, _ = _thread_is_wait_triggered_rx(tir)
-    is_wait_rx = is_wait_rx_raw and (has_rx_delay or tir.decl.div == 0)
+    is_wait_rx_raw, _, _, _ = _thread_is_wait_triggered_rx(tir)
+    is_wait_rx = is_wait_rx_raw
     is_clocked = (has_multiphase or has_ss_or_diff) and not is_wait_rx
     kind = "clocked_io" if is_clocked else "tx_timed"
     eff_doubt = cfg.input_doubt_clks if (is_clocked or is_wait_rx) else 0
@@ -3321,16 +3391,19 @@ def verify_functional_equivalence(
                     return False, f"T{tid} RX diverged from baseline"
         else:
             # TX / bidirectional / clocked / multi-gear / non-UART RX thread:
-            # verify ordered pin-transition equivalence, explicit pulse durations, and wait-RX phase!
+            # verify ordered pin-transition equivalence, explicit pulse durations,
+            # Manchester half-bit symmetry, and wait-triggered RX phase!
             has_abs_pulse, has_at_rate_pulse = _thread_has_explicit_pulse_durations(tir)
-            is_wait_rx, has_rx_delay, rx_wmode, rx_wlane = _thread_is_wait_triggered_rx(tir)
+            has_manch_tx, manch_mask = _thread_has_manchester_tx(tir)
+            is_wait_rx, _, rx_wmode, rx_wlane = _thread_is_wait_triggered_rx(tir)
             step_c = max(1, ct.step_clks)
             extra_period_clks = 0
-            if has_abs_pulse or has_at_rate_pulse:
+            if has_abs_pulse or has_at_rate_pulse or has_manch_tx or is_wait_rx:
                 rate_reqs_t, _ = _collect_rate_and_duration_constraints(tir, clock_hz, pir.ast.bitrate_hz)
                 if rate_reqs_t:
                     max_tc = max(float(tc) for tc, _, _, _ in rate_reqs_t if math.isfinite(tc) and tc > 0.0)
-                    extra_period_clks = int(math.ceil(max_tc * 4.0)) + 256
+                    mult = 12.0 if (has_manch_tx or is_wait_rx) else 4.0
+                    extra_period_clks = int(math.ceil(max_tc * mult)) + 512
             sim_max = min(120000, max(4000, step_c * 80, extra_period_clks))
             tx_seed = [0xA5, 0x3C]
             tr_c = simulate_thread_words(
@@ -3347,6 +3420,55 @@ def verify_functional_equivalence(
             )
             if tr_c.od_violations > 0:
                 return False, f"T{tid} candidate had {tr_c.od_violations} OD safety violations"
+
+            # Helper to extract active-OE Manchester half-bit durations from an all-1s (`0xFFFF`) trace
+            # where every single half-bit triggers a deterministic pin transition.
+            def _extract_manch_half_durs(tr: ThreadSimTrace, mask: int) -> List[int]:
+                ev: List[Tuple[int, int]] = []
+                for cyc, ov, oe in tr.pin_events:
+                    if (oe & mask) == mask:
+                        v = ov & mask
+                        if not ev or ev[-1][1] != v:
+                            ev.append((cyc, v))
+                    elif ev:
+                        ev.append((cyc, -1))
+                        break
+                # Skip ev[0] when >=4 events exist so any preceding `enable_oe` preamble never skews Bit 0
+                start_i = 1 if len(ev) >= 4 else 0
+                return [ev[i + 1][0] - ev[i][0] for i in range(start_i, len(ev) - 1) if ev[i][1] != -1]
+
+            def _max_half_asym(durs: Sequence[int]) -> float:
+                worst = 0.0
+                for k_d in range(len(durs) - 1):
+                    tot = durs[k_d] + durs[k_d + 1]
+                    if tot > 0:
+                        worst = max(worst, abs(durs[k_d] / float(tot) - 0.5))
+                return worst
+
+            tr_mc_c: Optional[ThreadSimTrace] = None
+            if has_manch_tx:
+                tr_mc_c = simulate_thread_words(
+                    ct.words32,
+                    cand_wheel,
+                    tid,
+                    div=ct.div,
+                    shift=ct.shift,
+                    lanecfg=ct.lanecfg,
+                    start_pc=ct.start_pc,
+                    tx_fifo_init=[0xFFFF, 0xFFFF],
+                    lane_in_fn=lambda _cyc: 0xF,
+                    max_cycles=sim_max,
+                )
+                if tr_mc_c.od_violations > 0:
+                    return False, f"T{tid} candidate had {tr_mc_c.od_violations} OD safety violations (manch)"
+                durs_mc_c = _extract_manch_half_durs(tr_mc_c, manch_mask)
+                if base_compiled_threads is None or base_wheel is None or tid not in base_compiled_threads:
+                    if len(durs_mc_c) >= 2 and _max_half_asym(durs_mc_c) > 0.15 + 1e-9:
+                        return (
+                            False,
+                            f"T{tid} Manchester half-bit asymmetry too large in rescue candidate "
+                            f"({_max_half_asym(durs_mc_c) * 100.0:.1f}% > 15.0%)",
+                        )
 
             if base_compiled_threads is not None and base_wheel is not None and tid in base_compiled_threads:
                 bt = base_compiled_threads[tid]
@@ -3375,6 +3497,36 @@ def verify_functional_equivalence(
                     n_pop = min(len(tr_b.tx_pops), len(tr_c.tx_pops))
                     if n_pop > 0 and tr_c.tx_pops[:n_pop] != tr_b.tx_pops[:n_pop]:
                         return False, f"T{tid} streaming TX FIFO pops diverged from baseline"
+
+                # Fail-closed Manchester half-bit symmetry check (protects `shift_out_manchester`
+                # and Thomas Manchester in both `repeat` and `do ... while tsr_has` loops!)
+                if has_manch_tx and tr_mc_c is not None:
+                    tr_mc_b = simulate_thread_words(
+                        bt.words32,
+                        base_wheel,
+                        tid,
+                        div=bt.div,
+                        shift=bt.shift,
+                        lanecfg=bt.lanecfg,
+                        start_pc=bt.start_pc,
+                        tx_fifo_init=[0xFFFF, 0xFFFF],
+                        lane_in_fn=lambda _cyc: 0xF,
+                        max_cycles=base_sim_max,
+                    )
+                    durs_mc_b = _extract_manch_half_durs(tr_mc_b, manch_mask)
+                    durs_mc_c = _extract_manch_half_durs(tr_mc_c, manch_mask)
+                    if len(durs_mc_b) >= 2:
+                        if len(durs_mc_c) < 2:
+                            return False, f"T{tid} Manchester half-bit transitions collapsed"
+                        asym_b = _max_half_asym(durs_mc_b)
+                        asym_c = _max_half_asym(durs_mc_c)
+                        if asym_c > max(0.05, asym_b) + 1e-9:
+                            return (
+                                False,
+                                f"T{tid} Manchester half-bit symmetry degraded from baseline "
+                                f"(asym {asym_b * 100.0:.1f}% -> {asym_c * 100.0:.1f}%, "
+                                f"base={durs_mc_b[:4]}, cand={durs_mc_c[:4]})",
+                            )
 
                 # Fail-closed pulse-duration & duty-ratio check whenever explicit `pulse ... for` is present!
                 if has_abs_pulse or has_at_rate_pulse:
@@ -3412,8 +3564,8 @@ def verify_functional_equivalence(
                                 )
 
                 # Fail-closed wait-triggered RX polling-jitter & sample-phase preservation check
-                # (protects half-duplex Manchester, differential RX, and custom edge-timed RX loops!)
-                if is_wait_rx and (has_rx_delay or tir.decl.div == 0):
+                # (protects half-duplex Manchester, 2-wire differential RX with div>0, and fast 10 Mbps RX!)
+                if is_wait_rx:
                     _, cand_dmax, _ = wheel_gap_stats(cand_wheel, tid)
                     _, base_dmax, _ = wheel_gap_stats(base_wheel, tid)
                     cand_poll = cand_dmax * (ct.div + 1)
@@ -3424,19 +3576,33 @@ def verify_functional_equivalence(
                             f"T{tid} wait-triggered RX polling jitter worsened "
                             f"({base_poll} -> {cand_poll} clks)",
                         )
-                    # Simulate a clean trigger edge on the sampled RX lane (keeping other lanes high
-                    # so any preceding handshake `wait_high done` exits before the RX edge at cyc=100)
-                    t_trig = 100
-                    trig_val = 0 if rx_wmode in (0, 6) else 1
-                    idle_val = 1 - trig_val
+                    # Park both baseline & candidate cleanly on their wait before firing the trigger edge;
+                    # drive complementary differential stimulus on BOTH lanes (l2, l3) for WM_DIFF_ACT/IDLE!
+                    t_trig = min(10000, max(100, 4 * max(bt.step_clks, ct.step_clks)))
+                    if rx_wmode == 2:  # WM_DIFF_ACT: (l2,l3)=(0,0) idle -> (1,0) active; keep l0,l1 HIGH
+                        def _make_diff_rx_fn(t_t: int = t_trig) -> Any:
+                            def _fn(cyc: int) -> int:
+                                return 0x3 if cyc < t_t else 0x7
+                            return _fn
+                        rx_lane_fn = _make_diff_rx_fn()
+                    elif rx_wmode == 7:  # WM_DIFF_IDLE: (l2,l3)=(1,0) active -> (0,0) idle; keep l0,l1 HIGH
+                        def _make_diff_rx_fn(t_t: int = t_trig) -> Any:
+                            def _fn(cyc: int) -> int:
+                                return 0x7 if cyc < t_t else 0x3
+                            return _fn
+                        rx_lane_fn = _make_diff_rx_fn()
+                    else:
+                        trig_val = 0 if rx_wmode in (0, 6) else 1
+                        idle_val = 1 - trig_val
 
-                    def _make_rx_trig_fn(l_idx: int, i_v: int, t_v: int) -> Any:
-                        def _fn(cyc: int) -> int:
-                            bit = i_v if cyc < t_trig else t_v
-                            return (0xF & ~(1 << l_idx)) | (bit << l_idx)
-                        return _fn
+                        def _make_rx_trig_fn(l_idx: int = rx_wlane, i_v: int = idle_val, t_v: int = trig_val, t_t: int = t_trig) -> Any:
+                            def _fn(cyc: int) -> int:
+                                bit = i_v if cyc < t_t else t_v
+                                return (0xF & ~(1 << l_idx)) | (bit << l_idx)
+                            return _fn
+                        rx_lane_fn = _make_rx_trig_fn()
 
-                    rx_sim_max = min(60000, max(6000, sim_max))
+                    rx_sim_max = min(80000, max(8000, sim_max, t_trig + extra_period_clks))
                     tr_rx_c = simulate_thread_words(
                         ct.words32,
                         cand_wheel,
@@ -3445,7 +3611,7 @@ def verify_functional_equivalence(
                         shift=ct.shift,
                         lanecfg=ct.lanecfg,
                         start_pc=ct.start_pc,
-                        lane_in_fn=_make_rx_trig_fn(rx_wlane, idle_val, trig_val),
+                        lane_in_fn=rx_lane_fn,
                         max_cycles=rx_sim_max,
                         stop_after_rx_pushes=1,
                     )
@@ -3457,10 +3623,12 @@ def verify_functional_equivalence(
                         shift=bt.shift,
                         lanecfg=bt.lanecfg,
                         start_pc=bt.start_pc,
-                        lane_in_fn=_make_rx_trig_fn(rx_wlane, idle_val, trig_val),
+                        lane_in_fn=rx_lane_fn,
                         max_cycles=rx_sim_max,
                         stop_after_rx_pushes=1,
                     )
+                    if tr_rx_b.rx_sample_cycles and not tr_rx_c.rx_sample_cycles:
+                        return False, f"T{tid} wait-triggered RX candidate stalled without sampling"
                     if tr_rx_b.rx_sample_cycles and tr_rx_c.rx_sample_cycles:
                         s0_b_cyc = tr_rx_b.rx_sample_cycles[0]
                         s0_c_cyc = tr_rx_c.rx_sample_cycles[0]
@@ -3474,12 +3642,13 @@ def verify_functional_equivalence(
                                 if len(tr_rx_b.rx_sample_cycles) >= 2
                                 else max(1.0, float(off_b))
                             )
-                            tol_clks = max(2.0, 0.05 * bit_b)
+                            # Fraction of bit period: zero slack on 6-clk (10 Mbps) bits!
+                            tol_clks = min(2.0, max(0.5, 0.05 * bit_b))
                             if abs(off_c - off_b) > tol_clks + 1e-6:
                                 return (
                                     False,
                                     f"T{tid} wait-triggered RX sample phase shifted from baseline "
-                                    f"({off_b} -> {off_c} clks; tol +/-{tol_clks:.1f})",
+                                    f"({off_b} -> {off_c} clks; tol +/-{tol_clks:.2f})",
                                 )
                             n_sp = min(len(tr_rx_b.rx_sample_cycles), len(tr_rx_c.rx_sample_cycles))
                             for k_sp in range(n_sp - 1):
@@ -3489,7 +3658,7 @@ def verify_functional_equivalence(
                                     return (
                                         False,
                                         f"T{tid} wait-triggered RX bit period shifted from baseline "
-                                        f"({db_k} -> {dc_k} clks)",
+                                        f"({db_k} -> {dc_k} clks; tol +/-{tol_clks:.2f})",
                                     )
 
                 # If both stalled immediately on constant HIGH (e.g. wait_low), also check constant LOW!

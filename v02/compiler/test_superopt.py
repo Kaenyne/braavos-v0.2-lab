@@ -1788,6 +1788,199 @@ def test_v0310_bug2_manchester_and_differential_rx_24_cases() -> None:
     assert passed_24 == 24
 
 
+def test_v0311_manchester_10mbps_fast_bit_sample_phase_regression() -> None:
+    """v0.3.11 Regression 1: 10 Mbps 1-wire Manchester RX (6 clks/bit) must never drop 3-slot to 2-slot schedule."""
+    rate = 10_000_000
+    t_bit = 60_000_000.0 / rate  # 6.0 clks
+    t_rate_ns = t_bit * (1e9 / 60e6) + 0.001
+
+    def _make_wave(words: List[int], wbits: int, order: str, is_ieee: bool) -> Tuple[Any, int]:
+        segs: List[Tuple[float, int]] = []
+        t = 120.0
+        for w in words:
+            segs.append((t, 1))
+            t += 0.5 * t_bit
+            segs.append((t, 0))
+            for bi in range(wbits):
+                b = ((w >> bi) & 1) if order == "lsb" else ((w >> (wbits - 1 - bi)) & 1)
+                p1, p2 = (1 - b, b) if is_ieee else (b, 1 - b)
+                t += 0.5 * t_bit
+                segs.append((t, p1))
+                t += 0.5 * t_bit
+                segs.append((t, p2))
+            t += 1.5 * t_bit
+            segs.append((t, 1))
+
+        def _fn(cyc: int) -> int:
+            if cyc < 120:
+                return 0xF
+            for end_t, val in segs:
+                if cyc < end_t:
+                    return (0xF & ~1) | val
+            return 0xF
+
+        return _fn, int(t) + 400
+
+    for is_ieee, order, wbits in (
+        (True, "lsb", 8),
+        (True, "msb", 12),
+        (False, "lsb", 8),
+        (False, "msb", 16),
+    ):
+        tx_body = "shift_out_manchester io;" if is_ieee else "shift_out io peek; shift_out io inv;"
+        rx_body = "shift_in io;" if is_ieee else "shift_in io inv;"
+        src = f"""
+        protocol MANCH_10M_REG {{
+            clock 60 MHz;
+            pins {{ io: uio[0] push_pull init=hiz; done: uo[0] push_pull init=0; }}
+            thread manch_tx [mode=tx, bits={wbits}, order={order}, autopull] {{
+                enable_oe io; pull;
+                do {{ at_rate {rate} bps {{ {tx_body} }} }} while tsr_has;
+                tristate io; drive done=1; halt;
+            }}
+            thread manch_rx [mode=rx, bits={wbits}, order={order}, autopush, div=0] {{
+                wait_high done;
+                repeat 2 {{
+                    wait_low io;
+                    repeat {wbits} {{ at_rate {t_rate_ns:.4f} ns {{ {rx_body} }} }}
+                    wait_high io;
+                }}
+                halt;
+            }}
+        }}
+        """
+        cb = compile_protocol(src, superopt=False)
+        co = compile_protocol(src, superopt=True)
+        words = [0xA5A5 & ((1 << wbits) - 1), 0x3C3C & ((1 << wbits) - 1)]
+        wave, max_c = _make_wave(words, wbits, order, is_ieee)
+        tr_b = simulate_thread_words(
+            cb.threads[1].words32, cb.wheel, 1, div=cb.threads[1].div, shift=cb.threads[1].shift,
+            lanecfg=cb.threads[1].lanecfg, lane_in_fn=wave, max_cycles=max_c,
+        )
+        tr_o = simulate_thread_words(
+            co.threads[1].words32, co.wheel, 1, div=co.threads[1].div, shift=co.threads[1].shift,
+            lanecfg=co.threads[1].lanecfg, lane_in_fn=wave, max_cycles=max_c,
+        )
+        assert tr_b.rx_pushes == words and tr_o.rx_pushes == words, (
+            f"10 Mbps Manchester RX corrupted under --superopt: exp={words}, base={tr_b.rx_pushes}, opt={tr_o.rx_pushes}"
+        )
+
+
+def test_v0311_diff_rx_wait_diff_active_div_nonzero_regression() -> None:
+    """v0.3.11 Regression 2: 2-wire differential wait_diff_active RX (0.2-1.2 Mbps, div>0) preserves wait-to-sample phase."""
+    for rate, bmode, order in (
+        (200_000, "half_duplex", "lsb"),
+        (600_000, "half_duplex", "lsb"),
+        (600_000, "push_pull", "msb"),
+        (1_200_000, "half_duplex", "msb"),
+    ):
+        if bmode == "half_duplex":
+            pins_blk = "dp: uio[0] push_pull init=hiz; dn: uio[1] push_pull init=hiz; done: uo[0] push_pull init=0;"
+            tdp, tdn, rdp, rdn = "dp", "dn", "dp", "dn"
+            rx_pre, tx_post = "wait_high done;", "drive done=1;"
+        else:
+            pins_blk = "tdp: uio[0] push_pull init=hiz; tdn: uio[1] push_pull init=hiz; rdp: uio[2] input; rdn: uio[3] input;"
+            tdp, tdn, rdp, rdn = "tdp", "tdn", "rdp", "rdn"
+            rx_pre, tx_post = "", ""
+        src = f"""
+        protocol DIFF_DIV_NZ_{rate}_{bmode} {{
+            clock 60 MHz;
+            pins {{ {pins_blk} }}
+            thread diff_tx [mode=tx, bits=8, order={order}, autopull] {{
+                pull;
+                do {{ at_rate {rate} bps {{ enable_oe {tdp}, {tdn}; shift_out_manchester {tdp}, {tdn}; }} }} while tsr_has;
+                idle_diff {tdp}, {tdn}; {tx_post} halt;
+            }}
+            thread diff_rx [mode=rx, bits=8, order={order}, autopush] {{
+                {rx_pre}
+                wait_diff_active {rdp}, {rdn};
+                loop {{ at_rate {rate} bps {{ shift_in_diff {rdp}, {rdn}; if eof {{ halt; }} }} }}
+            }}
+        }}
+        """
+        cb = compile_protocol(src, superopt=False)
+        co = compile_protocol(src, superopt=True)
+        assert cb.threads[1].div > 0
+        t_trig = 400
+
+        def _diff_step(cyc: int) -> int:
+            return 0x3 if cyc < t_trig else 0x7
+
+        tr_b = simulate_thread_words(
+            cb.threads[1].words32, cb.wheel, 1, div=cb.threads[1].div, shift=cb.threads[1].shift,
+            lanecfg=cb.threads[1].lanecfg, lane_in_fn=_diff_step, max_cycles=12000, stop_after_rx_pushes=1,
+        )
+        tr_o = simulate_thread_words(
+            co.threads[1].words32, co.wheel, 1, div=co.threads[1].div, shift=co.threads[1].shift,
+            lanecfg=co.threads[1].lanecfg, lane_in_fn=_diff_step, max_cycles=12000, stop_after_rx_pushes=1,
+        )
+        assert tr_b.rx_sample_cycles and tr_o.rx_sample_cycles
+        wb = [wc for wc, _ in tr_b.wait_exit_cycles if wc <= tr_b.rx_sample_cycles[0]][-1]
+        wo = [wc for wc, _ in tr_o.wait_exit_cycles if wc <= tr_o.rx_sample_cycles[0]][-1]
+        off_b = tr_b.rx_sample_cycles[0] - wb
+        off_o = tr_o.rx_sample_cycles[0] - wo
+        assert abs(off_o - off_b) <= 2, (
+            f"2-wire differential RX ({rate} bps, {bmode}) sample phase collapsed: base={off_b} vs opt={off_o}"
+        )
+
+
+def test_v0311_manchester_tx_do_while_tsr_has_half_bit_symmetry_regression() -> None:
+    """v0.3.11 Regression 3: shift_out_manchester in do...while tsr_has & repeat preserves 50/50 half-bit symmetry."""
+    def _max_half_asym(comp: CompiledProtocol, tid: int, mask: int) -> float:
+        tb = comp.threads[tid]
+        tr = simulate_thread_words(
+            tb.words32, comp.wheel, tid, div=tb.div, shift=tb.shift, lanecfg=tb.lanecfg,
+            tx_fifo_init=[0xFFFF, 0xFFFF], max_cycles=12000,
+        )
+        ev: List[Tuple[int, int]] = []
+        for cyc, ov, oe in tr.pin_events:
+            if (oe & mask) == mask:
+                v = ov & mask
+                if not ev or ev[-1][1] != v:
+                    ev.append((cyc, v))
+            elif ev:
+                ev.append((cyc, -1))
+                break
+        durs = [ev[i + 1][0] - ev[i][0] for i in range(1, len(ev) - 1) if ev[i][1] != -1]
+        assert len(durs) >= 6, f"Too few Manchester half-bit transitions: {durs}"
+        return max(abs(durs[i] / float(durs[i] + durs[i + 1]) - 0.5) for i in range(len(durs) - 1))
+
+    cases = [
+        (800_000, False, "repeat"),
+        (1_000_000, True, "repeat"),
+        (1_250_000, False, "do_tsr"),
+        (4_000_000, True, "do_tsr"),
+        (4_000_000, False, "do_tsr"),
+        (5_000_000, True, "do_tsr"),
+    ]
+    for rate, is_2wire, loop_k in cases:
+        if is_2wire:
+            pins_blk = "tdp: uio[0] push_pull init=hiz; tdn: uio[1] push_pull init=hiz; rxp: uio[2] input;"
+            pre, body, post, mask = "", "enable_oe tdp, tdn; shift_out_manchester tdp, tdn;", "idle_diff tdp, tdn;", 0x3
+        else:
+            pins_blk = "io: uio[0] push_pull init=hiz; rxp: uio[2] input;"
+            pre, body, post, mask = "enable_oe io;", "shift_out_manchester io;", "tristate io;", 0x1
+        lp = f"do {{ at_rate {rate} bps {{ {body} }} }} while tsr_has;" if loop_k == "do_tsr" else f"repeat 8 {{ at_rate {rate} bps {{ {body} }} }}"
+        src = f"""
+        protocol MANCH_TX_SYM {{
+            clock 60 MHz;
+            pins {{ {pins_blk} }}
+            thread manch_tx [mode=tx, bits=8, order=msb, autopull] {{ {pre} pull; {lp} {post} halt; }}
+            thread aux_rx [mode=rx, bits=8, order=lsb, autopush, oversample=10] {{
+                loop {{ wait_low rxp; delay 13 ticks; repeat 8 {{ at_rate 115200 bps {{ shift_in rxp; }} }} wait_high rxp; }}
+            }}
+        }}
+        """
+        cb = compile_protocol(src, superopt=False)
+        co = compile_protocol(src, superopt=True)
+        ab = _max_half_asym(cb, 0, mask)
+        ao = _max_half_asym(co, 0, mask)
+        assert ao <= max(0.05, ab) + 1e-9, (
+            f"Manchester TX ({rate} bps, 2wire={is_2wire}, {loop_k}) half-bit symmetry degraded: "
+            f"base_asym={ab*100:.1f}% vs opt_asym={ao*100:.1f}%"
+        )
+
+
 # =============================================================================
 # Full Benchmark Generator -> `v02/verif/results/superopt_v038.json`
 # =============================================================================

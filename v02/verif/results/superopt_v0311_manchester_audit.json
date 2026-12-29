@@ -1,0 +1,88 @@
+{
+  "suite": "v0.3.11 Manchester & Differential --superopt Exhaustive Audit",
+  "zero_rtl_changes": true,
+  "summary": {
+    "total_cases": 248,
+    "total_passed": 248,
+    "total_failed": 0,
+    "pass_rate_pct": 100.0,
+    "all_pass": true,
+    "elapsed_s": 119.51
+  },
+  "suites": {
+    "random_half_duplex_manchester_and_diff_pairs": {
+      "seeds": [
+        20260311,
+        20260312,
+        20260313,
+        20260314,
+        20260315
+      ],
+      "cases_per_seed": 24,
+      "tested": 120,
+      "passed": 120,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "per_seed": [
+        {
+          "seed": 20260311,
+          "tested": 24,
+          "1w_pairs": 12,
+          "diff_pairs": 12,
+          "failed": 0
+        },
+        {
+          "seed": 20260312,
+          "tested": 24,
+          "1w_pairs": 12,
+          "diff_pairs": 12,
+          "failed": 0
+        },
+        {
+          "seed": 20260313,
+          "tested": 24,
+          "1w_pairs": 12,
+          "diff_pairs": 12,
+          "failed": 0
+        },
+        {
+          "seed": 20260314,
+          "tested": 24,
+          "1w_pairs": 12,
+          "diff_pairs": 12,
+          "failed": 0
+        },
+        {
+          "seed": 20260315,
+          "tested": 24,
+          "1w_pairs": 12,
+          "diff_pairs": 12,
+          "failed": 0
+        }
+      ],
+      "failures": []
+    },
+    "fast_10mbps_1wire_manchester_pairs": {
+      "rate_bps": 10000000,
+      "bit_period_clks": 6,
+      "tested": 24,
+      "passed": 24,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failures": []
+    },
+    "random_manchester_tx_senders": {
+      "seed": 20260319,
+      "tested": 104,
+      "passed": 104,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failures": []
+    }
+  },
+  "root_fixes_verified": [
+    "Tightened wait-triggered RX sample-shift tolerance to min(2.0, max(0.5, 0.05 * bit_clks)) (zero slack on 6-clk 10 Mbps bits).",
+    "Unconditional wait-triggered RX phase check for all div values (div==0 and div>0) with complementary dual-lane (l2, l3) stimulus for WM_DIFF_ACT/WM_DIFF_IDLE.",
+    "Fail-closed Manchester half-bit symmetry check in verify_functional_equivalence and accurate packed-SET_X / loop-branch duty accounting for shift_out_manchester and Thomas Manchester."
+  ]
+}

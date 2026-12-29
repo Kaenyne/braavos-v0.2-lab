@@ -265,6 +265,39 @@ def build_five_scenarios() -> List[Dict[str, Any]]:
     ]
 
 
+def build_fault_recovery_orders() -> Dict[str, Any]:
+    """Build deterministic order frames for the 3 framing-accident & line-resync recovery scenarios."""
+    f1a, _, _ = build_uart_order_frame(0x2001, SYM_AAPL, "B", 200, 15000)
+    f1_early, _, _ = build_uart_order_frame(0x2099, SYM_AAPL, "B", 150, 15000)
+    f1b, _, _ = build_uart_order_frame(0x2002, SYM_NVDA, "S", 350, 14000)
+
+    f2_trunc_full, _, _ = build_uart_order_frame(0x2098, SYM_AAPL, "B", 100, 15000)
+    f2a, _, _ = build_uart_order_frame(0x2003, SYM_AAPL, "B", 400, 16000)
+    f2b, _, _ = build_uart_order_frame(0x2004, SYM_NVDA, "S", 450, 16500)
+
+    f3a, _, _ = build_uart_order_frame(0x2005, SYM_AAPL, "B", 500, 17000)
+    f3b, _, _ = build_uart_order_frame(0x2006, SYM_NVDA, "S", 600, 17500)
+
+    return {
+        "early_pre_valid": f1a,
+        "early_colliding": f1_early,
+        "early_post_valid": f1b,
+        "trunc_13b": f2_trunc_full[:13],  # Missing last byte (Byte 13)
+        "trunc_post_valid_1": f2a,
+        "trunc_post_valid_2": f2b,
+        "glitch_post_valid_1": f3a,
+        "glitch_post_valid_2": f3b,
+        "expected_spi_frames": [
+            expected_venue_spi_frame(f1a, tx_seq=1),
+            expected_venue_spi_frame(f1b, tx_seq=2),
+            expected_venue_spi_frame(f2a, tx_seq=3),
+            expected_venue_spi_frame(f2b, tx_seq=4),
+            expected_venue_spi_frame(f3a, tx_seq=5),
+            expected_venue_spi_frame(f3b, tx_seq=6),
+        ],
+    }
+
+
 # =============================================================================
 # Top-Level External-Pin VCD Testbench (wraps frozen tt_um_lucasew0_braavos_v02)
 # =============================================================================
@@ -323,28 +356,53 @@ def build_onchip_programs() -> Tuple[V02Asm, V02Asm, List[int], List[int]]:
     """Build Thread 0 UART RX, Thread 1 SPI Mode 0 TX, Byte-Engine Risk Gate, & Config table."""
     # -------------------------------------------------------------------------
     # Thread 0: 1.500 Mbps Async UART 8N1 RX (4-slot wheel, div=0 => 4 clks/tick, 10 ticks/bit)
+    #   - Pre-frame Line Resync: waits for >=12 continuous idle-HIGH bit periods (488 clks = 12.2 bits),
+    #     strictly longer than any valid 10-bit 8N1 byte, so no in-flight byte can mimic an inter-frame gap!
+    #   - Inter-byte 12-bit idle-HIGH timeout on Bytes 1..13 cleanly aborts truncated orders & 1-bit spikes!
     #   - Bytes 0..3 (SOF, MsgType, OrderID_HI, OrderID_LO): 10x oversampled RX -> DMA CH0 + HW CRC0
     #   - Byte 4 (SymbolCode): samples into RSR + HW CRC0 AND strobes live bit onto uio[4]=SYM_DATA,
     #     uio[5]=SYM_CLK so 6-Rule Hardware TCAM fires KILL_ALERT_N (uio[6]) in exact 3 clks (50.0 ns)!
     #   - Bytes 5..13 (Side, Qty, Price, CRC32[0..3]): 10x oversampled RX -> DMA CH0 + HW CRC0
     # -------------------------------------------------------------------------
     t0 = V02Asm()
-    t0.set_x(3, crc="INIT", rx="CLR", tx="C0", ss="L1_0")        # Init HW CRC0, clear RSR, 4 header bytes
-    t0.label("hdr_byte")
+    # 12-bit continuous idle-HIGH resync preamble (61 * 2 ticks = 122 ticks = 488 clks = 12.2 bits)
+    t0.label("resync_idle")
+    t0.set_x(60, crc="INIT", rx="CLR", tx="C0", ss="L1_0")       # Init HW CRC0, clear RSR, arm 12-bit idle timer
+    t0.label("resync_chk")
+    t0.jpin(0, 0, "resync_idle")                                 # RX==0 -> reset 12-bit idle qualification
+    t0.jnz_x("resync_chk")                                       # Loop until RX continuously HIGH >= 12.2 bits
+
+    # Byte 0: Wait indefinitely for frame start bit after 12-bit idle-HIGH qualification
+    t0.set_x(3)                                                  # 4 header bytes total (Bytes 0..3)
     t0.wait("PIN_0", 0)                                          # Start bit falling edge (t=0..0.1 bit)
+    t0.jmp("hdr_rx_body")                                        # +1 tick -> exact 13 ticks to Bit 0
+
+    # Bytes 1..3: Wait for next start bit with 12-bit idle-HIGH timeout (catches 1-bit spikes / truncation)
+    t0.label("hdr_byte")
+    t0.set_y(60)                                                 # 12-bit inter-byte idle-HIGH timeout
+    t0.label("hdr_wait_start")
+    t0.jpin(0, 0, "hdr_rx_body")                                 # Start bit detected (+1 tick)
+    t0.jnz_y("hdr_wait_start")
+    t0.jmp("frame_abort")                                        # >=12 bits idle HIGH mid-frame -> abort!
+    t0.label("hdr_rx_body")
     t0.insn(dly=6)                                               # +7 ticks
-    t0.insn(dly=4)                                               # +5 ticks
-    t0.rpt(body_len=2, count=8)                                  # +1 tick -> Bit 0 at t=1.45 bits (dead center)
+    t0.insn(dly=3)                                               # +4 ticks
+    t0.rpt(body_len=2, count=8)                                  # +1 tick -> Bit 0 at t=1.40..1.50 bits (dead center)
     t0.insn(rx="SAMP_L0", crc="RX", dly=7)                       # Sample bit k -> RSR + HW CRC0 (+8 ticks)
     t0.insn(dly=1)                                               # +2 ticks -> exact 10 ticks = 40 clks/bit
     t0.wait("PIN_1", 0)                                          # Stop bit HIGH (t=9.4..9.5 bits)
-    t0.jnz_x("hdr_byte")                                         # Loop 4 bytes (Bytes 0..3)
+    t0.jnz_x("hdr_byte")                                         # Loop Bytes 1..3
 
     # Byte 4: SymbolCode — live bit-level hardware TCAM strobe (exact 10 ticks/bit = 40 clks/bit!)
-    t0.wait("PIN_0", 0)                                          # Start bit of Byte 4
+    t0.set_y(60, ss="L1_0")                                      # 12-bit inter-byte idle-HIGH timeout
+    t0.label("sym_wait_start")
+    t0.jpin(0, 0, "sym_got_start")                               # Start bit of Byte 4 (+1 tick)
+    t0.jnz_y("sym_wait_start")
+    t0.jmp("frame_abort")
+    t0.label("sym_got_start")
     t0.insn(dly=6, ss="L1_0")                                    # +7 ticks
-    t0.insn(dly=4)                                               # +5 ticks
-    t0.set_y(7)                                                  # +1 tick -> Bit 0 at t=1.45 bits
+    t0.insn(dly=3)                                               # +4 ticks
+    t0.set_y(7)                                                  # +1 tick -> Bit 0 at t=1.40..1.50 bits
     t0.label("sym_bit_loop")
     t0.jpin(0, 1, "sym_is_1", rx="SAMP_L0", crc="RX")            # +1 tick: sample bit k & branch on value
     # Sampled bit == 0:
@@ -362,18 +420,24 @@ def build_onchip_programs() -> Tuple[V02Asm, V02Asm, List[int], List[int]]:
     t0.label("sym_stop")
     t0.wait("PIN_1", 0, tx="C0", ss="L1_0")                      # Stop bit HIGH; idle SYM_DATA=0, SYM_CLK=0
 
-    # Bytes 5..13: Remaining 9 bytes (Side, Qty[2], Price[2], CRC32[4])
+    # Bytes 5..13: Remaining 9 bytes (Side, Qty[2], Price[2], CRC32[4]) with 12-bit inter-byte timeout
     t0.set_x(8)
     t0.label("tail_byte")
-    t0.wait("PIN_0", 0)
+    t0.set_y(60)
+    t0.label("tail_wait_start")
+    t0.jpin(0, 0, "tail_got_start")
+    t0.jnz_y("tail_wait_start")
+    t0.jmp("frame_abort")
+    t0.label("tail_got_start")
     t0.insn(dly=6)
-    t0.insn(dly=4)
+    t0.insn(dly=3)
     t0.rpt(body_len=2, count=8)
     t0.insn(rx="SAMP_L0", crc="RX", dly=7)
     t0.insn(dly=1)
     t0.wait("PIN_1", 0)
     t0.jnz_x("tail_byte")
-    t0.irq(host_irq=0)                                           # Wake Byte-Engine (t_irq[0]=1)
+    t0.label("frame_abort")
+    t0.irq(host_irq=0, tx="C0", ss="L1_0")                       # Wake Byte-Engine (t_irq[0]=1)
     t0.halt()
     t0.assemble()
 
@@ -431,11 +495,19 @@ def build_onchip_programs() -> Tuple[V02Asm, V02Asm, List[int], List[int]]:
         andi   r1, 0x01              ; wait t_running[0] == 0
         bne    wait_t0_halt
 
-        ; Wait for DMA CH0 to commit final Byte 13 into SRAM #3
+        ; Bounded check that DMA CH0 committed all 14 bytes into SRAM #3.
+        ; If Thread 0 aborted early on a truncated order or 1-bit glitch, DMA CH0 stays busy -> drop & re-arm!
         ld     r4, [r6 + 9]          ; 0x8120
+        ldi    r3, 8
     wait_dma0:
         ld     r1, [r4 + 6]          ; EXT2_DMA_STAT (bit15=busy)
-        bmi    wait_dma0
+        bpl    dma0_done             ; bit15 == 0 -> full 14-byte frame committed!
+        addi   r3, r3, -1
+        bne    wait_dma0
+        ldi    r1, 2
+        st     r1, [r4 + 3]          ; abort incomplete DMA CH0 transfer (0 SPI emitted!)
+        jal    r0, rearm_rx
+    dma0_done:
 
         ; Increment total received orders counter
         ld     r1, [r6 + 0]
@@ -730,9 +802,8 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
             await self.write(D.csr_addr(D.TDM_WHEEL0), [w0, w1])
             await self.write(D.csr_addr(D.TDM_CFG), tdm_cfg)
 
-    @cocotb.test()
-    async def sim_hft_risk_bridge_5_scenarios(dut):
-        """Boot chip once, lock Host SPI idle forever, stream 5 order scenarios on UART RX."""
+    async def _boot_hft_bridge_and_lock(dut):
+        """Boot chip once with identical production firmware, then lock Host SPI idle forever."""
         cocotb.start_soon(Clock(dut.clk, 16666, unit="ps").start())
         dut.ena.value = 1
         dut.rst_n.value = 0
@@ -745,31 +816,24 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
         dut.rst_n.value = 1
         await ClockCycles(dut.clk, 6)
 
-        # === Phase 1: One-Time Boot Configuration (Before Autonomous Session Starts) ===
         t0_prog, t1_prog, be_words, stat_init = build_onchip_programs()
-        scenarios = build_five_scenarios()
 
         # 4-slot wheel [0, 1, 2, 3]: T0 @ 4 clks/tick (1.500 Mbps UART RX), T1 @ div=2 (2.500 MHz SPI TX)
         await host.set_wheel([0, 1, 2, 3])
 
-        # Load Thread 0 (1.500 Mbps UART RX + HW CRC0 tap + live Symbol TCAM strobe)
+        # Load Thread 0 (1.500 Mbps UART RX + 12-bit idle-HIGH resync + HW CRC0 tap + live Symbol TCAM strobe)
         await host.write(D.code_addr_lo(0, 0), t0_prog.to_u16_words())
         await host.write(D.thr_csr(0, D.T_PC_CFG), 0)
         await host.write(D.thr_csr(0, D.T_DIV), 0)
-        # 8b RX, LSB-first (bit 8=1), autopush (bit 10=1)
         await host.write(D.thr_csr(0, D.T_SHIFT), (7 << 0) | (7 << 4) | (1 << 8) | (1 << 10))
-        # Pre-load lanes 0 & 1 (SYM_DATA, SYM_CLK) push-pull output idling LOW (init_oe=0x3, init_out=0x0)
         await host.write(D.thr_csr(0, D.T_LANECFG), 0x0300)
-        # Lane 0 input = ui_s2[0] (src_vec index 16)
         await host.write(D.thr_csr(0, D.T_LANEIN0), 16 + UI_UART_RX_PIN)
 
         # Load Thread 1 (2.500 MHz SPI Mode 0 Master TX)
         await host.write(D.code_addr_lo(1, 0), t1_prog.to_u16_words())
         await host.write(D.thr_csr(1, D.T_PC_CFG), 0)
         await host.write(D.thr_csr(1, D.T_DIV), SPI_DIV)
-        # 8b TX, MSB-first (bit 8=0), manual PULL in RPT
         await host.write(D.thr_csr(1, D.T_SHIFT), (7 << 0) | (7 << 4))
-        # Pre-load SPI Mode 0 idle: CS_N(L3)=1, SCLK(L1)=0, MOSI(L0)=0 (init_oe=0xB, init_out=0x8)
         await host.write(D.thr_csr(1, D.T_LANECFG), 0x0B80)
 
         # Pin Crossbar routing (uio[6]=KILL_ALERT_N left PINSEL=0 so it stays open-drain Hi-Z until TCAM fires!)
@@ -794,9 +858,7 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
             ],
         )
 
-        # Configure 6-Rule Hardware TCAM (5 active rules: 4-state detector for >=3 consecutive '1' bits
-        # in SymbolCode on uio[4]=SYM_DATA at rising edges of uio[5]=SYM_CLK -> open-drain KILL_ALERT_N uio[6]=0!)
-        # tcam_key[15:0] = {clc_out[1:0], tcam_state[1:0], prev_uio[5:0], uio_s2[5:0]}
+        # Configure 6-Rule Hardware TCAM (5 active rules: 4-state detector for >=3 consecutive '1' bits)
         clk_rise_v = (1 << UIO_SYM_CLK_PIN) | (0 << (6 + UIO_SYM_CLK_PIN))
         clk_rise_m = (1 << UIO_SYM_CLK_PIN) | (1 << (6 + UIO_SYM_CLK_PIN))
         data_1_v = 1 << UIO_SYM_DATA_PIN
@@ -804,17 +866,14 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
         state_m = 3 << 12
         base_m = state_m | clk_rise_m | data_m
 
-        # Rule 0: state 0 + SYM_CLK rise + SYM_DATA=1 -> state 1
         await host.write(
             D.tcam_csr(0, 0),
             [(0 << 12) | clk_rise_v | data_1_v, base_m, D.pack_tcam_act(upd_state=1, next_state=1, en=1)],
         )
-        # Rule 1: state 1 + SYM_CLK rise + SYM_DATA=1 -> state 2
         await host.write(
             D.tcam_csr(1, 0),
             [(1 << 12) | clk_rise_v | data_1_v, base_m, D.pack_tcam_act(upd_state=1, next_state=2, en=1)],
         )
-        # Rule 2: state 2 + SYM_CLK rise + SYM_DATA=1 -> state 3 + KILL_ALERT_N=0 (OD: out=0, oe=1, hold=1) + TCAP!
         await host.write(
             D.tcam_csr(2, 0),
             [
@@ -833,12 +892,10 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
                 ),
             ],
         )
-        # Rule 3: state 1 + SYM_CLK rise + SYM_DATA=0 -> state 0
         await host.write(
             D.tcam_csr(3, 0),
             [(1 << 12) | clk_rise_v, base_m, D.pack_tcam_act(upd_state=1, next_state=0, en=1)],
         )
-        # Rule 4: state 2 + SYM_CLK rise + SYM_DATA=0 -> state 0
         await host.write(
             D.tcam_csr(4, 0),
             [(2 << 12) | clk_rise_v, base_m, D.pack_tcam_act(upd_state=1, next_state=0, en=1)],
@@ -851,25 +908,31 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
         # Launch Byte-Engine (LAST host SPI write before zero-host autonomous session!)
         await host.write(D.csr_addr(D.G_CTRL), 1 << 8)
 
-        # === Phase 2: ZERO-HOST-TOUCH AUTONOMOUS 5-SCENARIO SESSION ===
         host.lock_for_session()
         dut.session_active.value = 1
 
-        # Allow Byte-Engine ~250 clks to execute initial rearm_rx()
-        await ClockCycles(dut.clk, 250)
+        # Allow Byte-Engine + Thread 0 12-bit continuous idle-HIGH resync (~540 clks) to settle
+        await ClockCycles(dut.clk, 700)
+        return host
 
-        async def send_uart_frame_1m5(frame: bytes):
-            """Drive 1.500 Mbps Async UART 8N1 (40 clks/bit, LSB-first) on external ui_in[0]."""
-            for b in frame:
-                bits = [0] + [(b >> i) & 1 for i in range(8)] + [1]
-                for bit in bits:
-                    host.set_uart_rx_bit(bit)
-                    await ClockCycles(dut.clk, UART_CLKS_PER_BIT)
-            host.set_uart_rx_bit(1)
+    async def _send_uart_frame_1m5(dut, host, frame: bytes):
+        """Drive 1.500 Mbps Async UART 8N1 (40 clks/bit, LSB-first) on external ui_in[0]."""
+        for b in frame:
+            bits = [0] + [(b >> i) & 1 for i in range(8)] + [1]
+            for bit in bits:
+                host.set_uart_rx_bit(bit)
+                await ClockCycles(dut.clk, UART_CLKS_PER_BIT)
+        host.set_uart_rx_bit(1)
+
+    @cocotb.test()
+    async def sim_hft_risk_bridge_5_scenarios(dut):
+        """Boot chip once, lock Host SPI idle forever, stream 5 order scenarios on UART RX."""
+        host = await _boot_hft_bridge_and_lock(dut)
+        scenarios = build_five_scenarios()
 
         # Stream all 5 scenarios continuously with ZERO host SPI interaction
         for sc in scenarios:
-            await send_uart_frame_1m5(sc["uart_frame"])
+            await _send_uart_frame_1m5(dut, host, sc["uart_frame"])
             await ClockCycles(dut.clk, sc["post_gap_clks"])
 
         # Confirm autonomous completion purely from external pin uo_out[6] (HOST_IRQ)
@@ -910,6 +973,60 @@ if os.environ.get("HFT_BRIDGE_COCOTB") == "1":
         assert stat[4] == 1, f"Expected tcam_kill_cnt=1, got {stat[4]}"
         assert (stat[7] & 0x04) != 0, f"Expected TCAM Rule 2 hit in last_tcam_stat, got 0x{stat[7]:04X}"
         assert stat[8] == STATUS_MAGIC_OK, f"Expected status_magic=0x{STATUS_MAGIC_OK:04X}, got 0x{stat[8]:04X}"
+
+    @cocotb.test()
+    async def sim_hft_fault_recovery_3_scenarios(dut):
+        """Inject all 3 framing faults (early arrival, truncated 13B frame, 1-bit line glitch) with ZERO host SPI."""
+        host = await _boot_hft_bridge_and_lock(dut)
+        orders = build_fault_recovery_orders()
+
+        # Fault 1: Early order arrival mid-processing (arrives 1000 clks after Order 1 while SPI TX is active!)
+        await _send_uart_frame_1m5(dut, host, orders["early_pre_valid"])
+        await ClockCycles(dut.clk, 1000)  # Deliberately mid-SPI-TX (~2400 clks total processing)
+        await _send_uart_frame_1m5(dut, host, orders["early_colliding"])
+        await ClockCycles(dut.clk, 2400)  # Clean inter-frame gap (>12 bits) after colliding order ends
+        await _send_uart_frame_1m5(dut, host, orders["early_post_valid"])
+        await ClockCycles(dut.clk, 4800)
+
+        # Fault 2: Truncated 13-byte order (missing Byte 13) -> dropped, immediate recovery on next valid orders
+        await _send_uart_frame_1m5(dut, host, orders["trunc_13b"])
+        await ClockCycles(dut.clk, 2400)  # Idle HIGH triggers 12-bit inter-byte abort + 12-bit resync
+        await _send_uart_frame_1m5(dut, host, orders["trunc_post_valid_1"])
+        await ClockCycles(dut.clk, 4800)
+        await _send_uart_frame_1m5(dut, host, orders["trunc_post_valid_2"])
+        await ClockCycles(dut.clk, 4800)
+
+        # Fault 3: 1-bit LOW glitch/spike (40 clks) AND narrow 12-clk spike on quiet line -> ignored/dropped
+        host.set_uart_rx_bit(0)
+        await ClockCycles(dut.clk, UART_CLKS_PER_BIT)  # Exact 1-bit LOW spike on quiet line
+        host.set_uart_rx_bit(1)
+        await ClockCycles(dut.clk, 2400)
+        await _send_uart_frame_1m5(dut, host, orders["glitch_post_valid_1"])
+        await ClockCycles(dut.clk, 4800)
+
+        host.set_uart_rx_bit(0)
+        await ClockCycles(dut.clk, 12)  # Narrow 0.3-bit glitch spike on quiet line
+        host.set_uart_rx_bit(1)
+        await ClockCycles(dut.clk, 2400)
+        await _send_uart_frame_1m5(dut, host, orders["glitch_post_valid_2"])
+        await ClockCycles(dut.clk, 4800)
+
+        assert host.session_txns == 0, f"Host SPI transactions during fault-recovery session: {host.session_txns}"
+
+        dut.session_active.value = 0
+        await ClockCycles(dut.clk, 10)
+        host.unlock_post_session()
+        stat = await host.read(D.BE_SRAM_BASE + STAT_BASE, 9)
+        telemetry = {
+            "rx_total_cnt": stat[0],
+            "approved_cnt": stat[1],
+            "crc_reject_cnt": stat[2],
+            "risk_reject_cnt": stat[3],
+            "tcam_kill_cnt": stat[4],
+            "boot_host_spi_txns": host.boot_txns,
+        }
+        (Path.cwd() / "fault_telemetry.json").write_text(json.dumps(telemetry, indent=2) + "\n", encoding="utf-8")
+        assert stat[1] == 6, f"Expected 6 approved recovery orders (TxSeq 1..6), got {stat}"
 
 
 # =============================================================================
@@ -1382,19 +1499,116 @@ def _run_live_rtl_sim() -> Dict[str, Any]:
     }
 
 
+def _ensure_fault_recovery_sim() -> Dict[str, Any]:
+    if "fault_error" in _SIM_CACHE:
+        raise _SIM_CACHE["fault_error"]
+    if "fault_data" in _SIM_CACHE:
+        return _SIM_CACHE["fault_data"]
+    try:
+        # Ensure VVP is compiled via primary sim helper first if needed
+        _ensure_live_sim()
+        data = _run_fault_recovery_rtl_sim()
+        _SIM_CACHE["fault_data"] = data
+        return data
+    except Exception as exc:
+        _SIM_CACHE["fault_error"] = exc
+        raise
+
+
+def _run_fault_recovery_rtl_sim() -> Dict[str, Any]:
+    """Run the 3 framing-accident & 12-bit idle-HIGH resync recovery scenarios on frozen RTL."""
+    fault_dir = WORK_DIR / "fault_recovery"
+    fault_dir.mkdir(parents=True, exist_ok=True)
+    vvp_path = WORK_DIR / "tb_hft_risk_bridge.vvp"
+    assert vvp_path.exists(), "tb_hft_risk_bridge.vvp not compiled"
+
+    vpi_entry = _cocotb_cfg("--lib-entry", "vpi", "icarus")
+    libpython = _cocotb_cfg("--libpython")
+    pygpi_ep = _cocotb_cfg("--pygpi-entry-point")
+    pybin = _cocotb_cfg("--python-bin")
+
+    env = os.environ.copy()
+    env["PYGPI_PYTHON_BIN"] = pybin
+    env["GPI_USERS"] = f"{libpython};{pygpi_ep}"
+    env["HFT_BRIDGE_COCOTB"] = "1"
+    env["COCOTB_TEST_MODULES"] = "test_hft_risk_bridge_v039"
+    env["COCOTB_TOPLEVEL"] = "tb_hft_risk_bridge"
+    env["COCOTB_TEST_FILTER"] = "sim_hft_fault_recovery_3_scenarios$"
+    env["COCOTB_RESULTS_FILE"] = str(fault_dir / "results.xml")
+    env["COCOTB_LOG_LEVEL"] = "WARNING"
+    env["PYTHONPATH"] = f"{_THIS_DIR}:{_SW_DIR}:{_V01_SW_DIR}:{env.get('PYTHONPATH', '')}"
+
+    p = subprocess.run(
+        ["vvp", "-m", vpi_entry, str(vvp_path)],
+        cwd=fault_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    vcd_path = fault_dir / "hft_risk_bridge.vcd"
+    if p.returncode != 0 or not vcd_path.exists():
+        raise RuntimeError(
+            f"Fault-recovery simulation failed (rc={p.returncode}):\nstdout:\n{p.stdout[-1200:]}\nstderr:\n{p.stderr[-1200:]}"
+        )
+    xml_txt = (fault_dir / "results.xml").read_text(encoding="utf-8")
+    if "<failure" in xml_txt or "<error" in xml_txt:
+        raise RuntimeError(f"Cocotb fault-recovery failure:\n{xml_txt[-1500:]}")
+
+    telemetry = json.loads((fault_dir / "fault_telemetry.json").read_text(encoding="utf-8"))
+    samples = parse_vcd_external_pins(vcd_path)
+    spi_host_stats = verify_zero_host_spi_from_vcd(samples)
+    contention_cycles = sum(1 for c in samples["uio_contention"] if c != 0)
+    od_violations = sum(
+        1
+        for o, e in zip(samples["uio_out"], samples["uio_oe"])
+        if (((o >> UIO_KILL_ALERT_N) & (e >> UIO_KILL_ALERT_N) & 1) != 0)
+    )
+
+    sess_idxs = [i for i, s in enumerate(samples["session_active"]) if s]
+    s_lo, s_hi = sess_idxs[0], sess_idxs[-1] + 1
+    mosi_sig = [(samples["uio_in"][i] >> UIO_SPI_MOSI_PIN) & 1 for i in range(s_lo, s_hi)]
+    sclk_sig = [(samples["uio_in"][i] >> UIO_SPI_SCLK_PIN) & 1 for i in range(s_lo, s_hi)]
+    csn_sig = [(samples["uio_in"][i] >> UIO_SPI_CSN_PIN) & 1 for i in range(s_lo, s_hi)]
+
+    spi_windows = detect_spi_frame_windows(csn_sig, sclk_sig, mosi_sig)
+    spi_decoded: List[Dict[str, Any]] = []
+    for idx, sw in enumerate(spi_windows):
+        dec_bytes, raw_lines = decode_spi_window_sigrok(
+            csn_sig, sclk_sig, mosi_sig,
+            sw["csn_fall_cycle"], sw["csn_rise_cycle"],
+            fault_dir / f"fault_egress_spi_{idx + 1}.csv",
+        )
+        spi_decoded.append({
+            **sw,
+            "bytes": dec_bytes,
+            "bytes_hex": [f"0x{b:02X}" for b in dec_bytes],
+            "sigrok_raw": raw_lines,
+        })
+
+    return {
+        "session_cycles": len(csn_sig),
+        "spi_host_stats": spi_host_stats,
+        "contention_cycles": contention_cycles,
+        "od_violations": od_violations,
+        "telemetry": telemetry,
+        "spi_decoded": spi_decoded,
+    }
+
+
 def _write_summary_json() -> None:
     if not _REPORT_CHECKS or "data" not in _SIM_CACHE:
         return
     d = _SIM_CACHE["data"]
     passed = sum(1 for v in _REPORT_CHECKS.values() if v.get("pass"))
     total = len(_REPORT_CHECKS)
-    payload = {
-        "suite": "v0.3.9 Zero-Host Autonomous HFT Pre-Trade Risk Gate & Wire-to-Wire Protocol Translator",
+    payload: Dict[str, Any] = {
+        "suite": "v0.3.11 Zero-Host Autonomous HFT Pre-Trade Risk Gate, 12-Bit Idle-HIGH Resync & Wire-to-Wire Translator",
         "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02, live iverilog VCD, external pins only)",
         "sys_clk_hz": SYS_CLK_HZ,
         "clk_period_ns": round(CLK_NS, 4),
         "protocols": {
-            "ingress": f"Async UART 8N1 @ {UART_BAUD / 1e6:.3f} Mbps on ui_in[{UI_UART_RX_PIN}] + live HW CRC0 (IEEE 802.3 CRC-32)",
+            "ingress": f"Async UART 8N1 @ {UART_BAUD / 1e6:.3f} Mbps on ui_in[{UI_UART_RX_PIN}] + 12-bit idle-HIGH resync + live HW CRC0 (IEEE 802.3 CRC-32)",
             "egress": f"SPI Mode 0 @ {SYS_CLK_HZ / (4 * (SPI_DIV + 1) * 2) / 1e6:.3f} MHz on uio[{UIO_SPI_CSN_PIN}]=CS_N, uio[{UIO_SPI_SCLK_PIN}]=SCLK, uio[{UIO_SPI_MOSI_PIN}]=MOSI",
             "kill_switch": f"6-Rule Hardware TCAM on uio[{UIO_SYM_DATA_PIN}]=SYM_DATA, uio[{UIO_SYM_CLK_PIN}]=SYM_CLK -> open-drain KILL_ALERT_N on uio[{UIO_KILL_ALERT_N}]",
         },
@@ -1432,6 +1646,15 @@ def _write_summary_json() -> None:
         ],
         "checks": _REPORT_CHECKS,
     }
+    if "fault_data" in _SIM_CACHE:
+        fd = _SIM_CACHE["fault_data"]
+        payload["fault_recovery_12bit_resync"] = {
+            "zero_host_touch": fd["spi_host_stats"],
+            "bus_contention_cycles": fd["contention_cycles"],
+            "open_drain_violations": fd["od_violations"],
+            "telemetry": fd["telemetry"],
+            "forwarded_recovery_spi_frames": len(fd["spi_decoded"]),
+        }
     RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
     RESULTS_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
@@ -1690,6 +1913,97 @@ def test_06_negative_control_spi_bitflip_fails_sigrok_oracle():
     }
 
 
+def test_07_fault_recovery_early_order_arrival():
+    """Fault 1: Early order arriving mid-processing -> cleanly dropped, next valid order immediately recovered (0 desync!)."""
+    fd = _ensure_fault_recovery_sim()
+    orders = build_fault_recovery_orders()
+    exp_spi = orders["expected_spi_frames"]
+
+    spi_host = fd["spi_host_stats"]
+    assert spi_host["host_spi_transactions_during_session"] == 0, f"Host SPI active: {spi_host}"
+    assert spi_host["csn_low_cycles_during_session"] == 0
+    assert spi_host["sck_high_cycles_during_session"] == 0
+    assert fd["contention_cycles"] == 0
+    assert fd["od_violations"] == 0
+    assert len(fd["spi_decoded"]) == 6, (
+        f"Expected exactly 6 forwarded recovery SPI frames (colliding/truncated/glitch dropped), got {len(fd['spi_decoded'])}"
+    )
+
+    # Frame 0 = pre-fault valid order (0x2001, TxSeq=1); colliding early order (0x2099) MUST be dropped;
+    # Frame 1 = immediate post-fault valid order (0x2002, TxSeq=2) decoded bit-exact by sigrok-cli!
+    assert fd["spi_decoded"][0]["bytes"] == exp_spi[0], (
+        f"Pre-fault valid order mismatch: exp={exp_spi[0]} got={fd['spi_decoded'][0]['bytes']}"
+    )
+    assert fd["spi_decoded"][1]["bytes"] == exp_spi[1], (
+        f"Early-order recovery failed (multi-order desync): exp={exp_spi[1]} got={fd['spi_decoded'][1]['bytes']}"
+    )
+    # Confirm colliding early order (0x2099) NEVER leaked on SPI
+    for f in fd["spi_decoded"]:
+        oid = (f["bytes"][3] << 8) | f["bytes"][4]
+        assert oid != 0x2099, f"Colliding early order 0x2099 leaked onto SPI: {f['bytes_hex']}"
+
+    _REPORT_CHECKS["fault_recovery_1_early_order_arrival"] = {
+        "pass": True,
+        "early_order_dropped": True,
+        "recovered_order_id": "0x2002",
+        "recovered_tx_seq": fd["spi_decoded"][1]["bytes"][1],
+        "multi_order_desync_orders": 0,
+        "sigrok_decoded_spi_hex": fd["spi_decoded"][1]["bytes_hex"],
+    }
+
+
+def test_08_fault_recovery_truncated_order():
+    """Fault 2: Truncated 13-byte order (missing last byte) -> dropped, next valid order immediately recovered (<=1 order)."""
+    fd = _ensure_fault_recovery_sim()
+    orders = build_fault_recovery_orders()
+    exp_spi = orders["expected_spi_frames"]
+
+    assert len(fd["spi_decoded"]) == 6
+    # Truncated 13-byte order (0x2098) MUST be dropped; Frames 2 & 3 MUST be 0x2003 (TxSeq=3) & 0x2004 (TxSeq=4)
+    assert fd["spi_decoded"][2]["bytes"] == exp_spi[2], (
+        f"Truncated-order immediate recovery #1 failed: exp={exp_spi[2]} got={fd['spi_decoded'][2]['bytes']}"
+    )
+    assert fd["spi_decoded"][3]["bytes"] == exp_spi[3], (
+        f"Truncated-order post-recovery #2 failed: exp={exp_spi[3]} got={fd['spi_decoded'][3]['bytes']}"
+    )
+    for f in fd["spi_decoded"]:
+        oid = (f["bytes"][3] << 8) | f["bytes"][4]
+        assert oid != 0x2098, f"Truncated order 0x2098 leaked onto SPI: {f['bytes_hex']}"
+
+    _REPORT_CHECKS["fault_recovery_2_truncated_order"] = {
+        "pass": True,
+        "truncated_order_bytes": 13,
+        "truncated_order_dropped": True,
+        "recovery_orders_lost": 0,
+        "recovered_order_ids": ["0x2003", "0x2004"],
+        "sigrok_decoded_spi_hex": [fd["spi_decoded"][2]["bytes_hex"], fd["spi_decoded"][3]["bytes_hex"]],
+    }
+
+
+def test_09_fault_recovery_1bit_line_glitch():
+    """Fault 3: 1-bit & sub-bit line glitches on quiet line -> ignored/dropped, next valid orders forwarded cleanly."""
+    fd = _ensure_fault_recovery_sim()
+    orders = build_fault_recovery_orders()
+    exp_spi = orders["expected_spi_frames"]
+
+    assert len(fd["spi_decoded"]) == 6
+    # Frames 4 & 5 MUST be 0x2005 (TxSeq=5, after 40-clk 1-bit glitch) & 0x2006 (TxSeq=6, after 12-clk spike)
+    assert fd["spi_decoded"][4]["bytes"] == exp_spi[4], (
+        f"1-bit line glitch recovery failed: exp={exp_spi[4]} got={fd['spi_decoded'][4]['bytes']}"
+    )
+    assert fd["spi_decoded"][5]["bytes"] == exp_spi[5], (
+        f"Sub-bit line spike recovery failed: exp={exp_spi[5]} got={fd['spi_decoded'][5]['bytes']}"
+    )
+
+    _REPORT_CHECKS["fault_recovery_3_1bit_line_glitch"] = {
+        "pass": True,
+        "glitches_tested_clks": [UART_CLKS_PER_BIT, 12],
+        "glitches_ignored_dropped": True,
+        "recovered_order_ids": ["0x2005", "0x2006"],
+        "sigrok_decoded_spi_hex": [fd["spi_decoded"][4]["bytes_hex"], fd["spi_decoded"][5]["bytes_hex"]],
+    }
+
+
 def main() -> int:
     tests = [
         test_00_zero_host_spi_and_electrical_safety,
@@ -1699,6 +2013,9 @@ def main() -> int:
         test_04_scenario4_tcam_killswitch_50ns_and_blocked,
         test_05_scenario5_post_block_valid_order2_approved_sigrok,
         test_06_negative_control_spi_bitflip_fails_sigrok_oracle,
+        test_07_fault_recovery_early_order_arrival,
+        test_08_fault_recovery_truncated_order,
+        test_09_fault_recovery_1bit_line_glitch,
     ]
     failed = 0
     for fn in tests:
@@ -1731,7 +2048,7 @@ def main() -> int:
             f"({lat2.get('wire_to_wire_data_to_csn_us')} us)"
         )
     print(
-        f"\nv0.3.9 Zero-Host HFT Risk Gate & Protocol Translator: "
+        f"\nv0.3.11 Zero-Host HFT Risk Gate & 12-Bit Idle-HIGH Resync: "
         f"{len(tests) - failed}/{len(tests)} PASS (JSON -> {RESULTS_JSON})"
     )
     return 0 if failed == 0 else 1
