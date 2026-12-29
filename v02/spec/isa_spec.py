@@ -365,7 +365,8 @@ EXT2_XBAR_ACT = {
 EXT2_DMA_TXN = {
     "EXT2_DMA_TXN_HOLD":        (1 << 8),   # CTRL[8]:  1-cycle checkpoint snapshot
     "EXT2_DMA_TXN_KEEP":        (1 << 9),   # CTRL[9]:  1-cycle commit (keep pointers)
-    "EXT2_DMA_TXN_UNDO":        (1 << 10),  # CTRL[10]: 1-cycle atomic rollback
+    "EXT2_DMA_TXN_UNDO":        (1 << 10),  # CTRL[10]: 1-cycle atomic rollback + FIFO flush
+    "EXT2_DMA_TXN_RESUME":      (1 << 11),  # CTRL[11]: mid-stream resume from cur_addr/issue_rem
     "EXT2_DMA_STAT_TXN_UNDONE": (1 << 11),  # STAT[11]: rolled back via TXN_UNDO (RO)
     "EXT2_DMA_STAT_TXN_HELD":   (1 << 12),  # STAT[12]: checkpoint active (RO)
 }

@@ -233,9 +233,9 @@ module tt_um_lucasew0_braavos (
   wire [15:0] h2b_head, b2h_head;
   wire        h2b_empty, h2b_full, b2h_empty, b2h_full;
   wire [2:0]  h2b_lvl, b2h_lvl;
-  braavos_fifo u_h2b (.clk(clk), .rst(rst), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
+  braavos_fifo u_h2b (.clk(clk), .rst(rst), .flush_i(1'b0), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
                       .rdata(h2b_head), .empty(h2b_empty), .full(h2b_full), .level(h2b_lvl));
-  braavos_fifo u_b2h (.clk(clk), .rst(rst), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
+  braavos_fifo u_b2h (.clk(clk), .rst(rst), .flush_i(1'b0), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
                       .rdata(b2h_head), .empty(b2h_empty), .full(b2h_full), .level(b2h_lvl));
   reg host_irq;
 

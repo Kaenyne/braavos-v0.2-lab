@@ -71,6 +71,8 @@ module formal_v02_ext2_dma (
       .rx_fifo_empty      (rx_fifo_empty),
       .rx_fifo_rdata_flat (rx_fifo_rdata_flat),
       .rx_fifo_pop        (rx_fifo_pop),
+      .rxf_flush_o        (),
+      .txf_flush_o        (),
       .sram_req           (sram_req),
       .sram_we            (sram_we),
       .sram_sel           (sram_sel),
@@ -130,6 +132,7 @@ module formal_v02_ext2_dma (
 
   wire ch0_ctrl_we = csr_we && (ca == CSR_EXT2_DMA_CTRL);
   wire ch1_ctrl_we = csr_we && (ca == CSR_EXT2_DMA1_CTRL);
+  wire ch1_may_run = ch1_ctrl_we && (csr_wdata[0] || (csr_wdata[10] && csr_wdata[11]));
   wire win_done_pulse = win_tracked && !win_fresh && dma_done_irq_o;
 
   always @(posedge clk) begin
@@ -164,7 +167,7 @@ module formal_v02_ext2_dma (
 
       if (csr_we && (ca == CSR_EXT2_DMA_BASE))   ch0_base_cfg <= csr_wdata[8:0];
       if (csr_we && (ca == CSR_EXT2_DMA_LEN))    ch0_len_cfg  <= csr_wdata[9:0];
-      if (ch1_ctrl_we && csr_wdata[0])           ch1_ever_started <= 1'b1;
+      if (ch1_may_run)                           ch1_ever_started <= 1'b1;
 
       if (win_tracked && !win_done_pulse) begin
         if (sram_req && sram_gnt)
@@ -173,10 +176,11 @@ module formal_v02_ext2_dma (
           win_done   <= win_done + 10'd1;
       end
 
-      if (ch1_ctrl_we && csr_wdata[0]) begin
+      if (ch1_may_run) begin
         win_tracked <= 1'b0;
       end else if (ch0_ctrl_we) begin
         if (csr_wdata[0] && !csr_wdata[1] && !csr_wdata[7] &&
+            !csr_wdata[10] && !csr_wdata[11] &&
             !ch1_ever_started && !csr_wdata[6] && (ch0_end_c <= 11'd512)) begin
           win_tracked <= 1'b1;
           win_fresh   <= 1'b1;

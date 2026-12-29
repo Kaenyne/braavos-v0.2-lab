@@ -124,27 +124,29 @@ module tb_extensions (
   wire        e2_sram_gnt = e2_sram_gnt_en & ~e2_host_sram_en;
 
   braavos_fifo u_tx_fifo_t0 (
-      .clk   (clk),
-      .rst   (rst),
-      .push  (e2_tx_push[0]),
-      .wdata (e2_tx_wdata),
-      .pop   (e2_tb_tx_pop),
-      .rdata (e2_tb_tx_rdata),
-      .empty (e2_tb_tx_empty),
-      .full  (e2_tx_full_t0),
-      .level (e2_tb_tx_level)
+      .clk     (clk),
+      .rst     (rst),
+      .flush_i (1'b0),
+      .push    (e2_tx_push[0]),
+      .wdata   (e2_tx_wdata),
+      .pop     (e2_tb_tx_pop),
+      .rdata   (e2_tb_tx_rdata),
+      .empty   (e2_tb_tx_empty),
+      .full    (e2_tx_full_t0),
+      .level   (e2_tb_tx_level)
   );
 
   braavos_fifo u_rx_fifo_t0 (
-      .clk   (clk),
-      .rst   (rst),
-      .push  (e2_tb_rx_push),
-      .wdata (e2_tb_rx_wdata),
-      .pop   (e2_rx_pop[0]),
-      .rdata (e2_rx_rdata_t0),
-      .empty (e2_rx_empty_t0),
-      .full  (e2_tb_rx_full),
-      .level (e2_tb_rx_level)
+      .clk     (clk),
+      .rst     (rst),
+      .flush_i (1'b0),
+      .push    (e2_tb_rx_push),
+      .wdata   (e2_tb_rx_wdata),
+      .pop     (e2_rx_pop[0]),
+      .rdata   (e2_rx_rdata_t0),
+      .empty   (e2_rx_empty_t0),
+      .full    (e2_tb_rx_full),
+      .level   (e2_tb_rx_level)
   );
 
   // Arbitrate real IHP SRAM between testbench host and DMA

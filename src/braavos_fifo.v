@@ -8,6 +8,7 @@
 module braavos_fifo (
     input  wire        clk,
     input  wire        rst,
+    input  wire        flush_i,
     input  wire        push,
     input  wire [15:0] wdata,
     input  wire        pop,
@@ -37,7 +38,7 @@ module braavos_fifo (
         default: mem3 <= wdata;
       endcase
     end
-    if (rst) begin
+    if (rst || flush_i) begin
       rp  <= 2'd0;
       wp  <= 2'd0;
       cnt <= 3'd0;

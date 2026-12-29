@@ -100,6 +100,8 @@ module ext2_dma_v033_props (
       .rx_fifo_empty      (rx_fifo_empty),
       .rx_fifo_rdata_flat (rx_fifo_rdata_flat),
       .rx_fifo_pop        (rx_fifo_pop),
+      .rxf_flush_o        (),
+      .txf_flush_o        (),
       .sram_req           (sram_req),
       .sram_we            (sram_we),
       .sram_sel           (sram_sel),

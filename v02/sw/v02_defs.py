@@ -260,6 +260,7 @@ EXT2_ACT_WAKE_DMA = 3
 EXT2_DMA_TXN_HOLD = 256
 EXT2_DMA_TXN_KEEP = 512
 EXT2_DMA_TXN_UNDO = 1024
+EXT2_DMA_TXN_RESUME = 2048
 EXT2_DMA_STAT_TXN_UNDONE = 2048
 EXT2_DMA_STAT_TXN_HELD = 4096
 
@@ -319,6 +320,7 @@ def pack_dma_ctrl(
     txn_hold: int = 0,
     txn_keep: int = 0,
     txn_undo: int = 0,
+    txn_resume: int = 0,
 ) -> int:
     return (
         (start & 1)
@@ -331,6 +333,7 @@ def pack_dma_ctrl(
         | ((txn_hold & 1) << 8)
         | ((txn_keep & 1) << 9)
         | ((txn_undo & 1) << 10)
+        | ((txn_resume & 1) << 11)
     )
 
 def pinsel_val(en: int, tid: int, lane: int) -> int:

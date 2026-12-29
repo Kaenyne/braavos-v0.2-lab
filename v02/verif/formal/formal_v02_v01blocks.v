@@ -46,15 +46,16 @@ module formal_v02_fifo_safety (
 );
 
   braavos_fifo u_fifo (
-      .clk   (clk),
-      .rst   (rst),
-      .push  (push),
-      .wdata (wdata),
-      .pop   (pop),
-      .rdata (rdata),
-      .empty (empty),
-      .full  (full),
-      .level (level)
+      .clk     (clk),
+      .rst     (rst),
+      .flush_i (1'b0),
+      .push    (push),
+      .wdata   (wdata),
+      .pop     (pop),
+      .rdata   (rdata),
+      .empty   (empty),
+      .full    (full),
+      .level   (level)
   );
 
   assign assum_level_le4 = (level <= 3'd4);

@@ -50,6 +50,8 @@ module ext2_dma_ch (
 
     output reg         dma_done_irq_o,
     output wire        tx_want_o,
+    output reg  [3:0]  rxf_flush_o,
+    output reg  [3:0]  txf_flush_o,
 
     input  wire        reg_we,
     input  wire [2:0]  reg_off,       // 0=CTRL, 1=BASE, 2=LEN, 3=STAT, 4=CUR_ADDR
@@ -191,12 +193,35 @@ module ext2_dma_ch (
   wire       csr_txn_hold      = reg_we && (reg_off == 3'd0) && csr_wdata[8];
   wire       csr_txn_keep      = reg_we && (reg_off == 3'd0) && csr_wdata[9];
   wire       csr_txn_undo      = reg_we && (reg_off == 3'd0) && csr_wdata[10];
-  wire       csr_pure_txn      = !csr_dma_start && !csr_dma_abort &&
-                                 (csr_txn_hold || csr_txn_keep || csr_txn_undo);
+  wire       csr_txn_resume    = reg_we && (reg_off == 3'd0) && csr_wdata[11];
+  wire       csr_keep_cfg      = !csr_dma_abort && (
+                                   (!csr_dma_start && (csr_txn_hold || csr_txn_keep || csr_txn_undo || csr_txn_resume)) ||
+                                   csr_txn_resume || csr_txn_undo
+                                 );
+  wire       do_txn_undo       = csr_txn_undo && !csr_dma_abort && txn_held;
+  wire       is_resume_start   = csr_txn_resume || csr_txn_undo;
+  wire [8:0] start_addr_mux    = do_txn_undo     ? txn_chk_addr   :
+                                 is_resume_start ? dma_cur_addr   : dma_base;
+  wire [9:0] start_rem_mux     = do_txn_undo     ? txn_chk_rem    :
+                                 is_resume_start ? dma_issue_rem  : eff_len;
+  wire [9:0] start_wdone_mux   = do_txn_undo     ? txn_chk_wdone  :
+                                 is_resume_start ? dma_words_done : 10'd0;
   wire       next_rd_in_flight = do_issue_rd;
   wire [9:0] next_issue_rem    = do_issue_rd ? (dma_issue_rem - 10'd1) : dma_issue_rem;
   wire       next_skid_valid   = capture_to_skid ? 1'b1 :
                                  push_from_skid  ? 1'b0 : skid_valid;
+
+  // 1-cycle synchronous FIFO flush pulse targeting configured dma_tid on TXN_UNDO
+  always @* begin
+    rxf_flush_o = 4'd0;
+    txf_flush_o = 4'd0;
+    if (do_txn_undo) begin
+      if (dma_dir)
+        rxf_flush_o[dma_tid] = 1'b1;
+      else
+        txf_flush_o[dma_tid] = 1'b1;
+    end
+  end
 
   always @(posedge clk) begin
     if (rst) begin
@@ -279,7 +304,7 @@ module ext2_dma_ch (
           3'd1: dma_base <= csr_wdata[8:0];
           3'd2: dma_len  <= csr_wdata[9:0];
           3'd0: begin
-            if (!csr_pure_txn) begin
+            if (!csr_keep_cfg) begin
               dma_dir          <= csr_wdata[2];
               dma_tid          <= csr_wdata[4:3];
               dma_sram_sel     <= csr_wdata[5];
@@ -297,37 +322,42 @@ module ext2_dma_ch (
               dma_done_irq_o <= 1'b0;
               if (csr_txn_hold) begin
                 txn_held      <= 1'b1;
-                txn_undone    <= 1'b0;
-                txn_chk_addr  <= dma_base;
-                txn_chk_rem   <= eff_len;
-                txn_chk_wdone <= 10'd0;
+                txn_undone    <= do_txn_undo;
+                txn_chk_addr  <= start_addr_mux;
+                txn_chk_rem   <= start_rem_mux;
+                txn_chk_wdone <= start_wdone_mux;
+              end else if (do_txn_undo) begin
+                txn_held   <= 1'b0;
+                txn_undone <= 1'b1;
+              end else if (is_resume_start) begin
+                txn_undone <= 1'b0;
               end
-              if (csr_wdata[7]) begin
+              if (csr_wdata[7] && !is_resume_start) begin
                 dma_armed_xbar <= 1'b1;
                 dma_done       <= 1'b0;
               end else begin
-                dma_busy       <= 1'b1;
-                dma_done       <= 1'b0;
+                dma_busy       <= (start_rem_mux != 10'd0);
+                dma_done       <= (start_rem_mux == 10'd0);
                 dma_armed_xbar <= 1'b0;
-                dma_cur_addr   <= dma_base;
-                dma_issue_rem  <= eff_len;
-                dma_words_done <= 10'd0;
+                dma_cur_addr   <= start_addr_mux;
+                dma_issue_rem  <= start_rem_mux;
+                dma_words_done <= start_wdone_mux;
                 rd_in_flight   <= 1'b0;
                 skid_valid     <= 1'b0;
               end
             end else if (csr_txn_undo) begin
-              // 1-cycle atomic rollback to saved checkpoint
+              // 1-cycle atomic rollback to saved checkpoint (+ immediate resume if TXN_RESUME=1)
               if (txn_held) begin
                 dma_cur_addr   <= txn_chk_addr;
                 dma_issue_rem  <= txn_chk_rem;
                 dma_words_done <= txn_chk_wdone;
-                dma_busy       <= 1'b0;
+                dma_busy       <= csr_txn_resume && (txn_chk_rem != 10'd0);
                 dma_done       <= 1'b0;
                 dma_done_irq_o <= 1'b0;
                 dma_armed_xbar <= 1'b0;
                 rd_in_flight   <= 1'b0;
                 skid_valid     <= 1'b0;
-                txn_held       <= 1'b0;
+                txn_held       <= csr_txn_hold;
                 txn_undone     <= 1'b1;
               end
             end else if (csr_txn_keep) begin
@@ -349,7 +379,7 @@ module ext2_dma_ch (
     end
   end
 
-  wire _unused_dma_ch = &{csr_wdata[15:11], 1'b0};
+  wire _unused_dma_ch = &{csr_wdata[15:12], 1'b0};
 
 endmodule
 
@@ -373,6 +403,8 @@ module ext2_thread_xbar_dma (
     input  wire [3:0]  rx_fifo_empty,
     input  wire [63:0] rx_fifo_rdata_flat,
     output wire [3:0]  rx_fifo_pop,
+    output wire [3:0]  rxf_flush_o,
+    output wire [3:0]  txf_flush_o,
 
     // Part B: Autonomous Dual-Channel Burst DMA <-> SRAM #3 / #4 Port (1-cycle read latency)
     output wire        sram_req,
@@ -444,6 +476,8 @@ module ext2_thread_xbar_dma (
   wire [3:0]  ch0_tx_push, ch1_tx_push;
   wire [15:0] ch0_tx_wdata, ch1_tx_wdata;
   wire [3:0]  ch0_rx_pop, ch1_rx_pop;
+  wire [3:0]  ch0_rxf_flush, ch1_rxf_flush;
+  wire [3:0]  ch0_txf_flush, ch1_txf_flush;
   wire        ch0_sram_req, ch0_sram_we, ch0_sram_sel;
   wire [8:0]  ch0_sram_addr;
   wire [15:0] ch0_sram_wdata;
@@ -480,6 +514,8 @@ module ext2_thread_xbar_dma (
   assign tx_fifo_push   = ch0_tx_push | ch1_tx_push;
   assign tx_fifo_wdata  = (|ch0_tx_push) ? ch0_tx_wdata : ch1_tx_wdata;
   assign rx_fifo_pop    = ch0_rx_pop | ch1_rx_pop;
+  assign rxf_flush_o    = ch0_rxf_flush | ch1_rxf_flush;
+  assign txf_flush_o    = ch0_txf_flush | ch1_txf_flush;
   assign dma_done_irq_o = ch0_done_irq | ch1_done_irq;
 
   wire ch0_sel = (ca >= CSR_EXT2_DMA_CTRL)  && (ca <= CSR_EXT2_DMA_CUR_ADDR);
@@ -507,6 +543,8 @@ module ext2_thread_xbar_dma (
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (ch0_done_irq),
       .tx_want_o          (ch0_tx_want),
+      .rxf_flush_o        (ch0_rxf_flush),
+      .txf_flush_o        (ch0_txf_flush),
       .reg_we             (csr_we & ch0_sel),
       .reg_off            (ch0_off),
       .csr_wdata          (csr_wdata),
@@ -533,6 +571,8 @@ module ext2_thread_xbar_dma (
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (ch1_done_irq),
       .tx_want_o          (ch1_tx_want),
+      .rxf_flush_o        (ch1_rxf_flush),
+      .txf_flush_o        (ch1_txf_flush),
       .reg_we             (csr_we & ch1_sel),
       .reg_off            (ch1_off),
       .csr_wdata          (csr_wdata),

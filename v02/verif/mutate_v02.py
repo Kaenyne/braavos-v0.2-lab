@@ -831,6 +831,24 @@ MUTANTS: List[MutantSpec] = [
         replace="  wire        dma_sram3_busy = 1'b0;",
         extra_suite="test_rtc_admission_rtl",
     ),
+    MutantSpec(
+        id="V04_EXT2_TXN_RESUME_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_txn_resume",
+        description="Disable mid-stream TXN_RESUME (CTRL[11]) so resumed starts overwrite from base_addr",
+        find="  wire       csr_txn_resume    = reg_we && (reg_off == 3'd0) && csr_wdata[11];",
+        replace="  wire       csr_txn_resume    = 1'b0;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
+    MutantSpec(
+        id="V04_EXT2_TXN_UNDO_FLUSH_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_txn_flush",
+        description="Disable 1-cycle synchronous RX/TX FIFO flush on TXN_UNDO (leaks stale FIFO words)",
+        find="    if (do_txn_undo) begin\n      if (dma_dir)\n        rxf_flush_o[dma_tid] = 1'b1;",
+        replace="    if (1'b0) begin\n      if (dma_dir)\n        rxf_flush_o[dma_tid] = 1'b1;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
 ]
 
 

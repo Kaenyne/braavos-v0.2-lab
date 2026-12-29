@@ -332,8 +332,16 @@ class CompiledDma:
         return (self.ctrl_reg(), D.EXT2_DMA_TXN_KEEP)
 
     def txn_undo_write(self) -> Tuple[int, int]:
-        """1-cycle atomic rollback to saved checkpoint (v0.4 TXN_UNDO)."""
+        """1-cycle atomic rollback + stale FIFO flush to saved checkpoint (v0.4 TXN_UNDO)."""
         return (self.ctrl_reg(), D.EXT2_DMA_TXN_UNDO)
+
+    def txn_resume_write(self) -> Tuple[int, int]:
+        """Mid-stream resume from rolled-back cur_addr/issue_rem/words_done (v0.4 start | TXN_RESUME)."""
+        return (self.ctrl_reg(), 1 | D.EXT2_DMA_TXN_RESUME)
+
+    def txn_undo_resume_write(self) -> Tuple[int, int]:
+        """1-cycle atomic rollback + stale FIFO flush + immediate resume (v0.4 TXN_UNDO | TXN_RESUME)."""
+        return (self.ctrl_reg(), D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
 
     def to_dict(self) -> Dict[str, object]:
         return {

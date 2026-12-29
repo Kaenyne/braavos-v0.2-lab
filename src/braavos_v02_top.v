@@ -268,6 +268,7 @@ module tt_um_lucasew0_braavos_v02 (
   wire [3:0]  core_evt_pulse;
   wire [3:0]  xbar_wake, xbar_start, xbar_trap, xbar_doorbell_pend;
   wire [3:0]  dma_tx_push, dma_tx_full, dma_rx_pop, dma_rx_empty;
+  wire [3:0]  dma_rx_flush, dma_tx_flush;
   wire [15:0] dma_tx_wdata;
   wire [63:0] dma_rx_rdata_flat;
   reg  [3:0]  g_start, g_stop;
@@ -315,8 +316,9 @@ module tt_um_lucasew0_braavos_v02 (
       .second_word (pair_second)
   );
 
-  wire [3:0] core_dma_rx_pop = {dma_rx_pop[3:2],  pair_mode ? pair_rx_pop : dma_rx_pop[1:0]};
-  wire [3:0] ext2_rx_empty   = {dma_rx_empty[3:2], pair_mode ? 2'b11       : dma_rx_empty[1:0]};
+  wire [3:0] core_dma_rx_pop   = {dma_rx_pop[3:2],   pair_mode ? pair_rx_pop : dma_rx_pop[1:0]};
+  wire [3:0] core_dma_rx_flush = {dma_rx_flush[3:2], pair_mode ? 2'b00       : dma_rx_flush[1:0]};
+  wire [3:0] ext2_rx_empty     = {dma_rx_empty[3:2], pair_mode ? 2'b11       : dma_rx_empty[1:0]};
 
   braavos_v02_barrel_core u_core (
       .clk(clk), .rst(rst),
@@ -343,7 +345,8 @@ module tt_um_lucasew0_braavos_v02 (
       .t_evt_pulse_o(core_evt_pulse),
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(dma_tx_full),
-      .dma_rx_pop(core_dma_rx_pop), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_flat)
+      .dma_rx_pop(core_dma_rx_pop), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_flat),
+      .rxf_flush_i(core_dma_rx_flush), .txf_flush_i(dma_tx_flush)
   );
 
   // =========================================================================
@@ -441,6 +444,8 @@ module tt_um_lucasew0_braavos_v02 (
       .rx_fifo_empty      (ext2_rx_empty),
       .rx_fifo_rdata_flat (dma_rx_rdata_flat),
       .rx_fifo_pop        (dma_rx_pop),
+      .rxf_flush_o        (dma_rx_flush),
+      .txf_flush_o        (dma_tx_flush),
       .sram_req           (dma_sram_req),
       .sram_we            (dma_sram_we),
       .sram_sel           (dma_sram_sel),
@@ -491,11 +496,11 @@ module tt_um_lucasew0_braavos_v02 (
   wire [2:0]  h2b_lvl, b2h_lvl;
 
   braavos_fifo u_h2b (
-      .clk(clk), .rst(rst), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
+      .clk(clk), .rst(rst), .flush_i(1'b0), .push(h2b_push), .wdata(b_wdata), .pop(h2b_pop),
       .rdata(h2b_head), .empty(h2b_empty), .full(h2b_full), .level(h2b_lvl)
   );
   braavos_fifo u_b2h (
-      .clk(clk), .rst(rst), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
+      .clk(clk), .rst(rst), .flush_i(1'b0), .push(b2h_push), .wdata(b_wdata), .pop(b2h_pop),
       .rdata(b2h_head), .empty(b2h_empty), .full(b2h_full), .level(b2h_lvl)
   );
 

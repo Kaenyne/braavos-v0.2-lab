@@ -783,3 +783,179 @@ async def test_v04_byte_engine_pipelined_speedup(dut):
         f"UPGRADE-4 PASS: 36-insn ALU block {cyc_a} cyc vs {v037_est} cyc v0.3.7 "
         f"({speedup_a:.2f}x speedup!), concurrent 64-word BE loop + 16-word DMA CH0 100% clean"
     )
+
+
+# =============================================================================
+# Test 6: v0.4-exp Mid-Stream Resumable TXN_HOLD/UNDO/RESUME + Stale FIFO Flush
+# =============================================================================
+@cocotb.test()
+async def test_v04_dma_midstream_resume_and_fifo_flush(dut):
+    """Prove mid-stream HOLD -> BAD+STALE_FIFO -> 1-cyc UNDO+FIFO flush -> RESUME (RX & TX)."""
+    host = await reset_dut(dut, half=4)
+
+    # Drive strobe uio[1]=0 BEFORE starting T0
+    dut.uio_ext_oe.value = 0x03
+    dut.uio_ext_val.value = 0x00
+    await ClockCycles(dut.clk, 4)
+
+    # T0 samples uio[0] on each rising pulse of uio[1] (16-bit MSB-first autopush -> T0 RX FIFO)
+    t0_rx = V02Asm()
+    t0_rx.wait("WM_PIN_1", 1)
+    t0_rx.insn(rx="RX_SAMP_L0")
+    t0_rx.wait("WM_PIN_0", 1)
+    t0_rx.insn(flow="FLOW_JMP", imm=0)
+
+    await host.load_program(0, t0_rx)
+    await host.write(D.thr_csr(0, D.T_PC_CFG), [0, 0, (15 << 4) | (1 << 10) | 15, 0, (1 << 8) | 0, 0])
+    await host.set_wheel([0])  # T0 Turbo 60 MHz
+    await host.write(D.csr_addr(D.G_CTRL), 1 << 0)
+
+    async def feed_rx_words(words):
+        for w in words:
+            for bit_i in range(15, -1, -1):
+                b = (w >> bit_i) & 1
+                dut.uio_ext_oe.value = 0x03
+                dut.uio_ext_val.value = 0x02 | b
+                await ClockCycles(dut.clk, 6)
+                dut.uio_ext_val.value = b
+                await ClockCycles(dut.clk, 6)
+
+    # --- Part A: Continuous DMA0 RX (base=0x100, len=4) -> 2 good -> HOLD -> 2 bad + 2 stale FIFO -> UNDO -> start|RESUME ---
+    await host.write(D.BE_SRAM_BASE + 0x100, [0x5555] * 8)
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x100, 4])
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.pack_dma_ctrl(start=1, direction=1, tid=0, sram_sel=0))
+
+    # Stream 2 good words into 0x100..0x101
+    await feed_rx_words([0xAAAA, 0xBBBB])
+    await ClockCycles(dut.clk, 16)
+    assert (await host.read(D.csr_addr(D.EXT2_DMA_CUR_ADDR))) == 0x102
+
+    # Issue mid-stream TXN_HOLD (checkpoints cur_addr=0x102, issue_rem=2, words_done=2)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
+
+    # Stream 2 bad words into 0x102..0x103 PLUS 2 extra stale bad words sitting in T0 RX FIFO!
+    await feed_rx_words([0xBAD1, 0xBAD2, 0xDEAD, 0xBEEF])
+    await ClockCycles(dut.clk, 16)
+
+    ch0 = dut.user_project.u_ext2.u_dma0
+    t0_rxf = dut.user_project.u_core.g_fifo[0].u_rxf
+    assert int(ch0.dma_cur_addr.value) == 0x104
+    assert int(t0_rxf.cnt.value) == 2, f"Expected 2 stale words in T0 RX FIFO, got {int(t0_rxf.cnt.value)}"
+
+    # Issue TXN_UNDO and verify 1-clock rollback + 1-clock synchronous RX FIFO flush!
+    undo_obs = {"ok": False}
+
+    async def _watch_rx_undo():
+        for _ in range(400):
+            await RisingEdge(dut.clk)
+            if int(ch0.csr_txn_undo.value) == 1:
+                assert int(t0_rxf.cnt.value) == 2
+                await RisingEdge(dut.clk)
+                assert int(ch0.dma_cur_addr.value) == 0x102, f"cur_addr={int(ch0.dma_cur_addr.value):#x}"
+                assert int(ch0.dma_issue_rem.value) == 2, f"issue_rem={int(ch0.dma_issue_rem.value)}"
+                assert int(ch0.dma_words_done.value) == 2, f"words_done={int(ch0.dma_words_done.value)}"
+                assert int(ch0.txn_undone.value) == 1
+                assert int(t0_rxf.cnt.value) == 0, f"Stale RX FIFO not flushed in 1 clock! cnt={int(t0_rxf.cnt.value)}"
+                undo_obs["ok"] = True
+                return
+
+    w_rx = cocotb.start_soon(_watch_rx_undo())
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO)
+    await w_rx
+    assert undo_obs["ok"], "Failed to observe 1-clock TXN_UNDO + RX FIFO flush"
+
+    # Issue minimal start | TXN_RESUME (proving config dir=1/tid=0 preserved & no overwrite of 0x100..0x101!)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 | D.EXT2_DMA_TXN_RESUME)
+    await feed_rx_words([0xCCCC, 0xDDDD])
+    await ClockCycles(dut.clk, 20)
+
+    st_a = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
+    cur_a = await host.read(D.csr_addr(D.EXT2_DMA_CUR_ADDR))
+    assert (st_a & 0x43FF) == (0x4000 | 4), f"Resumed RX transfer did not complete cleanly: STAT=0x{st_a:04X}"
+    assert cur_a == 0x104, f"Expected final cur_addr=0x104, got 0x{cur_a:03X}"
+    assert int(t0_rxf.cnt.value) == 0, f"Unexpected leftover RX FIFO words: {int(t0_rxf.cnt.value)}"
+
+    got_a = await host.read(D.BE_SRAM_BASE + 0x100, 4)
+    assert got_a == [0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD], f"Mid-stream resume SRAM mismatch: {[hex(x) for x in got_a]}"
+
+    # --- Part B: Single-write atomic TXN_UNDO | TXN_RESUME while active ---
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x120, 4])
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.pack_dma_ctrl(start=1, direction=1, tid=0, sram_sel=0))
+    await feed_rx_words([0x1111, 0x2222])
+    await ClockCycles(dut.clk, 16)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
+    await feed_rx_words([0xBAD9])
+    await ClockCycles(dut.clk, 16)
+    assert (await host.read(D.csr_addr(D.EXT2_DMA_CUR_ADDR))) == 0x123
+
+    # Atomic rollback + immediate resume in 1 single CSR write!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
+    assert int(ch0.dma_busy.value) == 1 and int(ch0.dma_cur_addr.value) == 0x122 and int(ch0.dma_issue_rem.value) == 2
+    await feed_rx_words([0x3333, 0x4444])
+    await ClockCycles(dut.clk, 20)
+    got_b = await host.read(D.BE_SRAM_BASE + 0x120, 4)
+    assert got_b == [0x1111, 0x2222, 0x3333, 0x4444], f"Atomic UNDO|RESUME mismatch: {[hex(x) for x in got_b]}"
+
+    # --- Part C: TX-direction (SRAM->TX) TXN_UNDO flushes stale TX FIFO words in 1 clock ---
+    # Stop T0 so T0's TX FIFO holds all 4 pushed words un-drained
+    await host.write(D.csr_addr(D.G_CTRL), 1 << 4)  # g_stop[0]
+    await ClockCycles(dut.clk, 6)
+
+    stale_tx = [0x5A01, 0x5A02, 0x5A03, 0x5A04]
+    fresh_tx = [0x7701, 0x7702, 0x7703, 0x7704]
+    await host.write(D.BE_SRAM_BASE + 0x140, stale_tx)
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x140, 4])
+    await host.write(
+        D.csr_addr(D.EXT2_DMA_CTRL),
+        D.pack_dma_ctrl(start=1, direction=0, tid=0, sram_sel=0, txn_hold=1),
+    )
+    await ClockCycles(dut.clk, 24)
+
+    t0_txf = dut.user_project.u_core.g_fifo[0].u_txf
+    assert int(t0_txf.cnt.value) == 4, f"Expected 4 stale words in T0 TX FIFO, got {int(t0_txf.cnt.value)}"
+
+    tx_undo_obs = {"ok": False}
+
+    async def _watch_tx_undo():
+        for _ in range(400):
+            await RisingEdge(dut.clk)
+            if int(ch0.csr_txn_undo.value) == 1:
+                assert int(t0_txf.cnt.value) == 4
+                await RisingEdge(dut.clk)
+                assert int(ch0.dma_cur_addr.value) == 0x140
+                assert int(ch0.dma_issue_rem.value) == 4
+                assert int(ch0.dma_words_done.value) == 0
+                assert int(t0_txf.cnt.value) == 0, f"Stale TX FIFO not flushed in 1 clock! cnt={int(t0_txf.cnt.value)}"
+                tx_undo_obs["ok"] = True
+                return
+
+    w_tx = cocotb.start_soon(_watch_tx_undo())
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO)
+    await w_tx
+    assert tx_undo_obs["ok"], "Failed to observe 1-clock TX-direction TXN_UNDO + TX FIFO flush"
+
+    # Replace SRAM payload and resume with start | TXN_RESUME -> verify only fresh words enter T0 TX FIFO!
+    await host.write(D.BE_SRAM_BASE + 0x140, fresh_tx)
+    pushed_tx = []
+
+    async def _cap_tx_pushes():
+        for _ in range(400):
+            await RisingEdge(dut.clk)
+            if int(dut.user_project.u_ext2.tx_fifo_push.value) & 0x1:
+                pushed_tx.append(int(dut.user_project.u_ext2.tx_fifo_wdata.value))
+                if len(pushed_tx) == 4:
+                    return
+
+    cap = cocotb.start_soon(_cap_tx_pushes())
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 | D.EXT2_DMA_TXN_RESUME)
+    await cap
+    assert pushed_tx == fresh_tx, f"TX resumed words mismatch: {[hex(x) for x in pushed_tx]}"
+    assert int(t0_txf.cnt.value) == 4 and int(t0_txf.rdata.value) == fresh_tx[0], (
+        f"TX FIFO head stale after flush+resume: cnt={int(t0_txf.cnt.value)}, rdata=0x{int(t0_txf.rdata.value):04X}"
+    )
+
+    dut._log.info(
+        "C4-MIDSTREAM-RESUME+FLUSH PASS: RX HOLD->BAD+2_STALE_FIFO->1cyc_UNDO_FLUSH->RESUME="
+        "[0xAAAA,0xBBBB,0xCCCC,0xDDDD], atomic UNDO|RESUME PASS, TX 4-word stale FIFO flush PASS!"
+    )
+

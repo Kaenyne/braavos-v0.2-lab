@@ -171,7 +171,8 @@ module formal_v02_reflex_latency (
       .t_evt_pulse_o(),
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(),
-      .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat()
+      .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat(),
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0)
   );
 
   braavos_v02_pin_fe u_pin_fe (

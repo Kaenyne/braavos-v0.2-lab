@@ -168,7 +168,8 @@ module formal_v02_od_safety (
       .t_evt_pulse_o(),
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(),
-      .dma_rx_pop(dma_rx_pop), .dma_rx_empty(), .dma_rx_rdata_flat()
+      .dma_rx_pop(dma_rx_pop), .dma_rx_empty(), .dma_rx_rdata_flat(),
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0)
   );
 
   braavos_v02_pin_fe u_pin_fe (

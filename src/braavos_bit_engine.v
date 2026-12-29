@@ -138,9 +138,9 @@ module braavos_bit_engine (
   wire        txf_empty, txf_full, rxf_empty, rxf_full;
   wire [2:0]  txf_level, rxf_level;
 
-  braavos_fifo u_txf (.clk(clk), .rst(rst), .push(txf_push), .wdata(csr_wdata), .pop(txf_pop),
+  braavos_fifo u_txf (.clk(clk), .rst(rst), .flush_i(1'b0), .push(txf_push), .wdata(csr_wdata), .pop(txf_pop),
                       .rdata(txf_head), .empty(txf_empty), .full(txf_full), .level(txf_level));
-  braavos_fifo u_rxf (.clk(clk), .rst(rst), .push(rxf_push), .wdata(rxf_wdata), .pop(rxf_pop),
+  braavos_fifo u_rxf (.clk(clk), .rst(rst), .flush_i(1'b0), .push(rxf_push), .wdata(rxf_wdata), .pop(rxf_pop),
                       .rdata(rxf_head), .empty(rxf_empty), .full(rxf_full), .level(rxf_level));
 
   assign rx_avail = ~rxf_empty;

@@ -96,7 +96,9 @@ module braavos_v02_barrel_core (
     output wire [3:0]  dma_tx_full,
     input  wire [3:0]  dma_rx_pop,
     output wire [3:0]  dma_rx_empty,
-    output wire [63:0] dma_rx_rdata_flat
+    output wire [63:0] dma_rx_rdata_flat,
+    input  wire [3:0]  rxf_flush_i,
+    input  wire [3:0]  txf_flush_i
 );
 
 `define V02_DEFS_SCOPED
@@ -210,14 +212,14 @@ module braavos_v02_barrel_core (
       wire        eff_rx_pop   = csr_rx_pop  | dma_rx_pop[gf];
 
       braavos_fifo u_txf (
-          .clk(clk), .rst(rst),
+          .clk(clk), .rst(rst), .flush_i(txf_flush_i[gf]),
           .push(eff_tx_push), .wdata(eff_tx_wdata),
           .pop(txf_pop[gf]),  .rdata(txf_rdata[gf]),
           .empty(txf_empty[gf]), .full(txf_full[gf]), .level(txf_lvl[gf])
       );
 
       braavos_fifo u_rxf (
-          .clk(clk), .rst(rst | eff_start[gf]),
+          .clk(clk), .rst(rst | eff_start[gf]), .flush_i(rxf_flush_i[gf]),
           .push(rxf_push[gf]), .wdata(rxf_wdata),
           .pop(eff_rx_pop),    .rdata(rxf_rdata[gf]),
           .empty(rxf_empty[gf]), .full(rxf_full[gf]), .level(rxf_lvl[gf])

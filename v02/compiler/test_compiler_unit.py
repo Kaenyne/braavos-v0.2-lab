@@ -3322,6 +3322,7 @@ def test_v04_transactional_dma_helpers():
     assert D.EXT2_DMA_TXN_HOLD == (1 << 8)
     assert D.EXT2_DMA_TXN_KEEP == (1 << 9)
     assert D.EXT2_DMA_TXN_UNDO == (1 << 10)
+    assert D.EXT2_DMA_TXN_RESUME == (1 << 11)
     assert D.EXT2_DMA_STAT_TXN_UNDONE == (1 << 11)
     assert D.EXT2_DMA_STAT_TXN_HELD == (1 << 12)
     assert D.dma_ctrl_csr(0) == D.CSR_BASE + D.EXT2_DMA_CTRL
@@ -3329,15 +3330,22 @@ def test_v04_transactional_dma_helpers():
 
     ctrl = D.pack_dma_ctrl(start=1, direction=1, tid=2, sram_sel=0, txn_hold=1)
     assert ctrl == (1 | (1 << 2) | (2 << 3) | D.EXT2_DMA_TXN_HOLD)
+    ctrl_res = D.pack_dma_ctrl(start=1, txn_resume=1)
+    assert ctrl_res == (1 | D.EXT2_DMA_TXN_RESUME)
 
     d0 = CompiledDma(channel=0, name="rx0", ctrl=ctrl, base=0x100, length=4, summary="rx0")
     d1 = CompiledDma(channel=1, name="rx1", ctrl=ctrl, base=0x140, length=8, summary="rx1")
     assert d0.txn_hold_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_HOLD)
     assert d0.txn_keep_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_KEEP)
     assert d0.txn_undo_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_UNDO)
+    assert d0.txn_resume_write() == (D.EXT2_DMA_CTRL, 1 | D.EXT2_DMA_TXN_RESUME)
+    assert d0.txn_undo_resume_write() == (D.EXT2_DMA_CTRL, D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
     assert d1.txn_hold_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_HOLD)
     assert d1.txn_keep_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_KEEP)
     assert d1.txn_undo_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_UNDO)
+    assert d1.txn_resume_write() == (D.EXT2_DMA1_CTRL, 1 | D.EXT2_DMA_TXN_RESUME)
+    assert d1.txn_undo_resume_write() == (D.EXT2_DMA1_CTRL, D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
+
 
 
 

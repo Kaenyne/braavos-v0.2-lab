@@ -29,7 +29,7 @@ module formal_fifo (
   wire [2:0]  level;
 
   braavos_fifo dut (
-      .clk(clk), .rst(rst),
+      .clk(clk), .rst(rst), .flush_i(1'b0),
       .push(push), .wdata(wdata), .pop(pop),
       .rdata(rdata), .empty(empty), .full(full), .level(level)
   );
