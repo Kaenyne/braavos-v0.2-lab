@@ -1,10 +1,10 @@
 {
-  "suite": "v0.3.9 Zero-Host Autonomous HFT Pre-Trade Risk Gate & Wire-to-Wire Protocol Translator",
+  "suite": "v0.3.11 Zero-Host Autonomous HFT Pre-Trade Risk Gate, 12-Bit Idle-HIGH Resync & Wire-to-Wire Translator",
   "rtl_target": "frozen v0.3.3 RTL (tt_um_lucasew0_braavos_v02, live iverilog VCD, external pins only)",
   "sys_clk_hz": 60000000,
   "clk_period_ns": 16.6667,
   "protocols": {
-    "ingress": "Async UART 8N1 @ 1.500 Mbps on ui_in[0] + live HW CRC0 (IEEE 802.3 CRC-32)",
+    "ingress": "Async UART 8N1 @ 1.500 Mbps on ui_in[0] + 12-bit idle-HIGH resync + live HW CRC0 (IEEE 802.3 CRC-32)",
     "egress": "SPI Mode 0 @ 2.500 MHz on uio[2]=CS_N, uio[1]=SCLK, uio[0]=MOSI",
     "kill_switch": "6-Rule Hardware TCAM on uio[4]=SYM_DATA, uio[5]=SYM_CLK -> open-drain KILL_ALERT_N on uio[6]"
   },
@@ -13,28 +13,28 @@
     "iverilog": "Icarus Verilog version 12.0 (stable) ()"
   },
   "summary": {
-    "checks_passed": 7,
-    "checks_total": 7,
+    "checks_passed": 10,
+    "checks_total": 10,
     "all_pass": true,
-    "elapsed_s": 44.331
+    "elapsed_s": 21.441
   },
   "zero_host_touch": {
-    "session_cycles": 44851,
+    "session_cycles": 45301,
     "host_spi_transactions_during_session": 0,
     "csn_low_cycles_during_session": 0,
     "sck_high_cycles_during_session": 0
   },
   "electrical_integrity": {
-    "vcd_total_cycles": 77532,
-    "session_cycles": 44851,
+    "vcd_total_cycles": 81246,
+    "session_cycles": 45301,
     "bus_contention_cycles": 0,
     "open_drain_violations": 0,
-    "host_irq_asserted_cycle": 43376
+    "host_irq_asserted_cycle": 43824
   },
   "firmware": {
-    "t0_uart_rx_vliw_insns": 35,
+    "t0_uart_rx_vliw_insns": 49,
     "t1_spi_tx_vliw_insns": 9,
-    "byte_engine_code_words": 140,
+    "byte_engine_code_words": 146,
     "sram3_config_words": 13,
     "sram3_capacity_words": 512
   },
@@ -44,7 +44,7 @@
     "crc_reject_cnt": 1,
     "risk_reject_cnt": 1,
     "tcam_kill_cnt": 1,
-    "last_tcap_lo": 59601,
+    "last_tcap_lo": 63313,
     "last_tcap_hi": 41472,
     "last_tcam_stat": 49351,
     "status_magic": 20299,
@@ -54,45 +54,45 @@
     "kill_assert_events": 1,
     "kill_release_events": 1,
     "scenario4_sym_clk_rises": 8,
-    "trigger_sym_clk_bit2_cycle": 27999,
+    "trigger_sym_clk_bit2_cycle": 28447,
     "trigger_sym_data_val": 1,
-    "kill_alert_n_fall_cycle": 28002,
-    "kill_alert_n_rise_cycle": 32282,
-    "kill_alert_low_duration_cycles": 4280,
+    "kill_alert_n_fall_cycle": 28450,
+    "kill_alert_n_rise_cycle": 32735,
+    "kill_alert_low_duration_cycles": 4285,
     "reflex_latency_clocks": 3,
     "reflex_latency_ns": 50.0
   },
   "wire_to_wire_latency": {
     "order_1_scenario_1": {
-      "uart_data_end_cycle": 5810,
-      "uart_stop_end_cycle": 5850,
-      "spi_csn_fall_cycle": 6672,
-      "spi_first_sclk_cycle": 6708,
-      "wire_to_wire_data_to_csn_clocks": 862,
-      "wire_to_wire_data_to_csn_us": 14.367,
-      "wire_to_wire_stop_to_csn_clocks": 822,
-      "wire_to_wire_stop_to_csn_us": 13.7,
-      "wire_to_wire_data_to_first_sclk_clocks": 898,
-      "wire_to_wire_data_to_first_sclk_us": 14.967
+      "uart_data_end_cycle": 6260,
+      "uart_stop_end_cycle": 6300,
+      "spi_csn_fall_cycle": 7120,
+      "spi_first_sclk_cycle": 7156,
+      "wire_to_wire_data_to_csn_clocks": 860,
+      "wire_to_wire_data_to_csn_us": 14.333,
+      "wire_to_wire_stop_to_csn_clocks": 820,
+      "wire_to_wire_stop_to_csn_us": 13.667,
+      "wire_to_wire_data_to_first_sclk_clocks": 896,
+      "wire_to_wire_data_to_first_sclk_us": 14.933
     },
     "order_2_scenario_5": {
-      "uart_data_end_cycle": 39810,
-      "uart_stop_end_cycle": 39850,
-      "spi_csn_fall_cycle": 40672,
-      "spi_first_sclk_cycle": 40708,
-      "wire_to_wire_data_to_csn_clocks": 862,
-      "wire_to_wire_data_to_csn_us": 14.367,
-      "wire_to_wire_stop_to_csn_clocks": 822,
-      "wire_to_wire_stop_to_csn_us": 13.7,
-      "wire_to_wire_data_to_first_sclk_clocks": 898,
-      "wire_to_wire_data_to_first_sclk_us": 14.967
+      "uart_data_end_cycle": 40260,
+      "uart_stop_end_cycle": 40300,
+      "spi_csn_fall_cycle": 41120,
+      "spi_first_sclk_cycle": 41156,
+      "wire_to_wire_data_to_csn_clocks": 860,
+      "wire_to_wire_data_to_csn_us": 14.333,
+      "wire_to_wire_stop_to_csn_clocks": 820,
+      "wire_to_wire_stop_to_csn_us": 13.667,
+      "wire_to_wire_data_to_first_sclk_clocks": 896,
+      "wire_to_wire_data_to_first_sclk_us": 14.933
     }
   },
   "egress_spi_frames": [
     {
       "index": 1,
-      "csn_fall_cycle": 6672,
-      "csn_rise_cycle": 9276,
+      "csn_fall_cycle": 7120,
+      "csn_rise_cycle": 9724,
       "sclk_rising_edges": 96,
       "bytes_hex": [
         "0x56",
@@ -111,8 +111,8 @@
     },
     {
       "index": 2,
-      "csn_fall_cycle": 40672,
-      "csn_rise_cycle": 43276,
+      "csn_fall_cycle": 41120,
+      "csn_rise_cycle": 43724,
       "sclk_rising_edges": 96,
       "bytes_hex": [
         "0x56",
@@ -136,7 +136,7 @@
       "host_spi_transactions_during_session": 0,
       "csn_low_cycles_during_session": 0,
       "sck_high_cycles_during_session": 0,
-      "session_cycles": 44851,
+      "session_cycles": 45301,
       "bus_contention_cycles": 0,
       "open_drain_violations": 0,
       "ingress_uart_frames_sigrok_verified": 5,
@@ -178,16 +178,16 @@
         "0x14"
       ],
       "wire_to_wire_latency": {
-        "uart_data_end_cycle": 5810,
-        "uart_stop_end_cycle": 5850,
-        "spi_csn_fall_cycle": 6672,
-        "spi_first_sclk_cycle": 6708,
-        "wire_to_wire_data_to_csn_clocks": 862,
-        "wire_to_wire_data_to_csn_us": 14.367,
-        "wire_to_wire_stop_to_csn_clocks": 822,
-        "wire_to_wire_stop_to_csn_us": 13.7,
-        "wire_to_wire_data_to_first_sclk_clocks": 898,
-        "wire_to_wire_data_to_first_sclk_us": 14.967
+        "uart_data_end_cycle": 6260,
+        "uart_stop_end_cycle": 6300,
+        "spi_csn_fall_cycle": 7120,
+        "spi_first_sclk_cycle": 7156,
+        "wire_to_wire_data_to_csn_clocks": 860,
+        "wire_to_wire_data_to_csn_us": 14.333,
+        "wire_to_wire_stop_to_csn_clocks": 820,
+        "wire_to_wire_stop_to_csn_us": 13.667,
+        "wire_to_wire_data_to_first_sclk_clocks": 896,
+        "wire_to_wire_data_to_first_sclk_us": 14.933
       }
     },
     "scenario_2_corrupted_crc_dropped": {
@@ -216,12 +216,12 @@
       "restricted_symbol_hex": "0xFF",
       "tcam_reflex_clocks": 3,
       "tcam_reflex_ns": 50.0,
-      "kill_alert_low_duration_cycles": 4280,
+      "kill_alert_low_duration_cycles": 4285,
       "open_drain_violations": 0,
       "spi_frames_emitted": 0,
       "spi_bytes_emitted": 0,
       "sram3_tcam_kill_cnt": 1,
-      "hw_tcap_lo_hex": "0xE8D1",
+      "hw_tcap_lo_hex": "0xF751",
       "hw_tcap_hi_hex": "0xA200"
     },
     "scenario_5_post_block_valid_order_2_approved": {
@@ -260,16 +260,16 @@
         "0xB2"
       ],
       "wire_to_wire_latency": {
-        "uart_data_end_cycle": 39810,
-        "uart_stop_end_cycle": 39850,
-        "spi_csn_fall_cycle": 40672,
-        "spi_first_sclk_cycle": 40708,
-        "wire_to_wire_data_to_csn_clocks": 862,
-        "wire_to_wire_data_to_csn_us": 14.367,
-        "wire_to_wire_stop_to_csn_clocks": 822,
-        "wire_to_wire_stop_to_csn_us": 13.7,
-        "wire_to_wire_data_to_first_sclk_clocks": 898,
-        "wire_to_wire_data_to_first_sclk_us": 14.967
+        "uart_data_end_cycle": 40260,
+        "uart_stop_end_cycle": 40300,
+        "spi_csn_fall_cycle": 41120,
+        "spi_first_sclk_cycle": 41156,
+        "wire_to_wire_data_to_csn_clocks": 860,
+        "wire_to_wire_data_to_csn_us": 14.333,
+        "wire_to_wire_stop_to_csn_clocks": 820,
+        "wire_to_wire_stop_to_csn_us": 13.667,
+        "wire_to_wire_data_to_first_sclk_clocks": 896,
+        "wire_to_wire_data_to_first_sclk_us": 14.933
       }
     },
     "negative_control_spi_bitflip_oracle": {
@@ -279,6 +279,128 @@
       "corrupted_byte4_hex": "0x00",
       "sigrok_mismatch_detected": true,
       "venue_xor_checksum_mismatch_detected": true
+    },
+    "fault_recovery_1_early_order_arrival": {
+      "pass": true,
+      "early_order_dropped": true,
+      "recovered_order_id": "0x2002",
+      "recovered_tx_seq": 2,
+      "multi_order_desync_orders": 0,
+      "sigrok_decoded_spi_hex": [
+        "0x56",
+        "0x02",
+        "0x4F",
+        "0x20",
+        "0x02",
+        "0x05",
+        "0x53",
+        "0x01",
+        "0x5E",
+        "0x36",
+        "0xB0",
+        "0xB6"
+      ]
+    },
+    "fault_recovery_2_truncated_order": {
+      "pass": true,
+      "truncated_order_bytes": 13,
+      "truncated_order_dropped": true,
+      "recovery_orders_lost": 0,
+      "recovered_order_ids": [
+        "0x2003",
+        "0x2004"
+      ],
+      "sigrok_decoded_spi_hex": [
+        [
+          "0x56",
+          "0x03",
+          "0x4F",
+          "0x20",
+          "0x03",
+          "0x01",
+          "0x42",
+          "0x01",
+          "0x90",
+          "0x3E",
+          "0x80",
+          "0x55"
+        ],
+        [
+          "0x56",
+          "0x04",
+          "0x4F",
+          "0x20",
+          "0x04",
+          "0x05",
+          "0x53",
+          "0x01",
+          "0xC2",
+          "0x40",
+          "0x74",
+          "0x98"
+        ]
+      ]
+    },
+    "fault_recovery_3_1bit_line_glitch": {
+      "pass": true,
+      "glitches_tested_clks": [
+        40,
+        12
+      ],
+      "glitches_ignored_dropped": true,
+      "recovered_order_ids": [
+        "0x2005",
+        "0x2006"
+      ],
+      "sigrok_decoded_spi_hex": [
+        [
+          "0x56",
+          "0x05",
+          "0x4F",
+          "0x20",
+          "0x05",
+          "0x01",
+          "0x42",
+          "0x01",
+          "0xF4",
+          "0x42",
+          "0x68",
+          "0xA5"
+        ],
+        [
+          "0x56",
+          "0x06",
+          "0x4F",
+          "0x20",
+          "0x06",
+          "0x05",
+          "0x53",
+          "0x02",
+          "0x58",
+          "0x44",
+          "0x5C",
+          "0x2D"
+        ]
+      ]
     }
+  },
+  "fault_recovery_12bit_resync": {
+    "zero_host_touch": {
+      "session_cycles": 79752,
+      "host_spi_transactions_during_session": 0,
+      "csn_low_cycles_during_session": 0,
+      "sck_high_cycles_during_session": 0
+    },
+    "bus_contention_cycles": 0,
+    "open_drain_violations": 0,
+    "telemetry": {
+      "rx_total_cnt": 6,
+      "approved_cnt": 6,
+      "crc_reject_cnt": 0,
+      "risk_reject_cnt": 0,
+      "tcam_kill_cnt": 0,
+      "boot_host_spi_txns": 30
+    },
+    "forwarded_recovery_spi_frames": 6
   }
 }

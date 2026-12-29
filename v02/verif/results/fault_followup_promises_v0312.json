@@ -1,0 +1,1206 @@
+{
+  "suite": "fault_followup_and_promises_v0312",
+  "rtl_target": "tt_um_lucasew0_braavos_v02 (frozen 5c15dbb, live iverilog + IHP 512x16 SRAM)",
+  "elapsed_sec": 120.02,
+  "summary": {
+    "part1_families": 5,
+    "part1_total_cases": 72,
+    "part1_passed": 72,
+    "part1_fault_caught": 72,
+    "part1_followup_clean_passed": 72,
+    "part2_promise_groups": 6,
+    "part2_total_cases": 50,
+    "part2_passed": 50,
+    "grand_total_cases": 122,
+    "grand_total_passed": 122,
+    "all_passed": true
+  },
+  "part1_fault_followup_scorecard": [
+    {
+      "family": "nrz_uart_8n1",
+      "total": 14,
+      "passed": 14,
+      "fault_caught_count": 14,
+      "followup_clean_count": 14,
+      "cases": [
+        {
+          "id": "uart_start_glitch_4clk",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected (0 spurious pushes), f1=[]"
+        },
+        {
+          "id": "uart_start_glitch_12clk",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected (0 spurious pushes), f1=[]"
+        },
+        {
+          "id": "uart_bit0_start_suppressed",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected (0 spurious pushes), f1=[]"
+        },
+        {
+          "id": "uart_bit1_data_d0_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[420] exp=[420]"
+        },
+        {
+          "id": "uart_bit2_data_d1_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[423] exp=[423]"
+        },
+        {
+          "id": "uart_bit3_data_d2_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[417] exp=[417]"
+        },
+        {
+          "id": "uart_bit4_data_d3_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[429] exp=[429]"
+        },
+        {
+          "id": "uart_bit5_data_d4_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[437] exp=[437]"
+        },
+        {
+          "id": "uart_bit6_data_d5_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[389] exp=[389]"
+        },
+        {
+          "id": "uart_bit7_data_d6_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[485] exp=[485]"
+        },
+        {
+          "id": "uart_bit8_data_d7_flip",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "deterministic 1-bit flip got=[293] exp=[293]"
+        },
+        {
+          "id": "uart_bit9_stop_flip_0",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "framing error stop=0 got=[165]"
+        },
+        {
+          "id": "uart_premature_stuck_low_stop",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "stuck-low framing error stop=0 got=[37]"
+        },
+        {
+          "id": "uart_mid_bit_glitch_d3",
+          "family": "nrz_uart_8n1",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "mid-bit glitch caught got=[429] exp=[429]"
+        }
+      ]
+    },
+    {
+      "family": "spi_mode0",
+      "total": 14,
+      "passed": 14,
+      "fault_caught_count": 14,
+      "followup_clean_count": 14,
+      "cases": [
+        {
+          "id": "spi_m0_bit0_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[234] exp=[234]"
+        },
+        {
+          "id": "spi_m0_bit1_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[42] exp=[42]"
+        },
+        {
+          "id": "spi_m0_bit2_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[74] exp=[74]"
+        },
+        {
+          "id": "spi_m0_bit3_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[122] exp=[122]"
+        },
+        {
+          "id": "spi_m0_bit4_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[98] exp=[98]"
+        },
+        {
+          "id": "spi_m0_bit5_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[110] exp=[110]"
+        },
+        {
+          "id": "spi_m0_bit6_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[104] exp=[104]"
+        },
+        {
+          "id": "spi_m0_bit7_msb_flip",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[107] exp=[107]"
+        },
+        {
+          "id": "spi_m0_premature_cs_after_1bits",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected cleanly (0 partial/spurious pushes), f1=[]"
+        },
+        {
+          "id": "spi_m0_premature_cs_after_3bits",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected cleanly (0 partial/spurious pushes), f1=[]"
+        },
+        {
+          "id": "spi_m0_premature_cs_after_5bits",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected cleanly (0 partial/spurious pushes), f1=[]"
+        },
+        {
+          "id": "spi_m0_premature_cs_after_7bits",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected cleanly (0 partial/spurious pushes), f1=[]"
+        },
+        {
+          "id": "spi_m0_deselected_sck_glitch",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "rejected cleanly (0 partial/spurious pushes), f1=[]"
+        },
+        {
+          "id": "spi_m0_mosi_edge_glitch_bit4",
+          "family": "spi_mode0",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "exact 1-bit corruption got=[98] exp=[98]"
+        }
+      ]
+    },
+    {
+      "family": "i2c_open_drain",
+      "total": 11,
+      "passed": 11,
+      "fault_caught_count": 11,
+      "followup_clean_count": 11,
+      "cases": [
+        {
+          "id": "i2c_nack_on_ack_slot",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "NACK detected (ack=1, od_viol=0)"
+        },
+        {
+          "id": "i2c_stuck_low_bit0",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0x7F exp=0x7F od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit1",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xBF exp=0xBF od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit2",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xDF exp=0xDF od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit3",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xEF exp=0xEF od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit4",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xF7 exp=0xF7 od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit5",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xFB exp=0xFB od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit6",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xFD exp=0xFD od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_bit7",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xFE exp=0xFE od_viol=0"
+        },
+        {
+          "id": "i2c_stuck_low_burst_bits3_5",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "stuck-low readback caught got=0xE3 exp=0xE3 od_viol=0"
+        },
+        {
+          "id": "i2c_scl_glitch_plus_nack",
+          "family": "i2c_open_drain",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "od_violations": 0,
+          "passed": true,
+          "detail": "NACK detected (ack=1, od_viol=0)"
+        }
+      ]
+    },
+    {
+      "family": "manchester_hw_dpll",
+      "total": 15,
+      "passed": 15,
+      "fault_caught_count": 15,
+      "followup_clean_count": 15,
+      "cases": [
+        {
+          "id": "manch_dpll_bit0_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[217] exp=[217] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit1_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[25] exp=[25] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit2_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[121] exp=[121] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit3_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[73] exp=[73] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit4_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[81] exp=[81] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit5_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[93] exp=[93] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit6_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[91] exp=[91] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_bit7_flip",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[88] exp=[88] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_missing_midedge_bit1",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[25] exp=[25] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_missing_midedge_bit3",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[73] exp=[73] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_missing_midedge_bit5",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[93] exp=[93] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_missing_midedge_bit7",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[88] exp=[88] dpll_ovf=0"
+        },
+        {
+          "id": "manch_dpll_premature_eof_3bits",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "truncated frame rejected via DPLL EOF (0 partial pushes), f1=[]"
+        },
+        {
+          "id": "manch_dpll_premature_eof_5bits",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "truncated frame rejected via DPLL EOF (0 partial pushes), f1=[]"
+        },
+        {
+          "id": "manch_dpll_mid_sample_glitch_bit2",
+          "family": "manchester_hw_dpll",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "corrupted bit caught got=[121] exp=[121] dpll_ovf=0"
+        }
+      ]
+    },
+    {
+      "family": "crc8_framed_serial",
+      "total": 18,
+      "passed": 18,
+      "fault_caught_count": 18,
+      "followup_clean_count": 18,
+      "cases": [
+        {
+          "id": "crc8_bit00_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0xB6 (exp 0xB6), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit01_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x5B (exp 0x5B), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit02_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0xAE (exp 0xAE), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit03_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x57 (exp 0x57), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit04_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0xA8 (exp 0xA8), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit05_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x54 (exp 0x54), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit06_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x2A (exp 0x2A), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit07_payload_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x15 (exp 0x15), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit08_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x89 (exp 0x89), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit09_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0xC7 (exp 0xC7), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit10_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0xE0 (exp 0xE0), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit11_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x70 (exp 0x70), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit12_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x38 (exp 0x38), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit13_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x1C (exp 0x1C), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit14_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x0E (exp 0x0E), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_bit15_crc8_flip",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0x07 (exp 0x07), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_double_bit_burst_b2_b11",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "HW CRC0 caught fault syndrome=0xDE (exp 0xDE), next CRC0=0x00"
+        },
+        {
+          "id": "crc8_premature_abort_11bits",
+          "family": "crc8_framed_serial",
+          "clean0_ok": true,
+          "fault_caught": true,
+          "followup_clean_ok": true,
+          "passed": true,
+          "detail": "aborted frame rejected (f1=[]), partial CRC0=0xA0, next CRC0=0x00"
+        }
+      ]
+    }
+  ],
+  "part2_promises_and_counter_wrap": [
+    {
+      "promise": "divider_boundaries",
+      "total": 8,
+      "passed": 8,
+      "cases": [
+        {
+          "id": "div_0_turbo_L1",
+          "div": 0,
+          "wheel_len": 1,
+          "expected_delta_clks": 1,
+          "observed_deltas": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_0_barrel_L4",
+          "div": 0,
+          "wheel_len": 4,
+          "expected_delta_clks": 4,
+          "observed_deltas": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_1_turbo_L1",
+          "div": 1,
+          "wheel_len": 1,
+          "expected_delta_clks": 2,
+          "observed_deltas": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_1_barrel_L4",
+          "div": 1,
+          "wheel_len": 4,
+          "expected_delta_clks": 8,
+          "observed_deltas": [
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_511_turbo_L1",
+          "div": 511,
+          "wheel_len": 1,
+          "expected_delta_clks": 512,
+          "observed_deltas": [
+            512,
+            512,
+            512,
+            512,
+            512
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_511_barrel_L4",
+          "div": 511,
+          "wheel_len": 4,
+          "expected_delta_clks": 2048,
+          "observed_deltas": [
+            2048,
+            2048,
+            2048,
+            2048,
+            2048
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_512_turbo_L1",
+          "div": 512,
+          "wheel_len": 1,
+          "expected_delta_clks": 513,
+          "observed_deltas": [
+            513,
+            513,
+            513,
+            513,
+            513
+          ],
+          "edge_count": 6,
+          "passed": true
+        },
+        {
+          "id": "div_512_barrel_L4",
+          "div": 512,
+          "wheel_len": 4,
+          "expected_delta_clks": 2052,
+          "observed_deltas": [
+            2052,
+            2052,
+            2052,
+            2052,
+            2052
+          ],
+          "edge_count": 6,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "promise": "dpll_10bit_signed_trim_saturation",
+      "total": 4,
+      "passed": 4,
+      "cases": [
+        {
+          "id": "dpll_trim_pos_sat_plus511_ki8",
+          "observed": 511,
+          "held": 511,
+          "expected": 511,
+          "passed": true
+        },
+        {
+          "id": "dpll_trim_neg_sat_minus512_ki8",
+          "observed": -512,
+          "held": -512,
+          "expected": -512,
+          "passed": true
+        },
+        {
+          "id": "dpll_trim_pos_sat_plus511_ki1_1lsb",
+          "observed": 511,
+          "expected": 511,
+          "passed": true
+        },
+        {
+          "id": "dpll_trim_neg_sat_minus512_ki1_1lsb",
+          "observed": -512,
+          "expected": -512,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "promise": "fifo_boundary_semantics",
+      "unit_errors": 0,
+      "total": 17,
+      "passed": 17,
+      "cases": [
+        {
+          "id": "fifo_unit_reset_state",
+          "passed": true,
+          "detail": "empty=1 full=0 level=0 rdata=xxxx"
+        },
+        {
+          "id": "fifo_unit_empty_pop_noop",
+          "passed": true,
+          "detail": "empty=1 full=0 level=0 rdata=xxxx"
+        },
+        {
+          "id": "fifo_unit_simul_empty_pp",
+          "passed": true,
+          "detail": "empty=0 full=0 level=1 rdata=a101"
+        },
+        {
+          "id": "fifo_unit_drain_to_empty",
+          "passed": true,
+          "detail": "empty=1 full=0 level=0 rdata=xxxx"
+        },
+        {
+          "id": "fifo_unit_fill_full",
+          "passed": true,
+          "detail": "empty=0 full=1 level=4 rdata=1111"
+        },
+        {
+          "id": "fifo_unit_sh_when_full_rej",
+          "passed": true,
+          "detail": "empty=0 full=1 level=4 rdata=1111"
+        },
+        {
+          "id": "fifo_unit_ul_full_pp_state",
+          "passed": true,
+          "detail": "empty=0 full=0 level=3 rdata=2222"
+        },
+        {
+          "id": "fifo_unit_after_sf_entry1",
+          "passed": true,
+          "detail": "empty=0 full=0 level=2 rdata=3333"
+        },
+        {
+          "id": "fifo_unit_after_sf_entry2",
+          "passed": true,
+          "detail": "empty=0 full=0 level=1 rdata=4444"
+        },
+        {
+          "id": "fifo_unit_after_sf_empty",
+          "passed": true,
+          "detail": "empty=1 full=0 level=0 rdata=1111"
+        },
+        {
+          "id": "fifo_unit_simul_mid_pp",
+          "passed": true,
+          "detail": "empty=0 full=0 level=2 rdata=5002"
+        },
+        {
+          "id": "fifo_unit_simul_mid_next",
+          "passed": true,
+          "detail": "empty=0 full=0 level=1 rdata=5003"
+        },
+        {
+          "id": "fifo_unit_simul_mid_empty",
+          "passed": true,
+          "detail": "empty=1 full=0 level=0 rdata=4444"
+        },
+        {
+          "id": "fifo_unit_wraparound_4laps",
+          "passed": true,
+          "detail": "empty=1 full=0 level=0 rdata=c030"
+        },
+        {
+          "id": "fifo_top_empty_rx_pop_noop",
+          "passed": true,
+          "detail": "rxf_empty preserved=True"
+        },
+        {
+          "id": "fifo_top_simul_push_pop_when_full",
+          "passed": true,
+          "detail": "exact_same_cycle_hit=1 (wait60=312), rx_words=[17, 34, 51, 68]"
+        },
+        {
+          "id": "fifo_top_fill_drain_refill_wraparound",
+          "passed": true,
+          "detail": "3 laps x 4 words bit-exact=True"
+        }
+      ]
+    },
+    {
+      "promise": "flow_rpt_boundaries",
+      "total": 14,
+      "passed": 14,
+      "cases": [
+        {
+          "id": "rpt_1inst_max127_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 127,
+          "observed_edges": 127,
+          "expected_step_clks": 1,
+          "unique_deltas": [
+            1
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_cnt1_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 1,
+          "observed_edges": 1,
+          "expected_step_clks": 1,
+          "unique_deltas": [],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_cnt2_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 2,
+          "observed_edges": 2,
+          "expected_step_clks": 1,
+          "unique_deltas": [
+            1
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_viaX_127_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 127,
+          "observed_edges": 127,
+          "expected_step_clks": 1,
+          "unique_deltas": [
+            1
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_viaX_0_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 1,
+          "observed_edges": 1,
+          "expected_step_clks": 1,
+          "unique_deltas": [],
+          "passed": true
+        },
+        {
+          "id": "rpt_8inst_max127_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 127,
+          "observed_edges": 127,
+          "expected_step_clks": 8,
+          "unique_deltas": [
+            8
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_back2back_5_7_turbo_L1",
+          "wheel_len": 1,
+          "expected_edges": 12,
+          "observed_edges": 12,
+          "expected_step_clks": 1,
+          "unique_deltas": [
+            1,
+            4
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_max127_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 127,
+          "observed_edges": 127,
+          "expected_step_clks": 4,
+          "unique_deltas": [
+            4
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_cnt1_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 1,
+          "observed_edges": 1,
+          "expected_step_clks": 4,
+          "unique_deltas": [],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_cnt2_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 2,
+          "observed_edges": 2,
+          "expected_step_clks": 4,
+          "unique_deltas": [
+            4
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_viaX_127_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 127,
+          "observed_edges": 127,
+          "expected_step_clks": 4,
+          "unique_deltas": [
+            4
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_1inst_viaX_0_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 1,
+          "observed_edges": 1,
+          "expected_step_clks": 4,
+          "unique_deltas": [],
+          "passed": true
+        },
+        {
+          "id": "rpt_8inst_max127_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 127,
+          "observed_edges": 127,
+          "expected_step_clks": 32,
+          "unique_deltas": [
+            32
+          ],
+          "passed": true
+        },
+        {
+          "id": "rpt_back2back_5_7_barrel_L4",
+          "wheel_len": 4,
+          "expected_edges": 12,
+          "observed_edges": 12,
+          "expected_step_clks": 4,
+          "unique_deltas": [
+            4,
+            8
+          ],
+          "passed": true
+        }
+      ]
+    },
+    {
+      "promise": "simultaneous_w1c_clear_vs_hw_event",
+      "total": 3,
+      "passed": 3,
+      "cases": [
+        {
+          "id": "w1c_t_irq_same_cycle_and_neighbors",
+          "aligned_pad_clks": 38,
+          "event_before_clear_flag": 0,
+          "same_cycle_flag": 0,
+          "same_cycle_collision_hits": 1,
+          "event_after_clear_flag": 1,
+          "documented_policy": "csr_write_priority_on_same_cycle",
+          "passed": true
+        },
+        {
+          "id": "w1c_host_irq_same_cycle_and_neighbors",
+          "aligned_pad_clks": 39,
+          "event_before_clear_flag": 0,
+          "same_cycle_flag": 0,
+          "same_cycle_collision_hits": 1,
+          "event_after_clear_flag": 1,
+          "documented_policy": "csr_write_priority_on_same_cycle",
+          "passed": true
+        },
+        {
+          "id": "w1c_clc_stat_same_cycle_and_neighbors",
+          "aligned_pad_clks": 41,
+          "event_before_clear_flag": 0,
+          "same_cycle_flag": 0,
+          "same_cycle_collision_hits": 1,
+          "event_after_clear_flag": 1,
+          "documented_policy": "csr_write_priority_on_same_cycle",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "promise": "open_drain_hardware_clamp",
+      "total": 4,
+      "passed": 4,
+      "cases": [
+        {
+          "id": "od_mask_all_4_lanes_0xF",
+          "od_mask_hex": "0xF",
+          "od_violations": 0,
+          "unmasked_pp_high_cycles": 540,
+          "passed": true
+        },
+        {
+          "id": "od_mask_even_lanes_0x5",
+          "od_mask_hex": "0x5",
+          "od_violations": 0,
+          "unmasked_pp_high_cycles": 2190,
+          "passed": true
+        },
+        {
+          "id": "od_mask_odd_lanes_0xA",
+          "od_mask_hex": "0xA",
+          "od_violations": 0,
+          "unmasked_pp_high_cycles": 2190,
+          "passed": true
+        },
+        {
+          "id": "od_mask_lane01_i2c_0x3",
+          "od_mask_hex": "0x3",
+          "od_violations": 0,
+          "unmasked_pp_high_cycles": 2190,
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

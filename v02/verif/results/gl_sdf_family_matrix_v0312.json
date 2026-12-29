@@ -1,0 +1,1391 @@
+{
+  "suite": "gl_sdf_family_matrix_v0312",
+  "snapshot": "frozen_5c15dbb",
+  "snapshot_description": "Frozen v0.3.3 tapeout GDS (commit 5c15dbb, run 52182769925)",
+  "artifact_dir": "/tmp/v034_sdf/gds_logs/runs/wokwi",
+  "available_snapshots_on_disk": {
+    "frozen_5c15dbb": {
+      "description": "Frozen v0.3.3 tapeout GDS (commit 5c15dbb, run 52182769925)",
+      "present": true
+    },
+    "v04_52425094987": {
+      "description": "v0.4-exp CI GDS (run 52425094987)",
+      "present": true
+    }
+  },
+  "target_clock_mhz": 60.0,
+  "target_period_ns": 16.667,
+  "positive_family_cases": [
+    "F1A_UART_STD_1P5M",
+    "F1B_UART_MIN_PERIOD_3M",
+    "F2A_SPI_MODE0",
+    "F2B_SPI_MODE3",
+    "F3A_I2C_OD_FULL",
+    "F3B_I2C_REPEATED_START",
+    "F4_MANCHESTER_DIFF",
+    "F5_PWM_PULSE_TIMING",
+    "F6_DMA_BURST_RESTART",
+    "F7_TCAM_REFLEX_KILL"
+  ],
+  "negative_control_cases": [
+    "N1_NEG_BAD_PAYLOAD",
+    "N2_NEG_BAD_FRAMING",
+    "N3_NEG_BAD_PHASE",
+    "N4_NEG_CORRUPTED_INPUT"
+  ],
+  "netlist_stats": {
+    "total_orig_cells": 91027,
+    "stripped_zero_port_physical_cells": 45334,
+    "active_cells": 45693,
+    "top_level_clk_io_cells": 703,
+    "bucketed_cells": 44990,
+    "submodules": 225,
+    "flop_count": 4210
+  },
+  "sdf_annotation_stats": {
+    "slow": {
+      "total_orig_interconnects": 89679,
+      "annotated_top_clk_io_interconnects": 703,
+      "annotated_cells": 41231,
+      "annotated_iopaths": 131288,
+      "sram_a_clk_to_a_dout": {
+        "u_be_sram": {
+          "rise_min_ns": 6.31,
+          "rise_typ_ns": 6.397,
+          "rise_max_ns": 6.398,
+          "fall_min_ns": 6.196,
+          "fall_typ_ns": 6.266,
+          "fall_max_ns": 6.267
+        },
+        "u_core__u_code_sram_hi": {
+          "rise_min_ns": 6.301,
+          "rise_typ_ns": 6.351,
+          "rise_max_ns": 6.353,
+          "fall_min_ns": 6.186,
+          "fall_typ_ns": 6.229,
+          "fall_max_ns": 6.23
+        },
+        "u_core__u_code_sram_lo": {
+          "rise_min_ns": 6.307,
+          "rise_typ_ns": 6.355,
+          "rise_max_ns": 6.357,
+          "fall_min_ns": 6.192,
+          "fall_typ_ns": 6.231,
+          "fall_max_ns": 6.233
+        },
+        "u_la_fuzz__u_la_sram": {
+          "rise_min_ns": 6.318,
+          "rise_typ_ns": 6.378,
+          "rise_max_ns": 6.379,
+          "fall_min_ns": 6.203,
+          "fall_typ_ns": 6.252,
+          "fall_max_ns": 6.253
+        }
+      }
+    },
+    "typ": {
+      "total_orig_interconnects": 89679,
+      "annotated_top_clk_io_interconnects": 703,
+      "annotated_cells": 41231,
+      "annotated_iopaths": 131288,
+      "sram_a_clk_to_a_dout": {
+        "u_be_sram": {
+          "rise_min_ns": 3.772,
+          "rise_typ_ns": 3.824,
+          "rise_max_ns": 3.825,
+          "fall_min_ns": 3.708,
+          "fall_typ_ns": 3.749,
+          "fall_max_ns": 3.749
+        },
+        "u_core__u_code_sram_hi": {
+          "rise_min_ns": 3.765,
+          "rise_typ_ns": 3.795,
+          "rise_max_ns": 3.796,
+          "fall_min_ns": 3.701,
+          "fall_typ_ns": 3.726,
+          "fall_max_ns": 3.726
+        },
+        "u_core__u_code_sram_lo": {
+          "rise_min_ns": 3.769,
+          "rise_typ_ns": 3.797,
+          "rise_max_ns": 3.798,
+          "fall_min_ns": 3.705,
+          "fall_typ_ns": 3.727,
+          "fall_max_ns": 3.728
+        },
+        "u_la_fuzz__u_la_sram": {
+          "rise_min_ns": 3.776,
+          "rise_typ_ns": 3.812,
+          "rise_max_ns": 3.813,
+          "fall_min_ns": 3.712,
+          "fall_typ_ns": 3.741,
+          "fall_max_ns": 3.741
+        }
+      }
+    },
+    "fast": {
+      "total_orig_interconnects": 89679,
+      "annotated_top_clk_io_interconnects": 703,
+      "annotated_cells": 41231,
+      "annotated_iopaths": 131288,
+      "sram_a_clk_to_a_dout": {
+        "u_be_sram": {
+          "rise_min_ns": 2.328,
+          "rise_typ_ns": 2.36,
+          "rise_max_ns": 2.36,
+          "fall_min_ns": 2.292,
+          "fall_typ_ns": 2.317,
+          "fall_max_ns": 2.317
+        },
+        "u_core__u_code_sram_hi": {
+          "rise_min_ns": 2.312,
+          "rise_typ_ns": 2.331,
+          "rise_max_ns": 2.332,
+          "fall_min_ns": 2.276,
+          "fall_typ_ns": 2.292,
+          "fall_max_ns": 2.292
+        },
+        "u_core__u_code_sram_lo": {
+          "rise_min_ns": 2.315,
+          "rise_typ_ns": 2.332,
+          "rise_max_ns": 2.334,
+          "fall_min_ns": 2.279,
+          "fall_typ_ns": 2.292,
+          "fall_max_ns": 2.293
+        },
+        "u_la_fuzz__u_la_sram": {
+          "rise_min_ns": 2.33,
+          "rise_typ_ns": 2.353,
+          "rise_max_ns": 2.353,
+          "fall_min_ns": 2.294,
+          "fall_typ_ns": 2.312,
+          "fall_max_ns": 2.313
+        }
+      }
+    }
+  },
+  "sta_reference": {
+    "slow": {
+      "fmax_mhz": 64.816,
+      "setup_ws_ns": 1.2388,
+      "hold_ws_ns": 0.7268
+    },
+    "typ": {
+      "fmax_mhz": 102.246,
+      "setup_ws_ns": 6.8867,
+      "hold_ws_ns": 0.3336
+    },
+    "fast": {
+      "fmax_mhz": 152.666,
+      "setup_ws_ns": 9.6757,
+      "hold_ws_ns": 0.1155
+    }
+  },
+  "rtl_golden": {
+    "compile_ok": true,
+    "returncode": 0,
+    "sdf_annotated": false,
+    "sdf_error_count": 0,
+    "sdf_warning_count": 0,
+    "sim_s_sum": 10.8,
+    "tests": {
+      "F1A_UART_STD_1P5M": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0x55,0xa3]",
+          "wire": "[0x55,0xa3]",
+          "frm": "[1,1]"
+        }
+      },
+      "N1_NEG_BAD_PAYLOAD": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "exp": "0x55",
+          "got": "0x45"
+        }
+      },
+      "N2_NEG_BAD_FRAMING": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "wire": "0xa3",
+          "frm_ok": "0"
+        }
+      },
+      "F1B_UART_MIN_PERIOD_3M": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0xc9,0x36]",
+          "wire": "[0xc9,0x36]",
+          "frm": "[1,1]"
+        }
+      },
+      "F2A_SPI_MODE0": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0xde,0xad]",
+          "idle_sclk": "0",
+          "edges": "16"
+        }
+      },
+      "F2B_SPI_MODE3": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0x5a,0xc3]",
+          "idle_sclk": "1",
+          "edges": "16"
+        }
+      },
+      "N3_NEG_BAD_PHASE": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "mode0_expected_idle": "0",
+          "observed_mode3_idle": "1"
+        }
+      },
+      "F3A_I2C_OD_FULL": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "od_vio": "0",
+          "rx": "[0xa0,0xa5]",
+          "tcam": "0x018f",
+          "clc": "0x0030"
+        }
+      },
+      "F3B_I2C_REPEATED_START": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "od_vio": "0",
+          "starts": "2",
+          "stops": "1",
+          "wire": "[0xa0,0x55]"
+        }
+      },
+      "F5_PWM_PULSE_TIMING": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "dec": "0xa5",
+          "pwm_ok": "1"
+        }
+      },
+      "F4_MANCHESTER_DIFF": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0x5555,0xd555,0xa53c]",
+          "crc0": "0x4053a170",
+          "crc1": "0x4053a170",
+          "cm_vio": "0",
+          "oe_vio": "0",
+          "act": "288"
+        }
+      },
+      "N4_NEG_CORRUPTED_INPUT": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "cm_vio": "12",
+          "crc0_lo": "0x1db0",
+          "crc1_lo": "0x2d42"
+        }
+      },
+      "F6_DMA_BURST_RESTART": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "b1": "[0x1234,0xabcd]",
+          "b2": "[0xcafe,0x55aa]"
+        }
+      },
+      "F7_TCAM_REFLEX_KILL": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "kill_cyc": "2",
+          "tcam": "0x4042",
+          "t0ctrl": "0x0396"
+        }
+      }
+    },
+    "summary": {
+      "pos_pass": 10,
+      "pos_total": 10,
+      "neg_pass": 4,
+      "neg_total": 4,
+      "pass_count": 14,
+      "total_tests": 14,
+      "cycles_checked": 83748,
+      "x_leak_cycles": 0,
+      "miso_edges": 0,
+      "miso_min_ns": 0.0,
+      "miso_max_ns": 0.0,
+      "miso_avg_ns": 0.0,
+      "uio_edges": 0,
+      "uio_min_ns": 0.0,
+      "uio_max_ns": 0.0,
+      "uio_avg_ns": 0.0,
+      "sram_edges": 0,
+      "sram_min_ns": 0.0,
+      "sram_max_ns": 0.0,
+      "sram_avg_ns": 0.0
+    },
+    "groups": {
+      "G1_uart_spi": {
+        "group": "G1_uart_spi",
+        "period_ns": 16.667,
+        "pos_pass": 4,
+        "pos_total": 4,
+        "neg_pass": 3,
+        "neg_total": 3,
+        "pass_count": 7,
+        "total_tests": 7,
+        "cycles_checked": 28141,
+        "x_leak_cycles": 0,
+        "miso_edges": 0,
+        "miso_min_ns": 0.0,
+        "miso_max_ns": 0.0,
+        "miso_avg_ns": 0.0,
+        "uio_edges": 0,
+        "uio_min_ns": 0.0,
+        "uio_max_ns": 0.0,
+        "uio_avg_ns": 0.0,
+        "sram_edges": 0,
+        "sram_min_ns": 0.0,
+        "sram_max_ns": 0.0,
+        "sram_avg_ns": 0.0
+      },
+      "G2_i2c_pwm": {
+        "group": "G2_i2c_pwm",
+        "period_ns": 16.667,
+        "pos_pass": 3,
+        "pos_total": 3,
+        "neg_pass": 0,
+        "neg_total": 0,
+        "pass_count": 3,
+        "total_tests": 3,
+        "cycles_checked": 32686,
+        "x_leak_cycles": 0,
+        "miso_edges": 0,
+        "miso_min_ns": 0.0,
+        "miso_max_ns": 0.0,
+        "miso_avg_ns": 0.0,
+        "uio_edges": 0,
+        "uio_min_ns": 0.0,
+        "uio_max_ns": 0.0,
+        "uio_avg_ns": 0.0,
+        "sram_edges": 0,
+        "sram_min_ns": 0.0,
+        "sram_max_ns": 0.0,
+        "sram_avg_ns": 0.0
+      },
+      "G3_manch_dma_tcam": {
+        "group": "G3_manch_dma_tcam",
+        "period_ns": 16.667,
+        "pos_pass": 3,
+        "pos_total": 3,
+        "neg_pass": 1,
+        "neg_total": 1,
+        "pass_count": 4,
+        "total_tests": 4,
+        "cycles_checked": 22921,
+        "x_leak_cycles": 0,
+        "miso_edges": 0,
+        "miso_min_ns": 0.0,
+        "miso_max_ns": 0.0,
+        "miso_avg_ns": 0.0,
+        "uio_edges": 0,
+        "uio_min_ns": 0.0,
+        "uio_max_ns": 0.0,
+        "uio_avg_ns": 0.0,
+        "sram_edges": 0,
+        "sram_min_ns": 0.0,
+        "sram_max_ns": 0.0,
+        "sram_avg_ns": 0.0
+      }
+    }
+  },
+  "functional_gl": {
+    "compile_ok": true,
+    "returncode": 0,
+    "sdf_annotated": false,
+    "sdf_error_count": 0,
+    "sdf_warning_count": 0,
+    "sim_s_sum": 582.18,
+    "tests": {
+      "F1A_UART_STD_1P5M": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0x55,0xa3]",
+          "wire": "[0x55,0xa3]",
+          "frm": "[1,1]"
+        }
+      },
+      "N1_NEG_BAD_PAYLOAD": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "exp": "0x55",
+          "got": "0x45"
+        }
+      },
+      "N2_NEG_BAD_FRAMING": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "wire": "0xa3",
+          "frm_ok": "0"
+        }
+      },
+      "F1B_UART_MIN_PERIOD_3M": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0xc9,0x36]",
+          "wire": "[0xc9,0x36]",
+          "frm": "[1,1]"
+        }
+      },
+      "F2A_SPI_MODE0": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0xde,0xad]",
+          "idle_sclk": "0",
+          "edges": "16"
+        }
+      },
+      "F2B_SPI_MODE3": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0x5a,0xc3]",
+          "idle_sclk": "1",
+          "edges": "16"
+        }
+      },
+      "N3_NEG_BAD_PHASE": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "mode0_expected_idle": "0",
+          "observed_mode3_idle": "1"
+        }
+      },
+      "F3A_I2C_OD_FULL": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "od_vio": "0",
+          "rx": "[0xa0,0xa5]",
+          "tcam": "0x018f",
+          "clc": "0x0030"
+        }
+      },
+      "F3B_I2C_REPEATED_START": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "od_vio": "0",
+          "starts": "2",
+          "stops": "1",
+          "wire": "[0xa0,0x55]"
+        }
+      },
+      "F5_PWM_PULSE_TIMING": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "dec": "0xa5",
+          "pwm_ok": "1"
+        }
+      },
+      "F4_MANCHESTER_DIFF": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "rx": "[0x5555,0xd555,0xa53c]",
+          "crc0": "0x4053a170",
+          "crc1": "0x4053a170",
+          "cm_vio": "0",
+          "oe_vio": "0",
+          "act": "288"
+        }
+      },
+      "N4_NEG_CORRUPTED_INPUT": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "cm_vio": "12",
+          "crc0_lo": "0x1db0",
+          "crc1_lo": "0x2d42"
+        }
+      },
+      "F6_DMA_BURST_RESTART": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "b1": "[0x1234,0xabcd]",
+          "b2": "[0xcafe,0x55aa]"
+        }
+      },
+      "F7_TCAM_REFLEX_KILL": {
+        "passed": true,
+        "raw": {
+          "pass": "1",
+          "kill_cyc": "2",
+          "tcam": "0x4042",
+          "t0ctrl": "0x0396"
+        }
+      }
+    },
+    "summary": {
+      "pos_pass": 10,
+      "pos_total": 10,
+      "neg_pass": 4,
+      "neg_total": 4,
+      "pass_count": 14,
+      "total_tests": 14,
+      "cycles_checked": 83748,
+      "x_leak_cycles": 0,
+      "miso_edges": 0,
+      "miso_min_ns": 0.0,
+      "miso_max_ns": 0.0,
+      "miso_avg_ns": 0.0,
+      "uio_edges": 0,
+      "uio_min_ns": 0.0,
+      "uio_max_ns": 0.0,
+      "uio_avg_ns": 0.0,
+      "sram_edges": 0,
+      "sram_min_ns": 0.0,
+      "sram_max_ns": 0.0,
+      "sram_avg_ns": 0.0
+    },
+    "groups": {
+      "G1_uart_spi": {
+        "group": "G1_uart_spi",
+        "period_ns": 16.667,
+        "pos_pass": 4,
+        "pos_total": 4,
+        "neg_pass": 3,
+        "neg_total": 3,
+        "pass_count": 7,
+        "total_tests": 7,
+        "cycles_checked": 28141,
+        "x_leak_cycles": 0,
+        "miso_edges": 0,
+        "miso_min_ns": 0.0,
+        "miso_max_ns": 0.0,
+        "miso_avg_ns": 0.0,
+        "uio_edges": 0,
+        "uio_min_ns": 0.0,
+        "uio_max_ns": 0.0,
+        "uio_avg_ns": 0.0,
+        "sram_edges": 0,
+        "sram_min_ns": 0.0,
+        "sram_max_ns": 0.0,
+        "sram_avg_ns": 0.0
+      },
+      "G2_i2c_pwm": {
+        "group": "G2_i2c_pwm",
+        "period_ns": 16.667,
+        "pos_pass": 3,
+        "pos_total": 3,
+        "neg_pass": 0,
+        "neg_total": 0,
+        "pass_count": 3,
+        "total_tests": 3,
+        "cycles_checked": 32686,
+        "x_leak_cycles": 0,
+        "miso_edges": 0,
+        "miso_min_ns": 0.0,
+        "miso_max_ns": 0.0,
+        "miso_avg_ns": 0.0,
+        "uio_edges": 0,
+        "uio_min_ns": 0.0,
+        "uio_max_ns": 0.0,
+        "uio_avg_ns": 0.0,
+        "sram_edges": 0,
+        "sram_min_ns": 0.0,
+        "sram_max_ns": 0.0,
+        "sram_avg_ns": 0.0
+      },
+      "G3_manch_dma_tcam": {
+        "group": "G3_manch_dma_tcam",
+        "period_ns": 16.667,
+        "pos_pass": 3,
+        "pos_total": 3,
+        "neg_pass": 1,
+        "neg_total": 1,
+        "pass_count": 4,
+        "total_tests": 4,
+        "cycles_checked": 22921,
+        "x_leak_cycles": 0,
+        "miso_edges": 0,
+        "miso_min_ns": 0.0,
+        "miso_max_ns": 0.0,
+        "miso_avg_ns": 0.0,
+        "uio_edges": 0,
+        "uio_min_ns": 0.0,
+        "uio_max_ns": 0.0,
+        "uio_avg_ns": 0.0,
+        "sram_edges": 0,
+        "sram_min_ns": 0.0,
+        "sram_max_ns": 0.0,
+        "sram_avg_ns": 0.0
+      }
+    }
+  },
+  "sdf_3corner": {
+    "slow": {
+      "compile_ok": true,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sim_s_sum": 1254.28,
+      "tests": {
+        "F1A_UART_STD_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]",
+            "wire": "[0x55,0xa3]",
+            "frm": "[1,1]"
+          }
+        },
+        "N1_NEG_BAD_PAYLOAD": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "exp": "0x55",
+            "got": "0x45"
+          }
+        },
+        "N2_NEG_BAD_FRAMING": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "wire": "0xa3",
+            "frm_ok": "0"
+          }
+        },
+        "F1B_UART_MIN_PERIOD_3M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xc9,0x36]",
+            "wire": "[0xc9,0x36]",
+            "frm": "[1,1]"
+          }
+        },
+        "F2A_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]",
+            "idle_sclk": "0",
+            "edges": "16"
+          }
+        },
+        "F2B_SPI_MODE3": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x5a,0xc3]",
+            "idle_sclk": "1",
+            "edges": "16"
+          }
+        },
+        "N3_NEG_BAD_PHASE": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "mode0_expected_idle": "0",
+            "observed_mode3_idle": "1"
+          }
+        },
+        "F3A_I2C_OD_FULL": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam": "0x018f",
+            "clc": "0x0030"
+          }
+        },
+        "F3B_I2C_REPEATED_START": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "starts": "2",
+            "stops": "1",
+            "wire": "[0xa0,0x55]"
+          }
+        },
+        "F5_PWM_PULSE_TIMING": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dec": "0xa5",
+            "pwm_ok": "1"
+          }
+        },
+        "F4_MANCHESTER_DIFF": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x5555,0xd555,0xa53c]",
+            "crc0": "0x4053a170",
+            "crc1": "0x4053a170",
+            "cm_vio": "0",
+            "oe_vio": "0",
+            "act": "288"
+          }
+        },
+        "N4_NEG_CORRUPTED_INPUT": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "cm_vio": "12",
+            "crc0_lo": "0x1db0",
+            "crc1_lo": "0x2d42"
+          }
+        },
+        "F6_DMA_BURST_RESTART": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "b1": "[0x1234,0xabcd]",
+            "b2": "[0xcafe,0x55aa]"
+          }
+        },
+        "F7_TCAM_REFLEX_KILL": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "kill_cyc": "2",
+            "tcam": "0x4042",
+            "t0ctrl": "0x0396"
+          }
+        }
+      },
+      "summary": {
+        "pos_pass": 10,
+        "pos_total": 10,
+        "neg_pass": 4,
+        "neg_total": 4,
+        "pass_count": 14,
+        "total_tests": 14,
+        "cycles_checked": 83748,
+        "x_leak_cycles": 0,
+        "miso_edges": 218,
+        "miso_min_ns": 2.518,
+        "miso_max_ns": 2.588,
+        "miso_avg_ns": 2.553,
+        "uio_edges": 665,
+        "uio_min_ns": 3.329,
+        "uio_max_ns": 5.538,
+        "uio_avg_ns": 4.549,
+        "sram_edges": 59,
+        "sram_min_ns": 6.27,
+        "sram_max_ns": 6.4,
+        "sram_avg_ns": 6.362
+      },
+      "groups": {
+        "G1_uart_spi": {
+          "group": "G1_uart_spi",
+          "period_ns": 16.667,
+          "pos_pass": 4,
+          "pos_total": 4,
+          "neg_pass": 3,
+          "neg_total": 3,
+          "pass_count": 7,
+          "total_tests": 7,
+          "cycles_checked": 28141,
+          "x_leak_cycles": 0,
+          "miso_edges": 52,
+          "miso_min_ns": 2.518,
+          "miso_max_ns": 2.588,
+          "miso_avg_ns": 2.553,
+          "uio_edges": 154,
+          "uio_min_ns": 3.489,
+          "uio_max_ns": 5.182,
+          "uio_avg_ns": 4.281,
+          "sram_edges": 0,
+          "sram_min_ns": 0.0,
+          "sram_max_ns": 0.0,
+          "sram_avg_ns": 0.0
+        },
+        "G2_i2c_pwm": {
+          "group": "G2_i2c_pwm",
+          "period_ns": 16.667,
+          "pos_pass": 3,
+          "pos_total": 3,
+          "neg_pass": 0,
+          "neg_total": 0,
+          "pass_count": 3,
+          "total_tests": 3,
+          "cycles_checked": 32686,
+          "x_leak_cycles": 0,
+          "miso_edges": 18,
+          "miso_min_ns": 2.518,
+          "miso_max_ns": 2.588,
+          "miso_avg_ns": 2.553,
+          "uio_edges": 133,
+          "uio_min_ns": 3.329,
+          "uio_max_ns": 5.538,
+          "uio_avg_ns": 4.724,
+          "sram_edges": 45,
+          "sram_min_ns": 6.27,
+          "sram_max_ns": 6.4,
+          "sram_avg_ns": 6.365
+        },
+        "G3_manch_dma_tcam": {
+          "group": "G3_manch_dma_tcam",
+          "period_ns": 16.667,
+          "pos_pass": 3,
+          "pos_total": 3,
+          "neg_pass": 1,
+          "neg_total": 1,
+          "pass_count": 4,
+          "total_tests": 4,
+          "cycles_checked": 22921,
+          "x_leak_cycles": 0,
+          "miso_edges": 148,
+          "miso_min_ns": 2.518,
+          "miso_max_ns": 2.588,
+          "miso_avg_ns": 2.553,
+          "uio_edges": 378,
+          "uio_min_ns": 3.489,
+          "uio_max_ns": 5.229,
+          "uio_avg_ns": 4.597,
+          "sram_edges": 14,
+          "sram_min_ns": 6.27,
+          "sram_max_ns": 6.4,
+          "sram_avg_ns": 6.354
+        }
+      },
+      "corner": "slow",
+      "corner_name": "nom_slow_1p08V_125C",
+      "voltage_v": 1.08,
+      "temp_c": 125.0,
+      "tflag": "-Tmax"
+    },
+    "typ": {
+      "compile_ok": true,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sim_s_sum": 1006.18,
+      "tests": {
+        "F1A_UART_STD_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]",
+            "wire": "[0x55,0xa3]",
+            "frm": "[1,1]"
+          }
+        },
+        "N1_NEG_BAD_PAYLOAD": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "exp": "0x55",
+            "got": "0x45"
+          }
+        },
+        "N2_NEG_BAD_FRAMING": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "wire": "0xa3",
+            "frm_ok": "0"
+          }
+        },
+        "F1B_UART_MIN_PERIOD_3M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xc9,0x36]",
+            "wire": "[0xc9,0x36]",
+            "frm": "[1,1]"
+          }
+        },
+        "F2A_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]",
+            "idle_sclk": "0",
+            "edges": "16"
+          }
+        },
+        "F2B_SPI_MODE3": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x5a,0xc3]",
+            "idle_sclk": "1",
+            "edges": "16"
+          }
+        },
+        "N3_NEG_BAD_PHASE": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "mode0_expected_idle": "0",
+            "observed_mode3_idle": "1"
+          }
+        },
+        "F3A_I2C_OD_FULL": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam": "0x018f",
+            "clc": "0x0030"
+          }
+        },
+        "F3B_I2C_REPEATED_START": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "starts": "2",
+            "stops": "1",
+            "wire": "[0xa0,0x55]"
+          }
+        },
+        "F5_PWM_PULSE_TIMING": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dec": "0xa5",
+            "pwm_ok": "1"
+          }
+        },
+        "F4_MANCHESTER_DIFF": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x5555,0xd555,0xa53c]",
+            "crc0": "0x4053a170",
+            "crc1": "0x4053a170",
+            "cm_vio": "0",
+            "oe_vio": "0",
+            "act": "288"
+          }
+        },
+        "N4_NEG_CORRUPTED_INPUT": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "cm_vio": "12",
+            "crc0_lo": "0x1db0",
+            "crc1_lo": "0x2d42"
+          }
+        },
+        "F6_DMA_BURST_RESTART": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "b1": "[0x1234,0xabcd]",
+            "b2": "[0xcafe,0x55aa]"
+          }
+        },
+        "F7_TCAM_REFLEX_KILL": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "kill_cyc": "2",
+            "tcam": "0x4042",
+            "t0ctrl": "0x0396"
+          }
+        }
+      },
+      "summary": {
+        "pos_pass": 10,
+        "pos_total": 10,
+        "neg_pass": 4,
+        "neg_total": 4,
+        "pass_count": 14,
+        "total_tests": 14,
+        "cycles_checked": 83748,
+        "x_leak_cycles": 0,
+        "miso_edges": 218,
+        "miso_min_ns": 1.609,
+        "miso_max_ns": 1.659,
+        "miso_avg_ns": 1.634,
+        "uio_edges": 665,
+        "uio_min_ns": 2.04,
+        "uio_max_ns": 3.397,
+        "uio_avg_ns": 2.808,
+        "sram_edges": 59,
+        "sram_min_ns": 3.75,
+        "sram_max_ns": 3.82,
+        "sram_avg_ns": 3.8
+      },
+      "groups": {
+        "G1_uart_spi": {
+          "group": "G1_uart_spi",
+          "period_ns": 16.667,
+          "pos_pass": 4,
+          "pos_total": 4,
+          "neg_pass": 3,
+          "neg_total": 3,
+          "pass_count": 7,
+          "total_tests": 7,
+          "cycles_checked": 28141,
+          "x_leak_cycles": 0,
+          "miso_edges": 52,
+          "miso_min_ns": 1.609,
+          "miso_max_ns": 1.659,
+          "miso_avg_ns": 1.634,
+          "uio_edges": 154,
+          "uio_min_ns": 2.178,
+          "uio_max_ns": 3.191,
+          "uio_avg_ns": 2.649,
+          "sram_edges": 0,
+          "sram_min_ns": 0.0,
+          "sram_max_ns": 0.0,
+          "sram_avg_ns": 0.0
+        },
+        "G2_i2c_pwm": {
+          "group": "G2_i2c_pwm",
+          "period_ns": 16.667,
+          "pos_pass": 3,
+          "pos_total": 3,
+          "neg_pass": 0,
+          "neg_total": 0,
+          "pass_count": 3,
+          "total_tests": 3,
+          "cycles_checked": 32686,
+          "x_leak_cycles": 0,
+          "miso_edges": 18,
+          "miso_min_ns": 1.609,
+          "miso_max_ns": 1.659,
+          "miso_avg_ns": 1.634,
+          "uio_edges": 133,
+          "uio_min_ns": 2.04,
+          "uio_max_ns": 3.397,
+          "uio_avg_ns": 2.915,
+          "sram_edges": 45,
+          "sram_min_ns": 3.75,
+          "sram_max_ns": 3.82,
+          "sram_avg_ns": 3.801
+        },
+        "G3_manch_dma_tcam": {
+          "group": "G3_manch_dma_tcam",
+          "period_ns": 16.667,
+          "pos_pass": 3,
+          "pos_total": 3,
+          "neg_pass": 1,
+          "neg_total": 1,
+          "pass_count": 4,
+          "total_tests": 4,
+          "cycles_checked": 22921,
+          "x_leak_cycles": 0,
+          "miso_edges": 148,
+          "miso_min_ns": 1.609,
+          "miso_max_ns": 1.659,
+          "miso_avg_ns": 1.634,
+          "uio_edges": 378,
+          "uio_min_ns": 2.16,
+          "uio_max_ns": 3.228,
+          "uio_avg_ns": 2.836,
+          "sram_edges": 14,
+          "sram_min_ns": 3.75,
+          "sram_max_ns": 3.82,
+          "sram_avg_ns": 3.795
+        }
+      },
+      "corner": "typ",
+      "corner_name": "nom_typ_1p20V_25C",
+      "voltage_v": 1.2,
+      "temp_c": 25.0,
+      "tflag": "-Ttyp"
+    },
+    "fast": {
+      "compile_ok": true,
+      "returncode": 0,
+      "sdf_annotated": true,
+      "sdf_error_count": 0,
+      "sdf_warning_count": 0,
+      "sim_s_sum": 906.82,
+      "tests": {
+        "F1A_UART_STD_1P5M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x55,0xa3]",
+            "wire": "[0x55,0xa3]",
+            "frm": "[1,1]"
+          }
+        },
+        "N1_NEG_BAD_PAYLOAD": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "exp": "0x55",
+            "got": "0x45"
+          }
+        },
+        "N2_NEG_BAD_FRAMING": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "wire": "0xa3",
+            "frm_ok": "0"
+          }
+        },
+        "F1B_UART_MIN_PERIOD_3M": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xc9,0x36]",
+            "wire": "[0xc9,0x36]",
+            "frm": "[1,1]"
+          }
+        },
+        "F2A_SPI_MODE0": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0xde,0xad]",
+            "idle_sclk": "0",
+            "edges": "16"
+          }
+        },
+        "F2B_SPI_MODE3": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x5a,0xc3]",
+            "idle_sclk": "1",
+            "edges": "16"
+          }
+        },
+        "N3_NEG_BAD_PHASE": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "mode0_expected_idle": "0",
+            "observed_mode3_idle": "1"
+          }
+        },
+        "F3A_I2C_OD_FULL": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "rx": "[0xa0,0xa5]",
+            "tcam": "0x018f",
+            "clc": "0x0030"
+          }
+        },
+        "F3B_I2C_REPEATED_START": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "od_vio": "0",
+            "starts": "2",
+            "stops": "1",
+            "wire": "[0xa0,0x55]"
+          }
+        },
+        "F5_PWM_PULSE_TIMING": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "dec": "0xa5",
+            "pwm_ok": "1"
+          }
+        },
+        "F4_MANCHESTER_DIFF": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "rx": "[0x5555,0xd555,0xa53c]",
+            "crc0": "0x4053a170",
+            "crc1": "0x4053a170",
+            "cm_vio": "0",
+            "oe_vio": "0",
+            "act": "288"
+          }
+        },
+        "N4_NEG_CORRUPTED_INPUT": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "cm_vio": "12",
+            "crc0_lo": "0x1db0",
+            "crc1_lo": "0x2d42"
+          }
+        },
+        "F6_DMA_BURST_RESTART": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "b1": "[0x1234,0xabcd]",
+            "b2": "[0xcafe,0x55aa]"
+          }
+        },
+        "F7_TCAM_REFLEX_KILL": {
+          "passed": true,
+          "raw": {
+            "pass": "1",
+            "kill_cyc": "2",
+            "tcam": "0x4042",
+            "t0ctrl": "0x0396"
+          }
+        }
+      },
+      "summary": {
+        "pos_pass": 10,
+        "pos_total": 10,
+        "neg_pass": 4,
+        "neg_total": 4,
+        "pass_count": 14,
+        "total_tests": 14,
+        "cycles_checked": 83748,
+        "x_leak_cycles": 0,
+        "miso_edges": 218,
+        "miso_min_ns": 1.095,
+        "miso_max_ns": 1.115,
+        "miso_avg_ns": 1.105,
+        "uio_edges": 665,
+        "uio_min_ns": 1.317,
+        "uio_max_ns": 2.192,
+        "uio_avg_ns": 1.827,
+        "sram_edges": 59,
+        "sram_min_ns": 2.29,
+        "sram_max_ns": 2.33,
+        "sram_avg_ns": 2.318
+      },
+      "groups": {
+        "G1_uart_spi": {
+          "group": "G1_uart_spi",
+          "period_ns": 16.667,
+          "pos_pass": 4,
+          "pos_total": 4,
+          "neg_pass": 3,
+          "neg_total": 3,
+          "pass_count": 7,
+          "total_tests": 7,
+          "cycles_checked": 28141,
+          "x_leak_cycles": 0,
+          "miso_edges": 52,
+          "miso_min_ns": 1.095,
+          "miso_max_ns": 1.115,
+          "miso_avg_ns": 1.105,
+          "uio_edges": 154,
+          "uio_min_ns": 1.413,
+          "uio_max_ns": 2.046,
+          "uio_avg_ns": 1.721,
+          "sram_edges": 0,
+          "sram_min_ns": 0.0,
+          "sram_max_ns": 0.0,
+          "sram_avg_ns": 0.0
+        },
+        "G2_i2c_pwm": {
+          "group": "G2_i2c_pwm",
+          "period_ns": 16.667,
+          "pos_pass": 3,
+          "pos_total": 3,
+          "neg_pass": 0,
+          "neg_total": 0,
+          "pass_count": 3,
+          "total_tests": 3,
+          "cycles_checked": 32686,
+          "x_leak_cycles": 0,
+          "miso_edges": 18,
+          "miso_min_ns": 1.095,
+          "miso_max_ns": 1.115,
+          "miso_avg_ns": 1.105,
+          "uio_edges": 133,
+          "uio_min_ns": 1.317,
+          "uio_max_ns": 2.192,
+          "uio_avg_ns": 1.898,
+          "sram_edges": 45,
+          "sram_min_ns": 2.29,
+          "sram_max_ns": 2.33,
+          "sram_avg_ns": 2.319
+        },
+        "G3_manch_dma_tcam": {
+          "group": "G3_manch_dma_tcam",
+          "period_ns": 16.667,
+          "pos_pass": 3,
+          "pos_total": 3,
+          "neg_pass": 1,
+          "neg_total": 1,
+          "pass_count": 4,
+          "total_tests": 4,
+          "cycles_checked": 22921,
+          "x_leak_cycles": 0,
+          "miso_edges": 148,
+          "miso_min_ns": 1.095,
+          "miso_max_ns": 1.115,
+          "miso_avg_ns": 1.105,
+          "uio_edges": 378,
+          "uio_min_ns": 1.377,
+          "uio_max_ns": 2.093,
+          "uio_avg_ns": 1.845,
+          "sram_edges": 14,
+          "sram_min_ns": 2.29,
+          "sram_max_ns": 2.33,
+          "sram_avg_ns": 2.316
+        }
+      },
+      "corner": "fast",
+      "corner_name": "nom_fast_1p32V_m40C",
+      "voltage_v": 1.32,
+      "temp_c": -40.0,
+      "tflag": "-Tmin"
+    }
+  },
+  "monotonic_delay_checks": {
+    "evaluated": true,
+    "miso_slow_gt_typ_gt_fast": true,
+    "uio_slow_gt_typ_gt_fast": true,
+    "sram_slow_gt_typ_gt_fast": true,
+    "all_strictly_monotonic": true,
+    "miso_avg_ns": {
+      "slow": 2.553,
+      "typ": 1.634,
+      "fast": 1.105
+    },
+    "uio_avg_ns": {
+      "slow": 4.549,
+      "typ": 2.808,
+      "fast": 1.827
+    },
+    "sram_avg_ns": {
+      "slow": 6.362,
+      "typ": 3.8,
+      "fast": 2.318
+    }
+  },
+  "verdict": {
+    "rtl_golden_ok": true,
+    "functional_gl_ok": true,
+    "sdf_corners_ok": true,
+    "monotonic_delays_ok": true,
+    "all_pass": true
+  },
+  "wall_s": 10.98
+}

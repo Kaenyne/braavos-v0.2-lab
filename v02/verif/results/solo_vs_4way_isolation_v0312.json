@@ -1,0 +1,2795 @@
+{
+  "suite": "v0.3.12 Solo-vs-4-Way Concurrent Isolation Proof",
+  "rtl_target": "frozen v0.3.3 (5c15dbb) tt_um_lucasew0_braavos_v02 + IHP 512x16 SRAM",
+  "solo": {
+    "total_tasks": 16,
+    "passed_tasks": 16,
+    "tasks": [
+      {
+        "task_id": "T01_async_nrz_rx_crc",
+        "tid_slot": 0,
+        "pass": true,
+        "halted_cycle": 1030,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 0,
+        "oe_edge_count": 0,
+        "tx_bytes": [],
+        "rx_bytes": [
+          187,
+          21,
+          224,
+          154
+        ],
+        "reply_bytes": [],
+        "got_crc": "0xA279",
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T02_sync_edge_rx_dma",
+        "tid_slot": 1,
+        "pass": true,
+        "halted_cycle": 1567,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 0,
+        "oe_edge_count": 0,
+        "tx_bytes": [],
+        "rx_bytes": [
+          91,
+          92,
+          1,
+          70,
+          186,
+          166
+        ],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": 6
+      },
+      {
+        "task_id": "T03_inv_uart_rx_burst",
+        "tid_slot": 2,
+        "pass": true,
+        "halted_cycle": 1032,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 0,
+        "oe_edge_count": 0,
+        "tx_bytes": [],
+        "rx_bytes": [
+          19,
+          125,
+          149,
+          213
+        ],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T04_manch_rx_framed",
+        "tid_slot": 3,
+        "pass": true,
+        "halted_cycle": 1297,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 0,
+        "oe_edge_count": 0,
+        "tx_bytes": [],
+        "rx_bytes": [
+          169,
+          141,
+          103,
+          226
+        ],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T05_nrz_tx_dma_burst",
+        "tid_slot": 0,
+        "pass": true,
+        "halted_cycle": 590,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 42,
+        "oe_edge_count": 0,
+        "tx_bytes": [
+          165,
+          108,
+          13,
+          101,
+          88,
+          82
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": 6
+      },
+      {
+        "task_id": "T06_spi_m1_tx_crc",
+        "tid_slot": 1,
+        "pass": true,
+        "halted_cycle": 619,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 83,
+        "oe_edge_count": 0,
+        "tx_bytes": [
+          101,
+          172,
+          242,
+          175
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": "0xD5C6",
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T07_manch_ieee_tx_diff",
+        "tid_slot": 2,
+        "pass": true,
+        "halted_cycle": 620,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 100,
+        "oe_edge_count": 4,
+        "tx_bytes": [
+          189,
+          150,
+          3,
+          246
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T08_manch_ge_tx_dma",
+        "tid_slot": 3,
+        "pass": true,
+        "halted_cycle": 925,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 68,
+        "oe_edge_count": 0,
+        "tx_bytes": [
+          89,
+          133,
+          208,
+          182,
+          36,
+          162
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": 6
+      },
+      {
+        "task_id": "T09_pwm_tristate_pulse",
+        "tid_slot": 0,
+        "pass": true,
+        "halted_cycle": 878,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 64,
+        "oe_edge_count": 2,
+        "tx_bytes": [
+          221,
+          163,
+          107,
+          51
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T10_rz_biphase_crc",
+        "tid_slot": 1,
+        "pass": true,
+        "halted_cycle": 619,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 38,
+        "oe_edge_count": 0,
+        "tx_bytes": [
+          139,
+          232,
+          218,
+          187
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": "0x7572",
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T11_od_1wire_tx",
+        "tid_slot": 2,
+        "pass": true,
+        "halted_cycle": 884,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 64,
+        "oe_edge_count": 64,
+        "tx_bytes": [
+          211,
+          239,
+          121,
+          193
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T12_od_i2c_tx_frame",
+        "tid_slot": 3,
+        "pass": true,
+        "halted_cycle": 909,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 82,
+        "oe_edge_count": 82,
+        "tx_bytes": [
+          189,
+          150,
+          3,
+          246
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T13_bidir_req_reply_od",
+        "tid_slot": 0,
+        "pass": true,
+        "halted_cycle": 634,
+        "reply_latency_clks": 20,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 14,
+        "oe_edge_count": 10,
+        "tx_bytes": [],
+        "rx_bytes": [
+          156
+        ],
+        "reply_bytes": [
+          198,
+          99
+        ],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T14_bidir_req_reply_sync",
+        "tid_slot": 1,
+        "pass": true,
+        "halted_cycle": 435,
+        "reply_latency_clks": 15,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 40,
+        "oe_edge_count": 2,
+        "tx_bytes": [],
+        "rx_bytes": [
+          29
+        ],
+        "reply_bytes": [
+          184,
+          58
+        ],
+        "got_crc": null,
+        "dma_words_done": null
+      },
+      {
+        "task_id": "T15_crc_protected_frame_tx",
+        "tid_slot": 2,
+        "pass": true,
+        "halted_cycle": 588,
+        "reply_latency_clks": null,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 34,
+        "oe_edge_count": 0,
+        "tx_bytes": [
+          126,
+          193,
+          119,
+          117,
+          66,
+          146
+        ],
+        "rx_bytes": [],
+        "reply_bytes": [],
+        "got_crc": "0xB78C",
+        "dma_words_done": 6
+      },
+      {
+        "task_id": "T16_bidir_od_ack_poll",
+        "tid_slot": 3,
+        "pass": true,
+        "halted_cycle": 909,
+        "reply_latency_clks": 48,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "uio_edge_count": 88,
+        "oe_edge_count": 78,
+        "tx_bytes": [
+          165,
+          249
+        ],
+        "rx_bytes": [
+          153,
+          58
+        ],
+        "reply_bytes": [
+          153,
+          58
+        ],
+        "got_crc": "0xD96B",
+        "dma_words_done": null
+      }
+    ]
+  },
+  "concurrent_4way": {
+    "tuples": 5,
+    "seeds_per_tuple": 8,
+    "total_groups": 40,
+    "passed_groups": 40,
+    "total_lanes": 160,
+    "passed_lanes": 160,
+    "refusals_or_misses": 0,
+    "total_host_spi_steady_state": 0,
+    "total_od_violations": 0,
+    "total_bus_contention_cycles": 0,
+    "cross_lane_byte_corruptions": 0,
+    "cross_lane_oe_corruptions": 0,
+    "min_temporal_overlap_clks": 400,
+    "max_pure_vliw_timing_delta_clks": 0,
+    "max_dma_arbitration_timing_delta_clks": 0,
+    "worst_reply_latency_clks": 48,
+    "max_reply_latency_delta_vs_solo_clks": 3,
+    "groups": [
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 0,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 540,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1030,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": "0xA279"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1576,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 649,
+            "reply_latency_clks": 23,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 1,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 533,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1037,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x04C8"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1583,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 656,
+            "reply_latency_clks": 20,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 2,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 543,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1044,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x3736"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1570,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 643,
+            "reply_latency_clks": 23,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 3,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 535,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1051,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x5E40"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1577,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 650,
+            "reply_latency_clks": 23,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 4,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 532,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1034,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x94DF"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1584,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 657,
+            "reply_latency_clks": 23,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 5,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 546,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1041,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x0AA9"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1591,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 640,
+            "reply_latency_clks": 22,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 6,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 538,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1048,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xDDE6"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1574,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 647,
+            "reply_latency_clks": 22,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple0_mixed_dual_dma_crc_od_reply",
+        "seed": 7,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 535,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T01_async_nrz_rx_crc",
+            "pass": true,
+            "halted_cycle": 1031,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xCCE1"
+          },
+          {
+            "tid": 1,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1581,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T13_bidir_req_reply_od",
+            "pass": true,
+            "halted_cycle": 654,
+            "reply_latency_clks": 22,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 0,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 622,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 619,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": "0xD5C6"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 924,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 445,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 1,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 402,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 621,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 622,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x7DED"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 923,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 456,
+            "reply_latency_clks": 14,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 2,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 620,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 621,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x45F1"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 926,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 439,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 3,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 619,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 620,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x235F"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 925,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 446,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 4,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 622,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 619,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x689E"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 924,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 453,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 5,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 400,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 621,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 622,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x2781"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 923,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 436,
+            "reply_latency_clks": 12,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 6,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 400,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 620,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 621,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x118D"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 926,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 443,
+            "reply_latency_clks": 12,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple1_manch_spi_crc_dma_sync_reply",
+        "seed": 7,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 400,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T07_manch_ieee_tx_diff",
+            "pass": true,
+            "halted_cycle": 619,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T06_spi_m1_tx_crc",
+            "pass": true,
+            "halted_cycle": 620,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xB5BB"
+          },
+          {
+            "tid": 2,
+            "task_id": "T08_manch_ge_tx_dma",
+            "pass": true,
+            "halted_cycle": 925,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 450,
+            "reply_latency_clks": 12,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 0,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 543,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 910,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": "0xCA3B"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1040,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 877,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 1,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 537,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 909,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x7DCD"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1051,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 876,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 2,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 552,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 908,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x3511"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1034,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 875,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 3,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 544,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 907,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0xEC78"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1041,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 878,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 4,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 536,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 910,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0xD63C"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1048,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 877,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 5,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 532,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 909,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x384C"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1055,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 876,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 6,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 547,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 908,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x902D"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1038,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 875,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple2_od_i2c_dma_crc_invrx_pwm",
+        "seed": 7,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 539,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T12_od_i2c_tx_frame",
+            "pass": true,
+            "halted_cycle": 907,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x734C"
+          },
+          {
+            "tid": 2,
+            "task_id": "T03_inv_uart_rx_burst",
+            "pass": true,
+            "halted_cycle": 1045,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T09_pwm_tristate_pulse",
+            "pass": true,
+            "halted_cycle": 878,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 0,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 551,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 910,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": "0xDBF4"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1299,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 620,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": "0x6D73"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 1,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 542,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 909,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xFC15"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1306,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 619,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xFFF3"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 2,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 493,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 908,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xD594"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1313,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 622,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x9A15"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 3,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 553,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 907,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x5E81"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1300,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 621,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x07FC"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 4,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 545,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 910,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x5494"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1307,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 620,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xD21E"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 5,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 537,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 909,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xFE87"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1314,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 619,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xFA3E"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 6,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 552,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 908,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xB9B0"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1297,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 622,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xFEFA"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple3_bidir_od_crc_manchrx_rzcrc_dmatx",
+        "seed": 7,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 545,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T16_bidir_od_ack_poll",
+            "pass": true,
+            "halted_cycle": 907,
+            "reply_latency_clks": 48,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0xB129"
+          },
+          {
+            "tid": 1,
+            "task_id": "T04_manch_rx_framed",
+            "pass": true,
+            "halted_cycle": 1304,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 2,
+            "task_id": "T10_rz_biphase_crc",
+            "pass": true,
+            "halted_cycle": 621,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": "0x313B"
+          },
+          {
+            "tid": 3,
+            "task_id": "T05_nrz_tx_dma_burst",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 0,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 886,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": "0xCA3B"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1576,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 445,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": 0,
+            "edge_exact_vs_solo_seed0": true,
+            "oe_exact_vs_solo_seed0": true,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 1,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 402,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 885,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x7DCD"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1583,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 456,
+            "reply_latency_clks": 14,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 2,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 884,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x3511"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1570,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 439,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 3,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 883,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0xEC78"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1577,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 446,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 4,
+        "wheel_phase": 0,
+        "pass": true,
+        "temporal_overlap_clks": 401,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 886,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 587,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0xD63C"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1584,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 453,
+            "reply_latency_clks": 13,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 5,
+        "wheel_phase": 1,
+        "pass": true,
+        "temporal_overlap_clks": 400,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 885,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 590,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x384C"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1591,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 436,
+            "reply_latency_clks": 12,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 6,
+        "wheel_phase": 2,
+        "pass": true,
+        "temporal_overlap_clks": 400,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 884,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 589,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x902D"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1574,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 443,
+            "reply_latency_clks": 12,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      },
+      {
+        "tuple": "tuple4_dual_dma_samebank_od1w_reply",
+        "seed": 7,
+        "wheel_phase": 3,
+        "pass": true,
+        "temporal_overlap_clks": 400,
+        "host_spi_steady": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "lanes": [
+          {
+            "tid": 0,
+            "task_id": "T11_od_1wire_tx",
+            "pass": true,
+            "halted_cycle": 883,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          },
+          {
+            "tid": 1,
+            "task_id": "T15_crc_protected_frame_tx",
+            "pass": true,
+            "halted_cycle": 588,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": "0x734C"
+          },
+          {
+            "tid": 2,
+            "task_id": "T02_sync_edge_rx_dma",
+            "pass": true,
+            "halted_cycle": 1581,
+            "reply_latency_clks": null,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": 6,
+            "got_crc": null
+          },
+          {
+            "tid": 3,
+            "task_id": "T14_bidir_req_reply_sync",
+            "pass": true,
+            "halted_cycle": 450,
+            "reply_latency_clks": 12,
+            "halt_delta_vs_solo_seed0": null,
+            "edge_exact_vs_solo_seed0": null,
+            "oe_exact_vs_solo_seed0": null,
+            "dma_words_done": null,
+            "got_crc": null
+          }
+        ]
+      }
+    ]
+  }
+}

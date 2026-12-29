@@ -3501,4 +3501,233 @@ def test_v0310_bug4_cli_strict_rate_tol_and_underrun_warning(tmp_path, capsys):
     assert "warning:" not in captured_ex.err
 
 
+# =============================================================================
+# 18. v0.3.12 Track E8 Domain-Predictor Compiler Bug Regressions
+# =============================================================================
+def test_regression_mixed_gap_dly_underdelay():
+    """COMPILER-BUG-MIXED-GAP-DLY-UNDERDELAY: mixed-gap wheels (min_flush != max_flush) never fold phase-dependent dly>0."""
+    from v02.compiler.scheduler import _wheel_dly_flush_bounds
+
+    # Verify exact flush bounds: constant-flush wheels vs mixed-gap wheels
+    assert _wheel_dly_flush_bounds([0, 1, 2], 0, 3, 3) == (0, 0)
+    assert _wheel_dly_flush_bounds([0, 0, 1], 0, 1, 2) == (1, 1)
+    assert _wheel_dly_flush_bounds([0, 1, 0, 2], 0, 2, 2) == (1, 1)
+    assert _wheel_dly_flush_bounds([0, 1, 2, 0, 3], 0, 2, 3) == (0, 1)
+    assert _wheel_dly_flush_bounds([0, 0, 1, 2, 0, 3], 0, 1, 3) == (0, 1)
+    assert _wheel_dly_flush_bounds([0, 1, 0, 2, 0, 3, 1], 0, 2, 3) == (0, 1)
+
+    for wheel in ([0, 1, 2, 0, 3], [0, 0, 1, 2, 0, 3], [0, 1, 0, 2, 0, 3, 1]):
+        w_str = ", ".join(str(x) for x in wheel)
+        for ta in (2, 4):
+            src_i2c = f"""
+            protocol MIXED_GAP_I2C {{
+                clock 60 MHz;
+                wheel = [{w_str}];
+                pins {{
+                    sda: uio[0] open_drain;
+                    scl: uio[1] open_drain;
+                }}
+                thread t0 [mode=tx, bits=8, order=msb, div=0] {{
+                    pull;
+                    pulse sda=0 for 1 tick;
+                    drive scl=0;
+                    repeat 8 {{
+                        drive scl=0;
+                        shift_out sda;
+                        release scl;
+                        drive scl=0;
+                    }}
+                    release sda;
+                    delay {ta} ticks;
+                    release scl;
+                    halt;
+                }}
+            }}
+            """
+            cp = compile_protocol(src_i2c)
+            thr = cp.threads[0]
+            # Every bundle on a mixed-gap wheel with small delay must have dly == 0 (exact phase-independent slot count)
+            assert all(((w >> 10) & 0x7) == 0 for w in thr.words32), (
+                f"Mixed-gap wheel {wheel} ta={ta} emitted phase-dependent dly>0: {thr.disassembly}"
+            )
+            # Release SDA -> exact `ta` NOPs -> Release SCL + halt
+            dis = thr.disassembly
+            rel_sda_i = next(i for i, ln in enumerate(dis) if "tx=C1" in ln)
+            halt_i = next(i for i, ln in enumerate(dis) if "halt" in ln)
+            assert halt_i - rel_sda_i == ta + 1, f"Expected {ta} NOP slots between release sda and halt: {dis}"
+
+        # Also check timed pulse > 1 tick on mixed-gap wheel uses dly == 0 hold bundles
+        src_pulse = f"""
+        protocol MIXED_GAP_PULSE {{
+            clock 60 MHz;
+            wheel = [{w_str}];
+            pins {{ p0: uio[0] push_pull init=0; }}
+            thread t0 [mode=tx, bits=8, order=msb, div=0] {{
+                pulse p0=1 for 4 ticks;
+                drive p0=0;
+                halt;
+            }}
+        }}
+        """
+        cp_p = compile_protocol(src_pulse)
+        assert all(((w >> 10) & 0x7) == 0 for w in cp_p.threads[0].words32), (
+            f"Mixed-gap timed pulse emitted phase-dependent dly>0: {cp_p.threads[0].disassembly}"
+        )
+
+    # Constant-flush non-uniform wheel [0, 0, 1] (min_flush == max_flush == 1) still folds dly cleanly
+    src_const = """
+    protocol CONST_FLUSH_NU {
+        clock 60 MHz;
+        wheel = [0, 0, 1];
+        pins { p0: uio[0] push_pull init=0; }
+        thread t0 [mode=tx, bits=8, order=msb, div=0] {
+            drive p0=1;
+            delay 4 ticks;
+            drive p0=0;
+            halt;
+        }
+    }
+    """
+    cp_c = compile_protocol(src_const)
+    # 4 ticks on constant flush=1 folds into dly=3 (1 + 3 + 1 = 5 slots total = drive + 4 ticks)
+    assert any("dly=3" in ln for ln in cp_c.threads[0].disassembly), cp_c.threads[0].disassembly
+
+
+def test_regression_slots_delay_silent_drop():
+    """COMPILER-BUG-SLOTS-DELAY-SILENT-DROP: positive `delay 1 slots` under div>=1 never drops to 0 or fuses adjacent pins."""
+    for div in (1, 2, 4):
+        src = f"""
+        protocol SLOTS_DELAY_DIV{div} {{
+            clock 60 MHz;
+            wheel = [0, 1, 2, 3];
+            pins {{
+                sda: uio[0] open_drain;
+                scl: uio[1] open_drain;
+            }}
+            thread t0 [mode=tx, bits=8, order=msb, div={div}] {{
+                drive sda=0;
+                drive scl=0;
+                release sda;
+                delay 1 slots;
+                release scl;
+                halt;
+            }}
+        }}
+        """
+        cp = compile_protocol(src)
+        dis = cp.threads[0].disassembly
+        # `release sda` (tx=C1) and `release scl` (ss=L1_1) must NEVER fuse into the same bundle
+        assert not any(("tx=C1" in ln and "ss=L1_1" in ln) for ln in dis), (
+            f"div={div}: `delay 1 slots` was silently dropped and fused release sda + release scl: {dis}"
+        )
+        rel_sda_i = next(i for i, ln in enumerate(dis) if "tx=C1" in ln)
+        rel_scl_i = next(i for i, ln in enumerate(dis) if "ss=L1_1" in ln)
+        assert rel_scl_i >= rel_sda_i + 2, (
+            f"div={div}: expected >=1 delay barrier bundle between release sda and release scl: {dis}"
+        )
+
+    # Also verify positive sub-slot cycle delay on div=0 never silently drops to 0 slots
+    src_div0 = """
+    protocol SUBSLOT_DELAY_DIV0 {
+        clock 60 MHz;
+        wheel = [0, 1, 2, 3];
+        pins {
+            sda: uio[0] open_drain;
+            scl: uio[1] open_drain;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, div=0] {
+            release sda;
+            delay 1 cycles;
+            release scl;
+            halt;
+        }
+    }
+    """
+    cp0 = compile_protocol(src_div0)
+    dis0 = cp0.threads[0].disassembly
+    assert not any(("tx=C1" in ln and "ss=L1_1" in ln) for ln in dis0), (
+        f"div=0: `delay 1 cycles` was silently dropped and fused release sda + release scl: {dis0}"
+    )
+
+
+def test_regression_cross_slot_out_hoist():
+    """COMPILER-BUG-CROSS-SLOT-OUT-HOIST: cross-slot pin outputs never hoist before earlier pin outputs."""
+    # 1. DAG unit check: `pull; drive sda=0; drive scl=0;` must NOT hoist SS_L1_0 into bundle 0 with TX_PULL
+    ops_start = [
+        MicroOp(uid=0, slot="TX", op="TX_PULL", reads=frozenset({"TX_FIFO"}), writes=frozenset({"TSR", "TX_FIFO"})),
+        MicroOp(uid=1, slot="TX", op="TX_C0", writes=frozenset({"PIN_OUT:0"}), is_pin_out=True),
+        MicroOp(uid=2, slot="SS", op="SS_L1_0", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+    ]
+    bundles, dag = pack_block_dag(ops_start)
+    assert len(bundles) == 2
+    assert bundles[0].tx == "TX_PULL" and bundles[0].ss == "SS_NONE", f"SS hoisted before TX_C0: {bundles}"
+    assert bundles[1].tx == "TX_C0" and bundles[1].ss == "SS_L1_0"
+    assert any(e.src == 1 and e.dst == 2 and e.latency == 0 and e.reason == "io_out_to_out" for e in dag.edges)
+
+    # 2. Full compile check for I2C-style `pull; drive sda=0; drive scl=0; halt;`
+    src_i2c_start = """
+    protocol NO_HOIST_I2C_START {
+        clock 60 MHz;
+        wheel = [0, 1, 2, 3];
+        pins {
+            sda: uio[0] open_drain;
+            scl: uio[1] open_drain;
+        }
+        thread t0 [mode=tx, bits=8, order=msb, div=0] {
+            pull;
+            drive sda=0;
+            drive scl=0;
+            halt;
+        }
+    }
+    """
+    cp = compile_protocol(src_i2c_start)
+    dis = cp.threads[0].disassembly
+    pull_i = next(i for i, ln in enumerate(dis) if "tx=PULL" in ln)
+    sda_i = next(i for i, ln in enumerate(dis) if "tx=C0" in ln)
+    scl_i = next(i for i, ln in enumerate(dis) if "ss=L1_0" in ln)
+    assert pull_i < sda_i
+    assert scl_i >= sda_i, f"drive scl=0 hoisted before drive sda=0: {dis}"
+
+    # 3. `drive sda=0; drive sda=1; drive scl=0;` keeps SS_L1_0 at or after TX_C1 (never hoisted to cycle 0)
+    ops_seq = [
+        MicroOp(uid=0, slot="TX", op="TX_C0", writes=frozenset({"PIN_OUT:0"}), is_pin_out=True),
+        MicroOp(uid=1, slot="TX", op="TX_C1", writes=frozenset({"PIN_OUT:0"}), is_pin_out=True),
+        MicroOp(uid=2, slot="SS", op="SS_L1_0", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+    ]
+    b_seq, _ = pack_block_dag(ops_seq)
+    assert len(b_seq) == 2
+    assert b_seq[0].tx == "TX_C0" and b_seq[0].ss == "SS_NONE"
+    assert b_seq[1].tx == "TX_C1" and b_seq[1].ss == "SS_L1_0"
+
+    # 4. Intentional same-bundle parallel packing is preserved when both pin outputs are ready on cycle 0
+    ops_par = [
+        MicroOp(uid=0, slot="TX", op="TX_C0", writes=frozenset({"PIN_OUT:0"}), is_pin_out=True),
+        MicroOp(uid=1, slot="SS", op="SS_L1_0", writes=frozenset({"PIN_OUT:1", "PIN_OE:1"}), is_pin_out=True),
+    ]
+    b_par, _ = pack_block_dag(ops_par)
+    assert len(b_par) == 1
+    assert b_par[0].tx == "TX_C0" and b_par[0].ss == "SS_L1_0"
+
+
+def test_regression_shift_out_inv_peek_rejected():
+    """Regression: combined `shift_out <pin> inv peek` must raise ResourceError (never silently drop `inv`)."""
+    src = """
+    protocol inv_peek_bad {
+        clock 60 MHz;
+        bitrate 1 Mbps;
+        pins { tx: uio[0] push_pull init=0; }
+        thread main [mode=tx, bits=8] {
+            pull;
+            shift_out tx inv peek;
+            halt;
+        }
+    }
+    """
+    with pytest.raises(ResourceError, match="inv.*peek"):
+        compile_protocol(src)
+
+
+
+
 

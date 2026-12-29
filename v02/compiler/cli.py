@@ -38,6 +38,18 @@ def main(argv=None) -> int:
         action="store_true",
         help="Run bounded adversarial VLIW superoptimizer (maximizes timing robustness & concurrency)",
     )
+    ap.add_argument(
+        "--uart-abs-edge",
+        dest="uart_abs_edge",
+        action="store_true",
+        help="Opt-in canonical 8N1 UART absolute-edge scheduler (implies --superopt)",
+    )
+    ap.add_argument(
+        "--uart-4rx-dpll",
+        dest="uart_4rx_dpll",
+        action="store_true",
+        help="Opt-in 2x hardware-DPLL + fast-wheel 4-way 8N1 UART RX scheduler (implies --superopt)",
+    )
     args = ap.parse_args(argv)
 
     if args.strict_rate_tol is not None and (
@@ -49,13 +61,23 @@ def main(argv=None) -> int:
         )
         return 1
 
+    use_superopt = bool(args.superopt or args.uart_abs_edge or args.uart_4rx_dpll)
+    so_cfg = None
+    if args.uart_abs_edge or args.uart_4rx_dpll:
+        from .superopt import SuperoptConfig
+        so_cfg = SuperoptConfig(
+            uart_abs_edge=bool(args.uart_abs_edge),
+            uart_4rx_dpll=bool(args.uart_4rx_dpll),
+        )
+
     try:
         compiled = compile_file(
             args.input,
             bitrate_override=args.bitrate,
             clock_override=args.clock,
             strict_rate_tol_pct=args.strict_rate_tol,
-            superopt=args.superopt,
+            superopt=use_superopt,
+            superopt_config=so_cfg,
         )
     except CompilerError as exc:
         print(f"error: {exc}", file=sys.stderr)

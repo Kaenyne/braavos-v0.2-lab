@@ -653,15 +653,16 @@ protocol BUG_TV01_RPT_TURBO {
         tv01_reject_err = str(exc).splitlines()[0]
     assert tv01_rejected, "BUG-TV-01 regression: 60 MHz (1 clk) Region 0 with 1-inst FLOW_RPT must be rejected!"
 
-    # 2) Feasible 20 MHz (3.0 clks) Region 0 MUST pass with exact 3-clk prediction matching live RTL (0 overshoot!).
-    src_bug_tv01_valid = src_bug_tv01_reject.replace("at_rate 60 MHz", "at_rate 20 MHz").replace(
+    # 2) Post-BUG-P2A-06 contract: FLOW_RPT stays inside Region 1 (never hoisted across rate_start),
+    #    so Region 0 (60 MHz) takes 1 clk and Region 1 (7.5 MHz = 8 clks) takes 3 (rpt+flush) + 5*1 = 8 clks.
+    src_bug_tv01_valid = src_bug_tv01_reject.replace("at_rate 10 MHz", "at_rate 7.5 MHz").replace(
         "order=msb]", "order=msb, step_rate=60 MHz]"
     )
     proto_tv01 = compile_protocol(src_bug_tv01_valid)
     rep_tv01_r0 = proto_tv01.timing_reports[0]
     rep_tv01_r1 = proto_tv01.timing_reports[1]
-    assert rep_tv01_r0.achieved_cycles == 3, f"BUG-TV-01 valid probe expected 3 clks, got {rep_tv01_r0.achieved_cycles}"
-    assert rep_tv01_r1.achieved_cycles == 6, f"BUG-TV-01 valid probe Region 1 expected 6 clks, got {rep_tv01_r1.achieved_cycles}"
+    assert rep_tv01_r0.achieved_cycles == 1, f"BUG-TV-01 valid probe Region 0 expected 1 clk, got {rep_tv01_r0.achieved_cycles}"
+    assert rep_tv01_r1.achieved_cycles == 8, f"BUG-TV-01 valid probe Region 1 expected 8 clks, got {rep_tv01_r1.achieved_cycles}"
     tv01_lane = next((ln for pin_idx, en, tid_p, ln in proto_tv01.pinsel if pin_idx == 0 and en == 1 and tid_p == 0), 0)
     edges_tv01 = sim_barrel_core_edges(
         proto_tv01.threads[0].words32,
@@ -675,8 +676,8 @@ protocol BUG_TV01_RPT_TURBO {
     )
     tv01_ref_r0 = edges_tv01[1] - edges_tv01[0]
     tv01_ref_span = edges_tv01[-1] - edges_tv01[0]
-    assert tv01_ref_r0 == rep_tv01_r0.achieved_cycles == 3, (
-        f"BUG-TV-01 ref mismatch: predicted {rep_tv01_r0.achieved_cycles} vs ref {tv01_ref_r0}"
+    assert tv01_ref_r0 == 4 and tv01_ref_span == 8, (
+        f"BUG-TV-01 ref mismatch: expected first-gap=4 & span=8, got gap={tv01_ref_r0} span={tv01_ref_span}"
     )
 
     # BUG-TV-03: oversample=4 on non-uniform wheel [0,1,2,0,3,1,2] (gaps=[3,4], avg=3.5)
@@ -2456,10 +2457,10 @@ if os.environ.get("COCOTB_TOPLEVEL"):
         live_region0_clks = tv01_edges[1] - tv01_edges[0]
         live_tv01_span = tv01_edges[-1] - tv01_edges[0]
         pred_r0 = tv01["region0_compiler_predicted_cycles"]
-        assert live_region0_clks == pred_r0 == 3, (
-            f"Expected live RTL exact {pred_r0} cycles for BUG-TV-01 Region 0, got {live_region0_clks}"
+        assert pred_r0 == 1 and live_region0_clks == 4, (
+            f"Expected live RTL exact 4 cycles (1 Region0 + 3 RPT+flush) for BUG-TV-01, got pred_r0={pred_r0}, live={live_region0_clks}"
         )
-        assert live_tv01_span == tv01["ref_measured_cycles"], (
+        assert live_tv01_span == tv01["ref_measured_cycles"] == 8, (
             f"Expected live RTL total span {tv01['ref_measured_cycles']}, got {live_tv01_span}"
         )
 
@@ -2474,8 +2475,8 @@ if os.environ.get("COCOTB_TOPLEVEL"):
                 "region0_target_cycles": tv01["region0_target_cycles"],
                 "region0_compiler_predicted_cycles": pred_r0,
                 "region0_live_rtl_measured_cycles": live_region0_clks,
-                "overshoot_cycles": live_region0_clks - pred_r0,
-                "overshoot_pct": round((live_region0_clks - pred_r0) / float(pred_r0) * 100.0, 2),
+                "overshoot_cycles": live_tv01_span - tv01["ref_measured_cycles"],
+                "overshoot_pct": round((live_tv01_span - tv01["ref_measured_cycles"]) / float(tv01["ref_measured_cycles"]) * 100.0, 2),
                 "total_6_edge_span_cycles": live_tv01_span,
                 "live_rtl_edge_cycles": tv01_edges,
             },

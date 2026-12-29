@@ -1313,6 +1313,12 @@ class _ThreadLowerer:
                 lane = self._lane(s.pin, s.loc)
                 if lane != 0:
                     raise ResourceError(f"shift_out requires lane 0, '{s.pin}' is on lane {lane}", s.loc, self.source)
+                if s.peek and s.inv:
+                    raise ResourceError(
+                        "shift_out does not support combined 'inv' and 'peek' in one instruction; use 'shift_out <pin> peek' followed by 'shift_out <pin> inv'",
+                        s.loc,
+                        self.source,
+                    )
                 if s.peek:
                     op_name = "TX_TSR_PEEK"
                     wr = frozenset({"PIN_OUT:0"})

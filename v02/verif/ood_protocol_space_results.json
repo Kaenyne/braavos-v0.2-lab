@@ -598,7 +598,7 @@
         "rtl_executed": true,
         "rtl_pass": false,
         "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [1023, 1023] != [980, 804]\nassert [1023, 1023] == [980, 804]",
-        "rtl_traceback": "/test_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [1023, 1023] != [980, 804]\nassert [1023, 1023] == [980, 804]\n"
+        "rtl_traceback": "/test_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<workspace>", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [1023, 1023] != [980, 804]\nassert [1023, 1023] == [980, 804]\n"
       },
       {
         "part": "A_interior",
@@ -684,7 +684,7 @@
         "rtl_executed": true,
         "rtl_pass": false,
         "rtl_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [47, 30] != [47, 112]\nassert [47, 30] == [47, 112]",
-        "rtl_traceback": "t_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [47, 30] != [47, 112]\nassert [47, 30] == [47, 112]\n"
+        "rtl_traceback": "t_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<workspace>", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [47, 30] != [47, 112]\nassert [47, 30] == [47, 112]\n"
       },
       {
         "part": "A_interior",
@@ -889,7 +889,7 @@
         "rtl_executed": true,
         "rtl_pass": false,
         "rtl_error": "AssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [267, 472] != [267, 24]\nassert [267, 472] == [267, 24]",
-        "rtl_traceback": "oto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [267, 472] != [267, 24]\nassert [267, 472] == [267, 24]\n"
+        "rtl_traceback": "oto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<workspace>", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_thomas/half_duplex RX FIFO mismatch: [267, 472] != [267, 24]\nassert [267, 472] == [267, 24]\n"
       },
       {
         "part": "A_interior",
@@ -967,7 +967,7 @@
         "rtl_executed": true,
         "rtl_pass": false,
         "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [14634, 42348]\nassert [65535, 65535] == [14634, 42348]",
-        "rtl_traceback": "space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [14634, 42348]\nassert [65535, 65535] == [14634, 42348]\n"
+        "rtl_traceback": "space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<workspace>", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [65535, 65535] != [14634, 42348]\nassert [65535, 65535] == [14634, 42348]\n"
       },
       {
         "part": "B_adversarial",
@@ -1053,7 +1053,7 @@
         "rtl_executed": true,
         "rtl_pass": false,
         "rtl_error": "AssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [1993, 698] != [1992, 698]\nassert [1993, 698] == [1992, 698]",
-        "rtl_traceback": "space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [1993, 698] != [1992, 698]\nassert [1993, 698] == [1992, 698]\n"
+        "rtl_traceback": "space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<workspace>", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: manchester_ieee/half_duplex RX FIFO mismatch: [1993, 698] != [1992, 698]\nassert [1993, 698] == [1992, 698]\n"
       },
       {
         "part": "B_adversarial",
@@ -1190,7 +1190,7 @@
         "rtl_executed": true,
         "rtl_pass": false,
         "rtl_error": "AssertionError: pwm/half_duplex RX FIFO mismatch: [511, 511] != [395, 58]\nassert [511, 511] == [395, 58]",
-        "rtl_traceback": "/verif/test_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/antigravity/ttihp-js-asic/v02/verif/test_proto_space_rtl.py\", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [511, 511] != [395, 58]\nassert [511, 511] == [395, 58]\n"
+        "rtl_traceback": "/verif/test_proto_space_adversarial_rtl.py\", line 74, in test_wave8e_proto_space_adversarial_rtl\n    post_res = await verify_protocol_post_run(host, spec, tids, _crc_map_for_tids(proto, tids))\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<workspace>", line 1258, in verify_protocol_post_run\n    assert got_rx == rx_words, f\"{lc}/{bus_mode} RX FIFO mismatch: {got_rx} != {rx_words}\"\nAssertionError: pwm/half_duplex RX FIFO mismatch: [511, 511] != [395, 58]\nassert [511, 511] == [395, 58]\n"
       }
     ],
     "concurrent": []
