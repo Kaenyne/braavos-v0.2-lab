@@ -1531,12 +1531,103 @@ def _wheel_dly_flush_slots(wheel: Optional[Sequence[int]], tid: int, d_min: int)
     return _wheel_dly_flush_bounds(wheel, tid, d_min)[1]
 
 
-def _wheel_div_br_flush_slots(wheel: Optional[Sequence[int]], tid: int, d_min: int) -> int:
-    """Exact extra wheel slot incurred by `if_killed_by_ex` on a taken branch with `div > 0` (BUG-14B-01)."""
+def _wheel_div_br_flush_bounds(
+    wheel: Optional[Sequence[int]],
+    tid: int,
+    d_min: int,
+    d_max: Optional[int] = None,
+) -> Tuple[int, int]:
+    """Exact `(min, max)` extra wheel slots incurred by `if_killed_by_ex` on a taken branch with `div > 0`."""
     if wheel and tid in wheel:
         L = len(wheel)
-        return 1 if any(wheel[(c + 2) % L] == tid for c in range(L) if wheel[c] == tid) else 0
-    return 1 if d_min < 3 else 0
+        fls = [1 if wheel[(c + 2) % L] == tid else 0 for c in range(L) if wheel[c] == tid]
+        return min(fls), max(fls)
+    eff_d_max = d_min if d_max is None else d_max
+    return (1 if eff_d_max < 3 else 0), (1 if d_min < 3 else 0)
+
+
+def _wheel_div_br_flush_slots(wheel: Optional[Sequence[int]], tid: int, d_min: int) -> int:
+    """Exact max extra wheel slot incurred by `if_killed_by_ex` on a taken branch with `div > 0` (BUG-14B-01)."""
+    return _wheel_div_br_flush_bounds(wheel, tid, d_min)[1]
+
+
+def _jnz_loop_slot_bounds(wheel: Sequence[int], tid: int, div: int, k: int) -> Tuple[int, int]:
+    """Exact `(min_slots, max_slots)` consumed by `k` taken back-edges of `jnz_reg` across all wheel phases."""
+    L = len(wheel)
+    pos = [c for c in range(L) if wheel[c] == tid]
+    m = len(pos)
+    if m == 0 or k <= 0:
+        return 0, 0
+    fl = [1 if wheel[(c + 2) % L] == tid else 0 for c in pos]
+    s_step = 1 + div
+    min_s = 10**12
+    max_s = 0
+    for start_i in range(m):
+        cur = start_i
+        tot = 0
+        seen: Dict[int, Tuple[int, int]] = {}
+        it = 0
+        while it < k:
+            if cur in seen:
+                prev_it, prev_tot = seen[cur]
+                cyc_len = it - prev_it
+                cyc_slots = tot - prev_tot
+                full = (k - it) // cyc_len
+                if full > 0:
+                    tot += full * cyc_slots
+                    it += full * cyc_len
+                    continue
+            seen[cur] = (it, tot)
+            cost = s_step + fl[cur]
+            tot += cost
+            cur = (cur + cost) % m
+            it += 1
+        if tot < min_s:
+            min_s = tot
+        if tot > max_s:
+            max_s = tot
+    return min_s, max_s
+
+
+def _dly_loop_slot_bounds(wheel: Sequence[int], tid: int, iters: int, dly_val: int = 7) -> Tuple[int, int]:
+    """Exact `(min_slots, max_slots)` consumed by `iters` `div=0` instructions each with `dly=dly_val`."""
+    L = len(wheel)
+    pos = [c for c in range(L) if wheel[c] == tid]
+    m = len(pos)
+    if m == 0 or iters <= 0:
+        return 0, 0
+    fl = [
+        (1 if wheel[(c + 1) % L] == tid else 0) + (1 if wheel[(c + 2) % L] == tid else 0)
+        for c in pos
+    ]
+    base = 1 + dly_val
+    min_s = 10**12
+    max_s = 0
+    for start_i in range(m):
+        cur = start_i
+        tot = 0
+        seen: Dict[int, Tuple[int, int]] = {}
+        it = 0
+        while it < iters:
+            if cur in seen:
+                prev_it, prev_tot = seen[cur]
+                cyc_len = it - prev_it
+                cyc_slots = tot - prev_tot
+                full = (iters - it) // cyc_len
+                if full > 0:
+                    tot += full * cyc_slots
+                    it += full * cyc_len
+                    continue
+            seen[cur] = (it, tot)
+            cost = base + fl[cur]
+            tot += cost
+            cur = (cur + cost) % m
+            it += 1
+        if tot < min_s:
+            min_s = tot
+        if tot > max_s:
+            max_s = tot
+    return min_s, max_s
 
 
 def _make_div_flush_aware_delay(
@@ -1548,30 +1639,60 @@ def _make_div_flush_aware_delay(
     *,
     hold_tx: str = "TX_NOP",
     hold_ss: str = "SS_NONE",
+    br_flush_min: Optional[int] = None,
+    wheel: Optional[Sequence[int]] = None,
+    tid: int = 0,
     loc: Optional[SourceLoc] = None,
 ) -> List[ScheduledItem]:
-    """Emit exact `steps` divider-steps on `div > 0` honoring `br_flush` extra wheel slot per taken branch."""
+    """Emit `>= steps` divider-steps on `div > 0` safely across all wheel phases.
+
+    Uses exact finite-state wheel phase analysis (`_jnz_loop_slot_bounds`) when `wheel`
+    is provided, or `br_flush_min` otherwise, so mixed-gap wheels where `br_flush` varies
+    by phase (`0` vs `1`) NEVER under-delay and NEVER suffer systematic overshoot!
+    """
     pure_dly = (hold_tx == "TX_NOP" and hold_ss == "SS_NONE")
     if steps <= 0:
         return []
+    eff_min_fl = br_flush if br_flush_min is None else br_flush_min
+    br_flush_varies = eff_min_fl != br_flush
     if br_flush <= 0:
         return _make_counter_delay(steps, reg, lbl_gen, hold_tx=hold_tx, hold_ss=hold_ss, dly_per_iter=0, loc=loc)
-    # Small delays (<= 6 steps): straight-line bundles incur 0 taken branches and 0 flush overshoot!
-    if steps <= 6:
+    # Small delays (<= 6 steps, or <= 12 steps when branch flush varies by phase):
+    # straight-line bundles incur 0 taken branches -> exact step count on every wheel phase!
+    if steps <= (12 if br_flush_varies else 6):
         return [
             ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, is_pure_delay=pure_dly, loc=loc))
             for _ in range(steps)
         ]
-    # Larger delays: `set_reg k; L: jnz_reg L` costs `2*(1+div) + k*(1+div+br_flush)` wheel slots.
+    # Larger delays: `set_reg k; L: jnz_reg L` costs `2*(1+div) + min_slots(k)` slots in the worst case.
     set_op = "FLOW_SET_X" if reg == "X" else "FLOW_SET_Y"
     jnz_op = "FLOW_JNZ_X" if reg == "X" else "FLOW_JNZ_Y"
     s_step = 1 + div
-    s_iter = s_step + br_flush
+    s_iter = s_step + eff_min_fl
     target_slots = steps * s_step
     items: List[ScheduledItem] = []
     rem_slots = target_slots
+    use_exact = bool(wheel and tid in wheel and br_flush_varies)
     while rem_slots >= 2 * s_step + s_iter:
-        k = min(1023, (rem_slots - 2 * s_step) // s_iter)
+        if use_exact and wheel is not None:
+            budget_loop = rem_slots - 2 * s_step
+            lo, hi = 1, min(1023, budget_loop // s_step)
+            best_k = 0
+            best_min_s = 0
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                ms, _ = _jnz_loop_slot_bounds(wheel, tid, div, mid)
+                if ms <= budget_loop:
+                    best_k = mid
+                    best_min_s = ms
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
+            k = best_k
+            used_loop_slots = best_min_s
+        else:
+            k = min(1023, (rem_slots - 2 * s_step) // s_iter)
+            used_loop_slots = k * s_iter
         if k <= 0:
             break
         lbl = lbl_gen("dly")
@@ -1594,8 +1715,8 @@ def _make_div_flush_aware_delay(
                 ),
             )
         )
-        rem_slots -= 2 * s_step + k * s_iter
-    rem_nops = max(0, int(round(rem_slots / float(s_step))))
+        rem_slots -= 2 * s_step + used_loop_slots
+    rem_nops = max(0, (rem_slots + s_step - 1) // s_step) if rem_slots > 0 else 0
     for _ in range(rem_nops):
         items.append(
             ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, is_pure_delay=pure_dly, loc=loc))
@@ -1616,14 +1737,19 @@ def _expand_timed_bundle(
     dly_flush_override: Optional[int] = None,
     dly_flush_min_override: Optional[int] = None,
     div_br_flush: int = 0,
+    div_br_flush_min: Optional[int] = None,
+    wheel_d_avg: Optional[float] = None,
+    wheel: Optional[Sequence[int]] = None,
+    tid: int = 0,
 ) -> Tuple[List[ScheduledItem], bool]:
     """Expand a `DELAY` or timed `pulse`/`shift_out ... for dur` bundle into exact hardware bundles.
 
     Returns `(emitted_items, folded_into_prev)`.
     """
     assert b.duration is not None
-    step_clks = wheel_d * (1 + div)
-    target_clks = _resolve_duration_clks(b.duration, clock_hz, wheel_d, step_clks, bit_clks)
+    eff_wd = float(wheel_d_avg) if (wheel_d_avg is not None and wheel_d_avg > 0.0) else float(wheel_d)
+    step_clks = eff_wd * (1 + div)
+    target_clks = _resolve_duration_clks(b.duration, clock_hz, eff_wd, step_clks, bit_clks)
     dly_flush_slots = (
         dly_flush_override
         if dly_flush_override is not None
@@ -1658,7 +1784,10 @@ def _expand_timed_bundle(
             return [], False
         if div == 0:
             # Never silently drop a positive explicit delay to 0 slots (COMPILER-BUG-SLOTS-DELAY-SILENT-DROP)
-            slots = max(1, int(round(target_clks / wheel_d)))
+            if b.duration.kind in ("slots", "ticks"):
+                slots = max(1, int(round(b.duration.value)))
+            else:
+                slots = max(1, int(round(target_clks / eff_wd)))
             # Fold into preceding bundle's `dly` field only if flush count is phase-invariant across all wheel slots
             if (
                 not dly_flush_varies
@@ -1680,24 +1809,53 @@ def _expand_timed_bundle(
             if not free_regs:
                 raise ResourceError("no free counter register (X/Y) available for long delay", b.loc)
             reg = free_regs[0]
-            slot_per_iter = 8 + dly_flush_min
-            iters = slots // slot_per_iter
-            rem = slots % slot_per_iter
-            out = _make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
+            if dly_flush_varies and wheel and tid in wheel:
+                lo, hi = 2, max(2, slots // 8)
+                best_it, best_ms = 0, 0
+                while lo <= hi:
+                    mid = (lo + hi) // 2
+                    ms, _ = _dly_loop_slot_bounds(wheel, tid, mid, dly_val=7)
+                    if ms <= slots:
+                        best_it, best_ms = mid, ms
+                        lo = mid + 1
+                    else:
+                        hi = mid - 1
+                if best_it >= 2:
+                    out = _make_counter_delay(best_it, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
+                    rem = slots - best_ms
+                else:
+                    out = []
+                    rem = slots
+            else:
+                slot_per_iter = 8 + dly_flush_min
+                iters = slots // slot_per_iter
+                rem = slots % slot_per_iter
+                out = _make_counter_delay(iters, reg, lbl_gen, dly_per_iter=7, loc=b.loc)
             if rem > 0:
                 out.extend(_emit_flush_aware_slots(rem, is_pure=True))
             return out, False
         else:
-            # Never silently drop a positive explicit delay (e.g. `delay 1 slots` with div >= 1) to 0 steps
-            steps = max(1, int(round(target_clks / step_clks)))
-            if steps <= 2 or (div_br_flush > 0 and steps <= 6):
+            # Never silently drop or truncate explicit `delay K slots` / `delay M ticks` on div > 0!
+            if b.duration.kind == "slots":
+                exact_slots = max(1, int(round(b.duration.value)))
+                steps = max(1, (exact_slots + div) // (1 + div))
+            elif b.duration.kind == "ticks":
+                steps = max(1, int(round(b.duration.value)))
+            else:
+                steps = max(1, int(round(target_clks / step_clks)))
+            eff_min_fl = div_br_flush if div_br_flush_min is None else div_br_flush_min
+            straight_cap = 12 if (eff_min_fl != div_br_flush) else 6
+            if steps <= 2 or (div_br_flush > 0 and steps <= straight_cap):
                 return [
                     ScheduledItem("bundle", bundle=VliwBundle(is_pure_delay=True, loc=b.loc))
                     for _ in range(steps)
                 ], False
             if not free_regs:
                 raise ResourceError("no free counter register (X/Y) available for long delay", b.loc)
-            return _make_div_flush_aware_delay(steps, div, div_br_flush, free_regs[0], lbl_gen, loc=b.loc), False
+            return _make_div_flush_aware_delay(
+                steps, div, div_br_flush, free_regs[0], lbl_gen,
+                br_flush_min=div_br_flush_min, wheel=wheel, tid=tid, loc=b.loc,
+            ), False
 
     # Timed `pulse <pin>=<val> for <dur>` or `shift_out <pin> for <dur>`
     if not math.isfinite(target_clks) or target_clks < 1.0 - 1e-6:
@@ -1710,7 +1868,10 @@ def _expand_timed_bundle(
     hold_ss = b.ss
 
     if div == 0:
-        slots = max(1, int(round(target_clks / wheel_d)))
+        if b.duration.kind in ("slots", "ticks"):
+            slots = max(1, int(round(b.duration.value)))
+        else:
+            slots = max(1, int(round(target_clks / eff_wd)))
         max_single = 8 + dly_flush_slots
         if slots == 1:
             nb = VliwBundle(
@@ -1763,14 +1924,38 @@ def _expand_timed_bundle(
             if rem > 0:
                 out.extend(_emit_flush_aware_slots(rem))
             return out, False
-        iters = slots // slot_per_iter
-        rem = slots % slot_per_iter
-        out = _make_counter_delay(iters, reg, lbl_gen, hold_tx=hold_tx, hold_ss=hold_ss, dly_per_iter=7, loc=b.loc)
+        if dly_flush_varies and wheel and tid in wheel:
+            lo, hi = 2, max(2, slots // 8)
+            best_it, best_ms = 0, 0
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                ms, _ = _dly_loop_slot_bounds(wheel, tid, mid, dly_val=7)
+                if ms <= slots:
+                    best_it, best_ms = mid, ms
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
+            if best_it >= 2:
+                out = _make_counter_delay(best_it, reg, lbl_gen, hold_tx=hold_tx, hold_ss=hold_ss, dly_per_iter=7, loc=b.loc)
+                rem = slots - best_ms
+            else:
+                out = []
+                rem = slots
+        else:
+            iters = slots // slot_per_iter
+            rem = slots % slot_per_iter
+            out = _make_counter_delay(iters, reg, lbl_gen, hold_tx=hold_tx, hold_ss=hold_ss, dly_per_iter=7, loc=b.loc)
         if rem > 0:
             out.extend(_emit_flush_aware_slots(rem, hold_tx=hold_tx, hold_ss=hold_ss))
         return out, False
     else:
-        steps = max(1, int(round(target_clks / step_clks)))
+        if b.duration.kind == "slots":
+            exact_slots = max(1, int(round(b.duration.value)))
+            steps = max(1, (exact_slots + div) // (1 + div))
+        elif b.duration.kind == "ticks":
+            steps = max(1, int(round(b.duration.value)))
+        else:
+            steps = max(1, int(round(target_clks / step_clks)))
         if steps == 1:
             nb = VliwBundle(
                 tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc,
@@ -1778,7 +1963,9 @@ def _expand_timed_bundle(
                 ops=list(b.ops), loc=b.loc,
             )
             return [ScheduledItem("bundle", bundle=nb)], False
-        if div_br_flush > 0 and steps <= 6:
+        eff_min_fl = div_br_flush if div_br_flush_min is None else div_br_flush_min
+        straight_cap = 12 if (eff_min_fl != div_br_flush) else 6
+        if div_br_flush > 0 and steps <= straight_cap:
             if is_shift:
                 out = [ScheduledItem("bundle", bundle=VliwBundle(tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc, ops=list(b.ops), loc=b.loc))]
                 for _ in range(steps - 1):
@@ -1794,11 +1981,17 @@ def _expand_timed_bundle(
         if is_shift:
             out = [ScheduledItem("bundle", bundle=VliwBundle(tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc, ops=list(b.ops), loc=b.loc))]
             if steps - 1 >= 2:
-                out.extend(_make_div_flush_aware_delay(steps - 1, div, div_br_flush, reg, lbl_gen, loc=b.loc))
+                out.extend(_make_div_flush_aware_delay(
+                    steps - 1, div, div_br_flush, reg, lbl_gen,
+                    br_flush_min=div_br_flush_min, wheel=wheel, tid=tid, loc=b.loc,
+                ))
             elif steps - 1 == 1:
                 out.append(ScheduledItem("bundle", bundle=VliwBundle(loc=b.loc)))
             return out, False
-        return _make_div_flush_aware_delay(steps, div, div_br_flush, reg, lbl_gen, hold_tx=hold_tx, hold_ss=hold_ss, loc=b.loc), False
+        return _make_div_flush_aware_delay(
+            steps, div, div_br_flush, reg, lbl_gen,
+            hold_tx=hold_tx, hold_ss=hold_ss, br_flush_min=div_br_flush_min, wheel=wheel, tid=tid, loc=b.loc,
+        ), False
 
 
 # =============================================================================
@@ -2343,8 +2536,11 @@ def schedule_thread(
     fwd_hiz_at_label: Dict[str, Set[int]] = {}
     fwd_staged_at_label: Dict[str, Set[int]] = {}
     fwd_hiz_staged_at_label: Dict[str, Set[int]] = {}
+    wheel_d_avg = (sum(wheel_gaps) / float(len(wheel_gaps))) if wheel_gaps else float(wheel_d)
     min_dly_flush, exact_dly_flush = _wheel_dly_flush_bounds(wheel_sol.wheel, tid, d_min, d_max)
-    div_br_flush = _wheel_div_br_flush_slots(wheel_sol.wheel, tid, d_min) if div > 0 else 0
+    min_div_br_flush, div_br_flush = (
+        _wheel_div_br_flush_bounds(wheel_sol.wheel, tid, d_min, d_max) if div > 0 else (0, 0)
+    )
 
     def _get_last_bundle(items: List[ScheduledItem], allow_cross_rate_end: bool = False) -> Optional[VliwBundle]:
         for it in reversed(items):
@@ -2437,6 +2633,10 @@ def schedule_thread(
                             dly_flush_override=exact_dly_flush,
                             dly_flush_min_override=min_dly_flush,
                             div_br_flush=div_br_flush,
+                            div_br_flush_min=min_div_br_flush,
+                            wheel_d_avg=wheel_d_avg,
+                            wheel=wheel_sol.wheel,
+                            tid=tid,
                         )
                         if not folded:
                             out.extend(expanded)
@@ -2775,7 +2975,7 @@ def schedule_thread(
                                     real_t_clks = clock_hz / rinfo_pad.rate_qty.to_hz()
                             else:
                                 real_t_clks = target_clks
-                            budget_slots = int(math.floor((real_t_clks * 1.02 + 1e-6) / float(wheel_d)))
+                            budget_slots = int(math.floor((real_t_clks * 1.02 + 1e-6) / float(wheel_d_avg)))
                             rem_slots = budget_slots - b_cnt * s_step - (s_step + div_br_flush)
                             if last_b is not None and last_b.flow == "FLOW_NEXT" and last_b.dly == 0:
                                 k_pad = (rem_slots - s_step) // s_iter if rem_slots >= s_step + s_iter else 0
@@ -2792,7 +2992,10 @@ def schedule_thread(
                                     insert_pos += 1
                             else:
                                 pad_steps_eff = max(0, rem_slots // s_step)
-                                pad_seq = _make_div_flush_aware_delay(pad_steps_eff, div, div_br_flush, pad_reg, lbl_gen, loc=nd.loc)
+                                pad_seq = _make_div_flush_aware_delay(
+                                    pad_steps_eff, div, div_br_flush, pad_reg, lbl_gen,
+                                    br_flush_min=min_div_br_flush, loc=nd.loc,
+                                )
                                 for offset, pit in enumerate(pad_seq):
                                     body_items.insert(insert_pos + offset, pit)
                         else:

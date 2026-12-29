@@ -1,0 +1,121 @@
+{
+  "suite": "hostile_compiler_fuzz_v0313",
+  "seeds": [
+    "0xf0220313",
+    "0x5eed2026"
+  ],
+  "total_cases": 3070,
+  "total_failures": 0,
+  "elapsed_s": 237.37,
+  "status": "PASS",
+  "axes": [
+    {
+      "axis": 1,
+      "name": "Mixed-Gap & Non-Uniform Wheels",
+      "total": 650,
+      "compiled_ok": 522,
+      "rejected_clean": 128,
+      "failures": 0,
+      "subkinds": {
+        "pulse_ns": 123,
+        "delay_slots": 82,
+        "repeat_at_rate": 95,
+        "delay_ns": 99,
+        "delay_ticks": 124,
+        "od_delay_slots": 127
+      },
+      "sample_failures": [],
+      "elapsed_s": 2.42
+    },
+    {
+      "axis": 2,
+      "name": "Cross-Slot I/O, OE/Hi-Z & Modifier Torture",
+      "total": 650,
+      "compiled_ok": 464,
+      "rejected_clean": 186,
+      "failures": 0,
+      "subkinds": {
+        "shift_in_crc": 132,
+        "open_drain_torture": 136,
+        "cross_slot_io": 124,
+        "shift_modifiers": 131,
+        "if_else_join": 127
+      },
+      "sample_failures": [],
+      "elapsed_s": 1.37
+    },
+    {
+      "axis": 3,
+      "name": "rate_start/rate_end Boundaries, Nested repeat & startup_align",
+      "total": 650,
+      "compiled_ok": 647,
+      "rejected_clean": 3,
+      "failures": 0,
+      "subkinds": {
+        "rate_boundaries": 218,
+        "turbo_rpt_1inst": 71,
+        "startup_align": 216,
+        "repeat_at_rate_nested": 78,
+        "at_rate_repeat_nested": 67
+      },
+      "sample_failures": [],
+      "elapsed_s": 1.66
+    },
+    {
+      "axis": 4,
+      "name": "Full --superopt / --abs-edge / --adv-superopt Equivalence & Wire-Timing",
+      "total": 600,
+      "compiled_ok": 429,
+      "rejected_clean": 171,
+      "abs_edge_drift_verified": 5,
+      "failures": 0,
+      "families": {
+        "uart_fd_8n1": 48,
+        "nrz_uart": 73,
+        "spi_master": 65,
+        "multi_thread": 61,
+        "manch_ieee": 55,
+        "manch_thomas": 55,
+        "i2c_od": 74,
+        "ppm": 70,
+        "onewire_od": 42,
+        "pwm": 57
+      },
+      "sample_failures": [],
+      "elapsed_s": 133.03
+    },
+    {
+      "axis": 5,
+      "name": "adv_superopt.py Direct Hostile Fuzzer (v0.3 & v0.4)",
+      "total": 400,
+      "passed": 400,
+      "failures": 0,
+      "subkinds": {
+        "adv_rx": 120,
+        "adv_tx": 120,
+        "adv_spi_rx": 80,
+        "joint_4t_v0.3": 40,
+        "joint_4t_v0.4": 40
+      },
+      "sample_failures": [],
+      "elapsed_s": 77.56
+    },
+    {
+      "axis": 6,
+      "name": "Live Frozen 5c15dbb RTL Differential Replays (0-clk Exact Match)",
+      "total": 120,
+      "passed": 120,
+      "failures": 0,
+      "stratification_by_axis": {
+        "1": 24,
+        "2": 5,
+        "3": 24,
+        "4": 32,
+        "5": 24,
+        "6": 11
+      },
+      "sample_failures": [],
+      "elapsed_s": 21.33
+    }
+  ]
+}

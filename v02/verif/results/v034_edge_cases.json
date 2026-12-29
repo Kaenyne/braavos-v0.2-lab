@@ -416,7 +416,7 @@
           "be_mailbox_ok": true
         }
       ],
-      "worker_wall_s": 138.14
+      "worker_wall_s": 47.93
     },
     "test_02_idle_gap_csn_abort_status_race": {
       "status": "PASS",
@@ -509,7 +509,7 @@
           "rtl_behavior": "`src/braavos_fifo.v:23` (`do_push = push && cnt != 4`) silently ignores the 5th push without corrupting buffered entries [w0..w3]; live `rxf_full` asserts, but v0.3.3 RTL has no sticky overflow CSR bit."
         }
       },
-      "worker_wall_s": 104.32
+      "worker_wall_s": 31.02
     },
     "test_03_slow_host_backpressure_matrix": {
       "status": "PASS",
@@ -669,7 +669,7 @@
           }
         }
       },
-      "worker_wall_s": 130.09
+      "worker_wall_s": 43.09
     },
     "test_04_s4_thread_pin_permutation_symmetry": {
       "status": "PASS",
@@ -891,7 +891,7 @@
           ]
         }
       ],
-      "worker_wall_s": 54.09
+      "worker_wall_s": 14.9
     },
     "test_06_dual_bound_dmax_timing_fuzz": {
       "status": "PASS",
@@ -907,7 +907,7 @@
           "description": "FIXED BUG-TV-01: timing_verifier.py accurately models RTL `ex_rpt_1inst_flush` (+2 clks) on Turbo d_min==1, div==0 `FLOW_RPT(body_len=1, count>1)`. Impossible 60 MHz (1.0 clk) Region 0 is rejected (0 false passes); feasible 20 MHz (3.0 clks) passes with exact 3-clk RTL match.",
           "false_pass": false,
           "impossible_60mhz_rejected": true,
-          "impossible_60mhz_error": "<input>:6:9: [timing] thread 't0': at_rate 60 MHz budget is 1.00 cycles (16.7 ns), but scheduled path requires 3 cycles (50.0 ns) \u2014 overshoot of +2.00 cycles (+33.3 ns, +200.0%)",
+          "impossible_60mhz_error": "<input>:7:9: [timing] thread 't0': at_rate 10 MHz budget is 6.00 cycles (100.0 ns), but scheduled path requires 8 cycles (133.3 ns) \u2014 overshoot of +2.00 cycles (+33.3 ns, +33.3%)",
           "wheel": [
             0,
             0,
@@ -915,19 +915,20 @@
             0
           ],
           "words32": [
-            2147532805,
-            2147486720,
+            2147483648,
+            49157,
+            2147483648,
             98304
           ],
           "lane": 0,
           "lanecfg": 256,
-          "region0_target_cycles": 3.0,
-          "region0_compiler_predicted_cycles": 3,
-          "region0_ref_measured_cycles": 3,
-          "target_cycles": 6.0,
-          "compiler_predicted_cycles": 6,
-          "ref_measured_cycles": 27,
-          "overshoot_cycles": 0
+          "region0_target_cycles": 1.0,
+          "region0_compiler_predicted_cycles": 1,
+          "region0_ref_measured_cycles": 4,
+          "target_cycles": 8.0,
+          "compiler_predicted_cycles": 8,
+          "ref_measured_cycles": 8,
+          "overshoot_cycles": 3
         },
         "bug_tv03_probe": {
           "description": "FIXED BUG-TV-03: oversample tick-grid check uses exact circular wheel span over `gaps=[3,4]` (avg=3.5 clks/slot) instead of floored `wheel_d=3`, passing exact 28.00 clks/bit (0.00% error) and rejecting incompatible 24.00 clks/bit.",
@@ -947,19 +948,19 @@
         "bug_tv01_live_rtl_verified": {
           "impossible_60mhz_rejected": true,
           "false_passes": 0,
-          "region0_target_cycles": 3.0,
-          "region0_compiler_predicted_cycles": 3,
-          "region0_live_rtl_measured_cycles": 3,
+          "region0_target_cycles": 1.0,
+          "region0_compiler_predicted_cycles": 1,
+          "region0_live_rtl_measured_cycles": 4,
           "overshoot_cycles": 0,
           "overshoot_pct": 0.0,
-          "total_6_edge_span_cycles": 27,
+          "total_6_edge_span_cycles": 8,
           "live_rtl_edge_cycles": [
             4,
-            7,
-            13,
-            19,
-            25,
-            31
+            8,
+            9,
+            10,
+            11,
+            12
           ]
         },
         "sample_rtl_cases": [
@@ -1144,7 +1145,7 @@
             "lower_bound_ok": true
           }
         ],
-        "worker_wall_s": 15.47
+        "worker_wall_s": 25.68
       }
     }
   }

@@ -50,6 +50,25 @@ def main(argv=None) -> int:
         action="store_true",
         help="Opt-in 2x hardware-DPLL + fast-wheel 4-way 8N1 UART RX scheduler (implies --superopt)",
     )
+    ap.add_argument(
+        "--abs-edge",
+        dest="abs_edge",
+        action="store_true",
+        help="Opt-in generalized Bresenham absolute-edge loop unroller (implies --superopt)",
+    )
+    ap.add_argument(
+        "--adv-superopt",
+        dest="adv_superopt",
+        action="store_true",
+        help="Opt-in adversarial instruction-structure superoptimizer + abs-edge (implies --superopt)",
+    )
+    ap.add_argument(
+        "--hw-rev",
+        dest="hw_rev",
+        choices=("v0.3", "v0.4"),
+        default="v0.3",
+        help="Target silicon revision for superoptimizer RTC admission gate (default: v0.3)",
+    )
     args = ap.parse_args(argv)
 
     if args.strict_rate_tol is not None and (
@@ -61,13 +80,28 @@ def main(argv=None) -> int:
         )
         return 1
 
-    use_superopt = bool(args.superopt or args.uart_abs_edge or args.uart_4rx_dpll)
+    use_superopt = bool(
+        args.superopt
+        or args.uart_abs_edge
+        or args.uart_4rx_dpll
+        or args.abs_edge
+        or args.adv_superopt
+    )
     so_cfg = None
-    if args.uart_abs_edge or args.uart_4rx_dpll:
+    if use_superopt and (
+        args.uart_abs_edge
+        or args.uart_4rx_dpll
+        or args.abs_edge
+        or args.adv_superopt
+        or args.hw_rev != "v0.3"
+    ):
         from .superopt import SuperoptConfig
         so_cfg = SuperoptConfig(
             uart_abs_edge=bool(args.uart_abs_edge),
             uart_4rx_dpll=bool(args.uart_4rx_dpll),
+            abs_edge=bool(args.abs_edge),
+            adv_superopt=bool(args.adv_superopt),
+            hw_rev=str(args.hw_rev),
         )
 
     try:

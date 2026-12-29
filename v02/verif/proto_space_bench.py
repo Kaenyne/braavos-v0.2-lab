@@ -1419,9 +1419,9 @@ def _emit_protocol_sections(
         if spec.bus_mode == "half_duplex":
             # Half-duplex RX thread uses div=0 (1-slot polling resolution on wait_low) and re-syncs
             # on each word's 0.5*T_bit low sync pulse so open-loop clock drift stays within W <= 16 bits.
-            # Sampling time on wire is: t_wire = poll + 2*d_rx + D_clks (2-FF input sync cancels).
-            # Using max(t_bit, t_tx) avoids downward floor truncation below t_tx, and -7.0 clks
-            # centers Phase 2 on both d=3 (2.5*3-0.5=7.0) and d=4 wheels.
+            # Sampling time on wire is: t_wire = poll + 2*d_rx + D_clks (2-FF input sync cancels),
+            # where mean(poll) + 2*d_rx = (d_rx - 1)/2 + 2*d_rx = 2.5*d_rx - 0.5
+            # (7.0 clks on d=3, 9.5 clks on d=4, 4.5 clks on d=2).
             samp_stmt = f"shift_in {pn('io')}{crc_kw};" if is_ieee else f"shift_in {pn('io')} inv{crc_kw};"
             sched_m = check_schedulable(spec)
             t_bit_clks = F_CLK_HZ / float(f_bit)
@@ -1432,12 +1432,26 @@ def _emit_protocol_sections(
             )
             t_rx_target_clks = max(t_bit_clks, t_tx_clks)
             t_rx_rate_ns = t_rx_target_clks * CLK_PERIOD_NS + 0.001
+            d_rx = (
+                int(force_wheel_d)
+                if force_wheel_d is not None
+                else (
+                    int(sched_m.per_thread_details[1]["wheel_spacing_d"])
+                    if (sched_m.schedulable and len(sched_m.per_thread_details) >= 2)
+                    else int(sched_m.min_spacing_d or 4)
+                )
+            )
+            rx_achieved_clks = (
+                float(int(t_rx_target_clks // d_rx) * d_rx)
+                if t_rx_target_clks >= d_rx
+                else t_rx_target_clks
+            )
             # At 10 Mbps (T=6, d=3) and 7.5 Mbps (T=8, d=4), 2*d_rx + poll already lands inside
             # Bit 0 Phase 2 ([6, 9) and [8, 12)) with 0 extra delay slots.
-            delay_clks = 1.25 * t_rx_target_clks - 7.0
+            delay_clks = 1.25 * rx_achieved_clks - (2.5 * float(d_rx) - 0.5)
             delay_line = (
                 f"            delay {delay_clks * CLK_PERIOD_NS:.2f} ns;"
-                if (t_rx_target_clks > 8.5 and delay_clks >= 2.0)
+                if (t_rx_target_clks > 8.5 and delay_clks >= 0.5 * float(d_rx))
                 else ""
             )
             thr_lines.extend([
