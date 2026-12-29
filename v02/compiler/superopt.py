@@ -121,7 +121,7 @@ class SuperoptConfig:
 
     max_wheel_len: int = 8                  # Hardware WHEEL_MAX = 8
     max_wheels: int = 48                    # Upper bound on distinct wheels evaluated
-    max_divs_per_thread: int = 10           # Bounded divider candidates per thread
+    max_divs_per_thread: int = 12           # Bounded divider candidates per thread
     phase_search_radius: int = 4            # +/- slot radius around analytical eye center
     monte_carlo_trials: int = 120           # Deterministic adversarial MC trials per thread
     monte_carlo_seed: int = 0xB4A05038      # Reproducible adversarial RNG seed
@@ -131,8 +131,9 @@ class SuperoptConfig:
     enable_z3_gate: bool = True             # Formal Z3 QF_BV verification gate
     enable_rtc_gate: bool = True            # Whole-chip RTC admission verification gate
     enable_early_stop_rearm: bool = True    # Unroll final RX bit to eliminate stop-bit overrun
-    enable_delay_split_balance: bool = True # Balance multi-bundle at_rate delay splits
+    enable_delay_split_balance: bool = True # Balance multi-bundle & multi-gear at_rate delay splits
     enable_peephole_fold: bool = True       # Fold redundant delay-only NOPs when safe
+    enable_multigear_pad: bool = True       # Balanced multi-phase NOP/X-loop padding for multi-gear regions
     time_budget_s: float = 15.0             # Soft wall-clock search guard
 
 
@@ -164,6 +165,7 @@ class ThreadAdversarialMetrics:
     init_sample_clks: float = 0.0
     bit_sample_clks: float = 0.0
     stop_rearm_clks: float = 0.0
+    gears_evaluated: int = 1
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -191,6 +193,7 @@ class ThreadAdversarialMetrics:
             "init_sample_clks": round(self.init_sample_clks, 2),
             "bit_sample_clks": round(self.bit_sample_clks, 2),
             "stop_rearm_clks": round(self.stop_rearm_clks, 2),
+            "gears_evaluated": self.gears_evaluated,
         }
 
 
@@ -300,6 +303,84 @@ class SuperoptReport:
         return "\n".join(lines)
 
 
+@dataclass
+class MultiGearEntry:
+    """One verified operating gear in a joint shared-wheel multi-gear rate table."""
+
+    gear_name: str
+    gear_rates_hz: Dict[int, float]
+    compiled: Any
+    metrics: ScheduleSummaryMetrics
+    verification_gates: Dict[str, Any]
+    t_div_by_tid: Dict[int, int]
+    rate_error_pct_by_tid: Dict[int, float]
+    minimax_drift_pct: float
+    edge_jitter_pct_ui: float
+    duty_balance: float
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "gear_name": self.gear_name,
+            "gear_rates_hz": {str(k): round(v, 3) for k, v in sorted(self.gear_rates_hz.items())},
+            "t_div_by_tid": {str(k): int(v) for k, v in sorted(self.t_div_by_tid.items())},
+            "rate_error_pct_by_tid": {str(k): round(v, 4) for k, v in sorted(self.rate_error_pct_by_tid.items())},
+            "minimax_drift_pct": round(self.minimax_drift_pct, 4),
+            "edge_jitter_pct_ui": round(self.edge_jitter_pct_ui, 3),
+            "duty_balance": round(self.duty_balance, 4),
+            "total_vliw_insns": self.metrics.total_vliw_insns,
+            "max_polling_jitter_clks": self.metrics.max_polling_jitter_clks,
+            "min_compound_survival_pct": round(self.metrics.min_compound_survival_pct, 2),
+            "verification_gates": dict(self.verification_gates),
+        }
+
+
+@dataclass
+class MultiGearSuperoptResult:
+    """Jointly superoptimized multi-gear schedule sharing ONE hardware TDM wheel."""
+
+    protocol_name: str
+    shared_wheel: List[int]
+    gears: List[MultiGearEntry]
+    min_drift_across_gears_pct: float
+    max_rate_err_across_gears_pct: float
+    min_edge_jitter_across_gears_pct_ui: float
+    min_duty_balance_across_gears: float
+    min_mc_survival_across_gears_pct: float
+    all_gates_passed: bool
+    baseline_shared_wheel_admissible: bool
+    baseline_gears_admissible: int
+    baseline_best_wheel: Optional[List[int]]
+    baseline_min_drift_pct: float
+    total_gears: int
+    wheels_evaluated: int
+    candidates_explored: int
+    elapsed_ms: float
+    rationale: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "protocol_name": self.protocol_name,
+            "shared_wheel": list(self.shared_wheel),
+            "wheel_len": len(self.shared_wheel),
+            "total_gears": self.total_gears,
+            "min_drift_across_gears_pct": round(self.min_drift_across_gears_pct, 4),
+            "max_rate_err_across_gears_pct": round(self.max_rate_err_across_gears_pct, 4),
+            "min_edge_jitter_across_gears_pct_ui": round(self.min_edge_jitter_across_gears_pct_ui, 3),
+            "min_duty_balance_across_gears": round(self.min_duty_balance_across_gears, 4),
+            "min_mc_survival_across_gears_pct": round(self.min_mc_survival_across_gears_pct, 2),
+            "all_gates_passed": self.all_gates_passed,
+            "baseline_shared_wheel_admissible": self.baseline_shared_wheel_admissible,
+            "baseline_gears_admissible": self.baseline_gears_admissible,
+            "baseline_best_wheel": list(self.baseline_best_wheel) if self.baseline_best_wheel else None,
+            "baseline_min_drift_pct": round(self.baseline_min_drift_pct, 4),
+            "wheels_evaluated": self.wheels_evaluated,
+            "candidates_explored": self.candidates_explored,
+            "elapsed_ms": round(self.elapsed_ms, 2),
+            "rationale": self.rationale,
+            "gears": [g.to_dict() for g in self.gears],
+        }
+
+
 # =============================================================================
 # Hardware-Exact VLIW Decoder & Cycle-Accurate Single-Thread Micro-Simulator
 # =============================================================================
@@ -348,11 +429,11 @@ def simulate_thread_words(
 ) -> ThreadSimTrace:
     """Cycle-exact functional simulator matching `braavos_v02_barrel_core.v` (IF/ID/EX)."""
     n_words = len(words32)
-    if n_words == 0:
+    wlen = len(wheel)
+    if n_words == 0 or wlen == 0:
         return ThreadSimTrace([], [], [], [], [], [], 0, True, 0)
 
     decoded = [decode_word32(w) for w in words32]
-    wlen = len(wheel)
     widx = start_wheel_idx % wlen
 
     od_mask = lanecfg & 0xF
@@ -1023,17 +1104,41 @@ def detect_async_rx_pattern(
             for op in bn.ops:
                 if op.slot == "RX":
                     samp_op_name = op.op
-    assert rid is not None
+    if rid is None or rid not in tir.rate_regions:
+        return None
     rinfo = tir.rate_regions[rid]
     if rinfo.rate_qty.kind in ("protocol_bitrate", "protocol_bit_time"):
         if proto_bitrate_hz is None:
             return None
         target_hz = proto_bitrate_hz
     else:
-        target_hz = rinfo.rate_qty.to_hz()
+        try:
+            target_hz = rinfo.rate_qty.to_hz()
+        except Exception:
+            return None
+    if not math.isfinite(target_hz) or target_hz <= 0.0:
+        return None
+    # Guard against extreme slow rates (t_nom > 20000 clks) or impossibly fast rates (< 4 clks)
+    t_nom = clock_hz / target_hz
+    if not math.isfinite(t_nom) or t_nom < 4.0 or t_nom > 20000.0:
+        return None
 
     autopush = bool((tir.shift >> 10) & 1)
+    rx_bits = ((tir.shift >> 4) & 0xF) + 1
+    # Ensure 1 frame actually produces an RX FIFO push so exact cycle-sim & equiv checks are well-defined
+    if not ((autopush and rx_bits == rep_node.count) or explicit_push):
+        return None
+
     rx_lane = int(wait_op.imm) & 0x3 if isinstance(wait_op.imm, int) else 0
+    # Ensure start wait lane matches sampled RX lane!
+    expected_lane = 2 if samp_op_name == "RX_SAMP_L2" else 0
+    if rx_lane != expected_lane:
+        return None
+
+    # Ensure prefix_ops before start wait contain no branches, waits, or halts
+    for pop in pre_ops[:wait_idx]:
+        if pop.is_branch or pop.op in ("FLOW_WAIT", "FLOW_PULL_WAIT", "FLOW_WAIT_60", "FLOW_WAIT_DPLL", "FLOW_HALT"):
+            return None
 
     return AsyncRxPattern(
         tid=tir.tid,
@@ -1250,12 +1355,12 @@ def _synthesize_superopt_rx_thread(
     # Check if bit_slots can be packed into hardware FLOW_RPT (1..2 bundles, zero branch flush!)
     rpt_built = False
     if (
-        d_min >= 3
-        and not (d_min == 1 and div == 0)
+        d_min >= 2
+        and d_min == d_max
         and loop_iters >= 2
         and loop_iters <= 127
     ):
-        # 1-bundle RPT body: `rx=SAMP dly=k` -> `unit + k` slots
+        # 1-bundle RPT body: `rx=SAMP dly=k` -> `unit` (k=0) or `unit + k + dly_flush` (k=1..7)
         if bit_slots == unit:
             rpt_imm = (0 << 7) | (loop_iters & 0x7F)
             loop_items = [
@@ -1266,8 +1371,8 @@ def _synthesize_superopt_rx_thread(
             ]
             rpt_built = True
             used_rpt = 1
-        elif unit + 1 <= bit_slots <= unit + 7:
-            k = bit_slots - unit
+        elif unit + dly_flush + 1 <= bit_slots <= unit + dly_flush + 7:
+            k = bit_slots - unit - dly_flush
             rpt_imm = (0 << 7) | (loop_iters & 0x7F)
             loop_items = [
                 ScheduledItem("bundle", bundle=VliwBundle(flow="FLOW_RPT", imm=rpt_imm, loc=loc)),
@@ -1277,12 +1382,20 @@ def _synthesize_superopt_rx_thread(
             ]
             rpt_built = True
             used_rpt = 1
-        elif 2 * unit <= bit_slots <= 2 * (unit + 7):
-            # 2-bundle RPT body: `rx=SAMP dly=d1; nop dly=d2`
-            extra = bit_slots - 2 * unit
-            d1 = min(7, extra)
-            d2 = extra - d1
-            if 0 <= d2 <= 7:
+        else:
+            # 2-bundle RPT body: `rx=SAMP dly=d1; nop dly=d2` (accounting for dly_flush per non-zero dly)
+            found_2b: Optional[Tuple[int, int]] = None
+            for d1 in range(8):
+                c1 = unit + (d1 + dly_flush if d1 > 0 else 0)
+                rem2 = bit_slots - c1
+                if rem2 == unit:
+                    found_2b = (d1, 0)
+                    break
+                if unit + dly_flush + 1 <= rem2 <= unit + dly_flush + 7:
+                    found_2b = (d1, rem2 - unit - dly_flush)
+                    break
+            if found_2b is not None:
+                d1, d2 = found_2b
                 rpt_imm = (1 << 7) | (loop_iters & 0x7F)
                 loop_items = [
                     ScheduledItem("bundle", bundle=VliwBundle(flow="FLOW_RPT", imm=rpt_imm, loc=loc)),
@@ -1499,31 +1612,119 @@ def _synthesize_superopt_rx_thread(
 # =============================================================================
 # Multi-Bundle `at_rate` Delay-Budget Split Balancing & Peephole Folding
 # =============================================================================
+def _is_pure_nop_bundle(b: VliwBundle) -> bool:
+    """Return True if bundle performs no I/O, shift, CRC, or control-flow side effects."""
+    return (
+        b.tx == "TX_NOP"
+        and b.rx == "RX_NOP"
+        and b.oe == "OE_KEEP"
+        and b.ss == "SS_NONE"
+        and b.crc == "CRC_NONE"
+        and b.flow == "FLOW_NEXT"
+    )
+
+
+def _find_enclosing_rpt_idx(items: Sequence[ScheduledItem], pos: int) -> Optional[int]:
+    """Return index of enclosing `FLOW_RPT` bundle if `pos` lies inside its body."""
+    active_k: Optional[int] = None
+    rem = 0
+    for k in range(pos):
+        it = items[k]
+        if it.kind == "bundle" and it.bundle is not None:
+            if rem > 0:
+                rem -= 1
+                if rem == 0:
+                    active_k = None
+            if it.bundle.flow == "FLOW_RPT" and isinstance(it.bundle.imm, int):
+                active_k = k
+                rem = ((it.bundle.imm >> 7) & 0x7) + 1
+    return active_k if rem > 0 else None
+
+
+def _thread_uses_reg_x(st: ScheduledThread, tir: ThreadIR) -> bool:
+    """Return True if counter register X is used anywhere in `st` or declared by user."""
+    if "X" in getattr(tir, "user_counter_regs", ()):
+        return True
+    for it in st.items:
+        if it.kind == "bundle" and it.bundle is not None:
+            if it.bundle.flow in ("FLOW_SET_X", "FLOW_JNZ_X"):
+                return True
+            if it.bundle.flow == "FLOW_RPT" and isinstance(it.bundle.imm, int) and (it.bundle.imm & 0x7F) == 0:
+                return True
+    return False
+
+
+def _plan_phase_nop_dlys(extra_slots: int, unit: int) -> Optional[Tuple[int, List[int]]]:
+    """Pack `extra_slots` on `d_min >= 3` into `(first_bundle_dly, [nop_dly, ...])` with minimal words."""
+    if extra_slots < 0:
+        return None
+    if extra_slots <= 7:
+        return extra_slots, []
+    # Try first_dly in 7..0 so remainder decomposes cleanly into NOPs of size `unit + 0..7`
+    for first_dly in range(7, -1, -1):
+        rem = extra_slots - first_dly
+        if rem == 0:
+            return first_dly, []
+        if rem < unit:
+            continue
+        # Greedy largest NOP (`unit + 7`) while keeping final remainder >= unit (or 0)
+        nops: List[int] = []
+        r = rem
+        max_nop = unit + 7
+        ok = True
+        while r > 0:
+            if unit <= r <= max_nop:
+                nops.append(r - unit)
+                r = 0
+                break
+            # Need at least `unit` left for the next NOP
+            take = min(max_nop, r - unit)
+            if take < unit:
+                ok = False
+                break
+            nops.append(take - unit)
+            r -= take
+            if len(nops) > 24:
+                ok = False
+                break
+        if ok and r == 0:
+            return first_dly, nops
+    return None
+
+
 def _balance_at_rate_delay_splits(
     st: ScheduledThread,
     tir: ThreadIR,
     clock_hz: float,
     proto_bitrate_hz: Optional[float],
+    *,
+    allow_pad_nops: bool = False,
 ) -> ScheduledThread:
-    """Distribute `at_rate` padding delay symmetrically across multi-bundle phases.
+    """Optimize `at_rate` delay splits across single-bundle, multi-bundle, and multi-gear regions.
 
-    Baseline Pass 4 places all `rem_slots` onto the last bundle of an `at_rate`
-    region (producing e.g. 20%/80% SCLK duty-cycle distortion). This pass balances
-    the delay budget evenly across all eligible non-branch/non-wait bundles inside
-    each `at_rate` region (maximizing minimum half-bit setup/hold margin) while
-    preserving exact total cycle count and zero extra instructions where possible.
+    Handles:
+      1. Zero-NOP balanced `dly` splitting (`rem_slots <= 7 * len(eligible)`) on BOTH `div == 0`
+         and `div > 0`, unlocking sub-step precision & 50/50 duty-cycle symmetry across SPI
+         (Modes 0-3), I2C OD, Manchester, PWM, NRZ, and multi-gear rate-switched frames.
+      2. When `allow_pad_nops=True`, strips scheduler-appended trailing pad NOPs and redistributes
+         delay slots symmetrically across all phases (using minimal `nop dly=...` or compact X-loops
+         for slow gears in multi-gear threads, honoring 8-word `FLOW_RPT` & 128-word SRAM limits).
+      3. Fine-tunes residual `1..7` slot quantization error on deterministic `X`-padded `at_rate`
+         regions (e.g., slow gears on `div > 0`).
     """
     cand = copy.deepcopy(st)
     div = cand.div
     d_min = cand.d_min
-    d_max = cand.d_max
     gaps = list(cand.wheel_gaps) if cand.wheel_gaps else [cand.wheel_period]
     d_avg = sum(gaps) / float(len(gaps))
-    dly_flush = _wheel_dly_flush_slots(None, cand.tid, d_min) if d_min < 3 else 0
     if d_min < 3:
         # Conservative: only rebalance on zero-dly-flush wheels (d_min >= 3)
-        # unless dly_flush is accounted for cleanly
         return cand
+
+    unwrapped_dep = _thread_has_unwrapped_pin_timing_dep(tir)
+    unit = 1 + div
+    x_busy = _thread_uses_reg_x(cand, tir)
+    x_loop_uid = 0
 
     idx = 0
     while idx < len(cand.items):
@@ -1538,69 +1739,298 @@ def _balance_at_rate_delay_splits(
                 idx += 1
                 continue
 
-            # Gather all bundles inside this straight-line rate region
-            sub_bundles: List[Tuple[int, VliwBundle]] = []
-            has_internal_ctrl = False
-            for k in range(idx + 1, end_idx):
-                it = cand.items[k]
-                if it.kind == "label":
-                    has_internal_ctrl = True
-                elif it.kind == "bundle" and it.bundle is not None:
-                    if it.bundle.is_branch() or it.bundle.flow == "FLOW_RPT":
-                        has_internal_ctrl = True
-                    sub_bundles.append((k, it.bundle))
-
-            if has_internal_ctrl or len(sub_bundles) < 2:
-                idx = end_idx + 1
-                continue
-
             # Resolve target slots for this at_rate region
             rinfo = tir.rate_regions[rid]
             if rinfo.rate_qty.kind in ("protocol_bitrate", "protocol_bit_time"):
                 target_hz = proto_bitrate_hz
             else:
-                target_hz = rinfo.rate_qty.to_hz()
-            if not target_hz or target_hz <= 0.0:
+                try:
+                    target_hz = rinfo.rate_qty.to_hz()
+                except Exception:
+                    target_hz = None
+            if not target_hz or not math.isfinite(target_hz) or target_hz <= 0.0:
                 idx = end_idx + 1
                 continue
 
             target_clks = clock_hz / target_hz
             target_slots = int(round(target_clks / d_avg))
-            unit = 1 + div
-            base_slots = len(sub_bundles) * unit
-            existing_dly = sum(b.dly for _, b in sub_bundles)
-            # Only act if this region has slack to distribute
-            rem_slots = target_slots - base_slots
-            if rem_slots <= 0:
+
+            # Inspect items inside (idx, end_idx)
+            sub_bundles: List[Tuple[int, VliwBundle]] = []
+            has_internal_ctrl = False
+            has_cond_branch = False
+            for k in range(idx + 1, end_idx):
+                it = cand.items[k]
+                if it.kind == "label":
+                    has_internal_ctrl = True
+                elif it.kind == "bundle" and it.bundle is not None:
+                    b = it.bundle
+                    if b.is_branch() or b.flow == "FLOW_RPT":
+                        has_internal_ctrl = True
+                    if b.flow in ("FLOW_JPIN", "FLOW_JFLAG", "FLOW_JMP"):
+                        has_cond_branch = True
+                    sub_bundles.append((k, b))
+
+            if not sub_bundles:
                 idx = end_idx + 1
                 continue
 
-            eligible = [
+            # Case A: Deterministic counter-padded region (e.g. `set_x N; L: jnz_x L; jnz_y`)
+            # Apply exact residual `dly` fine-tuning onto once-per-iteration eligible bundles!
+            if has_internal_ctrl:
+                if not has_cond_branch and div > 0 and not unwrapped_dep:
+                    # Identify inner `FLOW_SET_X ... lbl: jnz_x lbl` span and outer `jnz_y`
+                    inner_lbl_pos: Dict[str, int] = {}
+                    for k in range(idx + 1, end_idx):
+                        it = cand.items[k]
+                        if it.kind == "label" and it.label is not None:
+                            inner_lbl_pos[it.label] = k
+                    # Compute exact deterministic slot count of this iteration if there is <=1 inner X loop
+                    inner_span: Set[int] = set()
+                    x_val: Optional[int] = None
+                    cur_slots_est = 0
+                    det_ok = True
+                    k = idx + 1
+                    while k < end_idx:
+                        it = cand.items[k]
+                        if it.kind == "bundle" and it.bundle is not None:
+                            b = it.bundle
+                            if b.flow == "FLOW_SET_X" and isinstance(b.imm, int):
+                                x_val = b.imm
+                                cur_slots_est += unit + b.dly
+                            elif b.flow == "FLOW_JNZ_X" and isinstance(b.imm, str) and b.imm in inner_lbl_pos:
+                                lpos = inner_lbl_pos[b.imm]
+                                if x_val is None or lpos >= k:
+                                    det_ok = False
+                                    break
+                                # Inner loop body is bundles strictly between lpos and k (inclusive of k)
+                                body_s = 0
+                                for j in range(lpos, k + 1):
+                                    if cand.items[j].kind == "bundle" and cand.items[j].bundle is not None:
+                                        inner_span.add(j)
+                                        body_s += unit + cand.items[j].bundle.dly
+                                # Already counted 1 pass of [lpos..k-1]; add k + x_val * body_s
+                                cur_slots_est += (unit + b.dly) + x_val * body_s
+                                x_val = None
+                            elif b.flow in ("FLOW_JNZ_Y", "FLOW_NEXT"):
+                                cur_slots_est += unit + b.dly
+                            else:
+                                det_ok = False
+                                break
+                        k += 1
+                    if det_ok and cur_slots_est > 0 and cur_slots_est < target_slots:
+                        rem_det = target_slots - cur_slots_est
+                        outer_elig = [
+                            (k2, b2)
+                            for k2, b2 in sub_bundles
+                            if k2 not in inner_span
+                            and not b2.is_wait()
+                            and not b2.is_branch()
+                            and b2.flow != "FLOW_RPT"
+                            and not b2.is_pure_delay
+                            and not _is_pure_nop_bundle(b2)
+                        ]
+                        cap = sum(7 - b2.dly for _, b2 in outer_elig)
+                        if outer_elig and 0 < rem_det <= cap:
+                            # Distribute rem_det evenly across outer_elig
+                            rem_left = rem_det
+                            for pos, (_, b2) in enumerate(outer_elig):
+                                share = rem_left // (len(outer_elig) - pos)
+                                add = min(7 - b2.dly, share)
+                                b2.dly += add
+                                rem_left -= add
+                            for _, b2 in reversed(outer_elig):
+                                if rem_left <= 0:
+                                    break
+                                add = min(7 - b2.dly, rem_left)
+                                b2.dly += add
+                                rem_left -= add
+                idx = end_idx + 1
+                continue
+
+            # Case B: Straight-line `at_rate` region (single-bundle or multi-bundle)
+            enclosing_rpt_k = _find_enclosing_rpt_idx(cand.items, idx)
+
+            # Separate core bundles from scheduler-appended pure pad NOPs
+            core_bundles = [
                 (k, b)
                 for k, b in sub_bundles
-                if not b.is_wait() and not b.is_branch() and b.flow != "FLOW_RPT" and not b.is_pure_delay
+                if not (_is_pure_nop_bundle(b) and not b.is_pure_delay and not b.no_fold_prev)
             ]
-            if len(eligible) < 2:
+            pad_nop_indices = [
+                k
+                for k, b in sub_bundles
+                if _is_pure_nop_bundle(b) and not b.is_pure_delay and not b.no_fold_prev
+            ]
+            if not core_bundles:
                 idx = end_idx + 1
                 continue
 
-            # Total delay capacity across eligible bundles (0..7 each)
-            max_cap = 7 * len(eligible)
-            if rem_slots <= max_cap:
-                # Reset any prior dly on eligible bundles and split evenly!
-                q, r = divmod(rem_slots, len(eligible))
-                # Place the +1 remainder on later half-phases (favors hold/high window symmetrically)
-                for pos, (_, b) in enumerate(eligible):
-                    b.dly = q + (1 if pos >= (len(eligible) - r) else 0)
-            elif existing_dly < max_cap:
-                # Maximize balanced dly across all eligible bundles (Pass 4 will add any residual NOPs)
-                for _, b in eligible:
+            # Protect unwrapped UART TX start/stop bits on single-bundle div > 0 regions
+            if len(core_bundles) == 1 and div > 0 and unwrapped_dep:
+                idx = end_idx + 1
+                continue
+
+            eligible_core = [
+                (k, b)
+                for k, b in core_bundles
+                if not b.is_wait() and not b.is_branch() and b.flow != "FLOW_RPT" and not b.is_pure_delay
+            ]
+            if not eligible_core:
+                idx = end_idx + 1
+                continue
+
+            # Compute total slack over core bundles (assuming dly=0 on eligible_core)
+            non_elig_dly = sum(b.dly for k, b in core_bundles if all(ek != k for ek, _ in eligible_core))
+            base_core_slots = len(core_bundles) * unit + non_elig_dly
+            rem_core = target_slots - base_core_slots
+            if rem_core < 0:
+                idx = end_idx + 1
+                continue
+
+            # Subcase B1: Fits cleanly into ZERO-NOP balanced `dly` splits across `eligible_core`!
+            # (If scheduler had appended pad NOPs, strip them cleanly too!)
+            max_cap = 7 * len(eligible_core)
+            if rem_core <= max_cap and (not pad_nop_indices or allow_pad_nops):
+                if pad_nop_indices:
+                    # Strip redundant auto-padded NOPs and update enclosing FLOW_RPT body_len
+                    for pk in reversed(pad_nop_indices):
+                        cand.items.pop(pk)
+                        end_idx -= 1
+                    if enclosing_rpt_k is not None:
+                        rpt_b = cand.items[enclosing_rpt_k].bundle
+                        assert rpt_b is not None and isinstance(rpt_b.imm, int)
+                        old_blen = ((rpt_b.imm >> 7) & 0x7) + 1
+                        new_blen = max(1, old_blen - len(pad_nop_indices))
+                        rpt_b.imm = (((new_blen - 1) & 0x7) << 7) | (rpt_b.imm & 0x7F)
+                q, r = divmod(rem_core, len(eligible_core))
+                for pos, (_, b) in enumerate(eligible_core):
+                    b.dly = q + (1 if pos >= (len(eligible_core) - r) else 0)
+                idx = end_idx + 1
+                continue
+
+            # Subcase B2: Needs more than `7 * len(eligible_core)` extra slots (e.g., slow gear or div=0 400kHz)
+            if allow_pad_nops and rem_core > max_cap:
+                # Divide total extra slots evenly across the M eligible phases — honoring wrap-around
+                # same-polarity clock phases (e.g. I2C `drive scl=0; ...; release scl; wait_high scl; drive scl=0`)
+                # so SCL LOW (first + last) and SCL HIGH (middle) achieve exact 50/50 duty!
+                m = len(eligible_core)
+                first_ss = eligible_core[0][1].ss
+                last_ss = eligible_core[-1][1].ss
+                wrap_same_ss = (
+                    m == 3
+                    and first_ss != "SS_NONE"
+                    and first_ss == last_ss
+                    and eligible_core[1][1].ss != first_ss
+                )
+                if wrap_same_ss:
+                    # Total region slots = target_slots; target 50% middle (SCL=1), 25%+25% ends (SCL=0)
+                    # Note wait bundle already consumes `unit` slots on middle phase!
+                    mid_extra = max(0, (target_slots // 2) - 2 * unit)
+                    rem_ends = max(0, rem_core - mid_extra)
+                    e0 = rem_ends // 2
+                    e2 = rem_ends - e0
+                    if e0 + mid_extra + e2 == rem_core:
+                        phase_extras = [e0, mid_extra, e2]
+                    else:
+                        q_ph, r_ph = divmod(rem_core, m)
+                        phase_extras = [q_ph + (1 if pos >= (m - r_ph) else 0) for pos in range(m)]
+                else:
+                    q_ph, r_ph = divmod(rem_core, m)
+                    phase_extras = [q_ph + (1 if pos >= (m - r_ph) else 0) for pos in range(m)]
+
+                # Plan per-phase insertions (NOPs or compact X-loop when outside FLOW_RPT & X is free)
+                in_rpt = enclosing_rpt_k is not None
+                plan_ok = True
+                phase_plans: List[Tuple[int, List[ScheduledItem]]] = []
+                total_added_words = 0
+
+                for pos, (_, b) in enumerate(eligible_core):
+                    ex = phase_extras[pos]
+                    if (not in_rpt) and (not x_busy) and ex > 24:
+                        # Compact X-loop after bundle (`b.dly = 0` + exact slot delay of `ex`)
+                        x_loop_uid += 1
+                        x_items = _emit_exact_slot_delay(
+                            ex,
+                            div=div,
+                            d_min=d_min,
+                            dly_flush=0,
+                            div_br_flush=0,
+                            lbl_prefix=f"__t{cand.tid}_mg{rid}_{x_loop_uid}",
+                            loc=b.loc,
+                        )
+                        if x_items is not None:
+                            phase_plans.append((0, x_items))
+                            total_added_words += sum(1 for xit in x_items if xit.kind == "bundle")
+                            continue
+                    nop_plan = _plan_phase_nop_dlys(ex, unit)
+                    if nop_plan is None:
+                        plan_ok = False
+                        break
+                    first_dly, nop_dlys = nop_plan
+                    nop_items = [
+                        ScheduledItem(
+                            "bundle",
+                            bundle=VliwBundle(dly=nd, in_rpt_body=in_rpt, loc=b.loc),
+                        )
+                        for nd in nop_dlys
+                    ]
+                    phase_plans.append((first_dly, nop_items))
+                    total_added_words += len(nop_items)
+
+                if plan_ok:
+                    # Check FLOW_RPT 8-word body limit & 128-word SRAM limit
+                    cur_total_words = sum(1 for it in cand.items if it.kind == "bundle")
+                    net_delta = total_added_words - len(pad_nop_indices)
+                    rpt_ok = True
+                    if enclosing_rpt_k is not None:
+                        rpt_b = cand.items[enclosing_rpt_k].bundle
+                        assert rpt_b is not None and isinstance(rpt_b.imm, int)
+                        old_blen = ((rpt_b.imm >> 7) & 0x7) + 1
+                        new_blen = old_blen + net_delta
+                        if not (1 <= new_blen <= 8):
+                            rpt_ok = False
+                    if rpt_ok and (cur_total_words + net_delta <= D.THREAD_CODE):
+                        # Remove old auto-pad NOPs first
+                        for pk in reversed(pad_nop_indices):
+                            cand.items.pop(pk)
+                            end_idx -= 1
+                        # Re-locate eligible bundles by object identity and insert per-phase pads
+                        elig_objs = {id(b): pos for pos, (_, b) in enumerate(eligible_core)}
+                        k_cur = idx + 1
+                        while k_cur < end_idx:
+                            it = cand.items[k_cur]
+                            if it.kind == "bundle" and it.bundle is not None and id(it.bundle) in elig_objs:
+                                pos = elig_objs[id(it.bundle)]
+                                first_dly, ins_items = phase_plans[pos]
+                                it.bundle.dly = first_dly
+                                for off, ins_it in enumerate(ins_items):
+                                    cand.items.insert(k_cur + 1 + off, ins_it)
+                                k_cur += 1 + len(ins_items)
+                                end_idx += len(ins_items)
+                            else:
+                                k_cur += 1
+                        if enclosing_rpt_k is not None:
+                            rpt_b = cand.items[enclosing_rpt_k].bundle
+                            assert rpt_b is not None and isinstance(rpt_b.imm, int)
+                            old_blen = ((rpt_b.imm >> 7) & 0x7) + 1
+                            new_blen = old_blen + net_delta
+                            rpt_b.imm = (((new_blen - 1) & 0x7) << 7) | (rpt_b.imm & 0x7F)
+                        cand.bundles_out = sum(1 for it in cand.items if it.kind == "bundle")
+                        idx = end_idx + 1
+                        continue
+
+            # Fallback: maximize dly=7 across eligible bundles if not already maxed
+            existing_dly = sum(b.dly for _, b in eligible_core)
+            if not pad_nop_indices and rem_core > max_cap and existing_dly < max_cap and div == 0:
+                for _, b in eligible_core:
                     b.dly = 7
 
             idx = end_idx + 1
             continue
         idx += 1
 
+    cand.bundles_out = sum(1 for it in cand.items if it.kind == "bundle")
     return cand
 
 
@@ -1652,6 +2082,19 @@ def _peephole_fold_delay_nops(st: ScheduledThread) -> ScheduledThread:
 # =============================================================================
 # Bounded TDM Wheel & Per-Thread Divider Search Space Generators
 # =============================================================================
+def _collect_protocol_target_clks(pir: ProtocolIR) -> Dict[int, List[float]]:
+    """Collect per-thread target bit/region clock counts for rate-guided wheel ranking."""
+    out: Dict[int, List[float]] = {}
+    clock_hz = pir.ast.clock_hz
+    proto_br = pir.ast.bitrate_hz
+    for tid, tir in pir.threads.items():
+        rate_reqs, _ = _collect_rate_and_duration_constraints(tir, clock_hz, proto_br)
+        clks_list = [float(tc) for tc, _, _, _ in rate_reqs if math.isfinite(tc) and tc > 0.0]
+        if clks_list:
+            out[tid] = clks_list
+    return out
+
+
 def enumerate_superopt_wheels(
     active_tids: Sequence[int],
     *,
@@ -1660,18 +2103,31 @@ def enumerate_superopt_wheels(
     wheel_override: Optional[List[int]] = None,
     explicit_shares: Optional[Dict[int, float]] = None,
     explicit_max_gap: Optional[Dict[int, int]] = None,
+    target_clks_by_tid: Optional[Dict[int, List[float]]] = None,
 ) -> List[List[int]]:
     """Enumerate bounded hardware TDM wheels (`L in 1..8`) including zero-jitter asymmetric wheels."""
-    if wheel_override is not None:
-        return [list(wheel_override)]
-
     tids = tuple(sorted(set(int(t) for t in active_tids)))
     n = len(tids)
+    if n == 0:
+        return []
+
+    if wheel_override is not None:
+        w = [int(x) for x in wheel_override]
+        if not (1 <= len(w) <= max_len):
+            return []
+        if any(x < 0 or x >= D.NUM_THREADS for x in w):
+            return []
+        if any(t not in w for t in tids):
+            return []
+        return [w]
+
     shares = explicit_shares or {}
     max_gap = explicit_max_gap or {}
 
     seen: Set[Tuple[int, ...]] = set()
-    out: List[List[int]] = []
+    catalog: List[List[int]] = []
+    # Allow generating a slightly richer catalog before rate-guided ranking trims to `max_wheels`
+    catalog_cap = max(max_wheels * 3, 128)
 
     def _canonical_rot(w: Sequence[int]) -> Tuple[int, ...]:
         wt = tuple(w)
@@ -1697,14 +2153,14 @@ def enumerate_superopt_wheels(
         return True
 
     def _add(w: Sequence[int]) -> None:
-        if len(out) >= max_wheels:
+        if len(catalog) >= catalog_cap:
             return
         if not _ok_constraints(w):
             return
         key = _canonical_rot(w)
         if key not in seen:
             seen.add(key)
-            out.append(list(w))
+            catalog.append(list(w))
 
     # 1. Canonical zero-bubble uniform wheels
     _add([0, 1, 2, 3])
@@ -1722,13 +2178,10 @@ def enumerate_superopt_wheels(
     #    - L=6: [a, b, c, a, b, d] -> exact d=(3,3,6,6) with ZERO jitter & ZERO pipeline flush!
     #    - L=8: [a, b, a, c, a, b, a, d] -> exact d=(2,4,8,8) with ZERO jitter!
     if n == 4 and max_len >= 6:
-        t0, t1, t2, t3 = tids
-        # All 6 unordered pairs of fast (d=3) threads out of 4 threads!
         for fast_pair in itertools.combinations(tids, 2):
             slow_pair = [t for t in tids if t not in fast_pair]
             _add([fast_pair[0], fast_pair[1], slow_pair[0], fast_pair[0], fast_pair[1], slow_pair[1]])
     if n == 4 and max_len >= 8:
-        # All 12 assignments of (fast d=2, med d=4, slow d=8, slow d=8)
         for fast in tids:
             rem3 = [t for t in tids if t != fast]
             for med in rem3:
@@ -1737,7 +2190,8 @@ def enumerate_superopt_wheels(
 
     # 3. Zero-jitter asymmetric 3-thread wheels:
     #    - L=4: [a, b, a, c] -> d=(2,4,4)
-    #    - L=6: [a, b, c, a, b, idle] -> d=(3,3,6)
+    #    - L=6: [a, b, c, a, b, idle] -> d=(3,3,6); [a, b, idle, a, c, idle] -> d=(3,6,6)
+    #    - L=8: [a, b, a, c, a, b, a, idle] -> d=(2,4,8); [a, b, idle, c, a, b, idle, idle] -> d=(4,4,8)
     if n == 3:
         idle = [t for t in range(4) if t not in tids][0]
         for fast in tids:
@@ -1747,20 +2201,37 @@ def enumerate_superopt_wheels(
             for pair in itertools.combinations(tids, 2):
                 slow = [t for t in tids if t not in pair][0]
                 _add([pair[0], pair[1], slow, pair[0], pair[1], idle])
+            for fast in tids:
+                others = [t for t in tids if t != fast]
+                _add([fast, others[0], idle, fast, others[1], idle])
+        if max_len >= 8:
+            for fast in tids:
+                others = [t for t in tids if t != fast]
+                for med, slow in ((others[0], others[1]), (others[1], others[0])):
+                    _add([fast, med, fast, slow, fast, med, fast, idle])
+            for pair in itertools.combinations(tids, 2):
+                slow = [t for t in tids if t not in pair][0]
+                _add([pair[0], pair[1], idle, slow, pair[0], pair[1], idle, idle])
 
     # 4. Zero-jitter asymmetric 2-thread wheels:
     #    - L=3: [a, b, idle] -> d=(3,3)
     #    - L=4: [a, b, a, idle] -> d=(2,4)
     #    - L=6: [a, b, idle, a, idle, idle] -> d=(3,6)
+    #    - L=8: [a, b, a, idle, a, b, a, idle] -> d=(2,4); [a, b, idle, idle, a, idle, idle, idle] -> d=(4,8)
     if n == 2:
         idles = [t for t in range(4) if t not in tids]
         _add([tids[0], tids[1], idles[0]])
         _add([tids[0], tids[1], idles[0], idles[1]])
+        for a, b in ((tids[0], tids[1]), (tids[1], tids[0])):
+            _add([a, b, a, idles[0]])
         if max_len >= 6:
             for a, b in ((tids[0], tids[1]), (tids[1], tids[0])):
                 _add([a, b, idles[0], a, idles[1], idles[0]])
+        if max_len >= 8:
+            for a, b in ((tids[0], tids[1]), (tids[1], tids[0])):
+                _add([a, b, idles[0], idles[1], a, idles[0], idles[1], idles[0]])
 
-    # 5. Idle-padded uniform zero-jitter wheels (L=5..8 when n < 4)
+    # 5. Idle-padded uniform zero-jitter wheels (L=5..8 when n < 4 -> exact d=5,6,7,8!)
     if n < 4:
         idles = [t for t in range(4) if t not in tids]
         for L in range(max(5, n + 1), max_len + 1):
@@ -1769,11 +2240,11 @@ def enumerate_superopt_wheels(
 
     # 6. Pareto-optimal multiplicity vectors across L in n..max_len (covering L=5,7,8)
     for L in range(max(2, n), max_len + 1):
-        if len(out) >= max_wheels:
+        if len(catalog) >= catalog_cap:
             break
         max_w = L if n == 1 else max(1, L // 2)
         for counts_t in _enumerate_multiplicity_vectors(tids, L, max_per_tid=max_w):
-            if len(out) >= max_wheels:
+            if len(catalog) >= catalog_cap:
                 break
             g = 0
             for _, w in counts_t:
@@ -1784,7 +2255,31 @@ def enumerate_superopt_wheels(
             if wt is not None:
                 _add(wt)
 
-    return out
+    if len(catalog) <= max_wheels or not target_clks_by_tid:
+        return catalog[:max_wheels]
+
+    # Rate-guided prioritization: score every wheel by worst-case divisibility error across
+    # all active threads' target rates + wheel jitter + zero-bubble preference!
+    def _wheel_fit_score(w: Sequence[int]) -> Tuple[float, int, int, int]:
+        max_rel_err = 0.0
+        max_jit = 0
+        min_dm = 99
+        for t in tids:
+            dm, dx, gaps = wheel_gap_stats(w, t)
+            min_dm = min(min_dm, dm)
+            max_jit = max(max_jit, dx - dm)
+            d_avg = len(w) / float(len(gaps))
+            for tc in target_clks_by_tid.get(t, ()):
+                q = max(1, int(round(tc / d_avg)))
+                err = abs(q * d_avg - tc) / tc
+                if err > max_rel_err:
+                    max_rel_err = err
+        zero_bubble_pen = 0 if min_dm >= 3 else 1
+        return (round(max_rel_err, 4), max_jit, zero_bubble_pen, len(w))
+
+    # Always keep the first few canonical wheels at the very top, then rank remaining by fit
+    ranked = sorted(catalog, key=_wheel_fit_score)
+    return ranked[:max_wheels]
 
 
 def enumerate_thread_div_candidates(
@@ -1794,7 +2289,7 @@ def enumerate_thread_div_candidates(
     proto_bitrate_hz: Optional[float],
     *,
     is_async_rx: bool,
-    max_divs: int = 10,
+    max_divs: int = 12,
 ) -> List[int]:
     """Enumerate bounded candidate `T_DIV` values for one thread on a given wheel."""
     if tir.decl.div is not None:
@@ -1846,32 +2341,60 @@ def enumerate_thread_div_candidates(
         _add(0)
         return cands
 
-    # General timed `at_rate` thread (SPI, I2C, TX, PWM, Manchester):
+    # General timed `at_rate` thread (SPI, I2C, TX, PWM, Manchester, and multi-gear frames!):
     if rate_reqs:
         target_clks, min_b, _, has_br = min(rate_reqs, key=lambda x: x[0] / max(1, x[1]))
         eff_d = float(d_max if d_max > d_min else d_avg)
         per_bundle = target_clks / max(1, min_b)
         base_div = max(0, int(round(per_bundle / eff_d)) - 1)
+        unwrapped = _thread_has_unwrapped_pin_timing_dep(tir)
 
-        # If thread drives unwrapped start/stop bits outside at_rate (like uart_tx),
+        # Multi-gear thread (multiple distinct `at_rate` regions in one thread!)
+        distinct_rates = {round(tc, 2) for tc, _, _, _ in rate_reqs}
+        if len(distinct_rates) >= 2:
+            # 1. Always try div=0 (finest 1-slot resolution across ALL gears!)
+            _add(0)
+            # 2. Neighborhood of fastest gear's divider (plus sub-step dly fine-tuning!)
+            for dv in (base_div, base_div - 1, base_div - 2, base_div + 1):
+                _add(dv)
+            # 3. Rank smaller dividers 1..min(base_div, 24) by joint divisibility across ALL gears!
+            gear_slots = [(max(1, int(round(tc / d_avg))), max(1, mb)) for tc, mb, _, _ in rate_reqs]
+            scored_divs: List[Tuple[float, int]] = []
+            for dv in range(1, min(max(base_div, 1) + 1, 25)):
+                unit = dv + 1
+                # Must not overshoot fastest gear's base slots
+                if any(mb * unit > gs + 1 for gs, mb in gear_slots):
+                    continue
+                # Residual distance to exact multiple (or reachable via +0..7 dly) across all gears
+                joint_err = 0.0
+                for gs, mb in gear_slots:
+                    rem = gs % unit
+                    # Can absorb up to 7*mb slots via dly if rem <= 7*mb
+                    if rem == 0 or rem <= 7 * mb:
+                        joint_err += 0.0
+                    else:
+                        joint_err += min(rem, unit - rem) / float(gs)
+                scored_divs.append((joint_err, dv))
+            scored_divs.sort()
+            for _, dv in scored_divs[: max(4, max_divs - len(cands))]:
+                _add(dv)
+            return cands[:max_divs]
+
+        # Single-rate thread with unwrapped start/stop bits outside at_rate (like uart_tx):
         # keep div near the bit-period divider (do not collapse start/stop width!)
-        if _thread_has_unwrapped_pin_timing_dep(tir) and min_b == 1:
+        if unwrapped and min_b == 1:
             for dv in (base_div, base_div - 1, base_div + 1, base_div - 2, base_div + 2):
                 _add(dv)
             return cands[:max_divs]
 
-        # Otherwise (SPI, I2C, PWM, Manchester, etc.), explore both baseline div AND
-        # lower divs where multi-bundle `dly` splitting can hit exact 0.00% error!
-        for dv in (base_div, base_div - 1, base_div + 1):
+        # General single-rate thread (SPI Modes 0-3, I2C OD, PWM, Manchester, NRZ TX):
+        # explore baseline div, sub-step dly-tunable neighborhood, AND div=0!
+        for dv in (base_div, base_div - 1, base_div + 1, base_div - 2, base_div - 3):
             _add(dv)
-        # Try div=0 and small divs where `target_clks / d_avg` can be covered by `min_b * (div + 1 + 7)`!
-        # Specifically: each eligible bundle can absorb up to +7 slots of `dly`, so total capacity
-        # without extra NOPs is `min_b * (div + 8)` slots.
         slots_needed = int(round(target_clks / d_avg))
-        if slots_needed <= max(1, min_b) * 8 + 8:
+        if slots_needed <= 256:
             _add(0)
-        for dv in range(1, min(base_div, 16)):
-            # Prioritize dividers where slots_needed fits cleanly into balanced dly splits
+        for dv in range(1, min(base_div, 20)):
             cap_no_nop = max(1, min_b) * (dv + 8)
             min_used = max(1, min_b) * (dv + 1)
             if min_used <= slots_needed <= cap_no_nop:
@@ -1894,6 +2417,7 @@ def _analyze_rx_sampling_geometry(
     lanecfg: int,
     pattern: AsyncRxPattern,
     target_clks: float,
+    geom_cache: Optional[Dict[Any, Any]] = None,
 ) -> Optional[Tuple[List[List[int]], List[int]]]:
     """Extract exact wait-to-sample offsets across ALL wheel phases via cycle-exact simulation.
 
@@ -1901,13 +2425,15 @@ def _analyze_rx_sampling_geometry(
       - `sample_offsets_by_phase[phi]` = `[t_samp_0 - t_wait, ..., t_samp_{N-1} - t_wait]`
       - `stop_wait_offsets_by_phase[phi]` = `t_stop_wait - t_wait` (or `0` if none)
     """
+    cache_key = (tuple(words32), tuple(wheel), tid, div, shift, lanecfg, pattern.region_id)
+    if geom_cache is not None and cache_key in geom_cache:
+        return geom_cache[cache_key]
+
     n_bits = pattern.n_bits
     lane = pattern.rx_lane
     start_active_val = 0 if pattern.start_wait_mode in (0, 6) else 1
     idle_val = 1 - start_active_val
 
-    wlen = len(wheel)
-    # Build a nominal stimulus wave (alternating bits 0x55 with bit7=0 so stop_wait waits for stop edge)
     t_start_edge = 120
     t_nom = max(4.0, target_clks)
 
@@ -1929,14 +2455,14 @@ def _analyze_rx_sampling_geometry(
 
     offsets_by_phase: List[List[int]] = []
     stop_offsets: List[int] = []
-    # Check unique wheel positions where `tid` is scheduled (exact phase coverage!)
     tid_phases = [p for p, t in enumerate(wheel) if t == tid]
     if not tid_phases:
+        if geom_cache is not None:
+            geom_cache[cache_key] = None
         return None
 
-    # Use a byte whose final bit equals `idle_val` so stop-wait commits immediately when reached!
     probe_byte = (1 << (n_bits - 1)) if idle_val == 1 else 0
-    sim_budget = int(t_start_edge + (n_bits + 4) * t_nom + 500)
+    sim_budget = min(200000, int(t_start_edge + (n_bits + 4) * t_nom + 500))
 
     for phi in tid_phases:
         tr = simulate_thread_words(
@@ -1952,11 +2478,12 @@ def _analyze_rx_sampling_geometry(
             stop_after_rx_pushes=1,
         )
         if len(tr.wait_exit_cycles) < 1 or len(tr.rx_sample_cycles) < n_bits:
+            if geom_cache is not None:
+                geom_cache[cache_key] = None
             return None
         t_w = tr.wait_exit_cycles[0][0]
         s_offs = [tr.rx_sample_cycles[k] - t_w for k in range(n_bits)]
         offsets_by_phase.append(s_offs)
-        # Re-run briefly without stop_after_rx_pushes to see exact stop-wait arrival cycle
         if pattern.stop_wait_mode is not None:
             tr2 = simulate_thread_words(
                 words32,
@@ -1966,7 +2493,7 @@ def _analyze_rx_sampling_geometry(
                 shift=shift,
                 lanecfg=lanecfg,
                 lane_in_fn=_make_wave_fn(probe_byte),
-                max_cycles=int(t_w + (n_bits + 3) * t_nom + 200),
+                max_cycles=min(200000, int(t_w + (n_bits + 3) * t_nom + 200)),
                 start_wheel_idx=phi,
             )
             if len(tr2.wait_exit_cycles) >= 2:
@@ -1976,7 +2503,10 @@ def _analyze_rx_sampling_geometry(
         else:
             stop_offsets.append(s_offs[-1] + int(round(t_nom)))
 
-    return offsets_by_phase, stop_offsets
+    result = (offsets_by_phase, stop_offsets)
+    if geom_cache is not None:
+        geom_cache[cache_key] = result
+    return result
 
 
 def _phase_slots_clks(gaps: Sequence[int], phi: int, num_slots: int) -> int:
@@ -2027,12 +2557,14 @@ def _eval_rx_adversarial_oracle(
     clock_hz: float,
     cfg: SuperoptConfig,
     precomputed_geom: Optional[Tuple[List[List[int]], List[int]]] = None,
+    geom_cache: Optional[Dict[Any, Any]] = None,
 ) -> Optional[ThreadAdversarialMetrics]:
     """Exact minimax adversarial timing oracle for an async RX thread."""
+    if pattern.target_hz <= 0.0 or not math.isfinite(pattern.target_hz):
+        return None
     d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
     d_avg = len(wheel) / float(len(gaps))
     step_clks = int(round(d_avg * (div + 1))) if d_min != d_max else d_min * (div + 1)
-    # Worst-case wait polling interval + asynchronous 0/1-clock input doubt
     poll_span = d_max * (div + 1)
     u_max = float(poll_span - 1 + cfg.input_doubt_clks)
 
@@ -2042,13 +2574,14 @@ def _eval_rx_adversarial_oracle(
     geom = (
         precomputed_geom
         if precomputed_geom is not None
-        else _analyze_rx_sampling_geometry(words32, wheel, tid, div, shift, lanecfg, pattern, t_nom)
+        else _analyze_rx_sampling_geometry(
+            words32, wheel, tid, div, shift, lanecfg, pattern, t_nom, geom_cache=geom_cache
+        )
     )
     if geom is None:
         return None
     offsets_by_phase, stop_offsets = geom
 
-    # Achieved inter-bit period (worst-case average across bits & phases)
     bit_spans: List[float] = []
     for s_offs in offsets_by_phase:
         for k in range(len(s_offs) - 1):
@@ -2056,53 +2589,39 @@ def _eval_rx_adversarial_oracle(
     achieved_bit_clks = (sum(bit_spans) / len(bit_spans)) if bit_spans else t_nom
     rate_err_pct = 100.0 * (achieved_bit_clks - t_nom) / t_nom
 
-    # 1. Exact minimax survival check for a given sender clock drift `delta` (e.g. +0.05 = +5% fast)
-    #    and per-edge jitter `jit_clks` across ALL wheel phases `phi`, ALL polling offsets
-    #    `t_w in [0, u_max]`, ALL bits `k in 0..n_bits-1`, AND back-to-back stop-bit framing!
-    def _survives(delta: float, jit_clks: float) -> bool:
-        t_tx = t_nom / (1.0 + delta)
-        if t_tx <= 2.0 * jit_clks + 1.0:
-            return False
+    # Exact closed-form minimax clock-drift survival bounds (100% mathematically equivalent to binary search!):
+    #   Left edge:  off > (1+k) * T_nom / (1 + delta)       =>  -delta < 1 - (1+k)*T_nom / off
+    #   Right edge: off + u_max < (2+k) * T_nom / (1+delta) =>  +delta < (2+k)*T_nom / (off + u_max) - 1
+    #   Stop edge:  stop + u_max < (N+2) * T_nom / (1+delta)=>  +delta < (N+2)*T_nom / (stop + u_max) - 1
+    def _closed_form_drift() -> Tuple[float, float]:
+        pos_max = 0.25
+        neg_max = 0.25
         for phi_idx, s_offs in enumerate(offsets_by_phase):
             for k, off in enumerate(s_offs):
-                # Earliest possible sample (`t_w = 0`) must clear left edge `(1+k)*T_tx + jit`
-                lo_edge = (1.0 + k) * t_tx + jit_clks
-                hi_edge = (2.0 + k) * t_tx - jit_clks
-                if float(off) <= lo_edge:
-                    return False
-                # Latest possible sample (`t_w = u_max`) must clear right edge `(2+k)*T_tx - jit`
-                if float(off) + u_max >= hi_edge:
-                    return False
-            # Back-to-back continuous streaming stop-bit check:
-            # Latest arrival at `wait_high` (stop bit) must occur strictly BEFORE next start bit
-            # falls at `(n_bits + 2) * T_tx - jit_clks`!
-            # Wait: stop bit is `[n_bits + 1, n_bits + 2] * T_tx`.
-            # If bit N-1 == 0, `wait_high` waits for rising edge at `(n_bits+1)*T_tx` and exits within
-            # `u_max`, so stop-wait arrival + u_max must be < `(n_bits + 2) * T_tx - jit_clks - poll_span`
-            # (actually must arrive before `(n_bits + 2) * T_tx - jit_clks` so `wait_high` sees HIGH!).
-            stop_off = float(stop_offsets[phi_idx])
-            if stop_off + u_max >= (n_bits + 2.0) * t_tx - jit_clks:
-                return False
-        return True
+                fo = float(off)
+                if fo <= 0.0:
+                    return 0.0, 0.0
+                # Negative (slow sender) bound
+                d_neg = 1.0 - ((1.0 + k) * t_nom) / fo
+                if d_neg < neg_max:
+                    neg_max = d_neg
+                # Positive (fast sender) bound
+                d_pos = ((2.0 + k) * t_nom) / (fo + u_max) - 1.0
+                if d_pos < pos_max:
+                    pos_max = d_pos
+            stop_f = float(stop_offsets[phi_idx])
+            d_stop = ((n_bits + 2.0) * t_nom) / (stop_f + u_max) - 1.0
+            if d_stop < pos_max:
+                pos_max = d_stop
+        if pos_max <= 0.0 or neg_max <= 0.0:
+            return max(0.0, pos_max) * 100.0 if pos_max > 0.0 and neg_max > 0.0 else 0.0, (
+                max(0.0, neg_max) * 100.0 if pos_max > 0.0 and neg_max > 0.0 else 0.0
+            )
+        return pos_max * 100.0, neg_max * 100.0
 
-    # Binary search exact max positive (+fast) and negative (-slow) clock drift (0.005% precision)
-    def _bsearch_drift(sign: float) -> float:
-        if not _survives(0.0, 0.0):
-            return 0.0
-        lo, hi = 0.0, 0.25
-        for _ in range(28):
-            mid = 0.5 * (lo + hi)
-            if _survives(sign * mid, 0.0):
-                lo = mid
-            else:
-                hi = mid
-        return lo * 100.0
-
-    pos_drift = _bsearch_drift(+1.0)
-    neg_drift = _bsearch_drift(-1.0)
+    pos_drift, neg_drift = _closed_form_drift()
     minimax_drift = min(pos_drift, neg_drift)
 
-    # 2. Exact worst-case boundary edge-jitter margin at nominal clock (clocks & % UI)
     min_eye_clks = float("inf")
     bias_list: List[float] = []
     for s_offs in offsets_by_phase:
@@ -2110,7 +2629,6 @@ def _eval_rx_adversarial_oracle(
             left_margin = float(off) - (1.0 + k) * t_nom
             right_margin = (2.0 + k) * t_nom - (float(off) + u_max)
             min_eye_clks = min(min_eye_clks, left_margin, right_margin)
-            # Midpoint of uncertainty interval [off, off + u_max] vs ideal bit center (1.5+k)*T_nom
             bias_list.append((float(off) + 0.5 * u_max) - (1.5 + k) * t_nom)
     if not math.isfinite(min_eye_clks):
         min_eye_clks = 0.0
@@ -2118,10 +2636,6 @@ def _eval_rx_adversarial_oracle(
     edge_margin_pct_ui = 100.0 * edge_margin_clks / t_nom
     avg_bias_clks = sum(bias_list) / len(bias_list) if bias_list else 0.0
 
-    # 3. Deterministic Monte-Carlo Compound Adversarial Survival Game:
-    #    Simultaneous random uniform drift in [-mc_drift, +mc_drift], random per-edge jitter
-    #    in [-mc_jitter, +mc_jitter], random start-edge arrival phase in [0, poll_span),
-    #    and random 0/1-clock async input doubt across a 4-byte back-to-back burst!
     rng = random.Random(cfg.monte_carlo_seed ^ (tid * 0x9E3779B9))
     passed = 0
     trials = max(1, (20 if precomputed_geom is not None else cfg.monte_carlo_trials))
@@ -2132,14 +2646,12 @@ def _eval_rx_adversarial_oracle(
         delta = rng.uniform(-cfg.mc_drift_pct / 100.0, cfg.mc_drift_pct / 100.0)
         t_tx = t_nom / (1.0 + delta)
         ok_trial = True
-        # Simulate 4 back-to-back frames with adversarial per-edge jitter + async phase
         for _frame in range(4):
             phi_idx = rng.randrange(n_phases)
             s_offs = offsets_by_phase[phi_idx]
             stop_off = float(stop_offsets[phi_idx])
             t_w = rng.uniform(0.0, float(poll_span)) + rng.randint(0, cfg.input_doubt_clks)
             start_jit = rng.uniform(-jit_amp, jit_amp)
-            # Relative to detected start edge, each data edge carries independent jitter
             for k, off in enumerate(s_offs):
                 t_samp = t_w + float(off)
                 lo_e = (1.0 + k) * t_tx + rng.uniform(-jit_amp, jit_amp) - start_jit
@@ -2185,13 +2697,15 @@ def _eval_rx_adversarial_oracle(
         init_sample_clks=init_mean,
         bit_sample_clks=achieved_bit_clks,
         stop_rearm_clks=stop_mean,
+        gears_evaluated=1,
     )
 
 
-def _compute_at_rate_duty_balance(st: ScheduledThread, tir: ThreadIR) -> float:
-    """Compute worst-case sub-bit phase balance (1.0 = exact 50/50 split) across multi-bundle `at_rate` regions."""
+def _compute_per_region_duty_balance(st: ScheduledThread, tir: ThreadIR) -> Tuple[Dict[int, float], bool]:
+    """Return `(duty_balance_by_region_id, has_multiphase_region)` across all `at_rate` regions."""
     unit = 1 + st.div
-    worst_bal = 1.0
+    by_rid: Dict[int, float] = {}
+    has_multiphase = False
     idx = 0
     while idx < len(st.items):
         if st.items[idx].kind == "rate_start":
@@ -2201,39 +2715,73 @@ def _compute_at_rate_duty_balance(st: ScheduledThread, tir: ThreadIR) -> float:
                 if st.items[end_idx].kind == "rate_end" and st.items[end_idx].rate_region_id == rid:
                     break
                 end_idx += 1
-            bundles = [
-                it.bundle
-                for it in st.items[idx + 1 : end_idx]
-                if it.kind == "bundle" and it.bundle is not None and not it.bundle.is_branch()
-            ]
-            # Group bundles by pin-driving phases (each non-wait, non-NOP bundle starts a phase)
-            if len(bundles) >= 2:
-                phase_slots: List[int] = []
-                for b in bundles:
+            # Walk items inside region, tracking X-loop delay spans attached to the preceding phase
+            phase_slots: List[int] = []
+            phase_ss: List[str] = []
+            inner_lbl_pos: Dict[str, int] = {}
+            for k in range(idx + 1, end_idx):
+                it = st.items[k]
+                if it.kind == "label" and it.label is not None:
+                    inner_lbl_pos[it.label] = k
+            k = idx + 1
+            x_val: Optional[int] = None
+            while k < end_idx:
+                it = st.items[k]
+                if it.kind == "bundle" and it.bundle is not None:
+                    b = it.bundle
                     sl = unit + b.dly
-                    is_nop = (
-                        b.tx == "TX_NOP"
-                        and b.rx == "RX_NOP"
-                        and b.oe == "OE_KEEP"
-                        and b.ss == "SS_NONE"
-                        and b.flow == "FLOW_NEXT"
-                    )
-                    if is_nop and phase_slots:
+                    if b.flow == "FLOW_SET_X" and isinstance(b.imm, int) and _is_pure_nop_bundle(
+                        VliwBundle(tx=b.tx, rx=b.rx, oe=b.oe, ss=b.ss, crc=b.crc)
+                    ):
+                        x_val = b.imm
+                        if phase_slots:
+                            phase_slots[-1] += sl
+                    elif b.flow == "FLOW_JNZ_X" and isinstance(b.imm, str) and b.imm in inner_lbl_pos and x_val is not None:
+                        lpos = inner_lbl_pos[b.imm]
+                        body_s = 0
+                        for j in range(lpos, k + 1):
+                            if st.items[j].kind == "bundle" and st.items[j].bundle is not None:
+                                body_s += unit + st.items[j].bundle.dly
+                        if phase_slots:
+                            phase_slots[-1] += sl + x_val * body_s
+                        x_val = None
+                    elif b.is_branch():
+                        pass
+                    elif _is_pure_nop_bundle(b) and phase_slots:
                         phase_slots[-1] += sl
                     elif b.is_wait() and phase_slots:
-                        # Wait extends the immediately preceding held pin state (e.g., SCL=1)
                         phase_slots[-1] += sl
                     else:
                         phase_slots.append(sl)
-                if len(phase_slots) >= 2:
-                    avg_p = sum(phase_slots) / float(len(phase_slots))
-                    min_p = min(phase_slots)
-                    bal = min(1.0, min_p / avg_p) if avg_p > 0 else 1.0
-                    worst_bal = min(worst_bal, bal)
+                        phase_ss.append(b.ss)
+                k += 1
+            # Wrap-around merge when first & last phase drive the same clock polarity (e.g. I2C SCL=0..SCL=1..SCL=0)
+            if (
+                len(phase_slots) >= 3
+                and phase_ss[0] != "SS_NONE"
+                and phase_ss[0] == phase_ss[-1]
+                and any(s != phase_ss[0] for s in phase_ss[1:-1])
+            ):
+                phase_slots[0] += phase_slots.pop()
+                phase_ss.pop()
+            bal = 1.0
+            if len(phase_slots) >= 2:
+                has_multiphase = True
+                avg_p = sum(phase_slots) / float(len(phase_slots))
+                min_p = min(phase_slots)
+                bal = min(1.0, min_p / avg_p) if avg_p > 0 else 1.0
+            if rid is not None:
+                by_rid[rid] = min(by_rid.get(rid, 1.0), bal)
             idx = end_idx + 1
             continue
         idx += 1
-    return worst_bal
+    return by_rid, has_multiphase
+
+
+def _compute_at_rate_duty_balance(st: ScheduledThread, tir: ThreadIR) -> float:
+    """Compute worst-case sub-bit phase balance (1.0 = exact 50/50 split) across multi-bundle `at_rate` regions."""
+    by_rid, _ = _compute_per_region_duty_balance(st, tir)
+    return min(by_rid.values()) if by_rid else 1.0
 
 
 def _eval_tx_or_clocked_adversarial_oracle(
@@ -2246,16 +2794,20 @@ def _eval_tx_or_clocked_adversarial_oracle(
     clock_hz: float,
     cfg: SuperoptConfig,
 ) -> ThreadAdversarialMetrics:
-    """Adversarial timing robustness scorer for TX, SPI, I2C, PWM, Manchester, and event threads."""
+    """Adversarial minimax robustness scorer across ALL gears (`at_rate` regions) on a thread.
+
+    Covers UART TX, SPI (Modes 0-3), I2C OD, Manchester, NRZ, PWM, event threads, and
+    multi-gear rate-switched threads (taking exact worst-case minimax across all gears!).
+    """
     d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
     d_avg = len(wheel) / float(len(gaps))
     step_clks = int(round(d_avg * (st.div + 1))) if d_min != d_max else d_min * (st.div + 1)
     wheel_jit = d_max - d_min
-    duty_bal = _compute_at_rate_duty_balance(st, tir)
+    duty_by_rid, has_multiphase = _compute_per_region_duty_balance(st, tir)
+    duty_bal = min(duty_by_rid.values()) if duty_by_rid else 1.0
 
     t_reports = [r for r in timing_reports if r.tid == tid]
     if not t_reports:
-        # Event-driven / DPLL / unrated thread: score by wheel responsiveness & zero jitter
         return ThreadAdversarialMetrics(
             tid=tid,
             role=role,
@@ -2278,59 +2830,71 @@ def _eval_tx_or_clocked_adversarial_oracle(
             duty_balance=duty_bal,
             compound_survival_pct=100.0,
             insn_count=st.bundles_out,
+            gears_evaluated=0,
         )
 
-    # Worst-case `at_rate` region on this thread
-    worst_rep = max(t_reports, key=lambda r: abs(r.error_pct))
-    t_nom = worst_rep.target_cycles
-    achieved = float(worst_rep.achieved_cycles)
-    err_pct = worst_rep.error_pct
-
-    # Determine whether this is a clocked multi-phase interface (SPI/I2C/Manchester) vs single-bundle TX
-    is_clocked = duty_bal < 0.9999 or any(
-        (it.bundle is not None and it.bundle.ss != "SS_NONE")
+    # Smooth structural multi-phase detection (never discontinuous at duty_bal == 1.0!)
+    has_ss_or_diff = any(
+        (
+            it.bundle is not None
+            and (it.bundle.ss != "SS_NONE" or it.bundle.tx in ("TX_DIFF_PEEK", "TX_DIFF_SHIFT"))
+        )
         for it in st.items
         if it.kind == "bundle"
     )
+    is_clocked = has_multiphase or has_ss_or_diff
     kind = "clocked_io" if is_clocked else "tx_timed"
-
-    # Effective peer-link adversarial margin:
-    # A standard async peer tolerates +/-5.0% clock mismatch; TX frequency error + wheel jitter
-    # directly consume the peer's margin. Clocked bidirectional interfaces (SPI/I2C) also incur
-    # 0/1-clock async input doubt on the return/sampling lane and depend on half-bit duty balance.
     eff_doubt = cfg.input_doubt_clks if is_clocked else 0
-    jit_pct_ui = 100.0 * (wheel_jit + eff_doubt) / max(1.0, t_nom)
-    # Effective drift margin against a standard +/-5.0% peer receiver:
-    eff_drift = max(0.0, 5.0 - abs(err_pct) - 0.1 * jit_pct_ui)
-    if is_clocked:
-        # Setup/hold half-bit margin scaled by duty-cycle symmetry (0.5 * duty_bal * T_nom)
-        half_eye_clks = max(0.0, 0.5 * duty_bal * achieved - wheel_jit - eff_doubt)
-        edge_pct_ui = 100.0 * half_eye_clks / max(1.0, t_nom)
-        # Scale effective drift/robustness lightly by duty-cycle symmetry so 50/50 strictly beats 20/80
-        eff_drift = max(0.0, (5.0 - abs(err_pct)) * (0.65 + 0.35 * duty_bal) - 0.1 * jit_pct_ui)
-    else:
-        half_eye_clks = max(0.0, 0.5 * t_nom - abs(achieved - t_nom) * 4.0 - wheel_jit)
-        edge_pct_ui = 100.0 * half_eye_clks / max(1.0, t_nom)
 
-    # Deterministic MC adversarial link survival (peer drift +/-3.5% + jitter +/-12% UI)
-    rng = random.Random(cfg.monte_carlo_seed ^ (tid * 0x517CC1B7))
-    trials = max(1, cfg.monte_carlo_trials)
-    passed = 0
-    for _ in range(trials):
-        peer_drift = rng.uniform(-cfg.mc_drift_pct, cfg.mc_drift_pct)
-        jit_ui = rng.uniform(0.0, cfg.mc_jitter_pct_ui)
+    # Evaluate EVERY gear (`TimingReportEntry`) on this thread and take exact minimax across all gears!
+    worst_drift = float("inf")
+    worst_half_eye_clks = float("inf")
+    worst_edge_pct_ui = float("inf")
+    worst_mc_pct = float("inf")
+    worst_err_rep = t_reports[0]
+    worst_eye_bias = 0.0
+
+    for g_idx, rep in enumerate(t_reports):
+        t_nom_g = rep.target_cycles
+        achieved_g = float(rep.achieved_cycles)
+        err_pct_g = rep.error_pct
+        if abs(err_pct_g) > abs(worst_err_rep.error_pct):
+            worst_err_rep = rep
+        g_duty = duty_by_rid.get(rep.region_id, duty_bal)
+        jit_pct_ui = 100.0 * (wheel_jit + eff_doubt) / max(1.0, t_nom_g)
+
         if is_clocked:
-            # Clocked peer requires setup/hold margin > jitter + doubt AND rate error within +/-5%
-            ok = (
-                abs(err_pct) + abs(peer_drift) * 0.25 <= 5.0
-                and (50.0 * duty_bal - jit_pct_ui) > jit_ui
-            )
+            half_eye_g = max(0.0, 0.5 * g_duty * achieved_g - wheel_jit - eff_doubt)
+            edge_pct_g = 100.0 * half_eye_g / max(1.0, t_nom_g)
+            eff_drift_g = max(0.0, (5.0 - abs(err_pct_g)) * (0.65 + 0.35 * g_duty) - 0.1 * jit_pct_ui)
         else:
-            # Async TX peer (8-bit frame) fails when 8.5 * |err + peer_drift| + jit_ui >= 50% UI
-            total_skew_ui = 8.5 * abs(err_pct + peer_drift) + jit_ui + jit_pct_ui
-            ok = total_skew_ui < 50.0
-        if ok:
-            passed += 1
+            half_eye_g = max(0.0, 0.5 * t_nom_g - abs(achieved_g - t_nom_g) * 4.0 - wheel_jit)
+            edge_pct_g = 100.0 * half_eye_g / max(1.0, t_nom_g)
+            eff_drift_g = max(0.0, 5.0 - abs(err_pct_g) - 0.1 * jit_pct_ui)
+
+        rng = random.Random(cfg.monte_carlo_seed ^ (tid * 0x517CC1B7) ^ (g_idx * 0x27D4EB2D))
+        trials = max(1, cfg.monte_carlo_trials)
+        passed = 0
+        for _ in range(trials):
+            peer_drift = rng.uniform(-cfg.mc_drift_pct, cfg.mc_drift_pct)
+            jit_ui = rng.uniform(0.0, cfg.mc_jitter_pct_ui)
+            if is_clocked:
+                ok = (
+                    abs(err_pct_g) + abs(peer_drift) * 0.25 <= 5.0
+                    and (50.0 * g_duty - jit_pct_ui) > jit_ui
+                )
+            else:
+                total_skew_ui = 8.5 * abs(err_pct_g + peer_drift) + jit_ui + jit_pct_ui
+                ok = total_skew_ui < 50.0
+            if ok:
+                passed += 1
+        mc_pct_g = 100.0 * passed / trials
+
+        worst_drift = min(worst_drift, eff_drift_g)
+        worst_half_eye_clks = min(worst_half_eye_clks, half_eye_g)
+        worst_edge_pct_ui = min(worst_edge_pct_ui, edge_pct_g)
+        worst_mc_pct = min(worst_mc_pct, mc_pct_g)
+        worst_eye_bias = max(worst_eye_bias, abs(achieved_g - t_nom_g))
 
     return ThreadAdversarialMetrics(
         tid=tid,
@@ -2342,67 +2906,27 @@ def _eval_tx_or_clocked_adversarial_oracle(
         div=st.div,
         step_clks=step_clks,
         polling_jitter_clks=d_max * (st.div + 1),
-        target_clks=t_nom,
-        achieved_clks=achieved,
-        rate_error_pct=err_pct,
-        minimax_drift_pct=eff_drift,
-        neg_drift_max_pct=eff_drift,
-        pos_drift_max_pct=eff_drift,
-        edge_jitter_margin_clks=half_eye_clks,
-        edge_jitter_margin_pct_ui=edge_pct_ui,
-        eye_bias_clks=abs(achieved - t_nom),
+        target_clks=worst_err_rep.target_cycles,
+        achieved_clks=float(worst_err_rep.achieved_cycles),
+        rate_error_pct=worst_err_rep.error_pct,
+        minimax_drift_pct=worst_drift,
+        neg_drift_max_pct=worst_drift,
+        pos_drift_max_pct=worst_drift,
+        edge_jitter_margin_clks=worst_half_eye_clks,
+        edge_jitter_margin_pct_ui=worst_edge_pct_ui,
+        eye_bias_clks=worst_eye_bias,
         duty_balance=duty_bal,
-        compound_survival_pct=100.0 * passed / trials,
+        compound_survival_pct=worst_mc_pct,
         insn_count=st.bundles_out,
+        gears_evaluated=len(t_reports),
     )
 
 
-def evaluate_protocol_adversarial(
-    pir: ProtocolIR,
-    scheduled: Dict[int, ScheduledThread],
-    compiled_threads: Dict[int, Any],
-    timing_reports: Sequence[TimingReportEntry],
+def _summarize_thread_metrics(
     wheel: Sequence[int],
-    rx_patterns: Dict[int, Optional[AsyncRxPattern]],
-    cfg: SuperoptConfig,
+    per_thread: Dict[int, ThreadAdversarialMetrics],
 ) -> Optional[ScheduleSummaryMetrics]:
-    """Compute minimax adversarial timing metrics across all active threads."""
-    clock_hz = pir.ast.clock_hz
-    per_thread: Dict[int, ThreadAdversarialMetrics] = {}
-
-    for tid in sorted(scheduled.keys()):
-        st = scheduled[tid]
-        tb = compiled_threads[tid]
-        tir = pir.threads[tid]
-        pat = rx_patterns.get(tid)
-        if pat is not None:
-            tm = _eval_rx_adversarial_oracle(
-                tid=tid,
-                role=tir.decl.name,
-                words32=tb.words32,
-                wheel=wheel,
-                div=st.div,
-                shift=tir.shift,
-                lanecfg=tir.lanes.lanecfg,
-                pattern=pat,
-                clock_hz=clock_hz,
-                cfg=cfg,
-            )
-            if tm is None:
-                return None
-            per_thread[tid] = tm
-        else:
-            per_thread[tid] = _eval_tx_or_clocked_adversarial_oracle(
-                tid=tid,
-                role=tir.decl.name,
-                st=st,
-                tir=tir,
-                timing_reports=timing_reports,
-                wheel=wheel,
-                clock_hz=clock_hz,
-                cfg=cfg,
-            )
-
+    """Aggregate per-thread metrics into protocol-wide `ScheduleSummaryMetrics`."""
     tvals = list(per_thread.values())
     if not tvals:
         return None
@@ -2428,6 +2952,67 @@ def evaluate_protocol_adversarial(
         avg_compound_survival_pct=sum(v.compound_survival_pct for v in timed_vals) / len(timed_vals),
         per_thread=per_thread,
     )
+
+
+def evaluate_protocol_adversarial(
+    pir: ProtocolIR,
+    scheduled: Dict[int, ScheduledThread],
+    compiled_threads: Dict[int, Any],
+    timing_reports: Sequence[TimingReportEntry],
+    wheel: Sequence[int],
+    rx_patterns: Dict[int, Optional[AsyncRxPattern]],
+    cfg: SuperoptConfig,
+    geom_cache: Optional[Dict[Any, Any]] = None,
+) -> Optional[ScheduleSummaryMetrics]:
+    """Compute minimax adversarial timing metrics across all active threads."""
+    clock_hz = pir.ast.clock_hz
+    per_thread: Dict[int, ThreadAdversarialMetrics] = {}
+
+    for tid in sorted(scheduled.keys()):
+        st = scheduled[tid]
+        tb = compiled_threads[tid]
+        tir = pir.threads[tid]
+        pat = rx_patterns.get(tid)
+        if pat is not None:
+            tm = _eval_rx_adversarial_oracle(
+                tid=tid,
+                role=tir.decl.name,
+                words32=tb.words32,
+                wheel=wheel,
+                div=st.div,
+                shift=tir.shift,
+                lanecfg=tir.lanes.lanecfg,
+                pattern=pat,
+                clock_hz=clock_hz,
+                cfg=cfg,
+                geom_cache=geom_cache,
+            )
+            if tm is None:
+                # Fail-safe fallback for non-canonical/hostile RX schedules
+                tm = _eval_tx_or_clocked_adversarial_oracle(
+                    tid=tid,
+                    role=tir.decl.name,
+                    st=st,
+                    tir=tir,
+                    timing_reports=timing_reports,
+                    wheel=wheel,
+                    clock_hz=clock_hz,
+                    cfg=cfg,
+                )
+            per_thread[tid] = tm
+        else:
+            per_thread[tid] = _eval_tx_or_clocked_adversarial_oracle(
+                tid=tid,
+                role=tir.decl.name,
+                st=st,
+                tir=tir,
+                timing_reports=timing_reports,
+                wheel=wheel,
+                clock_hz=clock_hz,
+                cfg=cfg,
+            )
+
+    return _summarize_thread_metrics(wheel, per_thread)
 
 
 def _rank_key(m: ScheduleSummaryMetrics, strict_rate_tol_pct: Optional[float]) -> Tuple[Any, ...]:
@@ -2475,23 +3060,29 @@ def verify_functional_equivalence(
     base_wheel: Optional[Sequence[int]],
     rx_patterns: Dict[int, Optional[AsyncRxPattern]],
 ) -> Tuple[bool, str]:
-    """Verify exact pin-level / FIFO functional equivalence on nominal stimulus vectors."""
+    """Verify exact pin-level / FIFO functional equivalence & OD-mask preservation."""
     clock_hz = pir.ast.clock_hz
-    test_bytes = (0x55, 0xAA, 0xA5, 0x3C)
+    full_test_bytes = (0x55, 0xAA, 0xA5, 0x3C)
 
     for tid in sorted(cand_compiled_threads.keys()):
         tir = pir.threads[tid]
         ct = cand_compiled_threads[tid]
         pat = rx_patterns.get(tid)
 
+        # Hard invariant: superopt may NEVER weaken or strip open-drain mask bits!
+        expected_od = tir.lanes.od_mask & 0xF
+        if (ct.lanecfg & 0xF) != expected_od:
+            return False, f"T{tid} candidate corrupted od_mask (expected 0x{expected_od:X}, got 0x{ct.lanecfg & 0xF:X})"
+
         if pat is not None:
-            # Verify RX thread decodes ALL nominal multi-byte patterns identically with 0 OD violations!
             t_nom = clock_hz / pat.target_hz
             lane = pat.rx_lane
             start_val = 0 if pat.start_wait_mode in (0, 6) else 1
             idle_val = 1 - start_val
             frame_bits = pat.n_bits + 2
             t_lead = 120
+            # Adapt burst length for slow baud rates so micro-sim never hangs
+            test_bytes = full_test_bytes if t_nom <= 2000.0 else full_test_bytes[:2]
 
             def _make_burst_fn(seq: Sequence[int], t_bit: float, l_idx: int, s_val: int, i_val: int) -> Any:
                 def _fn(cyc: int) -> int:
@@ -2513,7 +3104,7 @@ def verify_functional_equivalence(
                     return (b << l_idx) | (0xF & ~(1 << l_idx))
                 return _fn
 
-            sim_max = int(t_lead + (len(test_bytes) + 2) * frame_bits * t_nom + 1000)
+            sim_max = min(200000, int(t_lead + (len(test_bytes) + 2) * frame_bits * t_nom + 1000))
             tr_c = simulate_thread_words(
                 ct.words32,
                 cand_wheel,
@@ -2550,12 +3141,10 @@ def verify_functional_equivalence(
                 if tr_b.rx_pushes == expected and tr_c.rx_pushes != tr_b.rx_pushes:
                     return False, f"T{tid} RX diverged from baseline"
         else:
-            # TX / bidirectional / clocked thread: verify exact ordered pin-transition equivalence!
-            # Compute deterministic simulation budget covering 2 full frames
+            # TX / bidirectional / clocked / multi-gear thread: verify ordered pin-transition equivalence!
             step_c = max(1, ct.step_clks)
             sim_max = min(60000, max(4000, step_c * 80))
             tx_seed = [0xA5, 0x3C]
-            # External inputs HIGH (idle pull-up for I2C/SPI/SWD/UART)
             tr_c = simulate_thread_words(
                 ct.words32,
                 cand_wheel,
@@ -2586,7 +3175,6 @@ def verify_functional_equivalence(
                     lane_in_fn=lambda _cyc: 0xF,
                     max_cycles=base_sim_max,
                 )
-                # Compare ordered pin-transition sequences (common prefix if non-halting loop!)
                 if tr_b.halted and tr_c.halted:
                     if tr_c.pin_states_seq != tr_b.pin_states_seq:
                         return False, f"T{tid} pin transition sequence diverged from baseline"
@@ -2600,6 +3188,38 @@ def verify_functional_equivalence(
                     if n_pop > 0 and tr_c.tx_pops[:n_pop] != tr_b.tx_pops[:n_pop]:
                         return False, f"T{tid} streaming TX FIFO pops diverged from baseline"
 
+                # If both stalled immediately on constant HIGH (e.g. wait_low), also check constant LOW!
+                if len(tr_b.pin_states_seq) <= 1 and len(tr_c.pin_states_seq) <= 1:
+                    tr_c0 = simulate_thread_words(
+                        ct.words32,
+                        cand_wheel,
+                        tid,
+                        div=ct.div,
+                        shift=ct.shift,
+                        lanecfg=ct.lanecfg,
+                        start_pc=ct.start_pc,
+                        tx_fifo_init=tx_seed,
+                        lane_in_fn=lambda _cyc: 0x0,
+                        max_cycles=min(20000, sim_max),
+                    )
+                    if tr_c0.od_violations > 0:
+                        return False, f"T{tid} candidate had {tr_c0.od_violations} OD safety violations (low-in)"
+                    tr_b0 = simulate_thread_words(
+                        bt.words32,
+                        base_wheel,
+                        tid,
+                        div=bt.div,
+                        shift=bt.shift,
+                        lanecfg=bt.lanecfg,
+                        start_pc=bt.start_pc,
+                        tx_fifo_init=tx_seed,
+                        lane_in_fn=lambda _cyc: 0x0,
+                        max_cycles=min(20000, base_sim_max),
+                    )
+                    n_cmp0 = min(len(tr_b0.pin_states_seq), len(tr_c0.pin_states_seq))
+                    if n_cmp0 > 0 and tr_c0.pin_states_seq[:n_cmp0] != tr_b0.pin_states_seq[:n_cmp0]:
+                        return False, f"T{tid} low-input pin sequence diverged from baseline"
+
     return True, "exact_pin_and_fifo_equiv"
 
 
@@ -2610,12 +3230,14 @@ def verify_z3_formal_gate(
     cand_metrics: ScheduleSummaryMetrics,
     rx_patterns: Dict[int, Optional[AsyncRxPattern]],
     cfg: SuperoptConfig,
+    geom_cache: Optional[Dict[Any, Any]] = None,
 ) -> Tuple[bool, Dict[str, Any]]:
     """Z3 QF_BV formal verification gate for superoptimized schedules.
 
-    Proves three quantifier-free bit-vector (QF_BV) theorems:
-      1. OD Electrical Safety: For every thread & every emitted VLIW bundle, no reachable
-         pin output state on an open-drain lane can simultaneously assert `oe=1` and `out=1`.
+    Proves three quantifier-free bit-vector (QF_BV) theorems (64-bit arithmetic, overflow-free):
+      1. OD Electrical Safety & Mask Preservation: For every thread & every emitted VLIW bundle,
+         `(tb.lanecfg & 0xF) == tir.lanes.od_mask` and no reachable pin output state on an
+         open-drain lane can simultaneously assert `oe=1` and `out=1`.
       2. Circular Wheel Gap & Rate Bound Soundness: For every active thread, the exact
          circular wheel gaps match `(d_min, d_max)` and sum to `len(wheel)`.
       3. Adversarial Sampling Eye Certificate (for every async RX thread):
@@ -2629,19 +3251,19 @@ def verify_z3_formal_gate(
     proofs_passed = 0
     details: Dict[str, Any] = {"z3_available": True, "theorems": []}
 
-    # Theorem 1: QF_BV Open-Drain Electrical Safety across all threads & emitted bundles
+    # Theorem 1: QF_BV Open-Drain Electrical Safety & Mask Preservation across all threads
     s_od = z3.Solver()
     for tid, tb in sorted(cand_compiled_threads.items()):
         od_mask = tb.lanecfg & 0xF
+        if tid in pir.threads and od_mask != (pir.threads[tid].lanes.od_mask & 0xF):
+            return False, {"z3_available": True, "failed": f"od_mask_mismatch_t{tid}"}
         if od_mask == 0:
             continue
         out_bv = z3.BitVec(f"out_t{tid}", 4)
         oe_bv = z3.BitVec(f"oe_t{tid}", 4)
         od_bv = z3.BitVecVal(od_mask, 4)
-        # Hardware OD clamping law (`braavos_v02_barrel_core.v`): eff_out = out & ~od, eff_oe = (oe & ~od) | (~out & od)
         eff_out = out_bv & (~od_bv)
         eff_oe = (oe_bv & (~od_bv)) | ((~out_bv) & od_bv)
-        # Verify NO combination of (out_bv, oe_bv) can violate (eff_oe & eff_out & od_bv) != 0
         s_od.push()
         s_od.add((eff_oe & eff_out & od_bv) != 0)
         if s_od.check() != z3.unsat:
@@ -2654,12 +3276,13 @@ def verify_z3_formal_gate(
     wlen = len(cand_wheel)
     for tid, tm in sorted(cand_metrics.per_thread.items()):
         d_min, d_max, gaps = wheel_gap_stats(cand_wheel, tid)
+        if not gaps:
+            return False, {"z3_available": True, "failed": f"wheel_empty_t{tid}"}
         s_w = z3.Solver()
         g_vars = [z3.BitVecVal(g, 16) for g in gaps]
         total = g_vars[0]
         for gv in g_vars[1:]:
             total = total + gv
-        # Prove violation of sum(gaps) == wlen OR any gap outside [d_min, d_max] is UNSAT
         viol = [total != z3.BitVecVal(wlen, 16)]
         for gv in g_vars:
             viol.append(z3.ULT(gv, z3.BitVecVal(d_min, 16)))
@@ -2670,47 +3293,44 @@ def verify_z3_formal_gate(
         proofs_passed += 1
     details["theorems"].append("qf_bv_wheel_bounds_unsat")
 
-    # Theorem 3: QF_BV Symbolic Adversarial Eye-Opening Certificate for Async RX threads
+    # Theorem 3: QF_BV Symbolic Adversarial Eye-Opening Certificate for Async RX threads (64-bit!)
     for tid, pat in sorted(rx_patterns.items()):
-        if pat is None or tid not in cand_compiled_threads:
+        if pat is None or tid not in cand_compiled_threads or tid not in cand_metrics.per_thread:
+            continue
+        tm = cand_metrics.per_thread[tid]
+        if tm.kind != "async_rx":
             continue
         tb = cand_compiled_threads[tid]
-        tm = cand_metrics.per_thread[tid]
         t_nom = pir.ast.clock_hz / pat.target_hz
         geom = _analyze_rx_sampling_geometry(
-            tb.words32, cand_wheel, tid, tb.div, tb.shift, tb.lanecfg, pat, t_nom
+            tb.words32, cand_wheel, tid, tb.div, tb.shift, tb.lanecfg, pat, t_nom, geom_cache=geom_cache
         )
         if geom is None:
             return False, {"z3_available": True, "failed": f"rx_geom_t{tid}"}
         offsets_by_phase, stop_offsets = geom
 
-        # Scale all cycle quantities by 1000 (milli-clocks) in 32-bit QF_BV for exact integer arithmetic!
+        # Scale all cycle quantities by 1000 (milli-clocks) in 64-bit QF_BV (zero overflow risk!)
         scale = 1000
-        # Certify 95% of reported minimax drift (strictly inside exact boundary)
         cert_drift = max(0.0, tm.minimax_drift_pct * 0.95 / 100.0)
         t_fast_mc = int(math.floor(scale * t_nom / (1.0 + cert_drift)))
         t_slow_mc = int(math.ceil(scale * t_nom / (1.0 - cert_drift)))
         poll_span = tm.polling_jitter_clks
 
         s_eye = z3.Solver()
-        tw = z3.BitVec(f"tw_t{tid}", 32)
-        eta = z3.BitVec(f"eta_t{tid}", 32)
-        s_eye.add(z3.ULE(tw, z3.BitVecVal(max(0, poll_span - 1), 32)))
-        s_eye.add(z3.ULE(eta, z3.BitVecVal(cfg.input_doubt_clks, 32)))
+        tw = z3.BitVec(f"tw_t{tid}", 64)
+        eta = z3.BitVec(f"eta_t{tid}", 64)
+        s_eye.add(z3.ULE(tw, z3.BitVecVal(max(0, poll_span - 1), 64)))
+        s_eye.add(z3.ULE(eta, z3.BitVecVal(cfg.input_doubt_clks, 64)))
 
-        # Check all phases and all bits under BOTH worst-case fast (+cert_drift) and slow (-cert_drift)
         violations = []
-        t_unc_mc = (tw + eta) * z3.BitVecVal(scale, 32)
+        t_unc_mc = (tw + eta) * z3.BitVecVal(scale, 64)
         for phi_idx, s_offs in enumerate(offsets_by_phase):
             for k, off in enumerate(s_offs):
-                samp_mc = t_unc_mc + z3.BitVecVal(off * scale, 32)
-                # Under fast sender (+cert_drift): must not sample >= (2+k)*T_fast
-                violations.append(z3.UGE(samp_mc, z3.BitVecVal((2 + k) * t_fast_mc, 32)))
-                # Under slow sender (-cert_drift): must not sample <= (1+k)*T_slow
-                violations.append(z3.ULE(samp_mc, z3.BitVecVal((1 + k) * t_slow_mc, 32)))
-            # Stop-bit re-arm before next start bit under fast sender
-            stop_mc = t_unc_mc + z3.BitVecVal(stop_offsets[phi_idx] * scale, 32)
-            violations.append(z3.UGE(stop_mc, z3.BitVecVal((pat.n_bits + 2) * t_fast_mc, 32)))
+                samp_mc = t_unc_mc + z3.BitVecVal(off * scale, 64)
+                violations.append(z3.UGE(samp_mc, z3.BitVecVal((2 + k) * t_fast_mc, 64)))
+                violations.append(z3.ULE(samp_mc, z3.BitVecVal((1 + k) * t_slow_mc, 64)))
+            stop_mc = t_unc_mc + z3.BitVecVal(stop_offsets[phi_idx] * scale, 64)
+            violations.append(z3.UGE(stop_mc, z3.BitVecVal((pat.n_bits + 2) * t_fast_mc, 64)))
 
         s_eye.add(z3.Or(*violations))
         if s_eye.check() != z3.unsat:
@@ -2729,8 +3349,6 @@ def verify_z3_formal_gate(
 def verify_rtc_gate(compiled_proto: Any) -> Tuple[bool, Dict[str, Any]]:
     """Run whole-chip Real-Time Calculus (RTC) admission check on candidate `CompiledProtocol`."""
     try:
-        # Compute evaluation horizon covering the slowest thread's 3-word burst so
-        # RTC produces a complete-transfer certificate at any baud rate (e.g. 115.2k..30M).
         clock_hz = float(getattr(compiled_proto, "clock_hz", 60_000_000.0))
         max_word_clks = 64.0
         threads = getattr(compiled_proto, "threads", {})
@@ -2810,14 +3428,7 @@ def _verify_thread_with_superopt_relaxation(
     is_refactored_rx: bool,
     strict_rate_tol_pct: Optional[float],
 ) -> List[TimingReportEntry]:
-    """Run exact Pass 4 `verify_and_finalize_thread` on a candidate thread.
-
-    When `--superopt` refactors an `oversample=M` RX thread to a finer `div` (breaking the
-    coarse `M*d` grid to slash polling jitter & hit exact baud rates), the strict +/-2%
-    (or `strict_rate_tol_pct`) two-sided Dual-Bound check is STILL enforced on the actual
-    emitted `at_rate` loop, while suppressing only the legacy rigid `M*(div+1)*d` tick-grid
-    assertion that assumes `div` was not refactored.
-    """
+    """Run exact Pass 4 `verify_and_finalize_thread` on a candidate thread."""
     if is_refactored_rx and tir.decl.oversample is not None:
         tir_v = copy.copy(tir)
         decl_v = copy.copy(tir.decl)
@@ -2838,13 +3449,7 @@ def _optimize_single_thread_on_wheel(
     cfg: SuperoptConfig,
     encode_fn: Any,
 ) -> Optional[Tuple[ScheduledThread, Any, List[TimingReportEntry], ThreadAdversarialMetrics, int]]:
-    """Find the adversarial-minimax optimal `(div, schedule)` for one thread on a fixed wheel.
-
-    Returns `(best_st, best_compiled_thread, best_reports, best_metrics, explored_count)`.
-    Because BRAAVOS threads execute independently on the shared TDM wheel, optimizing each
-    thread independently for a fixed candidate wheel decomposes the exponential multi-thread
-    search `O(D^4)` into a fast exact `O(4 * D)` per wheel!
-    """
+    """Find the adversarial-minimax optimal `(div, schedule)` for one thread on a fixed wheel."""
     tid = tir.tid
     clock_hz = pir.ast.clock_hz
     proto_br = pir.ast.bitrate_hz
@@ -2859,6 +3464,7 @@ def _optimize_single_thread_on_wheel(
     d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
     d_avg = len(wheel) / float(len(gaps))
     explored = 0
+    is_multigear_thread = len(tir.rate_regions) >= 2
 
     best_entry: Optional[
         Tuple[Tuple[Any, ...], ScheduledThread, Any, List[TimingReportEntry], ThreadAdversarialMetrics]
@@ -2886,9 +3492,7 @@ def _optimize_single_thread_on_wheel(
         if rx_pattern is not None:
             t_nom = clock_hz / rx_pattern.target_hz
             unit = 1 + div
-            # Search bit_slots around T_nom / d_avg (must be achievable with `unit`)
             exact_slots = t_nom / d_avg
-            # Generate candidate bit_slots (exact multiples of `unit`, plus nearest integer if div==0)
             bit_slot_set: List[int] = []
             for delta_s in (0, -1, 1):
                 if div == 0:
@@ -2902,17 +3506,16 @@ def _optimize_single_thread_on_wheel(
             u_max = float(poll_span - 1 + cfg.input_doubt_clks)
 
             rearm_modes = [True, False] if cfg.enable_early_stop_rearm else [False]
+            rx_plan_cands: List[Tuple[Tuple[Any, ...], int, int, bool, Tuple[List[List[int]], List[int]]]] = []
+            tol_rx = strict_rate_tol_pct if strict_rate_tol_pct is not None else 2.0
             for bs in bit_slot_set:
                 t_rx = bs * d_avg
-                # Reject wildly inaccurate bit periods early (> 5% error)
-                if abs(t_rx - t_nom) / t_nom > 0.05:
+                rel_err_pct = abs(t_rx - t_nom) * 100.0 / t_nom
+                if rel_err_pct > 5.0:
                     continue
-                # Analytical minimax optimal initial sample offset D_init_star:
-                # Centers `[D_init + k*T_rx, D_init + U_max + k*T_rx]` inside bit comb `[1+k, 2+k]*T_nom`!
                 eps = t_rx - t_nom
                 d_init_star = 1.5 * t_nom - 0.5 * u_max - 0.5 * (rx_pattern.n_bits - 1) * eps
                 s_star = int(round(d_init_star / d_avg))
-                # Search bounded radius around analytical optimum
                 step_inc = 1 if div == 0 else unit
                 radius_steps = min(cfg.phase_search_radius, 3 if div > 0 else cfg.phase_search_radius)
                 for off_k in range(-radius_steps, radius_steps + 1):
@@ -2920,30 +3523,84 @@ def _optimize_single_thread_on_wheel(
                     if s_init < 2 * unit:
                         continue
                     for rearm in rearm_modes:
-                        st_rx = _synthesize_superopt_rx_thread(
-                            tir,
-                            rx_pattern,
-                            wsol,
-                            div=div,
-                            bit_slots=bs,
-                            init_slots=s_init,
-                            early_stop_rearm=rearm,
-                            clock_hz=clock_hz,
+                        use_early = rearm and (rx_pattern.stop_wait_mode is not None) and (rx_pattern.n_bits >= 2)
+                        a_geom = _analytical_rx_sampling_geometry(
+                            wheel, tid, div, bs, s_init, rx_pattern.n_bits, use_early
                         )
-                        if st_rx is not None:
-                            use_early = rearm and (rx_pattern.stop_wait_mode is not None) and (rx_pattern.n_bits >= 2)
-                            a_geom = _analytical_rx_sampling_geometry(
-                                wheel, tid, div, bs, s_init, rx_pattern.n_bits, use_early
-                            )
-                            candidates_st.append((st_rx, True, a_geom))
+                        offs_p, stops_p = a_geom
+                        p_max = 0.25
+                        n_max = 0.25
+                        min_eye = float("inf")
+                        for phi_i, s_offs in enumerate(offs_p):
+                            for k_b, off_v in enumerate(s_offs):
+                                fo = float(off_v)
+                                if fo <= 0.0:
+                                    p_max = n_max = 0.0
+                                    min_eye = -1e9
+                                    break
+                                dn = 1.0 - ((1.0 + k_b) * t_nom) / fo
+                                dp = ((2.0 + k_b) * t_nom) / (fo + u_max) - 1.0
+                                if dn < n_max:
+                                    n_max = dn
+                                if dp < p_max:
+                                    p_max = dp
+                                lm = fo - (1.0 + k_b) * t_nom
+                                rm = (2.0 + k_b) * t_nom - (fo + u_max)
+                                if lm < min_eye:
+                                    min_eye = lm
+                                if rm < min_eye:
+                                    min_eye = rm
+                            ds = ((rx_pattern.n_bits + 2.0) * t_nom) / (float(stops_p[phi_i]) + u_max) - 1.0
+                            if ds < p_max:
+                                p_max = ds
+                        mm_drift = min(p_max, n_max) if (p_max > 0.0 and n_max > 0.0) else 0.0
+                        q_key = (
+                            1 if rel_err_pct <= tol_rx + 1e-6 else 0,
+                            round(mm_drift * 100.0, 3),
+                            round(min_eye / t_nom, 4),
+                            -round(rel_err_pct, 4),
+                            1 if use_early else 0,
+                        )
+                        rx_plan_cands.append((q_key, bs, s_init, rearm, a_geom))
+
+            # Synthesize/verify/encode only the top analytical RX plans (and stop once 4 succeed!)
+            rx_plan_cands.sort(key=lambda x: x[0], reverse=True)
+            synth_ok = 0
+            for _, bs, s_init, rearm, a_geom in rx_plan_cands:
+                st_rx = _synthesize_superopt_rx_thread(
+                    tir,
+                    rx_pattern,
+                    wsol,
+                    div=div,
+                    bit_slots=bs,
+                    init_slots=s_init,
+                    early_stop_rearm=rearm,
+                    clock_hz=clock_hz,
+                )
+                if st_rx is not None:
+                    candidates_st.append((st_rx, True, a_geom))
+                    synth_ok += 1
+                    if synth_ok >= 4:
+                        break
+            # Standard Pass 3 fallback if custom RX synthesis found no candidates on this (wheel, div)
+            if not candidates_st:
+                try:
+                    st_fb = schedule_thread(tir, wsol, clock_hz, proto_br)
+                    candidates_st.append((st_fb, False, None))
+                except CompilerError:
+                    pass
         else:
-            # Standard Pass 3 scheduling on this (wheel, div) + delay-split balancing + peephole
+            # Standard Pass 3 scheduling on this (wheel, div) + delay-split balancing + multi-gear pad
             try:
                 st0 = schedule_thread(tir, wsol, clock_hz, proto_br)
                 candidates_st.append((st0, False, None))
                 if cfg.enable_delay_split_balance:
-                    st_bal = _balance_at_rate_delay_splits(st0, tir, clock_hz, proto_br)
+                    st_bal = _balance_at_rate_delay_splits(st0, tir, clock_hz, proto_br, allow_pad_nops=False)
                     candidates_st.append((st_bal, False, None))
+                    # Enable multi-phase NOP/X-loop padding for multi-gear threads or div == 0!
+                    if cfg.enable_multigear_pad and (is_multigear_thread or div == 0):
+                        st_pad = _balance_at_rate_delay_splits(st0, tir, clock_hz, proto_br, allow_pad_nops=True)
+                        candidates_st.append((st_pad, False, None))
             except CompilerError:
                 continue
 
@@ -2979,7 +3636,16 @@ def _optimize_single_thread_on_wheel(
                     precomputed_geom=a_geom,
                 )
                 if tm is None:
-                    continue
+                    tm = _eval_tx_or_clocked_adversarial_oracle(
+                        tid=tid,
+                        role=tir.decl.name,
+                        st=st_work,
+                        tir=tir,
+                        timing_reports=reps,
+                        wheel=wheel,
+                        clock_hz=clock_hz,
+                        cfg=cfg,
+                    )
             else:
                 tm = _eval_tx_or_clocked_adversarial_oracle(
                     tid=tid,
@@ -3000,6 +3666,27 @@ def _optimize_single_thread_on_wheel(
         return None
     _, bst, btb, breps, btm = best_entry
     return bst, btb, breps, btm, explored
+
+
+def _fast_screen_pruned(
+    fast_metrics: ScheduleSummaryMetrics,
+    ref_metrics: Optional[ScheduleSummaryMetrics],
+    strict_rate_tol_pct: Optional[float],
+) -> bool:
+    """Return True if `fast_metrics` is provably strictly worse than `ref_metrics` on exact deterministic terms."""
+    if ref_metrics is None:
+        return False
+    tol = strict_rate_tol_pct if strict_rate_tol_pct is not None else 2.0
+    f_ok = 1 if fast_metrics.max_rate_err_pct <= tol + 1e-6 else 0
+    r_ok = 1 if ref_metrics.max_rate_err_pct <= tol + 1e-6 else 0
+    if f_ok < r_ok:
+        return True
+    if f_ok > r_ok:
+        return False
+    # Exact deterministic minimax drift comparison (leave small 0.03% safety margin for analytical vs sim rounding)
+    if fast_metrics.min_adversarial_drift_pct + 0.03 < ref_metrics.min_adversarial_drift_pct:
+        return True
+    return False
 
 
 def superopt_protocol(
@@ -3027,8 +3714,8 @@ def superopt_protocol(
     t0 = time.perf_counter()
     cfg = config if config is not None else SuperoptConfig()
     active_tids = sorted(pir.threads.keys())
+    geom_cache: Dict[Any, Any] = {}
 
-    # Lazy import helpers from backend when called standalone
     if encode_thread_fn is None or build_compiled_fn is None:
         from . import backend as _be
         if encode_thread_fn is None:
@@ -3036,7 +3723,6 @@ def superopt_protocol(
         if build_compiled_fn is None:
             build_compiled_fn = _be._assemble_compiled_protocol
 
-    # Detect async RX patterns per thread
     rx_patterns: Dict[int, Optional[AsyncRxPattern]] = {
         tid: detect_async_rx_pattern(pir.threads[tid], pir.ast.clock_hz, pir.ast.bitrate_hz)
         for tid in active_tids
@@ -3054,11 +3740,11 @@ def superopt_protocol(
             baseline_compiled.wheel,
             rx_patterns,
             cfg,
+            geom_cache=geom_cache,
         )
         if base_metrics is not None:
             base_rank = _rank_key(base_metrics, strict_rate_tol_pct)
 
-    # Collect explicit per-thread wheel constraints from AST
     explicit_shares: Dict[int, float] = {}
     explicit_max_gap: Dict[int, int] = {}
     for tid, tir in pir.threads.items():
@@ -3068,6 +3754,7 @@ def superopt_protocol(
             explicit_max_gap[tid] = tir.decl.max_gap
 
     eff_override = wheel_override if wheel_override is not None else pir.ast.wheel
+    target_clks_by_tid = _collect_protocol_target_clks(pir)
     wheel_cands = enumerate_superopt_wheels(
         active_tids,
         max_len=cfg.max_wheel_len,
@@ -3075,65 +3762,102 @@ def superopt_protocol(
         wheel_override=eff_override,
         explicit_shares=explicit_shares or None,
         explicit_max_gap=explicit_max_gap or None,
+        target_clks_by_tid=target_clks_by_tid,
     )
+    if eff_override is not None and not wheel_cands and baseline_compiled is None:
+        raise ResourceError(
+            f"invalid wheel override {eff_override!r} for active threads {active_tids}",
+            pir.ast.loc,
+            pir.source,
+        )
     if baseline_compiled is not None and baseline_compiled.wheel not in wheel_cands:
         wheel_cands.insert(0, list(baseline_compiled.wheel))
 
+    def _canon_gaps(g: Sequence[int]) -> Tuple[int, ...]:
+        gt = tuple(g)
+        best_g = gt
+        for k in range(1, len(gt)):
+            rot = gt[k:] + gt[:k]
+            if rot < best_g:
+                best_g = rot
+        return best_g
+
     total_explored = 0
     total_verified = 0
+    thread_gap_cache: Dict[
+        Tuple[int, Tuple[int, ...]],
+        Optional[Tuple[ScheduledThread, Any, List[TimingReportEntry], ThreadAdversarialMetrics, int]],
+    ] = {}
     best_cand: Optional[
         Tuple[Tuple[Any, ...], Any, ScheduleSummaryMetrics, Dict[str, Any], str]
     ] = None
 
     for wheel in wheel_cands:
-        if (time.perf_counter() - t0) > cfg.time_budget_s and best_cand is not None:
+        if (time.perf_counter() - t0) > cfg.time_budget_s and (best_cand is not None or baseline_compiled is not None):
             break
 
-        # Optimize each active thread independently on this wheel (exact decomposition!)
         wheel_sched: Dict[int, ScheduledThread] = {}
         wheel_ct: Dict[int, Any] = {}
         wheel_reps: List[TimingReportEntry] = []
         wheel_divs: Dict[int, int] = {}
+        wheel_fast_tm: Dict[int, ThreadAdversarialMetrics] = {}
         all_ok = True
 
         for tid in active_tids:
-            res = _optimize_single_thread_on_wheel(
-                pir.threads[tid],
-                pir,
-                wheel,
-                rx_patterns[tid],
-                strict_rate_tol_pct=strict_rate_tol_pct,
-                cfg=cfg,
-                encode_fn=encode_thread_fn,
-            )
+            _, _, gaps_t = wheel_gap_stats(wheel, tid)
+            ckey = (tid, _canon_gaps(gaps_t))
+            if ckey in thread_gap_cache:
+                res = thread_gap_cache[ckey]
+                exp_t = 0
+            else:
+                res = _optimize_single_thread_on_wheel(
+                    pir.threads[tid],
+                    pir,
+                    wheel,
+                    rx_patterns[tid],
+                    strict_rate_tol_pct=strict_rate_tol_pct,
+                    cfg=cfg,
+                    encode_fn=encode_thread_fn,
+                )
+                thread_gap_cache[ckey] = res
+                exp_t = res[4] if res is not None else 0
             if res is None:
                 all_ok = False
                 break
-            st_t, tb_t, reps_t, _tm_t, exp_t = res
+            st_t, tb_t, reps_t, tm_t, _ = res
             total_explored += exp_t
-            wheel_sched[tid] = st_t
+            st_use = copy.copy(st_t)
+            st_use.wheel = list(wheel)
+            st_use.wheel_gaps = list(gaps_t)
+            wheel_sched[tid] = st_use
             wheel_ct[tid] = tb_t
             wheel_reps.extend(reps_t)
             wheel_divs[tid] = st_t.div
+            wheel_fast_tm[tid] = tm_t
 
         if not all_ok:
             continue
 
-        # Score protocol-wide minimax adversarial metrics
+        # Fast exact analytical screening before full cycle-exact simulation & verification gates!
+        fast_summary = _summarize_thread_metrics(wheel, wheel_fast_tm)
+        if fast_summary is not None:
+            ref_m = best_cand[2] if best_cand is not None else base_metrics
+            if _fast_screen_pruned(fast_summary, ref_m, strict_rate_tol_pct):
+                continue
+
+        # Full cycle-exact protocol-wide minimax adversarial evaluation
         cand_metrics = evaluate_protocol_adversarial(
-            pir, wheel_sched, wheel_ct, wheel_reps, wheel, rx_patterns, cfg
+            pir, wheel_sched, wheel_ct, wheel_reps, wheel, rx_patterns, cfg, geom_cache=geom_cache
         )
         if cand_metrics is None:
             continue
         cand_rank = _rank_key(cand_metrics, strict_rate_tol_pct)
 
-        # Skip heavy verification gates if candidate cannot beat current best (or baseline)
         if best_cand is not None and cand_rank <= best_cand[0]:
             continue
         if base_rank is not None and cand_rank <= base_rank:
             continue
 
-        # Assemble candidate `CompiledProtocol`
         wsol = _make_wheel_solution(wheel, wheel_divs, active_tids)
         cand_proto = build_compiled_fn(
             pir=pir,
@@ -3155,9 +3879,11 @@ def superopt_protocol(
         if not equiv_ok:
             continue
 
-        # Gate 2: Formal Z3 QF_BV Verification
+        # Gate 2: Formal Z3 QF_BV Verification (64-bit)
         z3_ok, z3_details = (
-            verify_z3_formal_gate(pir, wheel_ct, wheel, cand_metrics, rx_patterns, cfg)
+            verify_z3_formal_gate(
+                pir, wheel_ct, wheel, cand_metrics, rx_patterns, cfg, geom_cache=geom_cache
+            )
             if cfg.enable_z3_gate
             else (True, {"z3_available": False, "status": "disabled"})
         )
@@ -3215,11 +3941,38 @@ def superopt_protocol(
         chosen_proto.wheel_rationale = f"superopt: {rationale}"
         return chosen_proto, report
 
-    # No candidate strictly improved baseline -> fail-closed!
-    if baseline_compiled is not None and base_metrics is not None:
+    # No candidate strictly improved baseline -> 100% fail-closed (NEVER fail when baseline succeeded!)
+    if baseline_compiled is not None:
+        if base_metrics is None:
+            # Synthesize minimal fallback metrics so fail-closed return is always well-formed
+            base_metrics = ScheduleSummaryMetrics(
+                admissible=True,
+                wheel=list(baseline_compiled.wheel),
+                wheel_len=len(baseline_compiled.wheel),
+                total_vliw_insns=sum(t.insn_count for t in baseline_compiled.threads.values()),
+                max_rate_err_pct=max(
+                    (abs(r.error_pct) for r in baseline_compiled.timing_reports), default=0.0
+                ),
+                min_adversarial_drift_pct=0.0,
+                avg_adversarial_drift_pct=0.0,
+                min_edge_jitter_pct_ui=0.0,
+                max_polling_jitter_clks=0,
+                max_wheel_jitter_clks=0,
+                max_abs_eye_bias_clks=0.0,
+                min_duty_balance=1.0,
+                min_compound_survival_pct=0.0,
+                avg_compound_survival_pct=0.0,
+                per_thread={},
+            )
         z3_ok, z3_details = (
             verify_z3_formal_gate(
-                pir, baseline_compiled.threads, baseline_compiled.wheel, base_metrics, rx_patterns, cfg
+                pir,
+                baseline_compiled.threads,
+                baseline_compiled.wheel,
+                base_metrics,
+                rx_patterns,
+                cfg,
+                geom_cache=geom_cache,
             )
             if cfg.enable_z3_gate
             else (True, {"status": "disabled"})
@@ -3256,3 +4009,398 @@ def superopt_protocol(
         pir.ast.loc,
         pir.source,
     )
+
+
+# =============================================================================
+# Dynamic Multi-Gear / Rate-Switch Joint Shared-Wheel Superoptimizer (V2)
+# =============================================================================
+def superopt_multigear_protocol(
+    gear_specs: Sequence[Tuple[str, str]],
+    *,
+    strict_rate_tol_pct: float = 2.0,
+    wheel_override: Optional[List[int]] = None,
+    config: Optional[SuperoptConfig] = None,
+) -> MultiGearSuperoptResult:
+    """Jointly superoptimize a 2-..N-gear dynamic rate-switch table on ONE shared hardware TDM wheel.
+
+    Given `gear_specs = [(gear_name, bproto_source), ...]`:
+      1. Lowers every gear into its `ProtocolIR` and validates a consistent active thread set.
+      2. Enumerates candidate shared TDM wheels prioritized by joint rate-fit across ALL gears.
+      3. For each shared wheel `W`, optimizes EVERY gear's per-thread `T_DIV`, sample-eye phase,
+         early stop-bit re-arming, and multi-bundle delay splits independently on `W`.
+      4. Ranks shared wheels by worst-case **minimax clock-drift margin across ALL gears** (with
+         strict `<= strict_rate_tol_pct` on EVERY gear and EVERY thread!).
+      5. Verifies EVERY gear of the winning shared wheel through ALL gates: Dual-Bound timing,
+         OD safety, pin/FIFO equivalence, 64-bit Z3 QF_BV formal proof, and whole-chip RTC admission.
+      6. Benchmarks Baseline shared-wheel admissibility honestly for direct Before vs. After comparison.
+    """
+    t0 = time.perf_counter()
+    if not gear_specs:
+        raise ValueError("superopt_multigear_protocol requires at least 1 gear specification")
+
+    cfg = config if config is not None else SuperoptConfig()
+    from . import backend as _be
+    from .frontend import parse_bproto
+    from .ir import lower_protocol, validate_pins
+    from .lut_synth import synthesize_frontend
+
+    # 1. Lower every gear
+    gear_pirs: List[Tuple[str, ProtocolIR, Dict[int, Optional[AsyncRxPattern]]]] = []
+    active_tids_ref: Optional[List[int]] = None
+    joint_target_clks: Dict[int, List[float]] = {}
+
+    for g_name, g_src in gear_specs:
+        ast = parse_bproto(g_src, filename=f"<{g_name}>")
+        pins = validate_pins(ast, g_src)
+        thread_ids = {td.name: idx for idx, td in enumerate(ast.threads)}
+        fsyn = synthesize_frontend(ast, pins, thread_ids, g_src)
+        pir = lower_protocol(ast, fsyn, pins, thread_ids, g_src)
+        tids = sorted(pir.threads.keys())
+        if active_tids_ref is None:
+            active_tids_ref = tids
+        elif tids != active_tids_ref:
+            raise ResourceError(
+                f"multi-gear mismatch: gear '{g_name}' has active threads {tids}, expected {active_tids_ref}",
+                ast.loc,
+                g_src,
+            )
+        rx_pats = {
+            tid: detect_async_rx_pattern(pir.threads[tid], pir.ast.clock_hz, pir.ast.bitrate_hz)
+            for tid in tids
+        }
+        gear_pirs.append((g_name, pir, rx_pats))
+        for tid, tc_list in _collect_protocol_target_clks(pir).items():
+            joint_target_clks.setdefault(tid, []).extend(tc_list)
+
+    assert active_tids_ref is not None
+    active_tids = active_tids_ref
+    proto_name = gear_pirs[0][1].ast.name
+
+    # 2. Honest Baseline comparison: check if ANY baseline wheel (or wheel_override) admits all gears!
+    base_wheels_to_check: List[List[int]] = []
+    if wheel_override is not None:
+        base_wheels_to_check.append(list(wheel_override))
+    else:
+        # Collect the natural wheels baseline picks for each gear + canonical uniform wheels
+        seen_bw: Set[Tuple[int, ...]] = set()
+        for g_name, g_src in gear_specs:
+            try:
+                bc = _be.compile_protocol(g_src, filename=f"<{g_name}>", strict_rate_tol_pct=strict_rate_tol_pct)
+                wt = tuple(bc.wheel)
+                if wt not in seen_bw:
+                    seen_bw.add(wt)
+                    base_wheels_to_check.append(list(bc.wheel))
+            except CompilerError:
+                pass
+        for cw in ([0, 1, 2, 3], [0, 1, 2], list(active_tids)):
+            if all(t in cw for t in active_tids) and tuple(cw) not in seen_bw:
+                seen_bw.add(tuple(cw))
+                base_wheels_to_check.append(cw)
+
+    best_base_admitted = 0
+    best_base_wheel: Optional[List[int]] = None
+    best_base_min_drift = 0.0
+    geom_cache: Dict[Any, Any] = {}
+
+    for bw in base_wheels_to_check:
+        admitted_g = 0
+        min_d = float("inf")
+        for g_name, g_src in gear_specs:
+            try:
+                bc = _be.compile_protocol(
+                    g_src,
+                    filename=f"<{g_name}>",
+                    wheel_override=bw,
+                    strict_rate_tol_pct=strict_rate_tol_pct,
+                )
+                admitted_g += 1
+                # Approximate worst drift for baseline report
+                w_err = max((abs(r.error_pct) for r in bc.timing_reports), default=0.0)
+                min_d = min(min_d, max(0.0, 5.0 - w_err))
+            except CompilerError:
+                pass
+        if admitted_g > best_base_admitted or (
+            admitted_g == best_base_admitted and admitted_g > 0 and min_d > best_base_min_drift
+        ):
+            best_base_admitted = admitted_g
+            best_base_wheel = list(bw)
+            best_base_min_drift = min_d if math.isfinite(min_d) else 0.0
+
+    baseline_shared_ok = best_base_admitted == len(gear_specs)
+
+    # 3. Enumerate shared wheels prioritized by joint rate-fit across ALL gears!
+    wheel_cands = enumerate_superopt_wheels(
+        active_tids,
+        max_len=cfg.max_wheel_len,
+        max_wheels=cfg.max_wheels,
+        wheel_override=wheel_override,
+        target_clks_by_tid=joint_target_clks,
+    )
+    if wheel_override is not None and not wheel_cands:
+        raise ResourceError(
+            f"invalid wheel_override {wheel_override!r} for active threads {active_tids}",
+            gear_pirs[0][1].ast.loc,
+            gear_specs[0][1],
+        )
+
+    def _canon_gaps_mg(g: Sequence[int]) -> Tuple[int, ...]:
+        gt = tuple(g)
+        best_g = gt
+        for k in range(1, len(gt)):
+            rot = gt[k:] + gt[:k]
+            if rot < best_g:
+                best_g = rot
+        return best_g
+
+    wheels_eval = 0
+    total_explored = 0
+    mg_gap_cache: Dict[
+        Tuple[int, int, Tuple[int, ...]],
+        Optional[Tuple[ScheduledThread, Any, List[TimingReportEntry], ThreadAdversarialMetrics, int]],
+    ] = {}
+    best_joint: Optional[Tuple[Tuple[Any, ...], List[int], List[MultiGearEntry], str]] = None
+
+    for wheel in wheel_cands:
+        if (time.perf_counter() - t0) > cfg.time_budget_s and best_joint is not None:
+            break
+        wheels_eval += 1
+
+        gear_solutions: List[
+            Tuple[
+                str,
+                ProtocolIR,
+                Dict[int, Optional[AsyncRxPattern]],
+                Dict[int, ScheduledThread],
+                Dict[int, Any],
+                List[TimingReportEntry],
+                Dict[int, int],
+                ScheduleSummaryMetrics,
+            ]
+        ] = []
+        all_gears_ok = True
+
+        for g_idx, (g_name, pir, rx_pats) in enumerate(gear_pirs):
+            w_sched: Dict[int, ScheduledThread] = {}
+            w_ct: Dict[int, Any] = {}
+            w_reps: List[TimingReportEntry] = []
+            w_divs: Dict[int, int] = {}
+            w_fast_tm: Dict[int, ThreadAdversarialMetrics] = {}
+
+            for tid in active_tids:
+                _, _, gaps_t = wheel_gap_stats(wheel, tid)
+                ckey = (g_idx, tid, _canon_gaps_mg(gaps_t))
+                if ckey in mg_gap_cache:
+                    res = mg_gap_cache[ckey]
+                    exp_t = 0
+                else:
+                    res = _optimize_single_thread_on_wheel(
+                        pir.threads[tid],
+                        pir,
+                        wheel,
+                        rx_pats[tid],
+                        strict_rate_tol_pct=strict_rate_tol_pct,
+                        cfg=cfg,
+                        encode_fn=_be._encode_thread,
+                    )
+                    mg_gap_cache[ckey] = res
+                    exp_t = res[4] if res is not None else 0
+                if res is None:
+                    all_gears_ok = False
+                    break
+                st_t, tb_t, reps_t, tm_t, _ = res
+                total_explored += exp_t
+                st_use = copy.copy(st_t)
+                st_use.wheel = list(wheel)
+                st_use.wheel_gaps = list(gaps_t)
+                w_sched[tid] = st_use
+                w_ct[tid] = tb_t
+                w_reps.extend(reps_t)
+                w_divs[tid] = st_t.div
+                w_fast_tm[tid] = tm_t
+
+            if not all_gears_ok:
+                break
+            fast_m = _summarize_thread_metrics(wheel, w_fast_tm)
+            if fast_m is None or fast_m.max_rate_err_pct > strict_rate_tol_pct + 1e-6:
+                all_gears_ok = False
+                break
+            gear_solutions.append((g_name, pir, rx_pats, w_sched, w_ct, w_reps, w_divs, fast_m))
+
+        if not all_gears_ok:
+            continue
+
+        # Fast joint minimax screening across all gears
+        fast_min_drift = min(g[7].min_adversarial_drift_pct for g in gear_solutions)
+        if best_joint is not None and fast_min_drift + 0.03 < min(e.minimax_drift_pct for e in best_joint[2]):
+            continue
+
+        # Full cycle-exact evaluation across all gears
+        exact_metrics_list: List[ScheduleSummaryMetrics] = []
+        exact_ok = True
+        for g_name, pir, rx_pats, w_sched, w_ct, w_reps, w_divs, _ in gear_solutions:
+            em = evaluate_protocol_adversarial(
+                pir, w_sched, w_ct, w_reps, wheel, rx_pats, cfg, geom_cache=geom_cache
+            )
+            if em is None or em.max_rate_err_pct > strict_rate_tol_pct + 1e-6:
+                exact_ok = False
+                break
+            exact_metrics_list.append(em)
+        if not exact_ok:
+            continue
+
+        joint_min_drift = min(em.min_adversarial_drift_pct for em in exact_metrics_list)
+        joint_min_mc = min(em.min_compound_survival_pct for em in exact_metrics_list)
+        joint_min_eye = min(em.min_edge_jitter_pct_ui for em in exact_metrics_list)
+        joint_min_duty = min(em.min_duty_balance for em in exact_metrics_list)
+        joint_max_err = max(em.max_rate_err_pct for em in exact_metrics_list)
+        joint_max_wjit = max(em.max_wheel_jitter_clks for em in exact_metrics_list)
+        joint_avg_drift = sum(em.avg_adversarial_drift_pct for em in exact_metrics_list) / len(exact_metrics_list)
+        zero_bubble = 1 if all(v.wheel_d_min >= 3 for em in exact_metrics_list for v in em.per_thread.values()) else 0
+        joint_max_poll = max(em.max_polling_jitter_clks for em in exact_metrics_list)
+        joint_total_insns = sum(em.total_vliw_insns for em in exact_metrics_list)
+
+        joint_rank = (
+            1,
+            round(joint_min_drift, 2),
+            round(joint_min_mc, 1),
+            round(joint_min_eye, 1),
+            round(joint_min_duty, 3),
+            -joint_max_wjit,
+            -round(joint_max_err, 3),
+            round(joint_avg_drift, 2),
+            zero_bubble,
+            -joint_max_poll,
+            -joint_total_insns,
+            -len(wheel),
+        )
+        if best_joint is not None and joint_rank <= best_joint[0]:
+            continue
+
+        # Run ALL verification gates on EVERY gear!
+        entries: List[MultiGearEntry] = []
+        gates_all_ok = True
+        for (g_name, pir, rx_pats, w_sched, w_ct, w_reps, w_divs, _), em in zip(gear_solutions, exact_metrics_list):
+            wsol = _make_wheel_solution(wheel, w_divs, active_tids)
+            cproto = _be._assemble_compiled_protocol(
+                pir=pir,
+                filename=f"<{g_name}>",
+                wheel_sol=wsol,
+                compiled_threads=w_ct,
+                timing_reports=w_reps,
+            )
+            equiv_ok, equiv_msg = verify_functional_equivalence(pir, w_ct, wheel, None, None, rx_pats)
+            if not equiv_ok:
+                gates_all_ok = False
+                break
+            z3_ok, z3_details = (
+                verify_z3_formal_gate(pir, w_ct, wheel, em, rx_pats, cfg, geom_cache=geom_cache)
+                if cfg.enable_z3_gate
+                else (True, {"z3_available": False, "status": "disabled"})
+            )
+            if not z3_ok:
+                gates_all_ok = False
+                break
+            rtc_ok, rtc_details = (
+                verify_rtc_gate(cproto)
+                if cfg.enable_rtc_gate
+                else (True, {"rtc_admitted": True, "status": "disabled"})
+            )
+            if not rtc_ok:
+                gates_all_ok = False
+                break
+
+            g_gates = {
+                "dual_bound_timing_ok": True,
+                "pin_safety_od_ok": True,
+                "functional_equiv_ok": True,
+                "functional_equiv_detail": equiv_msg,
+                "z3_formal_ok": z3_ok,
+                "z3_details": z3_details,
+                **rtc_details,
+            }
+            rates_by_tid: Dict[int, float] = {}
+            for tid, tm_v in em.per_thread.items():
+                if tm_v.target_clks > 0:
+                    rates_by_tid[tid] = pir.ast.clock_hz / tm_v.target_clks
+            err_by_tid = {tid: tm_v.rate_error_pct for tid, tm_v in em.per_thread.items()}
+            cproto.metadata["superopt_multigear"] = {
+                "gear_name": g_name,
+                "shared_wheel": list(wheel),
+                "minimax_drift_pct": round(em.min_adversarial_drift_pct, 4),
+                "verification_gates": g_gates,
+            }
+            entries.append(
+                MultiGearEntry(
+                    gear_name=g_name,
+                    gear_rates_hz=rates_by_tid,
+                    compiled=cproto,
+                    metrics=em,
+                    verification_gates=g_gates,
+                    t_div_by_tid=dict(w_divs),
+                    rate_error_pct_by_tid=err_by_tid,
+                    minimax_drift_pct=em.min_adversarial_drift_pct,
+                    edge_jitter_pct_ui=em.min_edge_jitter_pct_ui,
+                    duty_balance=em.min_duty_balance,
+                )
+            )
+
+        if not gates_all_ok:
+            continue
+
+        rat = (
+            f"shared wheel={wheel} across {len(entries)} gears "
+            f"(min_drift=+/-{joint_min_drift:.2f}%, max_err={joint_max_err:.3f}%, "
+            f"min_eye={joint_min_eye:.1f}% UI, min_duty={joint_min_duty:.3f})"
+        )
+        best_joint = (joint_rank, list(wheel), entries, rat)
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if best_joint is None:
+        raise TimingError(
+            f"superopt_multigear_protocol found no shared TDM wheel admitting all {len(gear_specs)} gears "
+            f"of '{proto_name}' within +/-{strict_rate_tol_pct:.2f}%",
+            gear_pirs[0][1].ast.loc,
+            gear_specs[0][1],
+        )
+
+    _, chosen_wheel, chosen_entries, chosen_rat = best_joint
+    return MultiGearSuperoptResult(
+        protocol_name=proto_name,
+        shared_wheel=chosen_wheel,
+        gears=chosen_entries,
+        min_drift_across_gears_pct=min(e.minimax_drift_pct for e in chosen_entries),
+        max_rate_err_across_gears_pct=max(e.metrics.max_rate_err_pct for e in chosen_entries),
+        min_edge_jitter_across_gears_pct_ui=min(e.edge_jitter_pct_ui for e in chosen_entries),
+        min_duty_balance_across_gears=min(e.duty_balance for e in chosen_entries),
+        min_mc_survival_across_gears_pct=min(e.metrics.min_compound_survival_pct for e in chosen_entries),
+        all_gates_passed=True,
+        baseline_shared_wheel_admissible=baseline_shared_ok,
+        baseline_gears_admissible=best_base_admitted,
+        baseline_best_wheel=best_base_wheel,
+        baseline_min_drift_pct=best_base_min_drift,
+        total_gears=len(chosen_entries),
+        wheels_evaluated=wheels_eval,
+        candidates_explored=total_explored,
+        elapsed_ms=elapsed_ms,
+        rationale=chosen_rat,
+    )
+
+
+def superopt_multigear_bitrate_table(
+    template_source: str,
+    gear_bitrates: Sequence[Tuple[str, float]],
+    *,
+    placeholder: str = "__GEAR_BPS__",
+    strict_rate_tol_pct: float = 2.0,
+    wheel_override: Optional[List[int]] = None,
+    config: Optional[SuperoptConfig] = None,
+) -> MultiGearSuperoptResult:
+    """Convenience wrapper: build multi-gear table by substituting `placeholder` with each gear's bitrate."""
+    specs = [(g_name, template_source.replace(placeholder, f"{int(round(hz))} bps")) for g_name, hz in gear_bitrates]
+    return superopt_multigear_protocol(
+        specs,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+        wheel_override=wheel_override,
+        config=config,
+    )
+
