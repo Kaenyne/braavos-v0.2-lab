@@ -2430,6 +2430,221 @@ def run_cat5_scenario(idx: int) -> Dict[str, Any]:
     }
 
 
+def run_cat6_scenario(idx: int) -> Dict[str, Any]:
+    """Cat 6 (80 cases): Mid-Burst dma_base Overwrite + Back-to-Back Queuing Matrix.
+
+    Exhaustively covers all 8 rows of:
+      wrap in {0, 1} x hold_cmd in {TXN_HOLD, START|TXN_RESUME|TXN_HOLD} x base_modified in {0, 1}
+    (10 cases per row = 80 cases), including:
+      - wrap=0 top-of-SRAM 0x1FF (base_A + len_A == 512) with mid-burst dma_base overwrite
+        (both done-before-HOLD len<=4 and active mid-burst len=5..10 with skid + TX FIFO)
+      - wrap=0 mid-SRAM bursts with active pipe/TX FIFO and mid-burst dma_base overwrite
+      - wrap=1 wrap-around across 0x1FF->0x000 with mid-burst dma_base overwrite
+      - Full back-to-back queuing verification: when base_modified==1, after Transfer A rolls
+        back via UNDO+RESUME and completes bit-exact, immediately issue fresh START (without
+        rewriting DMA_BASE/DMA_LEN) and verify Transfer B streams from pre-programmed (base_B, len_B)!
+    """
+    seed = 60000 + idx
+    rng = random.Random(seed)
+    case_id = f"cat6_{idx:02d}"
+
+    # Deterministic coverage of all 8 matrix rows (10 cases per row)
+    row = idx % 8
+    rep = idx // 8  # 0..9 within each row
+    wrap = (row >> 2) & 1
+    use_srh = (row >> 1) & 1       # 0=standalone TXN_HOLD, 1=START|TXN_RESUME|TXN_HOLD
+    base_modified = row & 1        # 0=base unchanged, 1=mid-burst dma_base/dma_len pre-programmed!
+
+    ch = rng.randint(0, 1)
+    tid = rng.randint(0, 3)
+    ctrl_off, base_off, _, _, _ = _dma_csrs(ch)
+
+    # Half of wrap=0 rows explicitly hit exact top-of-SRAM 0x1FF boundary (addr_sat==1)!
+    is_top_sram = (wrap == 0) and (rep < 5)
+    if is_top_sram:
+        # Cover done-before-HOLD (2..4) AND active mid-burst (5..10) at exact 512 boundary!
+        n_a = [2, 3, 4, 6, 8][rep]
+        base_a = 512 - n_a
+    elif wrap == 1 and rep < 5:
+        n_a = rng.randint(5, 12)
+        base_a = 512 - rng.randint(1, min(n_a - 1, 5))
+    else:
+        n_a = rng.randint(5, 14)
+        base_a = rng.randint(0x020, 0x160)
+
+    # Pre-pop 0..min(3, n_a-2) words before HOLD (keep >=1 word queued in TX FIFO at HOLD!)
+    if is_top_sram and n_a <= 4:
+        pre_pop = rng.randint(0, n_a - 1)
+    elif use_srh and rep % 2 == 0:
+        # Ensure channel is actively busy (len>=6, pre_pop=0..1 -> 4 in TXF + 1 in skid, rem>=1)
+        n_a = max(n_a, 6)
+        if is_top_sram:
+            base_a = 512 - n_a
+        pre_pop = rng.randint(0, min(1, n_a - 5))
+    else:
+        pre_pop = rng.randint(0, min(3, max(0, n_a - 2)))
+
+    # Non-overlapping Transfer B region for back-to-back queuing when base_modified==1
+    n_b = rng.randint(3, 8)
+    used_a = {(base_a + i) & 0x1FF for i in range(n_a)}
+    if not wrap and base_a > 0:
+        used_a.add(base_a - 1)
+    base_b = 0x010
+    for cand in range(0x010, 0x1E0, 0x10):
+        cand_set = {(cand + i) & 0x1FF for i in range(n_b)}
+        if not (cand_set & used_a):
+            base_b = cand
+            break
+
+    payload_a = [0x6000 | ((idx & 0x3F) << 5) | i for i in range(n_a)]
+    payload_b = [0xB000 | ((idx & 0x3F) << 5) | i for i in range(n_b)]
+
+    # VLIW programs for thread `tid` (slot 0: pre_pop, slot 16: rem_a, slot 32: n_b)
+    p_pre = V02Asm(origin=0)
+    if pre_pop > 0:
+        p_pre.set_y(pre_pop - 1)
+        p_pre.label("plp")
+        p_pre.insn(flow="FLOW_PULL_WAIT")
+        p_pre.jnz_y("plp")
+    p_pre.halt()
+
+    rem_a = n_a - pre_pop
+    p_rest_a = V02Asm(origin=16)
+    p_rest_a.set_y(rem_a - 1)
+    p_rest_a.label("rlp")
+    p_rest_a.insn(flow="FLOW_PULL_WAIT")
+    p_rest_a.jnz_y("rlp")
+    p_rest_a.halt()
+
+    p_b = V02Asm(origin=32)
+    p_b.set_y(n_b - 1)
+    p_b.label("blp")
+    p_b.insn(flow="FLOW_PULL_WAIT")
+    p_b.jnz_y("blp")
+    p_b.halt()
+
+    cb = CmdBuilder()
+    cb.reset(8, 6)
+    cb.spi_half(2, 4)
+    cb.set_mon(tx_mask=(1 << tid), rx_mask=0)
+
+    if not wrap and base_a > 0:
+        cb.wr(base_a - 1, 0xDEAD)
+    for i, w in enumerate(payload_a):
+        cb.wr((base_a + i) & 0x1FF, w)
+    if base_modified:
+        for i, w in enumerate(payload_b):
+            cb.wr((base_b + i) & 0x1FF, w)
+
+    cb.load_vliw(tid, p_pre, origin=0)
+    cb.load_vliw(tid, p_rest_a, origin=16)
+    cb.load_vliw(tid, p_b, origin=32)
+    cb.wrb(D.thr_csr(tid, D.T_PC_CFG), [0, 0, 0x00FF, 0, 0, 0])
+    cb.set_wheel([tid])
+
+    cb.wrb(D.csr_addr(base_off), [base_a, n_a])
+    cb.clr_stats()
+    cb.wr(D.csr_addr(ctrl_off), pack_dma_ctrl(start=1, direction=0, tid=tid, sram_sel=0, wrap=wrap))
+    if pre_pop > 0:
+        cb.wr(D.csr_addr(D.G_CTRL), 1 << tid)
+        cb.wait_until(1 << (4 + tid), 500, 1)
+    cb.wait(28)  # let DMA fill TX FIFO (+ skid when rem > 0; or reach 0x1FF addr_sat=1!)
+
+    # Legal mid-burst pre-programming of DMA_BASE (+ DMA_LEN) for next transfer B!
+    if base_modified:
+        cb.wrb(D.csr_addr(base_off), [base_b, n_b])
+
+    # Snapshot checkpoint via standalone TXN_HOLD or START|TXN_RESUME|TXN_HOLD!
+    hold_cmd = (DMA_START | DMA_RESUME | DMA_HOLD) if use_srh else DMA_HOLD
+    cb.wr(D.csr_addr(ctrl_off), hold_cmd)
+    cb.dump_stats(1)
+
+    # Roll back via TXN_UNDO + RESUME (1-write or 2-write) -> MUST recover Transfer A from true cursor!
+    if rng.random() < 0.5:
+        cb.wr(D.csr_addr(ctrl_off), DMA_UNDO | DMA_RESUME)
+    else:
+        cb.wr(D.csr_addr(ctrl_off), DMA_UNDO)
+        cb.wait(rng.randint(2, 10))
+        cb.wr(D.csr_addr(ctrl_off), DMA_START | DMA_RESUME)
+    cb.wait(24)
+
+    # Drain remaining rem_a words of Transfer A!
+    cb.wr(D.thr_csr(tid, D.T_PC_CFG), 16)
+    cb.wr(D.csr_addr(D.G_CTRL), 1 << tid)
+    cb.wait_until((1 << ch) | (1 << (4 + tid)), 3000, 2)
+    cb.dump_stats(2)
+
+    # Back-to-back queuing: immediately launch Transfer B with fresh START (reusing pre-programmed base_b, n_b)!
+    if base_modified:
+        cb.wr(D.csr_addr(ctrl_off), pack_dma_ctrl(start=1, direction=0, tid=tid, sram_sel=0, wrap=0))
+        cb.wr(D.thr_csr(tid, D.T_PC_CFG), 32)
+        cb.wr(D.csr_addr(D.G_CTRL), 1 << tid)
+        cb.wait_until((1 << ch) | (1 << (4 + tid)), 3000, 3)
+        cb.dump_stats(3)
+
+    res = run_sim(cb.finish(), case_id)
+    errs: List[str] = list(res.raw_errors)
+    got_a = res.txlog.get((2, tid), [])
+    di2 = res.dma_int.get(2, {})
+    ch_d2 = di2.get("ch0" if ch == 0 else "ch1", {})
+
+    if res.xz != 0:
+        errs.append(f"xz={res.xz}")
+    if res.wait_res.get(2, (0, 1))[1] != 0:
+        errs.append(f"TIMEOUT Transfer A: got {len(got_a)}/{n_a} ch={ch_d2}")
+    if got_a != payload_a:
+        errs.append(
+            f"Transfer A corruption (row={row} wrap={wrap} srh={use_srh} mod={base_modified} "
+            f"top={is_top_sram} base_a={base_a:#x} base_b={base_b:#x} n_a={n_a} pre_pop={pre_pop}): "
+            f"got={[hex(x) for x in got_a]} exp={[hex(x) for x in payload_a]}"
+        )
+    if ch_d2.get("wdone") != n_a or ch_d2.get("done") != 1 or ch_d2.get("busy") != 0:
+        errs.append(f"Transfer A bad end state: {ch_d2} exp_wdone={n_a}")
+
+    if base_modified:
+        got_ab = res.txlog.get((3, tid), [])
+        di3 = res.dma_int.get(3, {})
+        ch_d3 = di3.get("ch0" if ch == 0 else "ch1", {})
+        if res.wait_res.get(3, (0, 1))[1] != 0:
+            errs.append(f"TIMEOUT Transfer B: got {len(got_ab) - len(got_a)}/{n_b} ch={ch_d3}")
+        if got_ab != payload_a + payload_b:
+            errs.append(
+                f"Back-to-back Transfer B mismatch (base_b={base_b:#x} n_b={n_b}): "
+                f"got_b={[hex(x) for x in got_ab[len(payload_a):]]} exp_b={[hex(x) for x in payload_b]}"
+            )
+        if ch_d3.get("wdone") != n_b or ch_d3.get("done") != 1 or ch_d3.get("busy") != 0:
+            errs.append(f"Transfer B bad end state: {ch_d3} exp_wdone={n_b}")
+
+    if errs:
+        (WORK / f"FAIL_{case_id}.cmd").write_text(cb.finish(), encoding="utf-8")
+    row_tag = f"w{wrap}_{'srh' if use_srh else 'hold'}_{'mod' if base_modified else 'unch'}"
+    return {
+        "case_id": case_id,
+        "category": 6,
+        "subcat": f"6_{row_tag}",
+        "seed": seed,
+        "passed": len(errs) == 0,
+        "cycles": res.total_cyc,
+        "xz": res.xz,
+        "od": res.od,
+        "params": {
+            "row": row,
+            "wrap": wrap,
+            "use_srh": use_srh,
+            "base_modified": base_modified,
+            "is_top_sram": is_top_sram,
+            "ch": ch,
+            "tid": tid,
+            "base_a": base_a,
+            "n_a": n_a,
+            "pre_pop": pre_pop,
+            "base_b": base_b if base_modified else None,
+            "n_b": n_b if base_modified else None,
+        },
+        "errors": errs,
+    }
+
+
 def _dispatch(task: Tuple[int, int]) -> Dict[str, Any]:
     cat, idx = task
     if cat == 1:
@@ -2442,6 +2657,8 @@ def _dispatch(task: Tuple[int, int]) -> Dict[str, Any]:
         return run_cat4_scenario(idx)
     elif cat == 5:
         return run_cat5_scenario(idx)
+    elif cat == 6:
+        return run_cat6_scenario(idx)
     raise ValueError(cat)
 
 
@@ -2450,7 +2667,7 @@ def main() -> int:
     compile_sim(force=("--recompile" in sys.argv))
 
     tasks: List[Tuple[int, int]] = []
-    counts = {1: 80, 2: 80, 3: 40, 4: 60, 5: 40}
+    counts = {1: 80, 2: 80, 3: 40, 4: 60, 5: 40, 6: 80}
     for cat, n in counts.items():
         for i in range(n):
             tasks.append((cat, i))
@@ -2470,6 +2687,7 @@ def main() -> int:
         3: "Cat3_C12_W1C_and_FINDING2_IRQ_Collisions",
         4: "Cat4_FullChip_4Thr_2DPLL_TCAM_CLC_DualCRC_DualDMA_BE_LA",
         5: "Cat5_MidRun_Reset_HotReconfig_Recovery",
+        6: "Cat6_MidBurst_DMA_Base_Overwrite_BackToBack",
     }
 
     summary_cats: Dict[str, Any] = {}
@@ -2480,7 +2698,7 @@ def main() -> int:
     total_fail = 0
     failures: List[Dict[str, Any]] = []
 
-    for cat in range(1, 6):
+    for cat in range(1, 7):
         cr = [r for r in results if r["category"] == cat]
         p = sum(1 for r in cr if r["passed"])
         f = len(cr) - p

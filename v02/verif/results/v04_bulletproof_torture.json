@@ -1,4 +1,33 @@
 {
+  "test_07_midburst_dma_base_overwrite": {
+    "passed": 80,
+    "total": 80,
+    "rows_passed": [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10
+    ],
+    "top_sram_overwrite_cases": 10,
+    "back_to_back_queued_cases": 40
+  },
+  "test_05_concurrent_dma_be_rx_drain_matrix": {
+    "total_combinations": 32,
+    "rtc_admitted": 16,
+    "rtl_passed_when_admitted": 16,
+    "false_admits": 0,
+    "soundness_pct": 100.0
+  },
+  "test_06_be_fetch_ahead_host_dma_torture": {
+    "passed": 60,
+    "total": 60,
+    "halt_resume_tested": 20,
+    "dma_concurrent_tested": 30
+  },
   "test_01_rx_midstream_hold_undo_resume": {
     "passed": 100,
     "total": 100,
@@ -25,18 +54,5 @@
     "ch1_undo_resume_done": 1,
     "ch1_irq_pulses": 1,
     "passed": true
-  },
-  "test_05_concurrent_dma_be_rx_drain_matrix": {
-    "total_combinations": 32,
-    "rtc_admitted": 16,
-    "rtl_passed_when_admitted": 16,
-    "false_admits": 0,
-    "soundness_pct": 100.0
-  },
-  "test_06_be_fetch_ahead_host_dma_torture": {
-    "passed": 60,
-    "total": 60,
-    "halt_resume_tested": 20,
-    "dma_concurrent_tested": 30
   }
 }

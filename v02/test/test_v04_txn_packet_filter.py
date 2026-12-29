@@ -634,8 +634,10 @@ async def test_v04_tx_hold_txf_cnt_and_active_resume_guard(dut):
     await ClockCycles(dut.clk, 20)
     assert int(t0_txf.cnt.value) == 4 and int(ch0.skid_valid.value) == 1 and int(ch0.dma_cur_addr.value) == 0x145
 
-    # 6. Verify BUG #1: wrap==0 TX burst ending at top-of-SRAM 0x1FF (base=0x1FE, len=2)
-    #    must rewind hold_chk_addr to exact 0x1FE (NOT off-by-1 0x1FD / 0xDEAD)!
+    # 6. Verify BUG #1 + Mid-Burst dma_base Overwrite:
+    #    (a) wrap==0 TX burst ending at top-of-SRAM 0x1FF (base=0x1FE, len=2) with mid-burst
+    #        dma_base pre-programmed for next transfer (0x060) MUST rewind hold_chk_addr to
+    #        exact 0x1FE (via 1-FF addr_sat, NOT off-by-1 0x1FD and NOT corrupted 0x060)!
     await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 << 1)  # ABORT
     await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
     await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO)  # flush TX FIFO
@@ -644,16 +646,38 @@ async def test_v04_tx_hold_txf_cnt_and_active_resume_guard(dut):
     await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.pack_dma_ctrl(start=1, direction=0, tid=0, sram_sel=0, wrap=0))
     await ClockCycles(dut.clk, 16)
     assert int(ch0.dma_busy.value) == 0 and int(ch0.dma_cur_addr.value) == 0x1FF and int(t0_txf.cnt.value) == 2
+    assert int(ch0.addr_sat.value) == 1, "Expected addr_sat==1 after non-wrap burst saturated at 0x1FF!"
+    # Pre-program dma_base for next transfer (legal back-to-back queuing) BEFORE TXN_HOLD!
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), 0x060)
     await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
     assert (
         int(ch0.txn_chk_addr.value) == 0x1FE
         and int(ch0.txn_chk_rem.value) == 2
         and int(ch0.txn_chk_wdone.value) == 0
     ), (
-        f"wrap==0 top-of-SRAM TX HOLD off-by-1! chk_addr={int(ch0.txn_chk_addr.value):#x} (exp 0x1fe), "
+        f"wrap==0 top-of-SRAM + dma_base overwrite TX HOLD mismatch! chk_addr={int(ch0.txn_chk_addr.value):#x} (exp 0x1fe), "
         f"chk_rem={int(ch0.txn_chk_rem.value)}, chk_wdone={int(ch0.txn_chk_wdone.value)}"
     )
-    dut._log.info("TX-HOLD-TXF_CNT + ACTIVE-RESUME-GUARD + BUG1/2/3 REGRESSION PASS!")
+
+    #    (b) Mid-burst normal wrap==0 (base=0x140, len=6) with dma_base overwritten to 0x080
+    #        BEFORE busy START|TXN_RESUME|TXN_HOLD must still snapshot exact 0x140!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO)  # flush TX FIFO
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x140, 6])
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.pack_dma_ctrl(start=1, direction=0, tid=0, sram_sel=0, wrap=0))
+    await ClockCycles(dut.clk, 20)
+    assert int(ch0.dma_busy.value) == 1 and int(ch0.skid_valid.value) == 1 and int(ch0.addr_sat.value) == 0
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), 0x080)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 | D.EXT2_DMA_TXN_RESUME | D.EXT2_DMA_TXN_HOLD)
+    assert (
+        int(ch0.txn_held.value) == 1
+        and int(ch0.txn_chk_addr.value) == 0x140
+        and int(ch0.txn_chk_rem.value) == 6
+        and int(ch0.txn_chk_wdone.value) == 0
+    ), (
+        f"wrap==0 mid-burst dma_base overwrite START|RESUME|HOLD mismatch! chk_addr={int(ch0.txn_chk_addr.value):#x} (exp 0x140)"
+    )
+    dut._log.info("TX-HOLD-TXF_CNT + ACTIVE-RESUME-GUARD + BUG1/2/3 + ADDR_SAT DMABASE-OVERWRITE PASS!")
+
 
 
 

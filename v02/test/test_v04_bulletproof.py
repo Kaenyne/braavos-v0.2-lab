@@ -67,7 +67,14 @@ _SUMMARY: Dict[str, Any] = {}
 
 def _save_summary() -> None:
     RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(json.dumps(_SUMMARY, indent=2) + "\n", encoding="utf-8")
+    merged: Dict[str, Any] = {}
+    if RESULTS_PATH.exists():
+        try:
+            merged = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            merged = {}
+    merged.update(_SUMMARY)
+    RESULTS_PATH.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
 
 
 class V02Host:
@@ -1416,3 +1423,198 @@ async def test_06_be_fetch_ahead_host_dma_torture_60(dut):
         f"torture programs matched v0.3 architectural ISA 100% bit-exact "
         f"({halt_resume_tested} mid-run pause/resume, {dma_concurrent_tested} concurrent DMA)!"
     )
+
+
+# =============================================================================
+# TEST 7: 80-Case Mid-Burst dma_base Overwrite + Back-to-Back Queuing Matrix
+# =============================================================================
+@cocotb.test()
+async def test_07_midburst_dma_base_overwrite_80(dut):
+    """80 cases covering all 8 rows of:
+      wrap in {0, 1} x hold_cmd in {TXN_HOLD, START|TXN_RESUME|TXN_HOLD} x base_modified in {0, 1}
+    (10 cases per row), including wrap=0 top-of-SRAM 0x1FF (addr_sat==1) + mid-burst dma_base
+    pre-programming + full back-to-back Transfer B launch without rewriting DMA_BASE/DMA_LEN!
+    """
+    rng = random.Random(407)
+    host = await reset_dut(dut, half=2)
+
+    passed = 0
+    row_counts = [0] * 8
+    top_sram_overwrite_cases = 0
+    b2b_queued_cases = 0
+
+    for idx in range(80):
+        row = idx % 8
+        rep = idx // 8
+        wrap = (row >> 2) & 1
+        use_srh = (row >> 1) & 1
+        base_modified = row & 1
+
+        ch = rng.randint(0, 1)
+        tid = rng.randint(0, 3)
+        sram_sel = rng.randint(0, 1)
+        ctrl_off, base_off, _, _ = _dma_offs(ch)
+        sbase = _sram_base(sram_sel)
+
+        is_top_sram = (wrap == 0) and (rep < 5)
+        if is_top_sram:
+            n_a = [2, 3, 4, 6, 8][rep]
+            base_a = 512 - n_a
+            if base_modified:
+                top_sram_overwrite_cases += 1
+        elif wrap == 1 and rep < 5:
+            n_a = rng.randint(5, 10)
+            base_a = 512 - rng.randint(1, min(n_a - 1, 5))
+        else:
+            n_a = rng.randint(5, 12)
+            base_a = rng.randint(0x020, 0x160)
+
+        if is_top_sram and n_a <= 4:
+            pre_pop = rng.randint(0, n_a - 1)
+        elif use_srh and rep % 2 == 0:
+            n_a = max(n_a, 6)
+            if is_top_sram:
+                base_a = 512 - n_a
+            pre_pop = rng.randint(0, min(1, n_a - 5))
+        else:
+            pre_pop = rng.randint(0, min(3, max(0, n_a - 2)))
+
+        n_b = rng.randint(3, 6)
+        used_a = {(base_a + i) & 0x1FF for i in range(n_a)}
+        if not wrap and base_a > 0:
+            used_a.add(base_a - 1)
+        base_b = 0x010
+        for cand in range(0x010, 0x1E0, 0x10):
+            if not ({(cand + i) & 0x1FF for i in range(n_b)} & used_a):
+                base_b = cand
+                break
+
+        payload_a = [0x7000 | ((idx & 0x7F) << 4) | i for i in range(n_a)]
+        payload_b = [0xC000 | ((idx & 0x7F) << 4) | i for i in range(n_b)]
+
+        if not wrap and base_a > 0:
+            await host.write(sbase + base_a - 1, 0xDEAD)
+        for i, w in enumerate(payload_a):
+            await host.write(sbase + ((base_a + i) & 0x1FF), w)
+        if base_modified:
+            for i, w in enumerate(payload_b):
+                await host.write(sbase + ((base_b + i) & 0x1FF), w)
+
+        await host.write(D.csr_addr(D.G_CTRL), 0xF0)
+        await host.write(D.csr_addr(ctrl_off), DMA_CTRL_ABORT)
+        await host.set_wheel([tid])
+
+        lvl_init = ((await host.read(D.thr_csr(tid, D.T_TXDATA))) >> 3) & 0x7
+        assert lvl_init == 0, f"Case {idx}: expected empty TX FIFO, got {lvl_init}"
+
+        popped_words: List[int] = []
+        stop_mon = {"stop": False}
+
+        async def _mon_tx():
+            core = dut.user_project.u_core
+            while not stop_mon["stop"]:
+                await RisingEdge(dut.clk)
+                if (int(core.txf_pop.value) >> tid) & 1:
+                    w = int(getattr(core.g_fifo[tid].u_txf, "rdata").value)
+                    popped_words.append(w)
+
+        mon = cocotb.start_soon(_mon_tx())
+
+        if pre_pop > 0:
+            p_pre = V02Asm()
+            p_pre.set_y(pre_pop - 1)
+            p_pre.label("p")
+            p_pre.insn(flow="FLOW_PULL_WAIT")
+            p_pre.jnz_y("p")
+            p_pre.halt()
+            await host.load_program(tid, p_pre)
+            await host.write(D.thr_csr(tid, D.T_PC_CFG), [0, 0, 0x0FF, 0, 0, 0])
+
+        await host.write(D.csr_addr(base_off), [base_a, n_a])
+        tx_ctrl = (0 << 2) | (tid << 3) | (sram_sel << 5) | (wrap << 6) | DMA_CTRL_START
+        await host.write(D.csr_addr(ctrl_off), tx_ctrl)
+
+        if pre_pop > 0:
+            await host.write(D.csr_addr(D.G_CTRL), 1 << tid)
+            await ClockCycles(dut.clk, pre_pop * 4 + 24)
+        else:
+            await ClockCycles(dut.clk, 18)
+
+        assert len(popped_words) == pre_pop, f"Case {idx}: pre_pop mismatch {len(popped_words)} != {pre_pop}"
+
+        # Legal mid-burst pre-programming of DMA_BASE (+ DMA_LEN) for next transfer B!
+        if base_modified:
+            await host.write(D.csr_addr(base_off), [base_b, n_b])
+
+        hold_cmd = (DMA_CTRL_START | DMA_CTRL_TXN_RESUME | DMA_CTRL_TXN_HOLD) if use_srh else DMA_CTRL_TXN_HOLD
+        await host.write(D.csr_addr(ctrl_off), hold_cmd)
+
+        # Roll back via TXN_UNDO + RESUME
+        if rng.random() < 0.5:
+            await host.write(D.csr_addr(ctrl_off), DMA_CTRL_TXN_UNDO | DMA_CTRL_TXN_RESUME)
+        else:
+            await host.write(D.csr_addr(ctrl_off), DMA_CTRL_TXN_UNDO)
+            await host.write(D.csr_addr(ctrl_off), DMA_CTRL_START | DMA_CTRL_TXN_RESUME)
+
+        rem_a = n_a - pre_pop
+        p_rest = V02Asm()
+        p_rest.set_y(rem_a - 1)
+        p_rest.label("r")
+        p_rest.insn(flow="FLOW_PULL_WAIT")
+        p_rest.jnz_y("r")
+        p_rest.halt()
+        await host.load_program(tid, p_rest)
+        await host.write(D.thr_csr(tid, D.T_PC_CFG), [0, 0, 0x0FF, 0, 0, 0])
+        await host.write(D.csr_addr(D.G_CTRL), 1 << tid)
+        await ClockCycles(dut.clk, rem_a * 4 + 32)
+
+        busy_a, done_a, _, _, wd_a = await host.dma_stat(ch)
+        assert popped_words == payload_a and busy_a == 0 and done_a == 1 and wd_a == n_a, (
+            f"Case {idx} (row={row} wrap={wrap} srh={use_srh} mod={base_modified} top={is_top_sram} "
+            f"base_a={base_a:#x} base_b={base_b:#x} n_a={n_a} pre_pop={pre_pop}): "
+            f"busy={busy_a} done={done_a} wd={wd_a}/{n_a}\n"
+            f"  got={[hex(x) for x in popped_words]}\n  exp={[hex(x) for x in payload_a]}"
+        )
+
+        # Back-to-back queuing: immediately launch Transfer B from pre-programmed (base_b, n_b)!
+        if base_modified:
+            b2b_queued_cases += 1
+            p_b = V02Asm()
+            p_b.set_y(n_b - 1)
+            p_b.label("b")
+            p_b.insn(flow="FLOW_PULL_WAIT")
+            p_b.jnz_y("b")
+            p_b.halt()
+            await host.load_program(tid, p_b)
+            await host.write(D.thr_csr(tid, D.T_PC_CFG), [0, 0, 0x0FF, 0, 0, 0])
+            await host.write(
+                D.csr_addr(ctrl_off),
+                (0 << 2) | (tid << 3) | (sram_sel << 5) | DMA_CTRL_START,
+            )
+            await host.write(D.csr_addr(D.G_CTRL), 1 << tid)
+            await ClockCycles(dut.clk, n_b * 4 + 32)
+            busy_b, done_b, _, _, wd_b = await host.dma_stat(ch)
+            assert popped_words == payload_a + payload_b and busy_b == 0 and done_b == 1 and wd_b == n_b, (
+                f"Case {idx} Back-to-Back Transfer B mismatch: busy={busy_b} done={done_b} wd={wd_b}/{n_b}\n"
+                f"  got_b={[hex(x) for x in popped_words[len(payload_a):]]}\n  exp_b={[hex(x) for x in payload_b]}"
+            )
+
+        stop_mon["stop"] = True
+        await mon
+        row_counts[row] += 1
+        passed += 1
+
+    _SUMMARY["test_07_midburst_dma_base_overwrite"] = {
+        "passed": passed,
+        "total": 80,
+        "rows_passed": row_counts,
+        "top_sram_overwrite_cases": top_sram_overwrite_cases,
+        "back_to_back_queued_cases": b2b_queued_cases,
+    }
+    _save_summary()
+    dut._log.info(
+        f"TEST 7 PASS: {passed}/80 mid-burst dma_base overwrite + back-to-back queuing cases bit-exact "
+        f"(all 8 matrix rows={row_counts}, {top_sram_overwrite_cases} top-of-SRAM 0x1FF overwrite cases, "
+        f"{b2b_queued_cases} back-to-back queued Transfer B launches)!"
+    )
+

@@ -72,6 +72,7 @@ module ext2_dma_ch (
   reg        dma_done;
   reg        dma_armed_xbar;
   reg [8:0]  dma_cur_addr;
+  reg        addr_sat;
   reg [9:0]  dma_issue_rem;
   reg [9:0]  dma_words_done;
 
@@ -230,9 +231,11 @@ module ext2_dma_ch (
   wire [3:0] hold_tx_rewind    = {1'b0, hold_eff_tx_q} + {2'b00, hold_tx_pipe};
   wire [9:0] hold_chk_rem      = dma_issue_rem + {6'd0, hold_tx_rewind};
   wire [9:0] hold_chk_wdone    = dma_words_done - {7'd0, hold_eff_tx_q};
-  wire [9:0] hold_nowrap_sum   = {1'b0, dma_base} + hold_chk_wdone;
+  wire [9:0] unsat_addr        = addr_sat ? 10'd512 : {1'b0, dma_cur_addr};
+  wire [9:0] hold_nowrap_sub   = (unsat_addr >= {6'd0, hold_tx_rewind})
+                                 ? (unsat_addr - {6'd0, hold_tx_rewind}) : 10'd0;
   wire [8:0] hold_chk_addr     = dma_wrap ? (dma_cur_addr - {5'd0, hold_tx_rewind})
-                                          : (hold_nowrap_sum[9] ? 9'h1FF : hold_nowrap_sum[8:0]);
+                                          : (hold_nowrap_sub[9] ? 9'h1FF : hold_nowrap_sub[8:0]);
   wire       use_hold_rewind   = is_resume_start && !do_txn_undo;
   wire [8:0] start_chk_addr    = use_hold_rewind ? hold_chk_addr  : start_addr_mux;
   wire [9:0] start_chk_rem     = use_hold_rewind ? hold_chk_rem   : start_rem_mux;
@@ -269,6 +272,7 @@ module ext2_dma_ch (
       dma_done         <= 1'b0;
       dma_armed_xbar   <= 1'b0;
       dma_cur_addr     <= 9'd0;
+      addr_sat         <= 1'b0;
       dma_issue_rem    <= 10'd0;
       dma_words_done   <= 10'd0;
       txn_held         <= 1'b0;
@@ -293,8 +297,12 @@ module ext2_dma_ch (
           dma_issue_rem <= next_issue_rem;
 
           if (do_issue_rd) begin
-            dma_cur_addr <= dma_wrap ? (dma_cur_addr + 9'd1)
-                                     : ((dma_cur_addr == 9'h1FF) ? 9'h1FF : (dma_cur_addr + 9'd1));
+            if (!dma_wrap && (dma_cur_addr == 9'h1FF)) begin
+              dma_cur_addr <= 9'h1FF;
+              addr_sat     <= 1'b1;
+            end else begin
+              dma_cur_addr <= dma_cur_addr + 9'd1;
+            end
           end
           if (do_push_tx) begin
             dma_words_done <= dma_words_done + 10'd1;
@@ -307,8 +315,12 @@ module ext2_dma_ch (
           end
         end else begin
           if (do_rx_to_sram) begin
-            dma_cur_addr   <= dma_wrap ? (dma_cur_addr + 9'd1)
-                                       : ((dma_cur_addr == 9'h1FF) ? 9'h1FF : (dma_cur_addr + 9'd1));
+            if (!dma_wrap && (dma_cur_addr == 9'h1FF)) begin
+              dma_cur_addr <= 9'h1FF;
+              addr_sat     <= 1'b1;
+            end else begin
+              dma_cur_addr <= dma_cur_addr + 9'd1;
+            end
             dma_words_done <= dma_words_done + 10'd1;
             if (dma_issue_rem == 10'd1) begin
               dma_issue_rem  <= 10'd0;
@@ -325,6 +337,7 @@ module ext2_dma_ch (
         dma_busy       <= 1'b1;
         dma_done       <= 1'b0;
         dma_cur_addr   <= dma_base;
+        addr_sat       <= 1'b0;
         dma_issue_rem  <= eff_len;
         dma_words_done <= 10'd0;
         rd_in_flight   <= 1'b0;
@@ -348,6 +361,7 @@ module ext2_dma_ch (
               dma_done       <= 1'b0;
               dma_done_irq_o <= 1'b0;
               dma_armed_xbar <= 1'b0;
+              addr_sat       <= 1'b0;
               rd_in_flight   <= 1'b0;
               skid_valid     <= 1'b0;
             end else if (csr_dma_start) begin
@@ -374,6 +388,8 @@ module ext2_dma_ch (
                   dma_done_irq_o <= (start_rem_mux == 10'd0);
                   dma_armed_xbar <= 1'b0;
                   dma_cur_addr   <= start_addr_mux;
+                  if (!is_resume_start || do_txn_undo)
+                    addr_sat     <= 1'b0;
                   dma_issue_rem  <= start_rem_mux;
                   dma_words_done <= start_wdone_mux;
                   rd_in_flight   <= 1'b0;
@@ -391,6 +407,7 @@ module ext2_dma_ch (
               // 1-cycle atomic rollback to saved checkpoint (+ immediate resume if TXN_RESUME=1)
               if (txn_held) begin
                 dma_cur_addr   <= txn_chk_addr;
+                addr_sat       <= 1'b0;
                 dma_issue_rem  <= txn_chk_rem;
                 dma_words_done <= txn_chk_wdone;
                 dma_busy       <= csr_txn_resume && (txn_chk_rem != 10'd0);
