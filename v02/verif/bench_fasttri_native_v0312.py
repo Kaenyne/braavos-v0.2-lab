@@ -561,8 +561,9 @@ def translate_group_to_bproto(
     dpll_used: Dict[int, int] = {}
     next_dpll_unit = 0
 
-    # Reserve bidir aux pins needed by `ppm tx` so they never starve
+    # Reserve bidir pins needed by `ppm tx` (aux loopback) and `sync2 tx` (out0 loopback)
     aux_allocs: Dict[int, Tuple[str, int, int]] = {}
+    sync2_out0_allocs: Dict[int, Tuple[str, int, int]] = {}
     for e_idx in active_indices:
         t = tasks[e_idx]
         if t.dir == "tx" and t.fam == "ppm":
@@ -571,6 +572,12 @@ def translate_group_to_bproto(
                 lowering_issues[e_idx] = f"no free uio bidir pin for {t.fam} tx TSR-branch loopback"
             else:
                 aux_allocs[e_idx] = a
+        elif t.dir == "tx" and t.fam == "sync2":
+            a = alloc_bidir()
+            if a is None:
+                lowering_issues[e_idx] = "no free uio bidir pin for sync2 tx out0 TSR-branch loopback"
+            else:
+                sync2_out0_allocs[e_idx] = a
 
     # Pre-assign up to 2 hardware DPLL units to the fastest eligible RX/reply lanes
     # (60 MHz hardware clock recovery, valid up to 29.5 MHz / step <= 32768):
@@ -633,6 +640,13 @@ def translate_group_to_bproto(
         # Allocate output pins
         if t.dir != "rx":
             for sub in range(n_sub):
+                if t.fam == "sync2" and t.dir == "tx" and sub == 0:
+                    bank, bidx, gid = sync2_out0_allocs[e_idx]
+                    pname = f"l{e_idx}_out{sub}"
+                    pin_decls.append(f"        {pname}: {bank}[{bidx}] bidir init=0;")
+                    out_pins[sub] = gid
+                    out_names[sub] = pname
+                    continue
                 p = alloc_out()
                 if p is None:
                     lowering_issues[e_idx] = "pin bank exhausted for output pins"
@@ -1047,50 +1061,76 @@ def translate_group_to_bproto(
             )
 
         elif t.fam == "sync2" and t.dir == "tx":
-            # Clean unrolled bit-pair lowering: drives out0 (lane 0) + out2 (lane 2) in parallel
-            # with clk (out1, lane 1 SS) with zero bidir loopback and slot-aligned >= T clock edges!
-            tx_words = []
-            half_ceiled = math.ceil((t.T / 2.0) / est_slot_ns - 1e-9) * est_slot_ns
-            if 2.0 * half_ceiled <= 1.38 * t.T:
-                t_clk = 2.0 * half_ceiled + 0.05
-                half_ns = half_ceiled
-            else:
-                t_clk = math.ceil(t.T / est_slot_ns - 1e-9) * est_slot_ns + 0.05
-                half_ns = t_clk / 2.0
+            # 100% message-independent TX-FIFO lowering:
+            # Pack each (b0, b1) pair in TX FIFO as [b1, b0] so `shift_out out0`
+            # stages b1 on bidir `out0` (lane 0), `if out0 == 1` drives `out2` = b1,
+            # and the next `shift_out out0` drives `out0` = b0 before the capture edge!
             pairs = t.n // 2
+            tx_bits = [
+                b for q in range(pairs) for b in (t.bits[2 * q + 1], t.bits[2 * q])
+            ]
+            tx_words = pack_words_lsb(tx_bits, t.W)
             clk_pre = t.idle if t.lead else (1 - t.idle)
             clk_cap = t.cap if t.lead else t.idle
-            pair_blocks: List[str] = []
-            prev_b0 = -1
-            prev_b1 = -1
-            for q in range(pairs):
-                b0 = t.bits[2 * q]
-                b1 = t.bits[2 * q + 1]
-                data_lines: List[str] = []
-                if q == 0 or b0 != prev_b0:
-                    data_lines.append(f"            drive {out_names[0]}={b0};\n")
-                    prev_b0 = b0
-                if q == 0 or b1 != prev_b1:
-                    data_lines.append(f"            drive {out_names[2]}={b1};\n")
-                    prev_b1 = b1
-                pair_blocks.append(
-                    f"        at_rate {t_clk:.2f} ns {{\n"
-                    f"            drive {out_names[1]}={clk_pre};\n"
-                    + "".join(data_lines)
-                    + f"            delay {half_ns:.2f} ns;\n"
-                    f"            drive {out_names[1]}={clk_cap};\n"
-                    f"        }}\n"
-                )
-            tail_clk = (
-                f"        delay {half_ns:.2f} ns;\n        drive {out_names[1]}={t.idle};\n"
-                if t.lead
-                else ""
-            )
+
+            # 5-stage pipelined loop:
+            #   Stage 0 (1 slot):   drive clk=clk_pre + jpin out0 (reads b1)
+            #   Stage 1 (1 slot):   drive out2=b1 (1 slot both branches)
+            #   Stage 2 (s_setup):  shift_out out0 (b0) for setup_ns (> 0.4*feat)
+            #   Stage 3 (s_hold):   pulse clk=clk_cap for hold_ns (> 0.4*feat)
+            #   Stage 4 (s_sync):   shift_out out0 (next b1) + loop back (>= 3 clks before jpin)
+            feat = t.feat
+            min_setup_ns = max(0.45 * feat, 0.65 * feat - 2.0 * est_slot_ns)
+            s_setup = max(1, math.ceil(min_setup_ns / est_slot_ns - 1e-9))
+            s_hold = max(1, math.ceil((0.45 * feat) / est_slot_ns - 1e-9))
+            # Ensure >= 3 system clocks between Stage 4 shift_out and next Stage 0 jpin
+            pre_sync_line = "        delay 55.00 ns;\n"
+            if n_act >= 3:
+                s_sync = 1
+                stage4_lines = f"                shift_out {out_names[0]};\n"
+            elif n_act == 2:
+                s_sync = 2
+                stage4_lines = f"                shift_out {out_names[0]} for 33.34 ns;\n"
+            else:
+                s_sync = 3
+                stage4_lines = f"                shift_out {out_names[0]} for 34.00 ns;\n"
+            while (s_hold + s_sync) * est_slot_ns < 0.65 * feat - 1e-9:
+                s_hold += 1
+            # Account for ex_dly_flush pipeline cycles when d <= 2
+            flush_pad = 0
+            if n_act == 1:
+                flush_pad = (2 if s_setup > 1 else 0) + (2 if s_hold > 1 else 0) + 3
+            elif n_act == 2:
+                flush_pad = (1 if s_setup > 1 else 0) + (1 if s_hold > 1 else 0) + 1
+            min_tot_slots = 2 + s_setup + s_hold + s_sync + flush_pad
+            target_slots = max(min_tot_slots, math.ceil(t.T / est_slot_ns - 1e-9))
+            if n_act >= 3 and target_slots >= min_tot_slots + 1:
+                # Extra slack allows explicit 55 ns sync guard for asymmetric wheels (d_min < 3)
+                stage4_lines = f"                shift_out {out_names[0]} for 55.00 ns;\n"
+            t_clk = target_slots * est_slot_ns + 0.05
+            setup_ns = s_setup * est_slot_ns
+            hold_ns = s_hold * est_slot_ns
+            tail_clk = f"        drive {out_names[1]}={t.idle};\n" if t.lead else ""
             thread_decls.append(
-                f"    thread {tname} [mode=tx, bits={t.W}, order=lsb] {{\n"
-                + "".join(pair_blocks)
-                + tail_clk
-                + f"        halt;\n"
+                f"    thread {tname} [mode=tx, bits={t.W}, order=lsb, autopull] {{\n"
+                f"        pull;\n"
+                f"        shift_out {out_names[0]};\n"
+                f"{pre_sync_line}"
+                f"        repeat {pairs} {{\n"
+                f"            at_rate {t_clk:.2f} ns {{\n"
+                f"                drive {out_names[1]}={clk_pre};\n"
+                f"                if {out_names[0]} == 1 {{\n"
+                f"                    drive {out_names[2]}=1;\n"
+                f"                }} else {{\n"
+                f"                    drive {out_names[2]}=0;\n"
+                f"                }}\n"
+                f"                shift_out {out_names[0]} for {setup_ns:.2f} ns;\n"
+                f"                pulse {out_names[1]}={clk_cap} for {hold_ns:.2f} ns;\n"
+                f"{stage4_lines}"
+                f"            }}\n"
+                f"        }}\n"
+                f"{tail_clk}"
+                f"        halt;\n"
                 f"    }}"
             )
 
@@ -1113,10 +1153,10 @@ def translate_group_to_bproto(
             tx_words = [pack_words_lsb(fr, wt)[0] for fr in t.line_tx()]
             w_act = _wait_level_kw(t.act)
             w_idle = _wait_level_kw(t.idle)
-            # Explicit post-last-bit half-bit wait ensures the receiver finishes the last
-            # data bit cell before checking idle/turnaround (prevents early TX start when
-            # the last data bit already equals the idle level!).
-            turn_ns = 0.55 * t.T
+            # Wait 1.6*T past the center of the last sampled RX data bit so the
+            # turnaround completes strictly AFTER the request stop bit finishes
+            # (leaving comfortable margin inside the [0, 5]*T post-stop reply window).
+            turn_ns = 1.6 * t.T
             turn_line = f"        delay {turn_ns:.2f} ns;\n" if turn_ns >= 0.5 * CLK_NS else ""
             if e_idx in dpll_assign:
                 u = dpll_assign[e_idx]
@@ -1633,6 +1673,7 @@ def simulate_group_on_live_rtl(
 
     raw_trans: List[Tuple[int, int, int]] = []  # (t_ps, gid, new_val)
     rx_last_edge_ns: Dict[int, float] = {}
+    rx_stop_end_ns: Dict[int, float] = {}
     for e_idx, pinfo in sorted(pin_map.items()):
         t = tasks[e_idx]
         if t.dir == "tx" or not pinfo["in"]:
@@ -1641,6 +1682,12 @@ def simulate_group_on_live_rtl(
         w_ev = t.wave(t0_ns)
         if w_ev:
             rx_last_edge_ns[e_idx] = w_ev[-1][0]
+        if t.fam == "reply":
+            k_rate = 1.0 / (1.0 + t.err / 100.0)
+            stop_end = t0_ns + (t.W + 2) * t.T * k_rate
+            if w_ev:
+                stop_end = max(stop_end, w_ev[-1][0], w_ev[0][0] + (t.W + 2) * t.T * k_rate)
+            rx_stop_end_ns[e_idx] = stop_end
         for ts_ns, v_tup in w_ev:
             tps = max(1, int(round(ts_ns * 1000.0)))
             for sub, gid in pinfo["in"].items():
@@ -1809,14 +1856,21 @@ def simulate_group_on_live_rtl(
             elif len(c_e) >= 2:
                 first_edge_ns = round(c_e[1][0], 2)
 
-            if t.fam == "reply" and first_edge_ns is not None and e_idx in rx_last_edge_ns:
-                rx_end_rel = wave_t0_rel_ns + rx_last_edge_ns[e_idx]
-                reply_latency_ns = round(first_edge_ns - rx_end_rel, 2)
+            if t.fam == "reply" and first_edge_ns is not None and e_idx in rx_stop_end_ns:
+                request_stop_end_ns = wave_t0_rel_ns + rx_stop_end_ns[e_idx]
+                reply_latency_ns = round(first_edge_ns - request_stop_end_ns, 2)
 
             if why is None:
                 if not oe_ok:
                     why = "tx oe inactive"
                     fail_cat = "oe_violation"
+                elif (
+                    t.fam == "reply"
+                    and reply_latency_ns is not None
+                    and reply_latency_ns < 0.0
+                ):
+                    why = f"reply early ({reply_latency_ns:.1f} ns before stop bit end)"
+                    fail_cat = "reply_early"
                 else:
                     tx_why = t.strict(d_e, c_e, d2_e)
                     if tx_why is not None:
@@ -2307,6 +2361,87 @@ def run_benchmark(
     }
 
 
+def verify_message_independence(
+    *,
+    superopt: bool = True,
+    abs_edge: bool = True,
+) -> Dict[str, Any]:
+    """Verify all 8 protocol families compile to bit-identical VLIW `words32` when every
+    payload bit (`bits` and reply `ans`) is inverted (0 message bits baked into program).
+    """
+    import copy
+
+    groups, _ = generate_80_slow_groups()
+    reps: Dict[Tuple[str, str], MixedLaneTask] = {}
+    for g in groups:
+        for t in g["tasks"]:
+            key = (t.fam, t.dir)
+            if key not in reps:
+                reps[key] = t
+        if len(reps) >= 15:
+            break
+
+    so_cfg = SuperoptConfig(abs_edge=True) if abs_edge else None
+    eff_superopt = bool(superopt or abs_edge)
+    results: Dict[str, Dict[str, Any]] = {}
+    families_ok: Dict[str, bool] = {f: True for f in FAMILIES}
+
+    for (fam, direction), task in sorted(reps.items()):
+        t_orig = copy.deepcopy(task)
+        t_inv = copy.deepcopy(task)
+        t_inv.bits = [1 - b for b in t_inv.bits]
+        if hasattr(t_inv, "ans"):
+            t_inv.ans = [1 - b for b in t_inv.ans]
+
+        tr0 = translate_group_to_bproto([t_orig], [0], group_name=f"MsgIndep_{fam}_{direction}")
+        tr1 = translate_group_to_bproto([t_inv], [0], group_name=f"MsgIndep_{fam}_{direction}")
+        if not (tr0["ok"] and tr1["ok"]):
+            raise RuntimeError(f"Lowering failed for {fam}/{direction}: {tr0['lowering_issues']} {tr1['lowering_issues']}")
+
+        cp0 = compile_protocol(
+            tr0["source"],
+            filename=f"MsgIndep_{fam}_{direction}.bproto",
+            superopt=eff_superopt,
+            superopt_config=so_cfg,
+        )
+        cp1 = compile_protocol(
+            tr1["source"],
+            filename=f"MsgIndep_{fam}_{direction}.bproto",
+            superopt=eff_superopt,
+            superopt_config=so_cfg,
+        )
+        src_same = tr0["source"] == tr1["source"]
+        w0 = list(cp0.threads[0].words32)
+        w1 = list(cp1.threads[0].words32)
+        words_same = w0 == w1
+        tx0 = list(tr0["pin_map"][0]["tx_words"])
+        tx1 = list(tr1["pin_map"][0]["tx_words"])
+        fifo_changed = (tx0 != tx1) if direction != "rx" else True
+        ok = src_same and words_same and fifo_changed
+        if not ok:
+            families_ok[fam] = False
+        results[f"{fam}_{direction}"] = {
+            "ok": ok,
+            "src_identical": src_same,
+            "words32_identical": words_same,
+            "insn_count": len(w0),
+            "tx_fifo_words_changed": fifo_changed,
+        }
+
+    all_ok = all(families_ok.values()) and len(families_ok) == len(FAMILIES) and all(
+        v["ok"] for v in results.values()
+    )
+    return {
+        "ok": all_ok,
+        "families_passed": sum(1 for v in families_ok.values() if v),
+        "families_total": len(FAMILIES),
+        "pairs_passed": sum(1 for v in results.values() if v["ok"]),
+        "pairs_total": len(results),
+        "by_family": families_ok,
+        "by_fam_dir": results,
+    }
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         description="Run the 40-Group Fast or 80-Group Slow Mixed 4-Lane Benchmark Suite on live frozen RTL."
@@ -2330,7 +2465,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=None,
         help="Optional strict_rate_tol_pct (default: None)",
     )
+    ap.add_argument(
+        "--verify-msg-indep",
+        action="store_true",
+        help="Run the 8-family message-independence self-check and exit",
+    )
     args = ap.parse_args(argv)
+
+    if args.verify_msg_indep:
+        res = verify_message_independence(superopt=True, abs_edge=True)
+        print(json.dumps(res, indent=2))
+        return 0 if res["ok"] else 1
 
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     report = run_benchmark(
