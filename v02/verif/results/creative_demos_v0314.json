@@ -1,0 +1,428 @@
+{
+  "suite": "v0.3.14 Creative Zero-RTL Showcase Software Demos (Frozen 5c15dbb Silicon)",
+  "frozen_rtl_commit": "5c15dbb",
+  "rtl_changes": 0,
+  "sys_clk_hz": 60000000,
+  "tools": {
+    "iverilog": "Icarus Verilog version 12.0 (stable) ()"
+  },
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "all_pass": true,
+    "host_spi_transactions_across_all_demos": 0,
+    "elapsed_seconds": 153.2
+  },
+  "demos": {
+    "demo1_signed_driver_constant_time_refusal": {
+      "pass": true,
+      "host_spi_transactions_during_session": 0,
+      "valid_driver": {
+        "packet_bytes": 48,
+        "driver_vliw_words": 10,
+        "status_hex": "0xB007",
+        "syndrome_hex": "0x0000",
+        "verify_cycles": 1228,
+        "t1_imem_loaded": true,
+        "wire_custom_challenge_hex": "0xA53C",
+        "wire_custom_reply_hex": "0x5AC3",
+        "wire_sclk_edges": 16,
+        "host_irq_cycle": 19941,
+        "total_session_us": 332.35
+      },
+      "constant_time_proof": {
+        "tampered_cases_tested": 6,
+        "tampered_cases_caught": 6,
+        "tampered_imem_loads": 0,
+        "verify_cycles_exact": 1228,
+        "verify_cycles_delta_valid_vs_all_tampered": 0,
+        "refuse_cycles_exact": 1258,
+        "refuse_cycles_delta_across_tampered": 0,
+        "external_hirq_refuse_cycle_exact": 18247,
+        "external_hirq_refuse_delta": 0
+      },
+      "tampered_cases": [
+        {
+          "name": "hdr_magic_b0",
+          "region": "header_magic",
+          "flipped_byte": 0,
+          "flipped_bit": 0,
+          "status_hex": "0xE5EC",
+          "syndrome_hex": "0x69FB",
+          "verify_cycles": 1228,
+          "refuse_cycles": 1258,
+          "host_irq_cycle": 18247,
+          "t1_imem_loaded": false,
+          "t1_pin_oe_cycles": 0,
+          "host_spi_transactions": 0
+        },
+        {
+          "name": "hdr_len_b2",
+          "region": "header_len",
+          "flipped_byte": 2,
+          "flipped_bit": 1,
+          "status_hex": "0xE5EC",
+          "syndrome_hex": "0xEF57",
+          "verify_cycles": 1228,
+          "refuse_cycles": 1258,
+          "host_irq_cycle": 18247,
+          "t1_imem_loaded": false,
+          "t1_pin_oe_cycles": 0,
+          "host_spi_transactions": 0
+        },
+        {
+          "name": "payload_first_b4",
+          "region": "payload_vliw_insn0",
+          "flipped_byte": 4,
+          "flipped_bit": 3,
+          "status_hex": "0xE5EC",
+          "syndrome_hex": "0xCFF3",
+          "verify_cycles": 1228,
+          "refuse_cycles": 1258,
+          "host_irq_cycle": 18247,
+          "t1_imem_loaded": false,
+          "t1_pin_oe_cycles": 0,
+          "host_spi_transactions": 0
+        },
+        {
+          "name": "payload_mid_b21",
+          "region": "payload_vliw_insn4",
+          "flipped_byte": 21,
+          "flipped_bit": 5,
+          "status_hex": "0xE5EC",
+          "syndrome_hex": "0xA2D6",
+          "verify_cycles": 1228,
+          "refuse_cycles": 1258,
+          "host_irq_cycle": 18247,
+          "t1_imem_loaded": false,
+          "t1_pin_oe_cycles": 0,
+          "host_spi_transactions": 0
+        },
+        {
+          "name": "payload_last_b43",
+          "region": "payload_vliw_insn9",
+          "flipped_byte": 43,
+          "flipped_bit": 7,
+          "status_hex": "0xE5EC",
+          "syndrome_hex": "0x0FBC",
+          "verify_cycles": 1228,
+          "refuse_cycles": 1258,
+          "host_irq_cycle": 18247,
+          "t1_imem_loaded": false,
+          "t1_pin_oe_cycles": 0,
+          "host_spi_transactions": 0
+        },
+        {
+          "name": "crc32_tag_b47",
+          "region": "crc32_tag",
+          "flipped_byte": 47,
+          "flipped_bit": 0,
+          "status_hex": "0xE5EC",
+          "syndrome_hex": "0x1DF7",
+          "verify_cycles": 1228,
+          "refuse_cycles": 1258,
+          "host_irq_cycle": 18247,
+          "t1_imem_loaded": false,
+          "t1_pin_oe_cycles": 0,
+          "host_spi_transactions": 0
+        }
+      ]
+    },
+    "demo2_two_led_optical_boot": {
+      "pass": true,
+      "host_spi_transactions_during_session": 0,
+      "pins": {
+        "CLK_LED": "uio[0]",
+        "DATA_LED": "uio[1]",
+        "OPTICAL_ACK": "uio[2]"
+      },
+      "frame_bytes": 22,
+      "optical_flashes_per_frame": 176,
+      "expected_ack_hex": "0xA55A",
+      "ext1_maj3_glitch_filter_enabled": true,
+      "live_hw_crc0_bit_tap": true,
+      "cases": {
+        "valid_pos2pct": {
+          "case_name": "valid_pos2pct",
+          "is_valid": true,
+          "drift_pct": 2.0,
+          "jitter_pct": 8.0,
+          "min_flash_clks": 75,
+          "max_flash_clks": 88,
+          "photodiode_spikes_filtered": 7,
+          "status_hex": "0x0B07",
+          "hw_crc0_residue_hex": "0x0000",
+          "t1_imem_loaded": true,
+          "host_spi_transactions": 0,
+          "host_irq_cycle": 15621,
+          "total_session_us": 260.35,
+          "decoded_ack_hex": "0xA55A",
+          "ack_pin_oe_cycles": 648
+        },
+        "valid_neg2pct": {
+          "case_name": "valid_neg2pct",
+          "is_valid": true,
+          "drift_pct": -2.0,
+          "jitter_pct": 8.0,
+          "min_flash_clks": 72,
+          "max_flash_clks": 85,
+          "photodiode_spikes_filtered": 7,
+          "status_hex": "0x0B07",
+          "hw_crc0_residue_hex": "0x0000",
+          "t1_imem_loaded": true,
+          "host_spi_transactions": 0,
+          "host_irq_cycle": 15061,
+          "total_session_us": 251.02,
+          "decoded_ack_hex": "0xA55A",
+          "ack_pin_oe_cycles": 648
+        },
+        "neg_glitch_bit": {
+          "case_name": "neg_glitch_bit",
+          "is_valid": false,
+          "drift_pct": 2.0,
+          "jitter_pct": 8.0,
+          "min_flash_clks": 75,
+          "max_flash_clks": 88,
+          "photodiode_spikes_filtered": 0,
+          "status_hex": "0xBAD1",
+          "hw_crc0_residue_hex": "0x1BA8",
+          "t1_imem_loaded": false,
+          "host_spi_transactions": 0,
+          "host_irq_cycle": 14633,
+          "total_session_us": 243.88,
+          "decoded_ack_hex": null,
+          "ack_pin_oe_cycles": 0
+        },
+        "neg_missed_flash": {
+          "case_name": "neg_missed_flash",
+          "is_valid": false,
+          "drift_pct": 2.0,
+          "jitter_pct": 8.0,
+          "min_flash_clks": 75,
+          "max_flash_clks": 88,
+          "photodiode_spikes_filtered": 0,
+          "status_hex": "0xBAD2",
+          "hw_crc0_residue_hex": "0x0000",
+          "t1_imem_loaded": false,
+          "host_spi_transactions": 0,
+          "host_irq_cycle": 25218,
+          "total_session_us": 420.3,
+          "decoded_ack_hex": null,
+          "ack_pin_oe_cycles": 0
+        }
+      }
+    },
+    "demo3_single_pin_acoustic_fsk": {
+      "pass": true,
+      "host_spi_transactions_during_session": 0,
+      "output_pin": "uio[0]",
+      "other_pins_driven_cycles": 0,
+      "modulation": "8-FSK (3 bits/symbol, zero harmonic overlap)",
+      "tone_frequencies_hz": [
+        24000,
+        30000,
+        36000,
+        42000,
+        48000,
+        54000,
+        60000,
+        66000
+      ],
+      "audio_sample_rate_hz": 240000,
+      "symbol_duration_ms": 0.1667,
+      "expected_message": "BRAAVOS-OK",
+      "onchip_crc8_hex": "0x32",
+      "total_broadcast_cycles": 329460,
+      "total_broadcast_ms": 5.491,
+      "clean_goertzel_decode": {
+        "decoded_text": "BRAAVOS-OK",
+        "crc_ok": true,
+        "accepted": true,
+        "min_symbol_margin_db": 21.74,
+        "mean_symbol_margin_db": 57.75
+      },
+      "room_echo_600ms_goertzel_decode": {
+        "rir_taps": 64,
+        "rir_duration_s": 0.6,
+        "rt60_s": 0.6,
+        "decoded_text": "BRAAVOS-OK",
+        "crc_ok": true,
+        "accepted": true,
+        "min_symbol_margin_db": 3.07,
+        "mean_symbol_margin_db": 10.03
+      },
+      "negative_control_corrupt_tone": {
+        "corrupted_payload_symbol_idx": 12,
+        "decoded_text": "BRAA\\OS-OK",
+        "rx_crc8_hex": "0x32",
+        "calc_crc8_hex": "0x2F",
+        "crc_ok": false,
+        "accepted": false,
+        "host_irq_cycle": 329752
+      }
+    },
+    "demo4_8b10b_serdes_tx_rx": {
+      "pass": true,
+      "host_spi_transactions_during_session": 0,
+      "pins": {
+        "SERDES_TX": "uio[0]",
+        "SERDES_RX": "uio[1]"
+      },
+      "sram3_lut_words": 40,
+      "k28_5_commas": {
+        "RD_neg": "0011111010",
+        "RD_pos": "1100000101"
+      },
+      "expected_payload_hex": [
+        "0x42",
+        "0x52",
+        "0x56",
+        "0x38",
+        "0x07",
+        "0xF1",
+        "0xEB",
+        "0xA5"
+      ],
+      "valid_link": {
+        "onchip_status_hex": "0x8B10",
+        "onchip_comma_bit_offset": 13,
+        "onchip_decoded_hex": [
+          "0x42",
+          "0x52",
+          "0x56",
+          "0x38",
+          "0x07",
+          "0xF1",
+          "0xEB",
+          "0xA5"
+        ],
+        "dpll0_locked": true,
+        "dpll0_edges_tracked": 87,
+        "wire_comma_bit_offset": 13,
+        "wire_max_run_length": 5,
+        "wire_rd_errors": 0,
+        "wire_code_errors": 0,
+        "wire_decoded_hex": [
+          "0x42",
+          "0x52",
+          "0x56",
+          "0x38",
+          "0x07",
+          "0xF1",
+          "0xEB",
+          "0xA5"
+        ],
+        "wire_symbols": [
+          {
+            "idx": 0,
+            "sym10": "0011111010",
+            "kind": "K28.5",
+            "rd_in": -1,
+            "rd_out": 1
+          },
+          {
+            "idx": 1,
+            "sym10": "1100000101",
+            "kind": "K28.5",
+            "rd_in": 1,
+            "rd_out": -1
+          },
+          {
+            "idx": 2,
+            "sym10": "1011010101",
+            "kind": "0x42",
+            "rd_in": -1,
+            "rd_out": 1
+          },
+          {
+            "idx": 3,
+            "sym10": "0100110101",
+            "kind": "0x52",
+            "rd_in": 1,
+            "rd_out": 1
+          },
+          {
+            "idx": 4,
+            "sym10": "0110100101",
+            "kind": "0x56",
+            "rd_in": 1,
+            "rd_out": 1
+          },
+          {
+            "idx": 5,
+            "sym10": "0011001001",
+            "kind": "0x38",
+            "rd_in": 1,
+            "rd_out": -1
+          },
+          {
+            "idx": 6,
+            "sym10": "1110001011",
+            "kind": "0x07",
+            "rd_in": -1,
+            "rd_out": 1
+          },
+          {
+            "idx": 7,
+            "sym10": "1000110001",
+            "kind": "0xF1",
+            "rd_in": 1,
+            "rd_out": -1
+          },
+          {
+            "idx": 8,
+            "sym10": "1101001110",
+            "kind": "0xEB",
+            "rd_in": -1,
+            "rd_out": 1
+          },
+          {
+            "idx": 9,
+            "sym10": "1010011010",
+            "kind": "0xA5",
+            "rd_in": 1,
+            "rd_out": 1
+          },
+          {
+            "idx": 10,
+            "sym10": "1100000101",
+            "kind": "K28.5",
+            "rd_in": 1,
+            "rd_out": -1
+          }
+        ],
+        "host_irq_cycle": 25156,
+        "total_session_us": 419.27
+      },
+      "negative_controls": {
+        "neg_invalid_code": {
+          "flip_bit_from_k285": 67,
+          "onchip_status_hex": "0xE810",
+          "onchip_err_sym_idx": 6,
+          "onchip_err_type": 4,
+          "onchip_err_sym10_bin": "1110001111",
+          "wire_decoder_valid": false,
+          "wire_rd_errors": 0,
+          "wire_code_errors": 1,
+          "wire_first_error": "sym6: invalid 10b code 0b1110001111 (disp=+4)",
+          "host_irq_cycle": 19637,
+          "host_spi_transactions": 0
+        },
+        "neg_rd_violation": {
+          "flip_bit_from_k285": 42,
+          "onchip_status_hex": "0xE810",
+          "onchip_err_sym_idx": 5,
+          "onchip_err_type": 3,
+          "onchip_err_sym10_bin": "0011001001",
+          "wire_decoder_valid": false,
+          "wire_rd_errors": 1,
+          "wire_code_errors": 0,
+          "wire_first_error": "sym5: RD violation (valid 10b code 0b0011001001 illegal for RD=-1)",
+          "host_irq_cycle": 16148,
+          "host_spi_transactions": 0
+        }
+      }
+    }
+  }
+}

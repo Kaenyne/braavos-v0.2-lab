@@ -66,6 +66,7 @@ for _p in (str(_REPO_ROOT), str(_SW_DIR), str(_VERIF_DIR)):
 import v02_defs as D  # noqa: E402
 from v02.compiler import (  # noqa: E402
     CompiledProtocol,
+    SuperoptConfig,
     compile_protocol,
 )
 from v02.compiler import adv_superopt as A  # noqa: E402
@@ -75,6 +76,8 @@ import bench_fasttri_native_v0312 as FT  # noqa: E402
 CLOCK_HZ = 60_000_000.0
 CLK_NS = 1e9 / CLOCK_HZ  # 16.6666667 ns
 CLK_PS = 16666           # Matches `always #8333 clk = ~clk;` (2 * 8333 = 16666 ps)
+_DETERMINISTIC_SO_CFG = SuperoptConfig(time_budget_s=1e9)
+_JOINT_MAX_TIME_MS = 10000.0
 
 
 # =============================================================================
@@ -846,7 +849,9 @@ def run_4port_uart_stress(n_groups: int = 24, workers: int = 4) -> Dict[str, Any
 
     # Joint 2x-DPLL + normalized-wheel + adversarial synthesis!
     specs = [A.LaneSpec("async", "rx", p, rx_jitter_budget=0.35, name=f"u{i}") for i, p in enumerate(periods)]
-    jb = A.synthesize_joint_4thread_bundle(specs, hw_rev="v0.3", verify_z3=True)
+    jb = A.synthesize_joint_4thread_bundle(
+        specs, hw_rev="v0.3", verify_z3=True, max_time_ms=_JOINT_MAX_TIME_MS
+    )
     jb_threads = {}
     for tid in range(4):
         tp = jb.thread_programs[tid]
@@ -1183,9 +1188,9 @@ def _score_compiled_fasttri(
     tasks: Sequence[FT.MixedLaneTask],
     active_indices: Sequence[int],
     dpll_used: Dict[int, int],
-) -> Tuple[int, int, float, float, float]:
+) -> Tuple[int, int, int, float, float, float]:
     """Rank an admitted `CompiledProtocol` by DPLL drain safety, two-sided timing,
-    worst-case rate error %, and wheel jitter."""
+    zero wheel jitter (preserving clean uniform schedules), wheel jitter, and rate error %."""
     wh = tuple(cp.wheel)
     dpll_ok = 1
     for tid, e_idx in enumerate(active_indices):
@@ -1204,7 +1209,8 @@ def _score_compiled_fasttri(
     max_err = max((abs(float(getattr(r, "error_pct", 0.0))) for r in reps), default=0.0)
     sum_err = sum(abs(float(getattr(r, "error_pct", 0.0))) for r in reps)
     sum_jit = sum(float(getattr(r, "wheel_jitter_ns", 0.0)) for r in reps)
-    return (dpll_ok, two_sided, -round(max_err, 3), -round(sum_jit, 2), -round(sum_err, 3))
+    zero_jit = 1 if sum_jit <= 1e-6 else 0
+    return (dpll_ok, two_sided, zero_jit, -round(sum_jit, 2), -round(max_err, 3), -round(sum_err, 3))
 
 
 def _compile_fasttri_subset_adv(
@@ -1222,21 +1228,25 @@ def _compile_fasttri_subset_adv(
     """
     use_dpll = (mode != "fixed_0123_no_dpll")
     superopt = (mode != "fixed_0123_no_dpll")
+    so_cfg = _DETERMINISTIC_SO_CFG if superopt else None
     trans = FT.translate_group_to_bproto(tasks, active_indices, group_name=group_name, use_dpll=use_dpll)
     if not trans["ok"]:
         return {"admitted": False, "trans": trans, "compiled": None, "wheel": None}
 
     k = len(active_indices)
+    unif = list(range(k))
     if mode in ("fixed_0123_no_dpll", "fixed_0123_superopt"):
-        wheels_to_try = [list(range(k))]
+        wheels_to_try = [unif]
     else:
         wheels_to_try = _catalog_wheels_for_subset(tasks, active_indices, trans["dpll_used"], max_candidates=16)
-        unif = list(range(k))
         if unif in wheels_to_try:
             wheels_to_try.remove(unif)
+        # Always evaluate the uniform wheel [0, 1, ..., k-1] FIRST so joint search
+        # deterministically dominates fixed_0123_superopt without discarding clean
+        # zero-jitter uniform schedules for jittery asymmetric wheels.
         wheels_to_try.insert(0, unif)
 
-    best_admitted: Optional[Tuple[Tuple[int, int, float, float, float], CompiledProtocol]] = None
+    best_admitted: Optional[Tuple[Tuple[int, int, int, float, float, float], CompiledProtocol]] = None
     for wh in wheels_to_try:
         try:
             cp = compile_protocol(
@@ -1244,14 +1254,32 @@ def _compile_fasttri_subset_adv(
                 filename=f"{group_name}.bproto",
                 wheel_override=wh,
                 superopt=superopt,
+                superopt_config=so_cfg,
             )
             if mode != "joint_catalog_dpll_adv":
                 return {"admitted": True, "trans": trans, "compiled": cp, "wheel": list(cp.wheel)}
             sc = _score_compiled_fasttri(cp, tasks, active_indices, trans["dpll_used"])
+            # For asymmetric rescue wheels (wh != unif), require DPLL-safe, two-sided timing,
+            # and sufficient slot rate for sync2_rx siblings so rescuing one lane never breaks another.
+            if wh != unif:
+                if not (sc[0] == 1 and sc[1] == 1):
+                    continue
+                wh_t = tuple(cp.wheel)
+                sync2_starved = False
+                for tid, e_idx in enumerate(active_indices):
+                    t_lane = tasks[e_idx]
+                    if t_lane.fam == "sync2" and t_lane.dir == "rx":
+                        gaps = A.wheel_gap_profile(wh_t, tid)
+                        if not gaps or (max(gaps) * 2.0 * CLK_NS > t_lane.feat):
+                            sync2_starved = True
+                            break
+                if sync2_starved:
+                    continue
             if best_admitted is None or sc > best_admitted[0]:
                 best_admitted = (sc, cp)
-            # Early exit if DPLL-safe, two-sided OK, zero wheel jitter, and <= 3% error
-            if sc[0] == 1 and sc[1] == 1 and sc[2] >= -3.0 and sc[3] >= -0.1:
+            # If the uniform wheel already admitted cleanly (DPLL-safe, zero wheel jitter),
+            # keep it immediately so joint search deterministically dominates fixed_0123_superopt.
+            if wh == unif and sc[0] == 1:
                 break
         except Exception:
             continue
@@ -1271,7 +1299,11 @@ def _compile_fasttri_subset_adv(
                         filename=f"{group_name}.bproto",
                         wheel_override=wh,
                         superopt=True,
+                        superopt_config=_DETERMINISTIC_SO_CFG,
                     )
+                    sc = _score_compiled_fasttri(cp, tasks, active_indices, {})
+                    if sc[1] != 1:
+                        continue
                     cp = _apply_adv_thread_patches(cp, tasks, trans_nd["pin_map"], {})
                     return {"admitted": True, "trans": trans_nd, "compiled": cp, "wheel": list(cp.wheel)}
                 except Exception:
@@ -1387,7 +1419,9 @@ def run_dual_hw_rev_rtc_test() -> Dict[str, Any]:
     ]
     res_a = {}
     for rev in ("v0.3", "v0.4"):
-        jb = A.synthesize_joint_4thread_bundle(specs_clean, hw_rev=rev, verify_z3=True)
+        jb = A.synthesize_joint_4thread_bundle(
+            specs_clean, hw_rev=rev, verify_z3=True, max_time_ms=_JOINT_MAX_TIME_MS
+        )
         res_a[rev] = {
             "feasible": jb.feasible,
             "wheel": list(jb.wheel),
@@ -1408,7 +1442,13 @@ def run_dual_hw_rev_rtc_test() -> Dict[str, Any]:
     be_prof = rtc.ByteEngineProfile.rx_drain_loop(tid=2, loop_clks=26)
     res_b = {}
     for rev in ("v0.3", "v0.4"):
-        jb = A.synthesize_joint_4thread_bundle(specs_dma, hw_rev=rev, verify_z3=False, be_profile=be_prof)
+        jb = A.synthesize_joint_4thread_bundle(
+            specs_dma,
+            hw_rev=rev,
+            verify_z3=False,
+            be_profile=be_prof,
+            max_time_ms=_JOINT_MAX_TIME_MS,
+        )
         res_b[rev] = {
             "feasible": jb.feasible,
             "rtc_admitted": jb.rtc_gate.admitted,
@@ -1432,7 +1472,12 @@ def run_dual_hw_rev_rtc_test() -> Dict[str, Any]:
     res_c = {}
     for rev in ("v0.3", "v0.4"):
         jb = A.synthesize_joint_4thread_bundle(
-            specs_clean, hw_rev=rev, verify_z3=False, host_profile=heavy_host, extra_dma_flows=[bad_flow]
+            specs_clean,
+            hw_rev=rev,
+            verify_z3=False,
+            host_profile=heavy_host,
+            extra_dma_flows=[bad_flow],
+            max_time_ms=_JOINT_MAX_TIME_MS,
         )
         res_c[rev] = {
             "feasible": jb.feasible,
@@ -1442,7 +1487,9 @@ def run_dual_hw_rev_rtc_test() -> Dict[str, Any]:
         }
 
     # Verify live RTL execution of synthesized clean bundle (thread 1 = 1.2 Mbaud async TX)
-    jb_live = A.synthesize_joint_4thread_bundle(specs_clean, hw_rev="v0.3", verify_z3=True)
+    jb_live = A.synthesize_joint_4thread_bundle(
+        specs_clean, hw_rev="v0.3", verify_z3=True, max_time_ms=_JOINT_MAX_TIME_MS
+    )
     tp_tx = jb_live.thread_programs[1]
     tdm_cfg, w0, w1 = D.pack_wheel(jb_live.wheel)
     init_ops: List[Tuple[int, int]] = [

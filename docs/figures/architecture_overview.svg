@@ -1,0 +1,340 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="660" viewBox="0 0 1160 660">
+  <defs>
+    <linearGradient id="archHdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4F46E5"/>
+    </marker>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706"/>
+    </marker>
+    <marker id="arrRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48"/>
+    </marker>
+    <marker id="arrViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7C3AED"/>
+    </marker>
+  </defs>
+
+  <!-- Crisp Light Background -->
+  <rect width="1160" height="660" fill="#F8FAFC"/>
+
+  <!-- Executive Header -->
+  <rect x="0" y="0" width="1160" height="62" fill="url(#archHdr)"/>
+  <rect x="24" y="16" width="96" height="28" rx="6" fill="#4F46E5"/>
+  <text x="72" y="34.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="900" letter-spacing="1.2" fill="#FFFFFF">BRAAVOS</text>
+  <text x="136" y="29" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="17" font-weight="800" fill="#F8FAFC">Hybrid Programmable Protocol ASIC — System Architecture</text>
+  <text x="136" y="47" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="500" fill="#94A3B8">Single-Clock 60 MHz Domain · 4× IHP 512×16 Hard SRAM (4 KiB) · 4-Ctx 32-bit VLIW + 60 MHz Pin Front-End + 16-bit Byte Engine</text>
+
+  <rect x="978" y="16" width="160" height="28" rx="14" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
+  <text x="1058" y="34" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#A7F3D0">ZERO HOST SPI AT RUNTIME</text>
+
+  <!-- ================= COLUMN 1: HOST LOADER & 4x1 KiB HARD SRAMS ================= -->
+  <!-- Host SPI Loader -->
+  <g filter="url(#cardShadow)">
+    <rect x="24" y="84" width="218" height="114" rx="10" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1.8"/>
+    <rect x="24" y="84" width="218" height="26" rx="10" fill="#7C3AED"/>
+    <rect x="24" y="98" width="218" height="12" fill="#7C3AED"/>
+    <text x="133" y="101.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="800" fill="#FFFFFF">HOST SPI LOADER &amp; CSR BUS</text>
+    <text x="36" y="128" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="700" fill="#1E293B">SPI Mode 0 Slave (2-FF CDC)</text>
+    <text x="36" y="144" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.2" fill="#475569">ui_in[0:2]: CS_N, SCK, MOSI</text>
+    <text x="36" y="158" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.2" fill="#475569">uo_out[0]: MISO · [1]: IRQ</text>
+    <rect x="36" y="168" width="194" height="20" rx="5" fill="#F5F3FF" stroke="#DDD6FE"/>
+    <text x="133" y="181.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" font-weight="700" fill="#6D28D9">Boot-Only Load → 0 Txns Autonomous</text>
+  </g>
+
+  <!-- 4x 1 KiB IHP Hard SRAM Bank -->
+  <g filter="url(#cardShadow)">
+    <rect x="24" y="232" width="218" height="394" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8"/>
+    <rect x="24" y="232" width="218" height="28" rx="10" fill="#D97706"/>
+    <rect x="24" y="246" width="218" height="14" fill="#D97706"/>
+    <text x="133" y="250.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="800" fill="#FFFFFF">4× IHP 512×16 HARD SRAMs (4 KiB)</text>
+
+    <!-- SRAM #1 -->
+    <rect x="36" y="272" width="194" height="72" rx="7" fill="#EEF2FF" stroke="#6366F1" stroke-width="1.3"/>
+    <text x="46" y="289" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#3730A3">SRAM #1 · Code Lo [15:0]</text>
+    <text x="46" y="303" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" fill="#4338CA">u_core.u_code_sram_lo (1 KiB)</text>
+    <text x="46" y="318" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.3" fill="#475569">FLOW / DLY / IMM half-word</text>
+    <text x="46" y="332" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#4F46E5">512 × 32-bit VLIW (128 × 4 Ctx)</text>
+
+    <!-- SRAM #2 -->
+    <rect x="36" y="354" width="194" height="72" rx="7" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.3"/>
+    <text x="46" y="371" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#1E40AF">SRAM #2 · Code Hi [31:16]</text>
+    <text x="46" y="385" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" fill="#1D4ED8">u_core.u_code_sram_hi (1 KiB)</text>
+    <text x="46" y="400" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.3" fill="#475569">TX / RX / OE / SS / CRC half-word</text>
+    <text x="46" y="414" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#2563EB">1-Cycle Speculative Parallel Fetch</text>
+
+    <!-- SRAM #3 -->
+    <rect x="36" y="436" width="194" height="82" rx="7" fill="#ECFDF5" stroke="#10B981" stroke-width="1.3"/>
+    <text x="46" y="453" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#065F46">SRAM #3 · Byte-Engine &amp; DMA</text>
+    <text x="46" y="467" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" fill="#047857">u_be_sram (512×16 · 1 KiB)</text>
+    <text x="46" y="482" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.3" fill="#475569">Shared Protocol Code, Packet</text>
+    <text x="46" y="495" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.3" fill="#475569">Buffers, Telemetry &amp; Dual-DMA</text>
+    <text x="46" y="509" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#059669">Fair Arbitrated (BE + DMA + Host)</text>
+
+    <!-- SRAM #4 -->
+    <rect x="36" y="528" width="194" height="84" rx="7" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.3"/>
+    <text x="46" y="545" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#5B21B6">SRAM #4 · RLE Logic Analyzer</text>
+    <text x="46" y="559" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" fill="#6D28D9">u_la_fuzz.u_la_sram (1 KiB)</text>
+    <text x="46" y="574" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.3" fill="#475569">60 MHz Pin Capture (512 RLE</text>
+    <text x="46" y="587" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.3" fill="#475569">entries) + Ext3 Glitch Trigger</text>
+    <text x="46" y="601" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#7C3AED">On-Chip Wire Forensics &amp; Debug</text>
+  </g>
+
+  <!-- ================= COLUMN 2: 4-CONTEXT 32-BIT VLIW BARREL CORE ================= -->
+  <g filter="url(#cardShadow)">
+    <rect x="296" y="84" width="332" height="316" rx="10" fill="#FFFFFF" stroke="#4F46E5" stroke-width="2.0"/>
+    <rect x="296" y="84" width="332" height="28" rx="10" fill="#4F46E5"/>
+    <rect x="296" y="98" width="332" height="14" fill="#4F46E5"/>
+    <text x="462" y="102.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.6" font-weight="800" fill="#FFFFFF">4-CONTEXT 32-BIT VLIW BARREL CORE (60 MHz)</text>
+
+    <!-- TDM Wheel Box -->
+    <rect x="310" y="122" width="304" height="58" rx="7" fill="#EEF2FF" stroke="#818CF8" stroke-width="1.2"/>
+    <text x="322" y="139" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#312E81">Programmable L ≤ 8 TDM Schedule Wheel</text>
+    <text x="322" y="154" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.1" fill="#3730A3">[0,1,2,3] 15M · [0,1,2] 20M · [C,D,A,C,D,B] · [0] 60M Turbo</text>
+    <text x="322" y="169" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#4338CA">Zero-overhead context switch every cycle · 287 canonical L=4..8 wheels</text>
+
+    <!-- 4-Stage Pipeline Strip -->
+    <text x="312" y="196" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.4" font-weight="800" letter-spacing="0.5" fill="#64748B">4-STAGE PIPELINE (SINGLE-EDGE POSEDGE FF ONLY)</text>
+    <rect x="310" y="203" width="66" height="44" rx="6" fill="#4F46E5"/>
+    <text x="343" y="220" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="900" fill="#FFFFFF">IF</text>
+    <text x="343" y="234" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.3" fill="#E0E7FF">0-Bubble RPT</text>
+
+    <path d="M 378 225 L 389 225" stroke="#4F46E5" stroke-width="1.6" marker-end="url(#arrIndigo)"/>
+
+    <rect x="391" y="203" width="62" height="44" rx="6" fill="#6366F1"/>
+    <text x="422" y="220" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="900" fill="#FFFFFF">ID</text>
+    <text x="422" y="234" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.3" fill="#E0E7FF">32b Capture</text>
+
+    <path d="M 455 225 L 466 225" stroke="#4F46E5" stroke-width="1.6" marker-end="url(#arrIndigo)"/>
+
+    <rect x="468" y="203" width="76" height="44" rx="6" fill="#4338CA"/>
+    <text x="506" y="220" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="900" fill="#FFFFFF">EX</text>
+    <text x="506" y="234" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#E0E7FF">TX·RX·OE·FLOW</text>
+
+    <path d="M 546 225 L 557 225" stroke="#4F46E5" stroke-width="1.6" marker-end="url(#arrIndigo)"/>
+
+    <rect x="559" y="203" width="55" height="44" rx="6" fill="#312E81"/>
+    <text x="586.5" y="220" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="900" fill="#FFFFFF">WB</text>
+    <text x="586.5" y="234" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.3" fill="#E0E7FF">CRC &amp; IRQ</text>
+
+    <!-- 4 Hardware Contexts -->
+    <text x="312" y="266" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.4" font-weight="800" letter-spacing="0.5" fill="#64748B">4 ISOLATED HARDWARE THREAD CONTEXTS (T0–T3)</text>
+    <rect x="310" y="273" width="70" height="58" rx="6" fill="#F8FAFC" stroke="#6366F1" stroke-width="1.2"/>
+    <text x="345" y="289" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="800" fill="#3730A3">Thread 0</text>
+    <text x="345" y="303" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">PC·DIV·X/Y</text>
+    <text x="345" y="315" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">TSR / RSR</text>
+    <text x="345" y="326" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" font-weight="700" fill="#4F46E5">4 Lanes</text>
+
+    <rect x="388" y="273" width="70" height="58" rx="6" fill="#F8FAFC" stroke="#6366F1" stroke-width="1.2"/>
+    <text x="423" y="289" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="800" fill="#3730A3">Thread 1</text>
+    <text x="423" y="303" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">PC·DIV·X/Y</text>
+    <text x="423" y="315" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">TSR / RSR</text>
+    <text x="423" y="326" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" font-weight="700" fill="#4F46E5">4 Lanes</text>
+
+    <rect x="466" y="273" width="70" height="58" rx="6" fill="#F8FAFC" stroke="#6366F1" stroke-width="1.2"/>
+    <text x="501" y="289" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="800" fill="#3730A3">Thread 2</text>
+    <text x="501" y="303" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">PC·DIV·X/Y</text>
+    <text x="501" y="315" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">TSR / RSR</text>
+    <text x="501" y="326" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" font-weight="700" fill="#4F46E5">4 Lanes</text>
+
+    <rect x="544" y="273" width="70" height="58" rx="6" fill="#F8FAFC" stroke="#6366F1" stroke-width="1.2"/>
+    <text x="579" y="289" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="800" fill="#3730A3">Thread 3</text>
+    <text x="579" y="303" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">PC·DIV·X/Y</text>
+    <text x="579" y="315" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#475569">TSR / RSR</text>
+    <text x="579" y="326" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" font-weight="700" fill="#4F46E5">4 Lanes</text>
+
+    <!-- Bottom HW Safety Strip inside Barrel Core -->
+    <rect x="310" y="342" width="304" height="46" rx="6" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.1"/>
+    <text x="462" y="358" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="800" fill="#991B1B">Hardware Open-Drain Enforcement + 1-Cycle Traps</text>
+    <text x="462" y="374" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.3" fill="#B91C1C">od_oe = oe &amp; ~out (0 OD vios proved) · CLC/TCAM/Xbar Traps</text>
+  </g>
+
+  <!-- ================= COLUMN 3: 60 MHz PIN FRONT-END ================= -->
+  <g filter="url(#cardShadow)">
+    <rect x="688" y="84" width="342" height="316" rx="10" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.0"/>
+    <rect x="688" y="84" width="342" height="28" rx="10" fill="#0284C7"/>
+    <rect x="688" y="98" width="342" height="14" fill="#0284C7"/>
+    <text x="859" y="102.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.6" font-weight="800" fill="#FFFFFF">60 MHz PIN FRONT-END &amp; AUTONOMOUS REFLEX</text>
+
+    <!-- Subblock 1: Crossbar & Ext1 Glitch Filter -->
+    <rect x="702" y="122" width="314" height="52" rx="7" fill="#F0F9FF" stroke="#38BDF8" stroke-width="1.2"/>
+    <text x="714" y="139" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.4" font-weight="800" fill="#0369A1">Pin Crossbar + Ext1 Glitch Filter</text>
+    <text x="714" y="153" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">14 Out / 16 In Muxes · Per-Pin 2-FF Sync, Maj-3 &amp; Deglitch</text>
+    <text x="714" y="166" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#0284C7">16/16 Routed 2-FF CDC Clean · 24-bit Free-Run Timer &amp; TCAP</text>
+
+    <!-- Subblock 2: 4x Pin-CLC & 6-Rule TCAM (side by side) -->
+    <rect x="702" y="182" width="152" height="72" rx="7" fill="#F0F9FF" stroke="#0EA5E9" stroke-width="1.2"/>
+    <text x="712" y="199" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="800" fill="#0369A1">4× Pin-CLC</text>
+    <text x="712" y="213" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" fill="#334155">3-In LUT + Edge Detect</text>
+    <text x="712" y="226" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" fill="#334155">Chained Combinational</text>
+    <text x="712" y="241" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.9" font-weight="700" fill="#0284C7">1-Cycle Thread Trap</text>
+
+    <rect x="862" y="182" width="154" height="72" rx="7" fill="#FFF1F2" stroke="#F43F5E" stroke-width="1.3"/>
+    <text x="872" y="199" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="800" fill="#BE123C">6-Rule Wildcard TCAM</text>
+    <text x="872" y="213" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" fill="#334155">Mask + Pattern Match</text>
+    <text x="872" y="226" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" fill="#334155">Pin Override / HW Trap</text>
+    <text x="872" y="241" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.9" font-weight="800" fill="#E11D48">50.0 ns (3-Cyc) Kill Reflex</text>
+
+    <!-- Subblock 3: 2x Fractional PI-DPLL -->
+    <rect x="702" y="262" width="314" height="62" rx="7" fill="#ECFEFF" stroke="#06B6D4" stroke-width="1.3"/>
+    <text x="714" y="279" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.4" font-weight="800" fill="#0E7490">2× Fractional PI-DPLL Clock Recovery (DPLL0 &amp; DPLL1)</text>
+    <text x="714" y="294" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">0-Clock Start-Edge Quantization @ 60 MHz · Adaptive Phase Trim</text>
+    <text x="714" y="309" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" font-weight="700" fill="#0891B2">FLOW_WAIT_DPLL · UART / Manchester / USB · 24/24 @ 45% Jitter</text>
+
+    <!-- Subblock 4: Pair-Compare & Ext3 Fuzzer -->
+    <rect x="702" y="332" width="152" height="56" rx="7" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
+    <text x="712" y="348" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.0" font-weight="800" fill="#1E293B">Pair-Compare</text>
+    <text x="712" y="362" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.9" fill="#475569">Diff-Pair / Dual-Lane</text>
+    <text x="712" y="375" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.9" fill="#475569">10BASE-T / USB / CAN</text>
+
+    <rect x="862" y="332" width="154" height="56" rx="7" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.2"/>
+    <text x="872" y="348" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.0" font-weight="800" fill="#5B21B6">Ext3 Glitch Fuzzer</text>
+    <text x="872" y="362" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.9" fill="#475569">TCAM/CLC Triggered</text>
+    <text x="872" y="375" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.9" fill="#475569">Bitflip / Stretch / Hi-Z</text>
+  </g>
+
+  <!-- ================= RIGHT EDGE: CHIP PAD RING ================= -->
+  <g filter="url(#cardShadow)">
+    <rect x="1064" y="84" width="76" height="316" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.6"/>
+    <text x="1102" y="106" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.6" font-weight="900" fill="#38BDF8">CHIP PADS</text>
+    <line x1="1074" y1="114" x2="1130" y2="114" stroke="#334155"/>
+
+    <rect x="1072" y="128" width="60" height="72" rx="6" fill="#1E293B" stroke="#38BDF8" stroke-width="1"/>
+    <text x="1102" y="148" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.8" font-weight="700" fill="#7DD3FC">uio[7:0]</text>
+    <text x="1102" y="164" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.5" fill="#CBD5E1">8× Bidir</text>
+    <text x="1102" y="177" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#94A3B8">OD / Diff</text>
+    <text x="1102" y="190" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#94A3B8">Prot Wires</text>
+
+    <rect x="1072" y="212" width="60" height="72" rx="6" fill="#1E293B" stroke="#818CF8" stroke-width="1"/>
+    <text x="1102" y="232" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="700" fill="#C7D2FE">ui_in[7:0]</text>
+    <text x="1102" y="248" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.5" fill="#CBD5E1">8× Inputs</text>
+    <text x="1102" y="261" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#94A3B8">Host SPI</text>
+    <text x="1102" y="274" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#94A3B8">+ RX Aux</text>
+
+    <rect x="1072" y="296" width="60" height="72" rx="6" fill="#1E293B" stroke="#34D399" stroke-width="1"/>
+    <text x="1102" y="316" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.0" font-weight="700" fill="#6EE7B7">uo_out[7:0]</text>
+    <text x="1102" y="332" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.5" fill="#CBD5E1">8× Outputs</text>
+    <text x="1102" y="345" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#94A3B8">MISO / IRQ</text>
+    <text x="1102" y="358" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" fill="#94A3B8">+ TX Aux</text>
+  </g>
+
+  <!-- ================= BOTTOM DATA PLANE: BYTE ENGINE, CRC, FIFOS, EXT2 DMA, RLE LA ================= -->
+  <g filter="url(#cardShadow)">
+    <rect x="296" y="446" width="844" height="180" rx="10" fill="#FFFFFF" stroke="#059669" stroke-width="2.0"/>
+    <rect x="296" y="446" width="844" height="28" rx="10" fill="#059669"/>
+    <rect x="296" y="460" width="844" height="14" fill="#059669"/>
+    <text x="718" y="464.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.6" font-weight="800" fill="#FFFFFF">16-BIT BYTE ENGINE · HARDWARE ACCELERATION · EXT2 EVENT CROSSBAR &amp; DUAL-CH TRANSACTIONAL DMA</text>
+
+    <!-- Box 1: 16-bit Byte Engine -->
+    <rect x="310" y="486" width="204" height="126" rx="8" fill="#ECFDF5" stroke="#10B981" stroke-width="1.3"/>
+    <text x="322" y="504" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="800" fill="#065F46">16-bit Byte Engine</text>
+    <text x="322" y="520" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• Protocol State, ARP/ICMP, HFT</text>
+    <text x="322" y="534" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">  Risk Checks &amp; Recovery Control</text>
+    <text x="322" y="549" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• Executes out of SRAM #3</text>
+    <rect x="320" y="560" width="184" height="42" rx="5" fill="#065F46"/>
+    <text x="412" y="576" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" font-weight="800" fill="#A7F3D0">v0.4-exp: 1-Deep Fetch-Ahead</text>
+    <text x="412" y="591" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" fill="#ECFDF5">2.17× ALU · DMA-Aware Holdoff</text>
+
+    <!-- Box 2: 2x HW CRC + 10x FIFOs -->
+    <rect x="526" y="486" width="196" height="126" rx="8" fill="#F0FDF4" stroke="#22C55E" stroke-width="1.2"/>
+    <text x="538" y="504" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="800" fill="#166534">2× HW CRC + 10× FIFOs</text>
+    <text x="538" y="520" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• CRC0 &amp; CRC1 (WB Tap):</text>
+    <text x="538" y="534" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.7" fill="#15803D">  CRC-32, CRC-16, CRC-15,</text>
+    <text x="538" y="546" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.7" fill="#15803D">  CRC-8, CRC-5 (Live Verify)</text>
+    <text x="538" y="564" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• 8× Thread 4×16 TX/RX FIFOs</text>
+    <text x="538" y="579" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• 2× Host/BE Mailbox FIFOs</text>
+    <text x="538" y="596" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#16A34A">1-Cyc Atomic Flush on UNDO</text>
+
+    <!-- Box 3: Ext2 Event Xbar & Dual-Ch DMA -->
+    <rect x="734" y="486" width="222" height="126" rx="8" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
+    <text x="746" y="504" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="800" fill="#065F46">Ext2 Event Xbar &amp; Dual-Ch DMA</text>
+    <text x="746" y="520" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• 1-Cycle Inter-Thread Crossbar:</text>
+    <text x="746" y="533" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.8" fill="#047857">  WAKE · START · TRAP · WAKE_DMA</text>
+    <text x="746" y="549" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• CH0 &amp; CH1 SRAM #3 ↔ FIFOs</text>
+    <rect x="744" y="560" width="202" height="42" rx="5" fill="#047857"/>
+    <text x="845" y="576" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.1" font-weight="800" fill="#D1FAE5">v0.4-exp Transactional DMA</text>
+    <text x="845" y="591" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.5" fill="#FFFFFF">HOLD·KEEP·UNDO·RESUME + Fair RR</text>
+
+    <!-- Box 4: RLE Logic Analyzer -->
+    <rect x="968" y="486" width="158" height="126" rx="8" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.2"/>
+    <text x="980" y="504" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="800" fill="#5B21B6">RLE Logic Analyzer</text>
+    <text x="980" y="521" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• 60 MHz Pin Capture</text>
+    <text x="980" y="536" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• RLE Packed to SRAM #4</text>
+    <text x="980" y="551" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.2" fill="#334155">• TCAM / Ext3 Triggers</text>
+    <text x="980" y="572" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#6D28D9">Zero External Probe</text>
+    <text x="980" y="586" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="8.0" font-weight="700" fill="#6D28D9">Silicon Observability</text>
+  </g>
+
+  <!-- ================= CLEAN ORTHOGONAL INTERCONNECT ARROWS (DEDICATED CHANNELS) ================= -->
+  <!-- 1. Host SPI -> 4x SRAM Bank (vertical channel) -->
+  <line x1="133" y1="198" x2="133" y2="229" stroke="#7C3AED" stroke-width="2.0" marker-end="url(#arrViolet)"/>
+  <rect x="75" y="204" width="116" height="16" rx="4" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="0.8"/>
+  <text x="133" y="215" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.6" font-weight="800" fill="#6D28D9">Boot Load / CSR Bus</text>
+
+  <!-- 2. Host SPI -> Barrel Core CSRs -->
+  <line x1="242" y1="134" x2="292" y2="134" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrViolet)"/>
+
+  <!-- 3. SRAM #1+#2 -> Barrel Core (32b VLIW IF) -->
+  <path d="M 242 336 L 268 336 L 268 232 L 292 232" fill="none" stroke="#4F46E5" stroke-width="2.2" marker-end="url(#arrIndigo)"/>
+  <rect x="247" y="274" width="43" height="24" rx="4" fill="#EEF2FF" stroke="#818CF8" stroke-width="0.9"/>
+  <text x="268.5" y="284.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" font-weight="800" fill="#3730A3">32-bit</text>
+  <text x="268.5" y="294.0" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.2" font-weight="800" fill="#3730A3">VLIW IF</text>
+
+  <!-- 4. SRAM #3 <-> Byte Engine & DMA (bidirectional) -->
+  <path d="M 242 478 L 292 478" fill="none" stroke="#059669" stroke-width="2.2" marker-start="url(#arrEmerald)" marker-end="url(#arrEmerald)"/>
+  <rect x="246" y="485" width="45" height="22" rx="4" fill="#ECFDF5" stroke="#34D399" stroke-width="0.9"/>
+  <text x="268.5" y="494.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.0" font-weight="800" fill="#065F46">SRAM3</text>
+  <text x="268.5" y="503.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.0" font-weight="800" fill="#065F46">16b Bus</text>
+
+  <!-- 5. SRAM #4 <- RLE LA (routed cleanly underneath at y=636) -->
+  <path d="M 1047 612 L 1047 640 L 133 640 L 133 628" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrViolet)"/>
+  <rect x="520" y="631" width="166" height="16" rx="4" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="0.8"/>
+  <text x="603" y="642" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.6" font-weight="800" fill="#6D28D9">60 MHz RLE Pin Capture → SRAM #4</text>
+
+  <!-- 6. Barrel Core <-> Pin Front-End (3 clean parallel horizontal channels) -->
+  <!-- Lane Out / OE -->
+  <line x1="628" y1="154" x2="684" y2="154" stroke="#0284C7" stroke-width="2.0" marker-start="url(#arrCyan)" marker-end="url(#arrCyan)"/>
+  <rect x="633" y="135" width="49" height="15" rx="3" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="0.8"/>
+  <text x="657.5" y="145.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.1" font-weight="800" fill="#0369A1">16b Lanes</text>
+
+  <!-- 1-cyc Traps (CLC/TCAM) -->
+  <line x1="684" y1="224" x2="631" y2="224" stroke="#E11D48" stroke-width="2.0" marker-end="url(#arrRose)"/>
+  <rect x="633" y="205" width="49" height="15" rx="3" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="0.8"/>
+  <text x="657.5" y="215.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.1" font-weight="800" fill="#BE123C">1-cyc Trap</text>
+
+  <!-- DPLL Bits / Pop -->
+  <line x1="628" y1="292" x2="684" y2="292" stroke="#0891B2" stroke-width="2.0" marker-start="url(#arrCyan)" marker-end="url(#arrCyan)"/>
+  <rect x="633" y="273" width="49" height="15" rx="3" fill="#ECFEFF" stroke="#67E8F9" stroke-width="0.8"/>
+  <text x="657.5" y="283.5" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.1" font-weight="800" fill="#0E7490">2× DPLL</text>
+
+  <!-- 7. Pin Front-End <-> Chip Pads -->
+  <line x1="1030" y1="242" x2="1060" y2="242" stroke="#0284C7" stroke-width="2.4" marker-start="url(#arrCyan)" marker-end="url(#arrCyan)"/>
+
+  <!-- 8. Barrel Core <-> Data Plane (2 clean vertical channels between y=400 and y=446) -->
+  <!-- Channel A: CRC Taps & Thread FIFOs -->
+  <line x1="564" y1="402" x2="564" y2="443" stroke="#059669" stroke-width="2.0" marker-start="url(#arrEmerald)" marker-end="url(#arrEmerald)"/>
+  <rect x="466" y="413" width="144" height="18" rx="4" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="0.9"/>
+  <text x="538" y="425" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.7" font-weight="800" fill="#065F46">WB CRC Taps &amp; 8× Thread FIFOs</text>
+
+  <!-- Channel B: Ext2 Event Xbar & DMA Burst -->
+  <path d="M 610 402 L 610 422 L 812 422 L 812 443" fill="none" stroke="#4F46E5" stroke-width="1.9" marker-start="url(#arrIndigo)" marker-end="url(#arrIndigo)"/>
+  <rect x="656" y="413" width="136" height="18" rx="4" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="0.9"/>
+  <text x="724" y="425" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.7" font-weight="800" fill="#3730A3">Ext2 1-cyc Events &amp; DMA</text>
+
+  <!-- Channel C: Pin FE -> RLE LA Tap -->
+  <path d="M 962 400 L 962 422 L 1047 422 L 1047 443" fill="none" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrViolet)"/>
+  <rect x="928" y="413" width="96" height="18" rx="4" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="0.9"/>
+  <text x="976" y="425" text-anchor="middle" font-family="'Lato', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="7.6" font-weight="800" fill="#6D28D9">Pin &amp; TCAM Tap</text>
+</svg>
