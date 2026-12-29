@@ -1,0 +1,196 @@
+{
+  "campaign": "BRAAVOS v0.4-exp Whole-Chip Hostile Concurrent Stress Fuzzer (300 Core + 150 Fresh-Seed Cat-2)",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "sram_model": "IHP RM_IHPSG13_1P_512x16_c2_bm_bist behavioral",
+  "combined_totals": {
+    "scenarios": 450,
+    "passed": 450,
+    "failed": 0,
+    "total_sim_cycles": 8779463,
+    "total_xz_violations": 0,
+    "total_od_violations": 0
+  },
+  "core_300": {
+    "elapsed_sec": 265.95,
+    "totals": {
+      "scenarios": 300,
+      "passed": 300,
+      "failed": 0,
+      "total_sim_cycles": 7693485,
+      "total_xz_violations": 0,
+      "total_od_violations": 0
+    },
+    "categories": {
+      "Cat1_DualDMA_BE_HostSPI_SRAM3": {
+        "total": 80,
+        "passed": 80,
+        "failed": 0,
+        "cycles": 3670359,
+        "xz_violations": 0,
+        "od_violations": 0,
+        "subcategories": {
+          "all": {
+            "passed": 80,
+            "failed": 0
+          }
+        },
+        "total_be_dma_sram3_collisions": 315,
+        "total_host_be_bus_collisions": 438
+      },
+      "Cat2_Adversarial_HOLD_KEEP_UNDO_RESUME_Races": {
+        "total": 80,
+        "passed": 80,
+        "failed": 0,
+        "cycles": 594989,
+        "xz_violations": 0,
+        "od_violations": 0,
+        "subcategories": {
+          "2A_rx_hold_keep_undo_resume": {
+            "passed": 20,
+            "failed": 0
+          },
+          "2B_quiescent_tx_hold_undo_resume": {
+            "passed": 20,
+            "failed": 0
+          },
+          "2C_START_RESUME": {
+            "passed": 6,
+            "failed": 0
+          },
+          "2C_START_RESUME_HOLD": {
+            "passed": 6,
+            "failed": 0
+          },
+          "2C_START_UNDO_NO_HOLD": {
+            "passed": 6,
+            "failed": 0
+          },
+          "2D_zero_rem_START_RESUME": {
+            "passed": 5,
+            "failed": 0
+          },
+          "2D_zero_rem_UNDO_RESUME": {
+            "passed": 5,
+            "failed": 0
+          },
+          "2E_abort_restart_concurrent_ch0_ch1": {
+            "passed": 12,
+            "failed": 0
+          }
+        }
+      },
+      "Cat3_C12_W1C_and_FINDING2_IRQ_Collisions": {
+        "total": 40,
+        "passed": 40,
+        "failed": 0,
+        "cycles": 883452,
+        "xz_violations": 0,
+        "od_violations": 0,
+        "subcategories": {
+          "3A_c12_t_irq_exact_collision": {
+            "passed": 10,
+            "failed": 0
+          },
+          "3B_c12_host_irq_exact_collision": {
+            "passed": 8,
+            "failed": 0
+          },
+          "3C_c12_clc_stat_exact_collision": {
+            "passed": 8,
+            "failed": 0
+          },
+          "3D_c12_xbar_stat_exact_collision": {
+            "passed": 3,
+            "failed": 0
+          },
+          "3D_c12_tcam_stat_exact_collision": {
+            "passed": 3,
+            "failed": 0
+          },
+          "3E_finding2_multi_irq_storm": {
+            "passed": 8,
+            "failed": 0
+          }
+        },
+        "total_exact_same_cycle_c12_collisions": 32
+      },
+      "Cat4_FullChip_4Thr_2DPLL_TCAM_CLC_DualCRC_DualDMA_BE_LA": {
+        "total": 60,
+        "passed": 60,
+        "failed": 0,
+        "cycles": 1535913,
+        "xz_violations": 0,
+        "od_violations": 0,
+        "subcategories": {
+          "all": {
+            "passed": 60,
+            "failed": 0
+          }
+        }
+      },
+      "Cat5_MidRun_Reset_HotReconfig_Recovery": {
+        "total": 40,
+        "passed": 40,
+        "failed": 0,
+        "cycles": 1008772,
+        "xz_violations": 0,
+        "od_violations": 0,
+        "subcategories": {
+          "5A_hard_rst_n": {
+            "passed": 20,
+            "failed": 0
+          },
+          "5B_soft_hot_reconfig": {
+            "passed": 20,
+            "failed": 0
+          }
+        }
+      }
+    },
+    "failures": []
+  },
+  "fresh_seed_cat2_150": {
+    "elapsed_sec": 65.88,
+    "total": 150,
+    "passed": 150,
+    "failed": 0,
+    "cycles": 1085978,
+    "xz_violations": 0,
+    "od_violations": 0,
+    "subcategories": {
+      "2A_rx_hold_keep_undo_resume": {
+        "passed": 40,
+        "failed": 0
+      },
+      "2B_quiescent_tx_hold_undo_resume": {
+        "passed": 40,
+        "failed": 0
+      },
+      "2C_START_RESUME": {
+        "passed": 12,
+        "failed": 0
+      },
+      "2C_START_RESUME_HOLD": {
+        "passed": 12,
+        "failed": 0
+      },
+      "2C_START_UNDO_NO_HOLD": {
+        "passed": 12,
+        "failed": 0
+      },
+      "2D_zero_rem_START_RESUME": {
+        "passed": 10,
+        "failed": 0
+      },
+      "2D_zero_rem_UNDO_RESUME": {
+        "passed": 10,
+        "failed": 0
+      },
+      "2E_abort_restart_concurrent_ch0_ch1": {
+        "passed": 14,
+        "failed": 0
+      }
+    },
+    "failures": []
+  }
+}

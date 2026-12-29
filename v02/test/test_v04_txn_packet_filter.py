@@ -595,10 +595,65 @@ async def test_v04_tx_hold_txf_cnt_and_active_resume_guard(dut):
         f"cur_addr={int(ch0.dma_cur_addr.value):#x}, rem={int(ch0.dma_issue_rem.value)}"
     )
 
-    # 3. TXN_UNDO + RESUME recovers ALL 6 words cleanly!
+    # 3. Release checkpoint (TXN_KEEP), then verify BUG #2: busy START | TXN_UNDO (without TXN_RESUME
+    #    and with txn_held==0) is safely ignored and preserves skid_valid/skid_data!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_KEEP)
+    assert int(ch0.txn_held.value) == 0
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 | D.EXT2_DMA_TXN_UNDO)
+    assert (
+        int(ch0.dma_busy.value) == 1
+        and int(ch0.skid_valid.value) == 1
+        and int(ch0.skid_data.value) == 0x1105
+        and int(ch0.dma_cur_addr.value) == 0x145
+        and int(ch0.dma_issue_rem.value) == 1
+        and int(ch0.txn_held.value) == 0
+    ), (
+        f"Busy START|TXN_UNDO (no hold) clobbered active TX pipeline! busy={int(ch0.dma_busy.value)}, "
+        f"skid={int(ch0.skid_valid.value)}, cur_addr={int(ch0.dma_cur_addr.value):#x}"
+    )
+
+    # 4. Verify BUG #3: busy START | TXN_RESUME | TXN_HOLD ignores restart (preserves skid)
+    #    AND honors orthogonal TXN_HOLD snapshot (txn_held=1, chk_addr=0x140, chk_rem=6, chk_wdone=0)!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 | D.EXT2_DMA_TXN_RESUME | D.EXT2_DMA_TXN_HOLD)
+    assert (
+        int(ch0.dma_busy.value) == 1
+        and int(ch0.skid_valid.value) == 1
+        and int(ch0.skid_data.value) == 0x1105
+        and int(ch0.txn_held.value) == 1
+        and int(ch0.txn_chk_addr.value) == 0x140
+        and int(ch0.txn_chk_rem.value) == 6
+        and int(ch0.txn_chk_wdone.value) == 0
+    ), (
+        f"Busy START|TXN_RESUME|TXN_HOLD failed! busy={int(ch0.dma_busy.value)}, "
+        f"skid={int(ch0.skid_valid.value)}, held={int(ch0.txn_held.value)}, "
+        f"chk=({int(ch0.txn_chk_addr.value):#x},{int(ch0.txn_chk_rem.value)},{int(ch0.txn_chk_wdone.value)})"
+    )
+
+    # 5. TXN_UNDO + RESUME recovers ALL 6 words cleanly!
     await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
     await ClockCycles(dut.clk, 20)
     assert int(t0_txf.cnt.value) == 4 and int(ch0.skid_valid.value) == 1 and int(ch0.dma_cur_addr.value) == 0x145
-    dut._log.info("TX-HOLD-TXF_CNT + ACTIVE-RESUME-GUARD PASS!")
+
+    # 6. Verify BUG #1: wrap==0 TX burst ending at top-of-SRAM 0x1FF (base=0x1FE, len=2)
+    #    must rewind hold_chk_addr to exact 0x1FE (NOT off-by-1 0x1FD / 0xDEAD)!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 << 1)  # ABORT
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO)  # flush TX FIFO
+    await host.write(D.BE_SRAM_BASE + 0x1FD, [0xDEAD, 0x40C0, 0x40C1])
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x1FE, 2])
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.pack_dma_ctrl(start=1, direction=0, tid=0, sram_sel=0, wrap=0))
+    await ClockCycles(dut.clk, 16)
+    assert int(ch0.dma_busy.value) == 0 and int(ch0.dma_cur_addr.value) == 0x1FF and int(t0_txf.cnt.value) == 2
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
+    assert (
+        int(ch0.txn_chk_addr.value) == 0x1FE
+        and int(ch0.txn_chk_rem.value) == 2
+        and int(ch0.txn_chk_wdone.value) == 0
+    ), (
+        f"wrap==0 top-of-SRAM TX HOLD off-by-1! chk_addr={int(ch0.txn_chk_addr.value):#x} (exp 0x1fe), "
+        f"chk_rem={int(ch0.txn_chk_rem.value)}, chk_wdone={int(ch0.txn_chk_wdone.value)}"
+    )
+    dut._log.info("TX-HOLD-TXF_CNT + ACTIVE-RESUME-GUARD + BUG1/2/3 REGRESSION PASS!")
+
 
 

@@ -9,20 +9,20 @@
     "passed": 100,
     "total": 100,
     "lost_pre_hold_jobs": 0,
-    "total_pre_hold_queued_words_recovered": 302,
-    "done_before_hold_cases": 20
+    "total_pre_hold_queued_words_recovered": 289,
+    "done_before_hold_cases": 23
   },
   "test_03_active_start_resume_race": {
     "passed": 50,
     "total": 50,
     "dropped_jobs": 0,
-    "total_races_injected": 98
+    "total_races_injected": 114
   },
   "test_04_zero_remaining_resume_done_irq": {
-    "ch0_start_resume_done": true,
+    "ch0_start_resume_done": 1,
     "ch0_irq_pulses": 1,
     "be_waitev_woken": true,
-    "ch1_undo_resume_done": true,
+    "ch1_undo_resume_done": 1,
     "ch1_irq_pulses": 1,
     "passed": true
   },

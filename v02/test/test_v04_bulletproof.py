@@ -463,16 +463,27 @@ async def test_02_tx_midburst_hold_undo_resume_100(dut):
         tid = rng.randint(0, 3)
         sram_sel = rng.randint(0, 1)
         wrap = 1 if (job % 3 == 0) else 0
-        # Include short bursts (len=2..4) where DMA finishes pushing into TX FIFO BEFORE HOLD!
-        if job % 5 == 0:
-            burst_len = rng.randint(2, 4)
-            done_before_hold_cases += 1
+        if job >= 92:
+            # Explicit BUG #1 regression: wrap=0 TX burst ending exactly at top-of-SRAM 0x1FF
+            # (both done-before-HOLD len<=4 and mid-burst len=5..8, with 0xDEAD sentinel at base-1)
+            wrap = 0
+            burst_len = [2, 3, 4, 4, 5, 6, 7, 8][job - 92]
+            if burst_len <= 4:
+                done_before_hold_cases += 1
+            base = 512 - burst_len
         else:
-            burst_len = rng.randint(5, 16)
-        base = rng.randint(0x1F8, 0x1FF) if wrap else rng.randint(0x010, 0x1A0)
+            # Include short bursts (len=2..4) where DMA finishes pushing into TX FIFO BEFORE HOLD!
+            if job % 5 == 0:
+                burst_len = rng.randint(2, 4)
+                done_before_hold_cases += 1
+            else:
+                burst_len = rng.randint(5, 16)
+            base = rng.randint(0x1F8, 0x1FF) if wrap else rng.randint(0x010, 0x1A0)
         ctrl_off, base_off, _, _ = _dma_offs(ch)
         sbase = _sram_base(sram_sel)
 
+        if wrap == 0 and base > 0:
+            await host.write(sbase + base - 1, 0xDEAD)
         # Unique 16-bit payload words for this job
         payload = [((job & 0xFF) << 8) | ((i + 1) & 0xFF) for i in range(burst_len)]
         for i, w in enumerate(payload):
@@ -675,14 +686,26 @@ async def test_03_active_start_resume_race_50(dut):
             )
             await host.write(D.csr_addr(D.G_CTRL), 1 << tid)
 
+            # Ensure txn_held==0 before injecting active-channel races
+            await host.write(D.csr_addr(ctrl_off), DMA_CTRL_TXN_KEEP)
             n_races = rng.randint(1, 3)
-            for _ in range(n_races):
+            for r_i in range(n_races):
                 await ClockCycles(dut.clk, rng.randint(5, 35))
-                # Inject active START | TXN_RESUME (or START | TXN_RESUME | TXN_UNDO with txn_held=0!)
-                race_cmd = DMA_CTRL_START | DMA_CTRL_TXN_RESUME
-                if rng.random() < 0.25:
-                    race_cmd |= DMA_CTRL_TXN_UNDO
+                # Inject active START|TXN_RESUME, BUG #2 START|TXN_UNDO (no hold), or BUG #3 START|TXN_RESUME|TXN_HOLD
+                race_sel = (job + r_i) % 4
+                if race_sel == 0:
+                    race_cmd = DMA_CTRL_START | DMA_CTRL_TXN_RESUME
+                elif race_sel == 1:
+                    race_cmd = DMA_CTRL_START | DMA_CTRL_TXN_UNDO  # BUG #2: no TXN_RESUME, txn_held==0
+                elif race_sel == 2:
+                    race_cmd = DMA_CTRL_START | DMA_CTRL_TXN_RESUME | DMA_CTRL_TXN_HOLD  # BUG #3
+                else:
+                    race_cmd = DMA_CTRL_START | DMA_CTRL_TXN_RESUME | DMA_CTRL_TXN_UNDO
                 await host.write(D.csr_addr(ctrl_off), race_cmd)
+                if race_sel == 2:
+                    _, _, held_r, _, _ = await host.dma_stat(ch)
+                    assert held_r == 1, f"Job {job}: busy START|TXN_RESUME|TXN_HOLD dropped TXN_HOLD!"
+                    await host.write(D.csr_addr(ctrl_off), DMA_CTRL_TXN_KEEP)
                 total_races_injected += 1
 
             # Wait for completion
@@ -723,10 +746,17 @@ async def test_03_active_start_resume_race_50(dut):
             )
             await host.write(D.csr_addr(D.G_CTRL), 1 << tid)
 
+            await host.write(D.csr_addr(ctrl_off), DMA_CTRL_TXN_KEEP)
             n_races = rng.randint(1, 3)
-            for _ in range(n_races):
+            for r_i in range(n_races):
                 await ClockCycles(dut.clk, rng.randint(8, 40))
-                await host.write(D.csr_addr(ctrl_off), DMA_CTRL_START | DMA_CTRL_TXN_RESUME)
+                if (job + r_i) % 2 == 0:
+                    await host.write(D.csr_addr(ctrl_off), DMA_CTRL_START | DMA_CTRL_TXN_RESUME | DMA_CTRL_TXN_HOLD)
+                    _, _, held_r, _, _ = await host.dma_stat(ch)
+                    assert held_r == 1, f"Job {job}: RX busy START|TXN_RESUME|TXN_HOLD dropped TXN_HOLD!"
+                    await host.write(D.csr_addr(ctrl_off), DMA_CTRL_TXN_KEEP)
+                else:
+                    await host.write(D.csr_addr(ctrl_off), DMA_CTRL_START | DMA_CTRL_TXN_RESUME)
                 total_races_injected += 1
 
             for _ in range(60):

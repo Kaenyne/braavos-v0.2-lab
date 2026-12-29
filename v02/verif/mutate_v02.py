@@ -863,8 +863,35 @@ MUTANTS: List[MutantSpec] = [
         module="ext2_thread_xbar_dma.v",
         category="v04_dma_active_resume_guard",
         description="Remove active-channel START|TXN_RESUME guard (clobbers in-flight skid/read when written mid-burst)",
-        find="  wire       ignore_act_resume = csr_dma_start && csr_txn_resume && dma_busy && !do_txn_undo;",
+        find="  wire       ignore_act_resume = csr_dma_start && is_resume_start && dma_busy && !do_txn_undo;",
         replace="  wire       ignore_act_resume = 1'b0;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
+    MutantSpec(
+        id="V04_EXT2_NOWRAP_TOP_HOLD_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_nowrap_top_hold",
+        description="Regress wrap==0 hold_chk_addr back to dma_cur_addr - hold_tx_rewind (off-by-1 at top-of-SRAM 0x1FF)",
+        find="  wire [8:0] hold_chk_addr     = dma_wrap ? (dma_cur_addr - {5'd0, hold_tx_rewind})\n                                          : (hold_nowrap_sum[9] ? 9'h1FF : hold_nowrap_sum[8:0]);",
+        replace="  wire [8:0] hold_chk_addr     = dma_wrap ? (dma_cur_addr - {5'd0, hold_tx_rewind})\n                                          : ((dma_cur_addr >= {5'd0, hold_tx_rewind}) ? (dma_cur_addr - {5'd0, hold_tx_rewind}) : 9'd0);",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
+    MutantSpec(
+        id="V04_EXT2_BUSY_START_UNDO_GUARD_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_busy_start_undo_guard",
+        description="Regress ignore_act_resume to check csr_txn_resume only (drops TX words on busy START|TXN_UNDO with !txn_held)",
+        find="  wire       ignore_act_resume = csr_dma_start && is_resume_start && dma_busy && !do_txn_undo;",
+        replace="  wire       ignore_act_resume = csr_dma_start && csr_txn_resume && dma_busy && !do_txn_undo;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
+    MutantSpec(
+        id="V04_EXT2_BUSY_RESUME_HOLD_DROP",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_busy_resume_hold",
+        description="Drop orthogonal TXN_HOLD snapshot when active-channel START|TXN_RESUME|TXN_HOLD triggers ignore_act_resume",
+        find="              end else if (csr_txn_hold) begin\n                // Active-channel resume ignored, but honor orthogonal TXN_HOLD snapshot cleanly",
+        replace="              end else if (1'b0) begin\n                // Active-channel resume ignored, but honor orthogonal TXN_HOLD snapshot cleanly",
         extra_suite="test_v04_txn_packet_filter",
     ),
 ]
@@ -921,36 +948,37 @@ def run_cocotb_suite(
     timeout_s: int = 45,
 ) -> Dict[str, object]:
     vpi_entry, libpython, pygpi_ep, pybin = cc_info
-    vvp_path = work_dir / f"{test_module}.vvp"
-    sources = [
-        sram_dir / "RM_IHPSG13_1P_512x16_c2_bm_bist.v",
-        sram_dir / "RM_IHPSG13_1P_core_behavioral_bm_bist.v",
-        v01_src / "braavos_host_spi.v",
-        v01_src / "braavos_fifo.v",
-        v01_src / "braavos_crc.v",
-        v01_src / "braavos_byte_engine.v",
-        rtl_dir / "braavos_v02_barrel_core.v",
-        rtl_dir / "braavos_v02_pin_fe.v",
-        rtl_dir / "braavos_v02_la_fuzzer.v",
-        rtl_dir / "braavos_v02_dpll.v",
-        rtl_dir / "ext1_pin_glitch_filter.v",
-        rtl_dir / "ext2_thread_xbar_dma.v",
-        rtl_dir / "ext3_tcam_auto_fuzzer.v",
-        rtl_dir / "braavos_pair.v",
-        rtl_dir / "braavos_v02_top.v",
-        tb_v,
-    ]
-    cp = subprocess.run(
-        [
-            "iverilog", "-g2005", "-DFUNCTIONAL", "-DSIM",
-            f"-I{rtl_dir}", "-s", "tb_v02",
-            "-o", str(vvp_path),
-            *[str(s) for s in sources],
-        ],
-        capture_output=True, text=True,
-    )
-    if cp.returncode != 0:
-        return {"status": "ERROR", "failed_tests": [], "detail": f"compile error: {cp.stderr[-300:]}"}
+    vvp_path = work_dir / "sim_mut.vvp"
+    if not vvp_path.exists():
+        sources = [
+            sram_dir / "RM_IHPSG13_1P_512x16_c2_bm_bist.v",
+            sram_dir / "RM_IHPSG13_1P_core_behavioral_bm_bist.v",
+            v01_src / "braavos_host_spi.v",
+            v01_src / "braavos_fifo.v",
+            v01_src / "braavos_crc.v",
+            v01_src / "braavos_byte_engine.v",
+            rtl_dir / "braavos_v02_barrel_core.v",
+            rtl_dir / "braavos_v02_pin_fe.v",
+            rtl_dir / "braavos_v02_la_fuzzer.v",
+            rtl_dir / "braavos_v02_dpll.v",
+            rtl_dir / "ext1_pin_glitch_filter.v",
+            rtl_dir / "ext2_thread_xbar_dma.v",
+            rtl_dir / "ext3_tcam_auto_fuzzer.v",
+            rtl_dir / "braavos_pair.v",
+            rtl_dir / "braavos_v02_top.v",
+            tb_v,
+        ]
+        cp = subprocess.run(
+            [
+                "iverilog", "-g2005", "-DFUNCTIONAL", "-DSIM",
+                f"-I{rtl_dir}", "-s", "tb_v02",
+                "-o", str(vvp_path),
+                *[str(s) for s in sources],
+            ],
+            capture_output=True, text=True,
+        )
+        if cp.returncode != 0:
+            return {"status": "ERROR", "failed_tests": [], "detail": f"compile error: {cp.stderr[-300:]}"}
 
     xml_path = work_dir / f"results_{test_module}.xml"
     env = os.environ.copy()
@@ -1171,6 +1199,7 @@ def main() -> int:
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--json-out", type=Path, default=verif_dir / "mutation_v02_results.json")
     ap.add_argument("--md-out", type=Path, default=None)
+    ap.add_argument("--ckpt", type=Path, default=None, help="Optional checkpoint JSON to resume/save per-mutant results")
     args = ap.parse_args()
 
     t0 = time.monotonic()
@@ -1189,26 +1218,36 @@ def main() -> int:
     sw_dir = v02_dir / "sw"
     spec_dir = v02_dir / "spec"
 
+    results_map: Dict[str, Dict[str, object]] = {}
+    if args.ckpt and args.ckpt.exists():
+        loaded = json.loads(args.ckpt.read_text(encoding="utf-8"))
+        valid_ids = {m.id for m in MUTANTS}
+        results_map = {k: v for k, v in loaded.items() if k in valid_ids}
+        print(f"[RESUME] Loaded {len(results_map)}/{len(MUTANTS)} completed mutants from {args.ckpt}")
+
     tasks = [
         (
             m, args.v02_rtl, args.v01_src, args.sram_dir, tb_v,
             v02_test_dir, verif_dir, sw_dir, spec_dir, cc_info, not args.baseline_only,
         )
         for m in MUTANTS
+        if m.id not in results_map
     ]
 
-    results_map: Dict[str, Dict[str, object]] = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as ex:
         futs = {ex.submit(evaluate_mutant_worker, t): t[0] for t in tasks}
-        done_n = 0
+        done_n = len(results_map)
         for fut in concurrent.futures.as_completed(futs):
             r = fut.result()
             results_map[r["id"]] = r
+            if args.ckpt:
+                args.ckpt.write_text(json.dumps(results_map), encoding="utf-8")
             done_n += 1
             print(
                 f"[{done_n:02d}/{len(MUTANTS)}] {r['id']:<24s} "
                 f"base={r['baseline_status']:<8s} -> comb={r['combined_status']:<8s} "
-                f"({r['elapsed_s']}s) {', '.join(r['killers'][:2])}"
+                f"({r['elapsed_s']}s) {', '.join(r['killers'][:2])}",
+                flush=True,
             )
 
     ordered = [results_map[m.id] for m in MUTANTS]

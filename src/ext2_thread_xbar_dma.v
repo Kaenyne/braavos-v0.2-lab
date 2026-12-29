@@ -211,7 +211,7 @@ module ext2_dma_ch (
                                  );
   wire       do_txn_undo       = csr_txn_undo && !csr_dma_abort && txn_held;
   wire       is_resume_start   = csr_txn_resume || csr_txn_undo;
-  wire       ignore_act_resume = csr_dma_start && csr_txn_resume && dma_busy && !do_txn_undo;
+  wire       ignore_act_resume = csr_dma_start && is_resume_start && dma_busy && !do_txn_undo;
   wire [8:0] start_addr_mux    = do_txn_undo     ? txn_chk_addr   :
                                  is_resume_start ? dma_cur_addr   : dma_base;
   wire [9:0] start_rem_mux     = do_txn_undo     ? txn_chk_rem    :
@@ -228,10 +228,11 @@ module ext2_dma_ch (
                                  ({1'b0, rd_in_flight} + {1'b0, skid_valid}) :
                                  2'd0;
   wire [3:0] hold_tx_rewind    = {1'b0, hold_eff_tx_q} + {2'b00, hold_tx_pipe};
-  wire [8:0] hold_chk_addr     = dma_wrap ? (dma_cur_addr - {5'd0, hold_tx_rewind})
-                                          : ((dma_cur_addr >= {5'd0, hold_tx_rewind}) ? (dma_cur_addr - {5'd0, hold_tx_rewind}) : 9'd0);
   wire [9:0] hold_chk_rem      = dma_issue_rem + {6'd0, hold_tx_rewind};
   wire [9:0] hold_chk_wdone    = dma_words_done - {7'd0, hold_eff_tx_q};
+  wire [9:0] hold_nowrap_sum   = {1'b0, dma_base} + hold_chk_wdone;
+  wire [8:0] hold_chk_addr     = dma_wrap ? (dma_cur_addr - {5'd0, hold_tx_rewind})
+                                          : (hold_nowrap_sum[9] ? 9'h1FF : hold_nowrap_sum[8:0]);
   wire       use_hold_rewind   = is_resume_start && !do_txn_undo;
   wire [8:0] start_chk_addr    = use_hold_rewind ? hold_chk_addr  : start_addr_mux;
   wire [9:0] start_chk_rem     = use_hold_rewind ? hold_chk_rem   : start_rem_mux;
@@ -378,6 +379,13 @@ module ext2_dma_ch (
                   rd_in_flight   <= 1'b0;
                   skid_valid     <= 1'b0;
                 end
+              end else if (csr_txn_hold) begin
+                // Active-channel resume ignored, but honor orthogonal TXN_HOLD snapshot cleanly
+                txn_held      <= 1'b1;
+                txn_undone    <= 1'b0;
+                txn_chk_addr  <= hold_chk_addr;
+                txn_chk_rem   <= hold_chk_rem;
+                txn_chk_wdone <= hold_chk_wdone;
               end
             end else if (csr_txn_undo) begin
               // 1-cycle atomic rollback to saved checkpoint (+ immediate resume if TXN_RESUME=1)
