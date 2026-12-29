@@ -1747,6 +1747,85 @@ def test_v04_hw_rev_validation_fails_closed() -> None:
         RTC.evaluate_rtc_admission(prof, hw_rev="v9.9")
 
 
+def test_v04_be_rx_drain_dma_aware_throttle_guard() -> None:
+    """Under hw_rev='v0.4', Byte-Engine rx_drain_loop MUST use 35 clks/word whenever
+    ANY DMA flow touches SRAM #3, and 26 clks/word ONLY when zero DMA flows touch SRAM #3.
+    """
+    # 1. Zero DMA flows on SRAM #3: auto rx_drain_loop uses 26 clks/w -> admits P=28 on v0.4, rejects on v0.3!
+    prof_be_only = RTC.Sram3WorkloadProfile(
+        name="v04_be_only_p28",
+        horizon_clks=1024,
+        hw_rev="v0.4",
+        byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, first_service_clks=6),
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="t0_be_rx", direction="rx", word_bits=7, word_period_clks=28.0,
+                total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+            ),
+        ),
+    )
+    rep_be_only_v04 = RTC.evaluate_rtc_admission(prof_be_only, hw_rev="v0.4")
+    rep_be_only_v03 = RTC.evaluate_rtc_admission(prof_be_only, hw_rev="v0.3")
+    assert rep_be_only_v04.admitted is True
+    assert rep_be_only_v03.admitted is False
+
+    # 2. DMA ONLY on SRAM #4 (sram_sel=1): does NOT trigger dma_sram3_holdoff -> stays 26 clks/w on v0.4!
+    prof_be_sram4_dma = RTC.Sram3WorkloadProfile(
+        name="v04_be_p28_plus_sram4_dma",
+        horizon_clks=1024,
+        hw_rev="v0.4",
+        byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, first_service_clks=6),
+        flows=(
+            RTC.ThreadFlowSpec(
+                tid=0, name="t0_be_rx", direction="rx", word_bits=7, word_period_clks=28.0,
+                total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+            ),
+            RTC.ThreadFlowSpec(
+                tid=1, name="t1_dma0_sram4", direction="rx", word_bits=2, word_period_clks=8.0,
+                total_words=64, wheel_d_min=4, wheel_d_max=4, service_agent="dma0", sram_sel=1,
+            ),
+        ),
+    )
+    assert RTC.evaluate_rtc_admission(prof_be_sram4_dma, hw_rev="v0.4").admitted is True
+
+    # 3. Concurrent DMA on SRAM #3 (sram_sel=0): BOTH auto rx_drain_loop AND explicit loop_clks=26
+    #    MUST automatically throttle to 35 clks/w (srv = 60/35 = 1.714 Mw/s) -> REJECT P=28 & P=32, ADMIT P=36 & P=40!
+    for dma_p in (4, 8, 12, 16, 24, 32, 48, 64):
+        for be_p in (28, 32, 36, 40):
+            for explicit_26 in (False, True):
+                be_prof = (
+                    RTC.ByteEngineProfile.rx_drain_loop(tid=0, loop_clks=26, first_service_clks=6)
+                    if explicit_26
+                    else RTC.ByteEngineProfile.rx_drain_loop(tid=0, first_service_clks=6)
+                )
+                prof = RTC.Sram3WorkloadProfile(
+                    name=f"v04_be_p{be_p}_dma_p{dma_p}_exp{explicit_26}",
+                    horizon_clks=2048,
+                    hw_rev="v0.4",
+                    byte_engine=be_prof,
+                    flows=(
+                        RTC.ThreadFlowSpec(
+                            tid=0, name="t0_be_rx", direction="rx", word_bits=be_p // 4,
+                            word_period_clks=float(be_p), total_words=48,
+                            wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+                        ),
+                        RTC.ThreadFlowSpec(
+                            tid=1, name="t1_dma0_sram3", direction="rx", word_bits=max(1, dma_p // 4),
+                            word_period_clks=float(dma_p), total_words=64,
+                            wheel_d_min=4, wheel_d_max=4, service_agent="dma0", sram_sel=0,
+                        ),
+                    ),
+                )
+                rep = RTC.evaluate_rtc_admission(prof)
+                expected = be_p >= 36
+                assert abs(rep.flows[0].service_rate_mwps - (60.0 / 35.0)) < 1e-6
+                assert rep.admitted is expected, (
+                    f"be_p={be_p}, dma_p={dma_p}, explicit_26={explicit_26}: "
+                    f"got admitted={rep.admitted}, expected={expected}\n{rep.format_report()}"
+                )
+
+
+
 
 
 

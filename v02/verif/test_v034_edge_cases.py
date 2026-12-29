@@ -1541,9 +1541,10 @@ if os.environ.get("COCOTB_TOPLEVEL"):
             "post_race_glitch_sticky": f"0x{ext1_post_flg:04X}",
             "pin1_event_dropped_by_rtl_bug": (ext1_post_flg & 0x2) == 0,
             "rtl_precedence": (
-                "HOST W1C OVERWRITES ALL BITS (`ext1_pin_glitch_filter.v:200,231`): "
-                "later NBA `glitch_sticky <= glitch_sticky & ~csr_wdata` drops simultaneous "
-                "pin_glitch_det even on UNCLEARED pins (cross-channel W1C drop bug!)."
+                "FIXED (v0.4-exp C12): Atomic W1C `(glitch_sticky & ~csr_wdata) | pin_glitch_det` "
+                "preserves simultaneous HW glitch on pin 1 with 0 dropped events."
+                if (ext1_post_flg & 0x2) != 0
+                else "HOST W1C OVERWRITES ALL BITS (`ext1_pin_glitch_filter.v`): drops simultaneous pin_glitch_det."
             ),
             "post_race_recovery_ok": True,
         }
@@ -1597,9 +1598,10 @@ if os.environ.get("COCOTB_TOPLEVEL"):
             "post_race_tcam_stat": f"0x{tcam_post_stat:04X}",
             "pin_override_pulse_still_fired": tcam_pulse_still_fired,
             "rtl_precedence": (
-                "CSR_TCAM_CTRL[5] clear wins for `tcam_hit_mask` & `tcam_fire_cnt` "
-                "(`braavos_v02_pin_fe.v:357-359,422`), while the 1-cycle reflex pin override "
-                "still fires deterministically (zero wedged state)."
+                "FIXED (v0.4-exp C12): Same-cycle TCAM hit is preserved in `tcam_hit_mask` & "
+                "`tcam_fire_cnt` (0 dropped hits) while reflex pin override still fires deterministically."
+                if (tcam_post_stat & 0x3F) != 0
+                else "CSR_TCAM_CTRL[5] clear wins for `tcam_hit_mask` & `tcam_fire_cnt`, while pin override still fires."
             ),
         }
 
@@ -1665,8 +1667,10 @@ if os.environ.get("COCOTB_TOPLEVEL"):
             "exact_same_cycle_coincidence": True,
             "post_race_t_irq_bit": (irq_post_ctrl >> 6) & 1,
             "rtl_precedence": (
-                "Host W1C `CSR_T_CTRL[6]` wins over simultaneous `FLOW_IRQ` "
-                "(`braavos_v02_barrel_core.v:1034,1137`): `t_irq` reads 0 while `host_irq` still asserts!"
+                "FIXED (v0.4-exp C12): Same-cycle `FLOW_IRQ` is preserved over Host W1C `CSR_T_CTRL[6]` "
+                "(0 dropped thread IRQs; both `t_irq` and `host_irq` assert consistently)."
+                if ((irq_post_ctrl >> 6) & 1) == 1
+                else "Host W1C `CSR_T_CTRL[6]` wins over simultaneous `FLOW_IRQ`."
             ),
             "host_irq_still_set": (await host.read(D.csr_addr(D.HOST_IRQ))) == 1,
         }
@@ -1758,8 +1762,10 @@ if os.environ.get("COCOTB_TOPLEVEL"):
             "dma_done_bit": (dma_post_stat >> 14) & 1,
             "dma_done_irq_pulsed_while_done_zero": dma_irq_pulsed_while_done_zero,
             "rtl_precedence": (
-                "Host abort clears `dma_done<=0` (`ext2_thread_xbar_dma.v:229,269`), "
-                "while `dma_done_irq_o` still pulses 1 cycle because abort block does not clear it."
+                "FIXED (v0.4-exp FINDING-2): Host abort atomically clears both `dma_done<=0` and "
+                "`dma_done_irq_o<=0` (zero spurious done IRQ pulse on same-cycle abort)."
+                if not dma_irq_pulsed_while_done_zero
+                else "Host abort clears `dma_done<=0`, while `dma_done_irq_o` still pulses 1 cycle."
             ),
         }
 

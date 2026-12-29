@@ -146,48 +146,70 @@
       "latches": 0,
       "negedge_clk_ffs": 0
     },
-    "v04_exp": {
+    "v04_exp_pre_d3": {
       "total_cells": 32509,
       "sram_macros": 4,
       "total_ffs": 4377,
       "latches": 0,
       "negedge_clk_ffs": 0
     },
-    "delta_c4_txn_resume_and_fifo_flush": {
-      "cells": 158,
-      "cells_pct": 0.49,
+    "v04_exp": {
+      "total_cells": 33146,
+      "post_abc_cmos_cells": 37261,
+      "synth_check_nand_cells": 49428,
+      "sram_macros": 4,
+      "total_ffs": 4377,
+      "latches": 0,
+      "negedge_clk_ffs": 0
+    },
+    "delta_d3_tx_hold_txf_cnt_and_active_resume_guard": {
+      "cells": 637,
+      "cells_pct": 1.96,
       "ffs": 0,
       "latches": 0
     },
-    "delta": {
-      "cells": 1226,
-      "cells_pct": 3.92,
+    "delta_vs_v037": {
+      "cells": 1863,
+      "cells_pct": 5.96,
       "ffs": 64,
       "latches": 0
     }
   },
   "verification_gates": {
-    "rtl_src_parity": "PASS (0 bytes diff across all v02/rtl/* vs src/*)",
+    "rtl_src_parity": "PASS (0 bytes diff across all 10 files in v02/rtl/* vs src/*)",
     "verilator_lint_wall": "PASS (0 warnings, 0 errors)",
     "iverilog_g2005_wall": "PASS (0 warnings, 0 errors)",
     "yosys_latch_check": "PASS (0 $_DLATCH_*, 0 negedge FFs, CHECK 0 problems)",
     "cdc_check_self_test": "PASS (16/16 data pins PURE 2-FF, 1/1 rst_n, 1/1 ena, 3/3 negative self-tests caught)",
-    "formal_v02_suite": "PASS (13/13 syntax, 39/39 SAT: 38 Q.E.D. + 1 CEX witness; 10,052,813 vars, 27,172,014 clauses)",
-    "fuzz_v02_soc": "PASS (125/125 programs, 34,487 BE insns, 6,392 SRAM #3 writes, 802 DMA words, 627 host preempts, 0 mismatches in 203.94s)",
-    "fuzz_v02_barrel": "PASS (152/152 programs, 18,544 cycles, 445,056 signal checks, 0 mismatches in 12.83s)",
-    "mutate_v02_rtl": "PASS (92/92 KILLED = 100.00%: 86/86 existing + 6/6 targeted v0.4 mutants: V04_EXT2_TX_RR_REGRESS, V04_EXT1_C12_W1C_DROP, V04_EXT2_TXN_UNDO_OFF, V04_TOP_DMA_PREFETCH_HOLDOFF_OFF, V04_EXT2_TXN_RESUME_OFF, V04_EXT2_TXN_UNDO_FLUSH_OFF)",
-    "cocotb_rtc_admission_rtl": "PASS (4/4 tests, 16/16 exact frontier cliff probes matched live RTL including P3_ADMIT/P4_ADMIT/P5_ADMIT and v0.4 26 clk/w BE RX-drain cliff)",
+    "formal_v02_suite": "PASS (13/13 syntax, 39/39 SAT: 38 Q.E.D. + 1 CEX witness; 10,092,001 vars, 27,279,294 clauses)",
+    "formal_v03_isolation": "PASS (9/9 Q.E.D.; 11,692,389 vars, 31,265,799 clauses)",
+    "formal_equiv_gl": "PASS (13/13 targets PROVEN 100%: 12/12 submodules 4,822/4,822 + full flattened chip tt_um_lucasew0_braavos_v02 4,730/4,730 = 9,552/9,552 $equiv cells, 0 unproven)",
+    "formal_nonvacuity": "PASS (10/10 formal mutants CAUGHT + 1,059/1,059 live RTL illegal opcodes: VLIW=658, BE=401, 0 X/OD/hang)",
+    "smtbmc_dma_fairness": "PASS (5/5 Q.E.D. incl. PROBE_CH1_TX_STARVATION BMC d=28 + k-induction d=4)",
+    "post_synth_gl_randinit": "PASS (18/18 across 6 POWERUP_SEED configs: seeds 1/42/1337/2026 + ALL1 + ALL-X; 4,377/4,377 flops randomized; 0 X-leaks)",
+    "post_synth_gl_golden_fuzz": "PASS (216/216: 200 Barrel+PinFE + 16 Full-Chip 37,261-cell GL netlist; 489,600 GL checks, 319,432 X-checked cycles, 0 mismatches)",
+    "third_party_mit_ip_interop": "PASS (5/5 RTL + 5/5 flattened 37,261-cell GL netlist with POWERUP_SEED=42)",
+    "fuzz_v02_soc": "PASS (125/125 programs, 34,487 BE insns, 6,392 SRAM #3 writes, 802 DMA words, 0 mismatches)",
+    "fuzz_v02_barrel": "PASS (152/152 programs, 18,544 cycles, 445,056 signal checks, 115,412 OD checks w/ 0 violations, 0 mismatches)",
+    "mutate_v02_rtl": "PASS (94/94 KILLED = 100.00%: 86/86 existing + 8/8 targeted v0.4 mutants incl. V04_EXT2_TX_HOLD_TXF_CNT_OFF and V04_EXT2_ACTIVE_RESUME_GUARD_OFF)",
+    "cocotb_v04_bulletproof": "PASS (6/6: 100/100 RX HOLD/UNDO/RESUME, 100/100 TX HOLD/UNDO/RESUME w/ 0 lost pre-HOLD words, 50/50 active START|RESUME races w/ 0 drops, zero-rem DONE+IRQ, 32/32 concurrent DMA+BE drain matrix w/ 0 false admits, 60/60 BE fetch-ahead+host+DMA torture)",
+    "cocotb_rtc_admission_rtl": "PASS (4/4 tests, 18/18 exact frontier cliff probes matched live RTL incl. P9_ADMIT/P9_REJECT concurrent DMA+BE SRAM #3 cliff pair)",
     "cocotb_v04_upgrades": "PASS (6/6)",
-    "cocotb_v04_txn_packet_filter": "PASS (2/2: 4-packet zero-copy CRC-32 filter + true mid-stream HOLD->BAD+STALE_FIFO->1cyc_UNDO_flush->TXN_RESUME for RX & TX)",
+    "cocotb_v04_txn_packet_filter": "PASS (3/3: 4-packet zero-copy CRC-32 filter + mid-stream RX/TX HOLD/UNDO/RESUME + TX txf_cnt rewind & active START|RESUME guard)",
     "cocotb_core_and_protocol_regressions": "PASS (test_v02 8/8, protocols 10/10, dpll_ext 6/6, hft_real 11/11, ouch_itch 6/6)",
-    "pytest_compiler_and_v038_suites": {
-      "total_pytest_passed": 218,
-      "compiler_unit_tests": "97/97 PASS (incl. EXT2_DMA_TXN_RESUME, txn_resume_write, txn_undo_resume_write)",
-      "superopt_v038": "PASS (8/8 single-port, 3/3 4-thread, 6/6 live RTL proofs, UART 115200 survival +36.36 pp)",
-      "sigrok_59_protocol_spoil_pack": "59/59 positive + 59/59 spoil PASS (56 distinct external decoders, 0 OD/contention violations)",
-      "fault_diagnosis_v038": "11/11 ground-truth states localized (100.0%, mean 2.364 probes = -60.6% vs exhaustive, 3/3 closed-loop self-heal PASS)",
-      "test_eth10_onchip_responder": "5/5 PASS (45.83 us ARP 1.42x, 61.75 us ICMP 1.45x, tshark valid, 0 host SPI)",
-      "test_autonomous_demos_v037": "2/2 PASS (34.20 us I2C recovery, 4354 cyc / 72.57 us crossbar discovery 1.71x, sigrok valid, 0 host SPI)"
+    "pytest_protocol_peer_demo_fault_suites": {
+      "total_pytest_passed": 48,
+      "rtc_admission_unit_tests": "44/44 PASS (incl. v0.4 DMA-aware BE rx_drain_loop guard)",
+      "test_external_decoders": "12/12 PASS (7 positive + 5 negative)",
+      "test_fullstack_peers": "3/3 PASS",
+      "real_protocol_catalog": "16/16 PASS",
+      "test_eth10_onchip_responder": "5/5 PASS",
+      "test_autonomous_demos_v037": "4/4 PASS",
+      "test_fault_diagnosis_v038": "12/12 ground-truth states localized (100.0%), 3/3 closed-loop self-heal + 2/2 multi-fault iterative heal PASS"
+    },
+    "adversarial_edge_cases_and_drand_blind": {
+      "test_v034_edge_cases_rtl": "4/4 PASS (0-drop C12 W1C & FINDING-2 IRQ verified; Test 6 compiler audit hits pre-existing v0.3.6 scheduler.py _get_last_bundle rate_end regression, not RTL)",
+      "drand_blind_pack": "6/8 PASS on v0.4-exp RTL (iso7816_t0, lin_2_1, wiegand_26 + crypto/compile/negative); dali_iec62386 & unio_microchip hit same pre-existing v0.3.6 scheduler.py _get_last_bundle rate_end bug"
     }
   }
 }

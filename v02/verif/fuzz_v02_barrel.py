@@ -1725,7 +1725,8 @@ module tb_fuzz_v02_barrel (
       .t_evt_pulse_o(t_evt_pulse_o),
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(dma_tx_full_nc),
-      .dma_rx_pop(4'd0), .dma_rx_empty(dma_rx_empty_nc), .dma_rx_rdata_flat(dma_rx_rdata_nc)
+      .dma_rx_pop(4'd0), .dma_rx_empty(dma_rx_empty_nc), .dma_rx_rdata_flat(dma_rx_rdata_nc),
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
   );
 
   braavos_v02_pin_fe u_pin_fe (

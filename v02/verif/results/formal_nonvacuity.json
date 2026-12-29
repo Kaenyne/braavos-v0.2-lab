@@ -9,7 +9,7 @@
       "x_propagation_errors": 0,
       "open_drain_violations": 0,
       "pipeline_hang_errors": 0,
-      "elapsed_s": 1.92
+      "elapsed_s": 1.42
     },
     "byte_engine_sweep": {
       "encodings_tested": 401,
@@ -25,7 +25,7 @@
     "baselines_passed": 10,
     "mutants_caught": 10,
     "catch_rate_pct": 100.0,
-    "wall_s": 138.71,
+    "wall_s": 93.07,
     "mutants": [
       {
         "id": "M01_od_core_interlock",
@@ -34,7 +34,7 @@
         "planted_bug": "Remove `& ~od_m` open-drain Hi-Z interlock on lane_out_flat",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 81.63
+        "elapsed_s": 43.86
       },
       {
         "id": "M02_od_pinfe_tcam_mux",
@@ -43,7 +43,7 @@
         "planted_bug": "Invert TCAM hold override polarity (~ovr_hold_out), driving HIGH when OD-safe ovr_hold_out==0",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 28.68
+        "elapsed_s": 15.59
       },
       {
         "id": "M03_diff_manchester_pair",
@@ -52,7 +52,7 @@
         "planted_bug": "Invert TX_DIFF_PEEK lane 1 polarity to create common-mode (1,1)/(0,0) violation",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 138.63
+        "elapsed_s": 89.88
       },
       {
         "id": "M04_tdm_3slot_hazard",
@@ -61,7 +61,7 @@
         "planted_bug": "Off-by-one wheel_idx wrap collapses 3-slot wheel to d_min=2 causing EX->IF hazard",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 95.69
+        "elapsed_s": 54.09
       },
       {
         "id": "M05_active_thread_isolation",
@@ -70,7 +70,7 @@
         "planted_bug": "Cross-thread state leak: active T1 EX commit leaks next_x into isolated T0's t_x[0]",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 107.31
+        "elapsed_s": 77.42
       },
       {
         "id": "M06_pin_crossbar_isolation",
@@ -79,7 +79,7 @@
         "planted_bug": "OR T1 lane 0 output into T0-mapped physical pin fe_uio_out[0]",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 19.54
+        "elapsed_s": 15.69
       },
       {
         "id": "M07_dma_wrap_termination_cap",
@@ -88,7 +88,7 @@
         "planted_bug": "Suppress dma_issue_rem decrement when dma_wrap==1 (infinite wrap burst / conservation breach)",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 24.27
+        "elapsed_s": 25.54
       },
       {
         "id": "M08_dma_rr_fairness_kinduction",
@@ -97,7 +97,7 @@
         "planted_bug": "Freeze rr_prio <= 0 instead of toggling, starving CH1 under simultaneous contention",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 10.02
+        "elapsed_s": 10.17
       },
       {
         "id": "M09_z3_timed_tv_peephole",
@@ -106,7 +106,7 @@
         "planted_bug": "Drop 1 delay slot (dly: 1 -> 0) in optimized VLIW bundle (functionally equal, timing broken by -4 clks)",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 0.12
+        "elapsed_s": 0.11
       },
       {
         "id": "M10_rtc_fifo_boundary_and_crc_mutex",
@@ -115,7 +115,7 @@
         "planted_bug": "Exceed 4-entry RX FIFO boundary (5 words unserviced -> backlog=5 > 4) + dual-thread CRC0 collision",
         "baseline_passed": true,
         "mutant_caught": true,
-        "elapsed_s": 0.16
+        "elapsed_s": 0.15
       }
     ]
   }

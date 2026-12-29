@@ -1,0 +1,167 @@
+{
+  "campaign": "BRAAVOS v0.4-exp Surgical RTL/RTC Fixes & Full v0.3-History Bulletproofing Campaign",
+  "branch": "v0.4-exp",
+  "base_commit": "3a26215",
+  "silicon_safety": {
+    "single_edge_posedge_ff_only": true,
+    "latches": 0,
+    "negedge_clk_ffs": 0,
+    "ddr_or_half_clock_pins": 0,
+    "rtl_src_parity_diff_bytes": 0,
+    "rtl_src_files_checked": 10
+  },
+  "part1_surgical_fixes": {
+    "1_tx_hold_txf_cnt_and_pipeline_rewind": {
+      "files": [
+        "v02/rtl/braavos_v02_barrel_core.v",
+        "v02/rtl/braavos_v02_top.v",
+        "v02/rtl/ext2_thread_xbar_dma.v",
+        "src/braavos_v02_barrel_core.v",
+        "src/braavos_v02_top.v",
+        "src/ext2_thread_xbar_dma.v"
+      ],
+      "mechanism": "Export per-thread 3-bit TX FIFO level (txf_cnt_o[11:0]) from braavos_v02_barrel_core -> braavos_v02_top -> ext2_thread_xbar_dma -> ext2_dma_ch. On TXN_HOLD for TX-direction (dir==0), snapshot txn_chk_wdone = dma_words_done - eff_tx_q (clamped <= dma_words_done), txn_chk_rem = dma_issue_rem + eff_tx_q + rd_in_flight + skid_valid, and wrap-aware txn_chk_addr = cur_addr - (eff_tx_q + rd_in_flight + skid_valid). On TXN_UNDO + TXN_RESUME, 1-cycle synchronous TX FIFO flush + rollback re-reads and re-transmits all pre-HOLD queued and in-flight words with 0 lost words.",
+      "extra_ffs": 0,
+      "latches": 0,
+      "verified_by": [
+        "test_v04_bulletproof::test_02_tx_midburst_hold_undo_resume_100 (100/100 PASS, 0/100 lost pre-HOLD words, 302 queued TX FIFO words recovered, 20 post-done TX FIFO recovery cases)",
+        "test_v04_txn_packet_filter::test_v04_tx_hold_txf_cnt_and_active_resume_guard (PASS)",
+        "mutate_v02::V04_EXT2_TX_HOLD_TXF_CNT_OFF (KILLED)"
+      ]
+    },
+    "2_active_start_resume_guard_and_zero_rem_irq": {
+      "files": [
+        "v02/rtl/ext2_thread_xbar_dma.v",
+        "src/ext2_thread_xbar_dma.v"
+      ],
+      "mechanism": "Ignore csr_dma_start && csr_txn_resume when dma_busy && !do_txn_undo so in-flight SRAM reads/writes and skid buffers are never clobbered. When starting/resuming with 0 remaining words (via START|TXN_RESUME or TXN_UNDO|TXN_RESUME), cleanly assert dma_done <= 1'b1 and pulse dma_done_irq_o <= 1'b1 for 1 cycle so firmware waiting on DMA IRQ completes without hanging.",
+      "extra_ffs": 0,
+      "latches": 0,
+      "verified_by": [
+        "test_v04_bulletproof::test_03_active_start_resume_race_50 (50/50 PASS, 0/50 dropped words across 98 injected mid-flight races)",
+        "test_v04_bulletproof::test_04_zero_remaining_resume_done_irq (PASS: CH0 START|TXN_RESUME + CH1 TXN_UNDO|TXN_RESUME, dma_done==1, 1-cycle IRQ pulse, BE WAITEV 0x40 woken)",
+        "test_v04_txn_packet_filter::test_v04_tx_hold_txf_cnt_and_active_resume_guard (PASS)",
+        "mutate_v02::V04_EXT2_ACTIVE_RESUME_GUARD_OFF (KILLED)"
+      ]
+    },
+    "3_rtc_admission_v04_concurrent_dma_be_guard": {
+      "files": [
+        "v02/compiler/rtc_admission.py",
+        "v02/compiler/test_rtc_admission.py",
+        "v02/verif/test_rtc_admission_rtl.py"
+      ],
+      "mechanism": "Under hw_rev='v0.4', ByteEngineProfile.rx_drain_loop() automatically enforces loop_clks=35 whenever any DMA flow uses SRAM #3 (sram_sel==0, where DMA-aware prefetch holdoff throttles BE back to 35 clks/word) and loop_clks=26 only when zero DMA flows touch SRAM #3.",
+      "verified_by": [
+        "pytest v02/compiler/test_rtc_admission.py (44/44 PASS)",
+        "test_rtc_admission_rtl (4/4 PASS, 18/18 cliff probes incl. live RTL P9_ADMIT/P9_REJECT concurrent DMA+BE cliff pair)",
+        "test_v04_bulletproof::test_05_concurrent_dma_be_rx_drain_matrix (32/32 matrix combinations: 4 BE periods x 8 DMA periods, 0/32 false admits, 16/16 admitted passed live RTL = 100.0% soundness)"
+      ]
+    }
+  },
+  "yosys_synthesis": {
+    "tool": "Yosys 0.33 (git sha1 2584903a060)",
+    "generic_synth_flatten": {
+      "v037_baseline_cells": 31283,
+      "v04_exp_pre_d3_cells": 32509,
+      "v04_exp_final_cells": 33146,
+      "delta_vs_pre_d3_cells": 637,
+      "delta_vs_pre_d3_pct": 1.96,
+      "delta_vs_v037_cells": 1863,
+      "delta_vs_v037_pct": 5.96,
+      "total_ffs": 4377,
+      "delta_vs_pre_d3_ffs": 0,
+      "delta_vs_v037_ffs": 64,
+      "sram_macros": 4,
+      "latches": 0,
+      "negedge_clk_ffs": 0,
+      "yosys_check_problems": 0
+    },
+    "post_abc_cmos_gl": {
+      "total_cells": 37261,
+      "total_flops": 4377,
+      "total_comb_gates": 32880,
+      "total_sram_macros": 4,
+      "latches": 0,
+      "negedge_clk_ffs": 0
+    },
+    "synth_check_ys_nand": {
+      "total_cells": 49428,
+      "total_flops": 4377,
+      "total_sram_macros": 4,
+      "latches": 0,
+      "negedge_clk_ffs": 0
+    }
+  },
+  "part2_verification_battery": {
+    "lint_and_parity": {
+      "verilator_wall": "PASS (0 warnings, 0 errors)",
+      "iverilog_g2005_wall": "PASS (0 warnings, 0 errors)",
+      "rtl_src_parity": "PASS (0 bytes diff across all 10 RTL files)"
+    },
+    "v04_bulletproof_torture_suite": {
+      "module": "v02/test/test_v04_bulletproof.py",
+      "passed": 6,
+      "total": 6,
+      "details": {
+        "test_01_rx_midstream_hold_undo_resume": "100/100 PASS (218 bad frames rolled back, 324 stale RX FIFO words flushed)",
+        "test_02_tx_midburst_hold_undo_resume": "100/100 PASS (0/100 lost pre-HOLD words, 302 queued TX FIFO words recovered, 20 post-done TX FIFO recovery cases)",
+        "test_03_active_start_resume_race": "50/50 PASS (0/50 dropped words across 98 injected mid-flight START|TXN_RESUME races)",
+        "test_04_zero_remaining_resume_done_irq": "PASS (CH0 START|TXN_RESUME + CH1 TXN_UNDO|TXN_RESUME, dma_done==1, 1-cycle dma_done_irq_o, BE WAITEV 0x40 woken)",
+        "test_05_concurrent_dma_be_rx_drain_matrix": "32/32 PASS (0/32 false admits, 16/16 RTC-admitted passed live RTL = 100.0% soundness)",
+        "test_06_be_fetch_ahead_host_dma_torture": "60/60 PASS (100% bit-exact vs v0.3 ISA; 20 mid-run host halt/resume, 30 concurrent DMA)"
+      }
+    },
+    "v04_core_cocotb_suites": {
+      "test_rtc_admission_rtl": "PASS (4/4 tests, 18/18 cliff probes incl. P9_ADMIT/P9_REJECT)",
+      "test_v04_upgrades": "PASS (6/6)",
+      "test_v04_txn_packet_filter": "PASS (3/3)"
+    },
+    "formal_and_cdc": {
+      "formal_v02": "PASS (39/39: 38 Q.E.D. + 1 CEX witness, 13/13 syntax, 10,092,001 vars, 27,279,294 clauses)",
+      "formal_v03_isolation": "PASS (9/9 Q.E.D., 11,692,389 vars, 31,265,799 clauses)",
+      "formal_equiv_gl": "PASS (13/13 targets: 12/12 submodules 4,822/4,822 + full flattened chip tt_um_lucasew0_braavos_v02 4,730/4,730 = 9,552/9,552 $equiv cells proven, 0 unproven)",
+      "formal_nonvacuity": "PASS (10/10 formal non-vacuity mutants CAUGHT + 1,059/1,059 live RTL illegal opcodes: VLIW=658, BE=401, 0 X/OD/hang)",
+      "smtbmc_dma_fairness": "PASS (5/5 Q.E.D. via yosys-smtbmc+Z3 incl. PROBE_CH1_TX_STARVATION BMC d=28 & k-induction d=4)",
+      "cdc_check_self_test": "PASS (16/16 PURE 2-FF + 3/3 negative self-tests CAUGHT)"
+    },
+    "post_synthesis_gl_and_interop": {
+      "synth_gl_randinit": "PASS (18/18 across 6 POWERUP_SEED configs: seeds 1,42,1337,2026, ALL1, ALL-X; 4,377/4,377 flops randomized; 0 X-leaks)",
+      "fuzz_v03_gl_golden": "PASS (216/216: 200 Barrel+PinFE + 16 Full-Chip 37,261-cell 4,377-FF GL netlist; 489,600 cycle-by-cycle GL checks, 319,432 full-chip X-checked cycles, 0 mismatches, 0 X-leaks)",
+      "third_party_mit_ip_interop_rtl": "PASS (5/5)",
+      "third_party_mit_ip_interop_gl": "PASS (5/5 on flattened 37,261-cell GL netlist with POWERUP_SEED=42, 4,377 flops randomized, 0 latches)"
+    },
+    "fuzzers_and_mutation": {
+      "fuzz_v02_soc": "PASS (125/125 programs, 34,487 BE insns, 6,392 SRAM #3 writes, 802 DMA words, 0 mismatches)",
+      "fuzz_v02_barrel": "PASS (152/152 programs, 18,544 cycles, 445,056 checks, 115,412 OD checks w/ 0 violations, 0 mismatches)",
+      "mutate_v02_rtl": "PASS (94/94 KILLED = 100.0%: 92 existing + 2 new v0.4 mutants V04_EXT2_TX_HOLD_TXF_CNT_OFF and V04_EXT2_ACTIVE_RESUME_GUARD_OFF)"
+    },
+    "protocol_peer_demo_fault_pytest_suites": {
+      "total_pytest_passed": 48,
+      "total_pytest_failed": 0,
+      "suites": {
+        "test_external_decoders.py": "PASS (12/12: 7 positive + 5 negative)",
+        "test_fullstack_peers.py": "PASS (3/3)",
+        "real_protocol_catalog/test_real_protocol_catalog.py": "PASS (16/16 protocols)",
+        "test_eth10_onchip_responder.py": "PASS (5/5)",
+        "test_autonomous_demos_v037.py": "PASS (4/4)",
+        "test_fault_diagnosis_v038.py": "PASS (12/12 ground-truth states, 3/3 closed-loop self-heal, 2/2 multi-fault iterative heal)"
+      },
+      "compiler_rtc_unit_tests": "PASS (44/44 in v02/compiler/test_rtc_admission.py)"
+    },
+    "adversarial_edge_cases_and_drand_blind": {
+      "test_v034_edge_cases_rtl": "PASS (4/4 live RTL tests: 8-phase TDM start races, CSR/DMA W1C & abort races, SPI async aborts, S4 thread symmetry; C12 & FINDING-2 verified 0-drop on v0.4-exp)",
+      "test_v034_edge_cases_test6_compiler_audit": "PRE_EXISTING_V036_SW_REGRESSION (see findings.pre_existing_v036_scheduler_rate_end_bug)",
+      "fuzz_v03_edge_cases": "PASS (24/24 across Classes 1-4; Class 5 is the historical v0.3.1 >15 Mbps Nyquist Manchester sweep)",
+      "drand_blind_pack": "6/8 PASS on v0.4-exp RTL (draw receipt, dual-bound/RTC compile, negative checks, iso7816_t0, lin_2_1, wiegand_26); 2/8 (dali_iec62386, unio_microchip) hit pre-existing v0.3.6 compiler regression in v02/compiler/scheduler.py::_get_last_bundle (NOT an RTL bug)"
+    }
+  },
+  "findings": {
+    "pre_existing_v036_scheduler_rate_end_bug": {
+      "severity": "software_only_pre_existing_from_v036",
+      "root_cause_commit": "5104193",
+      "location": "v02/compiler/scheduler.py:2327-2328 (_get_last_bundle returns None on 'rate_end')",
+      "impact": "Prevents FLOW_RPT from fusing onto the final bundle of an inner at_rate block inside repeat { at_rate ... { ... } }, inserting an unfused 1-tick rpt bubble bundle. Affects dali_iec62386.bproto, unio_microchip.bproto, and test_v034_edge_cases.py Test 6 (BUG-TV-01 valid probe: 8 cycles vs 6 cycle budget). Zero RTL defect on v0.4-exp; deferred to coordinator's v0.3.11 software merge.",
+      "rtl_impact": "none"
+    }
+  }
+}

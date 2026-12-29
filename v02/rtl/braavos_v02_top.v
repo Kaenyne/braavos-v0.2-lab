@@ -269,6 +269,7 @@ module tt_um_lucasew0_braavos_v02 (
   wire [3:0]  xbar_wake, xbar_start, xbar_trap, xbar_doorbell_pend;
   wire [3:0]  dma_tx_push, dma_tx_full, dma_rx_pop, dma_rx_empty;
   wire [3:0]  dma_rx_flush, dma_tx_flush;
+  wire [11:0] dma_tx_cnt_flat;
   wire [15:0] dma_tx_wdata;
   wire [63:0] dma_rx_rdata_flat;
   reg  [3:0]  g_start, g_stop;
@@ -346,7 +347,8 @@ module tt_um_lucasew0_braavos_v02 (
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(dma_tx_full),
       .dma_rx_pop(core_dma_rx_pop), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_flat),
-      .rxf_flush_i(core_dma_rx_flush), .txf_flush_i(dma_tx_flush)
+      .rxf_flush_i(core_dma_rx_flush), .txf_flush_i(dma_tx_flush),
+      .txf_cnt_o(dma_tx_cnt_flat)
   );
 
   // =========================================================================
@@ -439,6 +441,7 @@ module tt_um_lucasew0_braavos_v02 (
       .t_trap_o           (xbar_trap),
       .doorbell_pend_o    (xbar_doorbell_pend),
       .tx_fifo_full       (dma_tx_full),
+      .txf_cnt_i          (dma_tx_cnt_flat),
       .tx_fifo_push       (dma_tx_push),
       .tx_fifo_wdata      (dma_tx_wdata),
       .rx_fifo_empty      (ext2_rx_empty),

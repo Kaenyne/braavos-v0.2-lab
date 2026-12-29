@@ -95,6 +95,7 @@ module ext2_dma_v033_props (
       .t_trap_o           (t_trap_o),
       .doorbell_pend_o    (doorbell_pend_o),
       .tx_fifo_full       (tx_fifo_full),
+      .txf_cnt_i          (12'd0),
       .tx_fifo_push       (tx_fifo_push),
       .tx_fifo_wdata      (tx_fifo_wdata),
       .rx_fifo_empty      (rx_fifo_empty),
@@ -203,9 +204,12 @@ module ext2_dma_v033_props (
   wire ch1_step    = wb_ch1_do_rd || wb_ch1_do_wr;
 
   // Well-formed host CSR discipline: do not mutate CTRL direction/config bits
-  // mid-burst without asserting start or abort (abort & restart remain fully allowed).
+  // mid-burst without asserting start or abort (abort & restart remain fully allowed),
+  // and keep v0.4 transactional CTRL[11:8] bits at 0 for the v0.3.3 burst-conservation ghost model.
   always @(*) begin
     if (!rst) begin
+      if (ch0_ctrl_we || ch1_ctrl_we)
+        assume (csr_wdata[11:8] == 4'd0);
       if (wb_ch0_busy && ch0_ctrl_we && !csr_wdata[0] && !csr_wdata[1])
         assume (1'b0);
       if (wb_ch1_busy && ch1_ctrl_we && !csr_wdata[0] && !csr_wdata[1])

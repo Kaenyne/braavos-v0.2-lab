@@ -416,7 +416,7 @@
           "be_mailbox_ok": true
         }
       ],
-      "worker_wall_s": 138.14
+      "worker_wall_s": 82.05
     },
     "test_02_idle_gap_csn_abort_status_race": {
       "status": "PASS",
@@ -478,29 +478,29 @@
           "exact_same_cycle_coincidence": true,
           "cleared_mask": "0x0001 (pin 0 only)",
           "simultaneous_hw_event": "pin_glitch_det[1] == 1 (pin 1)",
-          "post_race_glitch_sticky": "0x0000",
-          "pin1_event_dropped_by_rtl_bug": true,
-          "rtl_precedence": "HOST W1C OVERWRITES ALL BITS (`ext1_pin_glitch_filter.v:200,231`): later NBA `glitch_sticky <= glitch_sticky & ~csr_wdata` drops simultaneous pin_glitch_det even on UNCLEARED pins (cross-channel W1C drop bug!).",
+          "post_race_glitch_sticky": "0x0002",
+          "pin1_event_dropped_by_rtl_bug": false,
+          "rtl_precedence": "FIXED (v0.4-exp C12): Atomic W1C `(glitch_sticky & ~csr_wdata) | pin_glitch_det` preserves simultaneous HW glitch on pin 1 with 0 dropped events.",
           "post_race_recovery_ok": true
         },
         "tcam_clear_vs_simultaneous_hit": {
           "exact_same_cycle_coincidence": true,
-          "post_race_tcam_stat": "0x0000",
+          "post_race_tcam_stat": "0x0041",
           "pin_override_pulse_still_fired": true,
-          "rtl_precedence": "CSR_TCAM_CTRL[5] clear wins for `tcam_hit_mask` & `tcam_fire_cnt` (`braavos_v02_pin_fe.v:357-359,422`), while the 1-cycle reflex pin override still fires deterministically (zero wedged state)."
+          "rtl_precedence": "FIXED (v0.4-exp C12): Same-cycle TCAM hit is preserved in `tcam_hit_mask` & `tcam_fire_cnt` (0 dropped hits) while reflex pin override still fires deterministically."
         },
         "core_t_irq_w1c_vs_flow_irq": {
           "exact_same_cycle_coincidence": true,
-          "post_race_t_irq_bit": 0,
-          "rtl_precedence": "Host W1C `CSR_T_CTRL[6]` wins over simultaneous `FLOW_IRQ` (`braavos_v02_barrel_core.v:1034,1137`): `t_irq` reads 0 while `host_irq` still asserts!",
+          "post_race_t_irq_bit": 1,
+          "rtl_precedence": "FIXED (v0.4-exp C12): Same-cycle `FLOW_IRQ` is preserved over Host W1C `CSR_T_CTRL[6]` (0 dropped thread IRQs; both `t_irq` and `host_irq` assert consistently).",
           "host_irq_still_set": true
         },
         "dma_abort_vs_simultaneous_completion": {
           "exact_same_cycle_coincidence": true,
           "post_race_dma_stat": "0x0003",
           "dma_done_bit": 0,
-          "dma_done_irq_pulsed_while_done_zero": true,
-          "rtl_precedence": "Host abort clears `dma_done<=0` (`ext2_thread_xbar_dma.v:229,269`), while `dma_done_irq_o` still pulses 1 cycle because abort block does not clear it."
+          "dma_done_irq_pulsed_while_done_zero": false,
+          "rtl_precedence": "FIXED (v0.4-exp FINDING-2): Host abort atomically clears both `dma_done<=0` and `dma_done_irq_o<=0` (zero spurious done IRQ pulse on same-cycle abort)."
         },
         "rx_fifo_overflow_behavior": {
           "live_rxf_full_asserted": true,
@@ -509,7 +509,7 @@
           "rtl_behavior": "`src/braavos_fifo.v:23` (`do_push = push && cnt != 4`) silently ignores the 5th push without corrupting buffered entries [w0..w3]; live `rxf_full` asserts, but v0.3.3 RTL has no sticky overflow CSR bit."
         }
       },
-      "worker_wall_s": 104.32
+      "worker_wall_s": 32.0
     },
     "test_03_slow_host_backpressure_matrix": {
       "status": "PASS",
@@ -669,7 +669,7 @@
           }
         }
       },
-      "worker_wall_s": 130.09
+      "worker_wall_s": 38.83
     },
     "test_04_s4_thread_pin_permutation_symmetry": {
       "status": "PASS",
@@ -891,7 +891,7 @@
           ]
         }
       ],
-      "worker_wall_s": 54.09
+      "worker_wall_s": 9.53
     },
     "test_06_dual_bound_dmax_timing_fuzz": {
       "status": "PASS",

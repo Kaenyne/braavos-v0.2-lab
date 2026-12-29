@@ -849,6 +849,24 @@ MUTANTS: List[MutantSpec] = [
         replace="    if (1'b0) begin\n      if (dma_dir)\n        rxf_flush_o[dma_tid] = 1'b1;",
         extra_suite="test_v04_txn_packet_filter",
     ),
+    MutantSpec(
+        id="V04_EXT2_TX_HOLD_TXF_CNT_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_tx_hold_rewind",
+        description="Ignore queued TX FIFO occupancy (txf_cnt_i) on TX-direction TXN_HOLD (loses pre-HOLD words on TXN_UNDO)",
+        find="  wire [2:0] hold_eff_tx_q     = (!dma_dir) ?\n                                 (({7'd0, sel_txf_cnt} > dma_words_done) ? dma_words_done[2:0] : sel_txf_cnt) :\n                                 3'd0;",
+        replace="  wire [2:0] hold_eff_tx_q     = 3'd0;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
+    MutantSpec(
+        id="V04_EXT2_ACTIVE_RESUME_GUARD_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v04_dma_active_resume_guard",
+        description="Remove active-channel START|TXN_RESUME guard (clobbers in-flight skid/read when written mid-burst)",
+        find="  wire       ignore_act_resume = csr_dma_start && csr_txn_resume && dma_busy && !do_txn_undo;",
+        replace="  wire       ignore_act_resume = 1'b0;",
+        extra_suite="test_v04_txn_packet_filter",
+    ),
 ]
 
 

@@ -66,6 +66,7 @@ module formal_v02_ext2_dma (
       .t_trap_o           (t_trap_o),
       .doorbell_pend_o    (doorbell_pend_o),
       .tx_fifo_full       (tx_fifo_full),
+      .txf_cnt_i          (12'd0),
       .tx_fifo_push       (tx_fifo_push),
       .tx_fifo_wdata      (tx_fifo_wdata),
       .rx_fifo_empty      (rx_fifo_empty),

@@ -1,0 +1,42 @@
+{
+  "test_01_rx_midstream_hold_undo_resume": {
+    "passed": 100,
+    "total": 100,
+    "bad_frames_rolled_back": 218,
+    "stale_rx_words_flushed": 324
+  },
+  "test_02_tx_midburst_hold_undo_resume": {
+    "passed": 100,
+    "total": 100,
+    "lost_pre_hold_jobs": 0,
+    "total_pre_hold_queued_words_recovered": 302,
+    "done_before_hold_cases": 20
+  },
+  "test_03_active_start_resume_race": {
+    "passed": 50,
+    "total": 50,
+    "dropped_jobs": 0,
+    "total_races_injected": 98
+  },
+  "test_04_zero_remaining_resume_done_irq": {
+    "ch0_start_resume_done": true,
+    "ch0_irq_pulses": 1,
+    "be_waitev_woken": true,
+    "ch1_undo_resume_done": true,
+    "ch1_irq_pulses": 1,
+    "passed": true
+  },
+  "test_05_concurrent_dma_be_rx_drain_matrix": {
+    "total_combinations": 32,
+    "rtc_admitted": 16,
+    "rtl_passed_when_admitted": 16,
+    "false_admits": 0,
+    "soundness_pct": 100.0
+  },
+  "test_06_be_fetch_ahead_host_dma_torture": {
+    "passed": 60,
+    "total": 60,
+    "halt_resume_tested": 20,
+    "dma_concurrent_tested": 30
+  }
+}

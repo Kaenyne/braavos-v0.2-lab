@@ -98,7 +98,8 @@ module braavos_v02_barrel_core (
     output wire [3:0]  dma_rx_empty,
     output wire [63:0] dma_rx_rdata_flat,
     input  wire [3:0]  rxf_flush_i,
-    input  wire [3:0]  txf_flush_i
+    input  wire [3:0]  txf_flush_i,
+    output wire [11:0] txf_cnt_o
 );
 
 `define V02_DEFS_SCOPED
@@ -228,6 +229,7 @@ module braavos_v02_barrel_core (
       assign t_rx_avail_o[gf]             = ~rxf_empty[gf];
       assign t_tx_space_o[gf]             = ~txf_full[gf];
       assign dma_tx_full[gf]              = txf_full[gf];
+      assign txf_cnt_o[gf*3 +: 3]         = txf_lvl[gf];
       assign dma_rx_empty[gf]             = rxf_empty[gf];
       assign dma_rx_rdata_flat[gf*16 +: 16] = rxf_rdata[gf];
 

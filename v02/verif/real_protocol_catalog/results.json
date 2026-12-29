@@ -10,7 +10,7 @@
   "rtl_pass_count": 16,
   "total_open_drain_violations": 0,
   "total_contention_events": 0,
-  "total_elapsed_s": 26.24,
+  "total_elapsed_s": 61.06,
   "protocols": {
     "smbus_pec": {
       "compile": {
@@ -81,7 +81,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 5.52
+        "sim_elapsed_s": 11.32
       }
     },
     "onewire_ds18b20": {
@@ -128,7 +128,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 10.68
+        "sim_elapsed_s": 27.88
       }
     },
     "ps2_keyboard": {
@@ -173,7 +173,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 8.26
+        "sim_elapsed_s": 20.54
       }
     },
     "jtag_tap": {
@@ -217,7 +217,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 2.24
+        "sim_elapsed_s": 4.86
       }
     },
     "swd_dpidr": {
@@ -263,7 +263,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 2.13
+        "sim_elapsed_s": 4.36
       }
     },
     "qspi_flash_read": {
@@ -319,7 +319,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 2.8
+        "sim_elapsed_s": 5.75
       }
     },
     "i2s_stereo": {
@@ -376,7 +376,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 2.72
+        "sim_elapsed_s": 6.17
       }
     },
     "modbus_rtu": {
@@ -438,7 +438,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 8.72
+        "sim_elapsed_s": 21.37
       }
     },
     "mil_std_1553b": {
@@ -489,7 +489,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 1.96
+        "sim_elapsed_s": 5.05
       }
     },
     "dmx512a": {
@@ -542,7 +542,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 4.05
+        "sim_elapsed_s": 7.99
       }
     },
     "ws2812b_rgb": {
@@ -588,7 +588,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 2.2
+        "sim_elapsed_s": 5.54
       }
     },
     "midi_31250": {
@@ -652,7 +652,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 11.05
+        "sim_elapsed_s": 25.72
       }
     },
     "arinc_429": {
@@ -699,7 +699,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 3.57
+        "sim_elapsed_s": 7.41
       }
     },
     "sent_j2716": {
@@ -750,7 +750,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 4.72
+        "sim_elapsed_s": 11.42
       }
     },
     "dht22_sensor": {
@@ -801,7 +801,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 25.67
+        "sim_elapsed_s": 57.65
       }
     },
     "nec_ir": {
@@ -848,7 +848,7 @@
           "open_drain_violations": 0,
           "contention_events": 0
         },
-        "sim_elapsed_s": 6.47
+        "sim_elapsed_s": 14.76
       }
     }
   }

@@ -23,7 +23,7 @@
     "multi_fault_iterative_heal_total": 2,
     "multi_fault_iterative_heal_passed": 2,
     "all_pass": true,
-    "elapsed_seconds": 40.62
+    "elapsed_seconds": 190.688
   },
   "probes": {
     "P1": "Open-drain idle & release sense (Thread 1 OD + PIN_OBS)",

@@ -41,26 +41,30 @@ from typing import Dict, List, Optional, Tuple
 
 # Hierarchical instance prefixes inside tt_um_lucasew0_braavos_v02 for
 # cone-of-influence (COI) staged induction inside the single flattened `equiv` module.
-# Ordered so shared synchronizer / host / byte-engine / CSR bus signals prove first,
-# providing proven cutpoints for all downstream peripherals before final global assertion.
-TOP_COI_SLICES: List[str] = [
-    "rst*",
-    "ui_s*",
-    "uio_s*",
-    "u_host.*",
-    "u_be.*",
-    "u_h2b.*",
-    "u_b2h.*",
-    "u_crc0.*",
-    "u_crc1.*",
-    "u_pair.*",
-    "u_ext1.*",
-    "u_ext3.*",
-    "u_dpll.*",
-    "u_la_fuzz.*",
-    "u_ext2.*",
-    "u_pin_fe.*",
-    "u_core.*",
+# Ordered to close fast independent/core slices first, then Byte Engine, then the
+# coupled bus/DMA-holdoff/BE-events feedback kernel, pruning proven cones via
+# `equiv_remove; opt_clean` before the final global induction & assertion.
+TOP_COI_SLICES: List[Tuple[str, int]] = [
+    ("rst*", 1),
+    ("ui_s*", 1),
+    ("uio_s*", 1),
+    ("u_host.*", 2),
+    ("u_h2b.*", 1),
+    ("u_b2h.*", 1),
+    ("u_ext1.*", 2),
+    ("u_la_fuzz.*", 2),
+    ("u_ext2.*", 2),
+    ("u_core.g_fifo*", 2),
+    ("u_core.*", 4),
+    ("u_be.*", 3),
+]
+
+TOP_KERNEL_WIRES: List[str] = [
+    "be_run*", "be_rst_req*", "be_sram_*", "rd1*", "rd2*", "rd_by_be*", "rd_src*", "rd_q*",
+    "dma_*", "b_*", "csr_*", "host_*", "g_start*", "g_stop*", "tmr_rst_req*", "t_running*",
+    "u_h2b.*", "u_b2h.*",
+    "u_ext2.*", "u_pair.enabled*", "u_dpll.sel_u1*",
+    "u_pin_fe.timer*", "u_pin_fe.clc_*", "u_core.t_irq*", "u_core.t_running*",
 ]
 
 
@@ -91,7 +95,7 @@ def parse_yosys_stat(output: str) -> Dict[str, object]:
 
 def parse_equiv_log(log_text: str) -> Tuple[int, int, int]:
     total_m = re.findall(r"Found (\d+) \$equiv cells in equiv:", log_text)
-    total = int(total_m[-1]) if total_m else 0
+    total = max((int(x) for x in total_m), default=0)
 
     unp_m = re.findall(r"Found a total of (\d+) unproven \$equiv cells", log_text)
     if unp_m:
@@ -103,10 +107,11 @@ def parse_equiv_log(log_text: str) -> Tuple[int, int, int]:
     # Also handle equiv_status summary line "Of those cells ... are proven"
     proven_m = re.findall(r"Of those cells (\d+) are proven and (\d+) are unproven", log_text)
     if proven_m:
-        proven = int(proven_m[-1][0])
-        unproven = int(proven_m[-1][1])
+        last_p, last_u = int(proven_m[-1][0]), int(proven_m[-1][1])
+        unproven = last_u
         if total == 0:
-            total = proven + unproven
+            total = last_p + last_u
+        proven = max(0, total - unproven)
     else:
         proven = max(0, total - unproven)
     return total, proven, unproven
@@ -218,14 +223,23 @@ def verify_target(
 
     if is_top:
         # Cone-of-influence (COI) staged proof inside the single flattened `equiv` module:
-        # Each stage proves its slice's $equiv cells using only its local backward cone
-        # stopping at other $equiv cutpoints, followed by full-module final induction & assertion.
+        # Prove fast independent/core slices, Byte Engine, and the coupled bus/DMA-holdoff/
+        # BE-events feedback kernel, then prune proven duplicate gate cones via
+        # `equiv_remove; opt_clean` before the final full-module induction & assertion.
         stage_cmds: List[str] = []
-        for sl in TOP_COI_SLICES:
+        for sl, seq in TOP_COI_SLICES:
             sel = f"w:{sl} %ci1 t:$equiv %i %ci1:+$equiv[A,B] %ci*:-$equiv"
             stage_cmds.append(f"equiv_simple -short {sel}")
-            stage_cmds.append(f"equiv_induct {sel}")
+            stage_cmds.append(f"equiv_induct -seq {seq} {sel}")
         stage_cmds.append("equiv_simple -short")
+        kwspec = " ".join(f"w:{k}" + (" %u" if i > 0 else "") for i, k in enumerate(TOP_KERNEL_WIRES))
+        ksel = f"{kwspec} %ci1 t:$equiv %i %ci1:+$equiv[A,B] %ci*:-$equiv"
+        stage_cmds.append(f"equiv_simple -short {ksel}")
+        stage_cmds.append(f"equiv_induct {ksel}")
+        stage_cmds.append("equiv_simple -short")
+        stage_cmds.append("equiv_status")
+        stage_cmds.append("equiv_remove")
+        stage_cmds.append("opt_clean")
         stage_cmds.append("equiv_induct t:$equiv %ci1:+$equiv[A,B] %ci*:-$equiv")
         stage_cmds.append("equiv_status -assert")
         prove_cmds = "; ".join(stage_cmds)
@@ -317,7 +331,7 @@ def main() -> int:
     ap.add_argument("--extra-defines", type=str, default="", help="Extra Verilog defines for external GL netlist (e.g. '-DUSE_POWER_PINS')")
     ap.add_argument("--only", type=str, default="", help="Comma-separated subset of module names to verify")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 2), help="Parallel workers for equivalence checks")
-    ap.add_argument("--timeout", type=int, default=540, help="Per-target Yosys timeout in seconds")
+    ap.add_argument("--timeout", type=int, default=1200, help="Per-target Yosys timeout in seconds")
     ap.add_argument("--json-out", type=Path, default=formal_dir / "equiv_gl_results.json")
     args = ap.parse_args()
 

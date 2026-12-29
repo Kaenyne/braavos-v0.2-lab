@@ -410,9 +410,12 @@ async def _run_be_rx_drain_probe(
     *,
     word_period_clks: int,
     n_words: int,
+    dma_period_clks: Optional[int] = None,
+    dma_sram_sel: int = 0,
 ) -> Dict[str, Any]:
     """Live RTL probe: T0 pushes `n_words` at exact `word_period_clks` on `[0,1,2,3]` wheel,
-    drained by Byte-Engine running 35-clock/word `waitev+in+st+addi+addi+bne` loop.
+    drained by Byte-Engine running `waitev+in+st+addi+addi+bne` loop, optionally with concurrent
+    DMA CH0 draining T1 RX FIFO into SRAM #3 (`dma_sram_sel=0`) or SRAM #4 (`dma_sram_sel=1`).
     """
     assert word_period_clks % 4 == 0 and word_period_clks >= 8
     rx_bits = word_period_clks // 4
@@ -421,7 +424,7 @@ async def _run_be_rx_drain_probe(
     host = await reset_dut(dut, half=2)
     await host.set_wheel([0, 1, 2, 3])  # d=4 (zero pipeline flush on branches!)
 
-    # Load Byte-Engine 35-clock/word RX-drain loop at 0x000 -> writes to 0x100..
+    # Load Byte-Engine RX-drain loop at 0x000 -> writes to 0x100..
     be_words = _build_be_rx_drain(tid=0, n_words=n_words, dst_addr=0x0100)
     await host.write(D.BE_SRAM_BASE, be_words)
 
@@ -440,33 +443,55 @@ async def _run_be_rx_drain_probe(
     shift_cfg = (((rx_bits - 1) & 0xF) << 4) | (1 << 10)  # autopush=1
     await host.cfg_thread(0, asm, div=0, shift=shift_cfg, lanein0=0)
 
+    start_mask = 0x01
+    dma_words = 0
+    if dma_period_clks is not None:
+        assert dma_period_clks % 4 == 0 and dma_period_clks >= 4
+        dma_rx_bits = dma_period_clks // 4
+        dma_words = min(200, (n_words * max(word_period_clks, 35)) // dma_period_clks + 16)
+        asm_t1 = _build_rx_stream_asm(dma_words * dma_rx_bits)
+        shift_t1 = (((dma_rx_bits - 1) & 0xF) << 4) | (1 << 10)
+        await host.cfg_thread(1, asm_t1, div=0, shift=shift_t1, lanein0=1)
+        await host.cfg_dma(
+            0, direction=1, tid=1, sram_sel=dma_sram_sel, base=0x0140, length=dma_words, wrap=1, start=1
+        )
+        start_mask = 0x03
+
     # Start Byte-Engine first so it sits ready at `waitev 0x01`
     await host.write(D.csr_addr(D.G_CTRL), (1 << 8))
     await ClockCycles(dut.clk, 32)
 
-    dut.uio_ext_oe.value = 0x01
-    dut.uio_ext_val.value = 0x01
-    await host.write(D.csr_addr(D.G_CTRL), 0x01)
+    dut.uio_ext_oe.value = 0x03
+    dut.uio_ext_val.value = 0x03
+    await host.write(D.csr_addr(D.G_CTRL), start_mask)
 
-    # Wait long enough for both T0 and BE to finish (if 0 drops)
+    # Wait long enough for both T0 and BE (and optional T1/DMA0) to finish (if 0 drops)
     wait_clks = max(n_words * word_period_clks, n_words * 35) + 250
     await ClockCycles(dut.clk, wait_clks)
 
     g_ctrl = await host.read(D.csr_addr(D.G_CTRL))
     be_running = (g_ctrl >> 8) & 1
     t0_running = g_ctrl & 1
+    dma_ok = True
+    dma_done_words = 0
+    if dma_period_clks is not None:
+        _, dma_done, dma_done_words = await host.dma_stat(0)
+        dma_ok = (dma_done == 1 and dma_done_words == dma_words)
 
-    # Cleanly halt BE if stalled waiting for a dropped word
-    if be_running:
-        await host.write(D.csr_addr(D.G_CTRL), (1 << 9))
+    # Cleanly halt BE/T1 if stalled waiting for a dropped word
+    if be_running or (g_ctrl & 0x03):
+        await host.write(D.csr_addr(D.G_CTRL), (1 << 9) | 0x30)
 
     return {
         "word_period_clks": word_period_clks,
         "n_words": n_words,
+        "dma_period_clks": dma_period_clks,
+        "dma_words": dma_words,
+        "dma_done_words": dma_done_words,
         "be_completed": (be_running == 0),
         "t0_completed": (t0_running == 0),
-        "drops_observed": 0 if be_running == 0 else 1,
-        "rtl_passed": (be_running == 0 and t0_running == 0),
+        "drops_observed": 0 if (be_running == 0 and dma_ok) else 1,
+        "rtl_passed": (be_running == 0 and t0_running == 0 and dma_ok),
     }
 
 
@@ -911,11 +936,60 @@ async def test_02_exact_rtc_frontier_cliff_probes(dut):
         await _run_be_rx_drain_probe(dut, word_period_clks=8, n_words=7),
     )
 
+    # -------------------------------------------------------------------------
+    # Pair 9: v0.4 Concurrent DMA on SRAM #3 + Byte-Engine RX-Drain Cliff
+    #   DMA0 on SRAM #3 activates `dma_sram3_holdoff`, throttling BE fetch-ahead
+    #   from 26 clks/w back to 35 clks/w! Under `hw_rev="v0.4"`, `rx_drain_loop`
+    #   automatically enforces 35 clks/w whenever any DMA flow uses SRAM #3:
+    #   Admit : T0 P=36 clks/w (> 35) + DMA0 T1 P=8 on SRAM #3 -> 0 drops!
+    #   Reject: T0 P=28 clks/w (< 35, same rate that PASSED in P6_ADMIT!) + DMA0 T1 P=8 -> drops!
+    # -------------------------------------------------------------------------
+    await _record(
+        "P9_ADMIT", "v04_concurrent_dma_be_rx_drain_cliff",
+        RTC.Sram3WorkloadProfile(
+            name="P9_ADMIT: v0.4 BE rx_drain (auto 35 clks/w w/ SRAM#3 DMA) vs T0 P=36 + DMA0 P=8",
+            horizon_clks=1024,
+            hw_rev="v0.4",
+            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, first_service_clks=6),
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="t0_be_rx_p36", direction="rx", word_bits=9, word_period_clks=36.0,
+                    total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="t1_dma0_sram3_p8", direction="rx", word_bits=2, word_period_clks=8.0,
+                    total_words=124, wheel_d_min=4, wheel_d_max=4, service_agent="dma0", sram_sel=0,
+                ),
+            ),
+        ),
+        await _run_be_rx_drain_probe(dut, word_period_clks=36, n_words=24, dma_period_clks=8, dma_sram_sel=0),
+    )
+    await _record(
+        "P9_REJECT", "v04_concurrent_dma_be_rx_drain_cliff",
+        RTC.Sram3WorkloadProfile(
+            name="P9_REJECT: v0.4 BE rx_drain (auto 35 clks/w w/ SRAM#3 DMA) vs T0 P=28 + DMA0 P=8",
+            horizon_clks=1024,
+            hw_rev="v0.4",
+            byte_engine=RTC.ByteEngineProfile.rx_drain_loop(tid=0, first_service_clks=6),
+            flows=(
+                RTC.ThreadFlowSpec(
+                    tid=0, name="t0_be_rx_p28", direction="rx", word_bits=7, word_period_clks=28.0,
+                    total_words=24, wheel_d_min=4, wheel_d_max=4, service_agent="be", sram_sel=0,
+                ),
+                RTC.ThreadFlowSpec(
+                    tid=1, name="t1_dma0_sram3_p8", direction="rx", word_bits=2, word_period_clks=8.0,
+                    total_words=121, wheel_d_min=4, wheel_d_max=4, service_agent="dma0", sram_sel=0,
+                ),
+            ),
+        ),
+        await _run_be_rx_drain_probe(dut, word_period_clks=28, n_words=24, dma_period_clks=8, dma_sram_sel=0),
+    )
+
     n_total = len(probe_records)
     n_admit = sum(1 for r in probe_records if r["rtc_admitted"])
     n_reject = sum(1 for r in probe_records if not r["rtc_admitted"])
     n_match = sum(1 for r in probe_records if r["exact_match"])
-    assert n_total == 16 and n_admit == 8 and n_reject == 8 and n_match == 16
+    assert n_total == 18 and n_admit == 9 and n_reject == 9 and n_match == 18
 
     _ALL_RESULTS["proof2_frontier_cliff_probes"] = probe_records
     _ALL_RESULTS["proof2_summary"] = {
@@ -930,7 +1004,7 @@ async def test_02_exact_rtc_frontier_cliff_probes(dut):
     _save_results()
     dut._log.info(
         f"PROOF 2 PASS: {n_match}/{n_total} (100.0%) exact RTC frontier cliff probes matched live RTL! "
-        f"(8/8 RTC-admitted passed with 0 drops; 8/8 RTC-rejected dropped words on live RTL!)"
+        f"(9/9 RTC-admitted passed with 0 drops; 9/9 RTC-rejected dropped words on live RTL!)"
     )
 
 

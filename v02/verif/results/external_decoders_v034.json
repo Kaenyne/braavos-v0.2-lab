@@ -14,7 +14,7 @@
     "total_passed": 12,
     "total_tests": 12,
     "all_pass": true,
-    "elapsed_s": 8.77
+    "elapsed_s": 193.17
   },
   "results": {
     "uart_1p5mbps_8n1": {

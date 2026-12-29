@@ -554,3 +554,51 @@ async def test_v04_midstream_hold_stale_fifo_undo_resume(dut):
         "resumed [0xCCCC,0xDDDD] -> exact [0xAAAA,0xBBBB,0xCCCC,0xDDDD]; TX 4-word stale FIFO flush PASS!"
     )
 
+
+@cocotb.test()
+async def test_v04_tx_hold_txf_cnt_and_active_resume_guard(dut):
+    """Fast live RTL test proving:
+      1. TX-direction standalone TXN_HOLD accounts for queued TX FIFO words (`txf_cnt_i`) +
+         skid/in-flight words so TXN_UNDO never loses pre-HOLD words.
+      2. Active-channel `START | TXN_RESUME` is safely ignored without dropping in-flight words.
+    """
+    host = await reset_dut(dut, half=4)
+    ch0 = dut.user_project.u_ext2.u_dma0
+    t0_txf = dut.user_project.u_core.g_fifo[0].u_txf
+
+    # 1. TX mid-burst HOLD while 4 pre-HOLD words are queued in TX FIFO + 1 word in skid!
+    payload = [0x1101, 0x1102, 0x1103, 0x1104, 0x1105, 0x1106]
+    await host.write(D.BE_SRAM_BASE + 0x140, payload)
+    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x140, 6])
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.pack_dma_ctrl(start=1, direction=0, tid=0, sram_sel=0))
+    await ClockCycles(dut.clk, 20)
+
+    # T0 stopped -> 4 words in TX FIFO + 1 word in skid -> dma_words_done==4, cur_addr==0x145, rem==1
+    assert int(t0_txf.cnt.value) == 4 and int(ch0.skid_valid.value) == 1
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_HOLD)
+    # Checkpoint MUST rewind by 4 (TX FIFO) + 1 (skid) = 5 -> cur_addr=0x140, rem=6, wdone=0!
+    assert int(ch0.txn_chk_addr.value) == 0x140, f"TX HOLD addr mismatch: {int(ch0.txn_chk_addr.value):#x}"
+    assert int(ch0.txn_chk_rem.value) == 6, f"TX HOLD rem mismatch: {int(ch0.txn_chk_rem.value)}"
+    assert int(ch0.txn_chk_wdone.value) == 0, f"TX HOLD wdone mismatch: {int(ch0.txn_chk_wdone.value)}"
+
+    # 2. Active-channel START | TXN_RESUME must NOT clobber skid_valid/skid_data or drop word 0x1105!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), 1 | D.EXT2_DMA_TXN_RESUME)
+    assert (
+        int(ch0.dma_busy.value) == 1
+        and int(ch0.skid_valid.value) == 1
+        and int(ch0.skid_data.value) == 0x1105
+        and int(ch0.dma_cur_addr.value) == 0x145
+        and int(ch0.dma_issue_rem.value) == 1
+    ), (
+        f"Active START|TXN_RESUME clobbered in-flight skid! busy={int(ch0.dma_busy.value)}, "
+        f"skid={int(ch0.skid_valid.value)}, skid_data={int(ch0.skid_data.value):#x}, "
+        f"cur_addr={int(ch0.dma_cur_addr.value):#x}, rem={int(ch0.dma_issue_rem.value)}"
+    )
+
+    # 3. TXN_UNDO + RESUME recovers ALL 6 words cleanly!
+    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), D.EXT2_DMA_TXN_UNDO | D.EXT2_DMA_TXN_RESUME)
+    await ClockCycles(dut.clk, 20)
+    assert int(t0_txf.cnt.value) == 4 and int(ch0.skid_valid.value) == 1 and int(ch0.dma_cur_addr.value) == 0x145
+    dut._log.info("TX-HOLD-TXF_CNT + ACTIVE-RESUME-GUARD PASS!")
+
+

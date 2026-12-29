@@ -123,7 +123,7 @@ module formal_v02_diff_manchester (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(),
       .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat(),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0)
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
   );
 
   assign t0_lane_out = lane_out_flat[3:0];

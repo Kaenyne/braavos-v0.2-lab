@@ -83,6 +83,8 @@ BE_IN_CLKS: int = 8
 BE_IN_SRAM_CYC: int = 1
 BE_WAITEV_CLKS: int = 6
 BE_WAITEV_SRAM_CYC: int = 1
+BE_RX_DRAIN_LOOP_CLKS_V03: int = 35  # 6-insn RX drain loop (v0.3, or v0.4 throttled by DMA on SRAM #3)
+BE_RX_DRAIN_LOOP_CLKS_V04: int = 26  # 6-insn RX drain loop with v0.4 fetch-ahead (0 DMA on SRAM #3)
 
 # src/braavos_crc.v & chip-wide resource counts
 NUM_CRC_UNITS: int = 2
@@ -554,6 +556,7 @@ class ByteEngineProfile:
     sram3_offsets: Tuple[int, ...] = (0, 2) # Exact SRAM #3 access cycle offsets mod loop_clks
     first_service_clks: Optional[int] = None
     max_sram3_accesses: Optional[int] = None
+    auto_loop_clks: bool = False
 
     def __post_init__(self) -> None:
         _validate_positive_int(self.loop_clks, "loop_clks")
@@ -596,26 +599,38 @@ class ByteEngineProfile:
     def rx_drain_loop(
         cls,
         tid: int,
-        loop_clks: int = 35,
+        loop_clks: Optional[int] = None,
         sram3_offsets: Optional[Tuple[int, ...]] = None,
         first_service_clks: Optional[int] = None,
     ) -> "ByteEngineProfile":
-        """Byte-Engine draining thread `tid`'s RX FIFO into SRAM #3 at `loop_clks` clks/word."""
+        """Byte-Engine draining thread `tid`'s RX FIFO into SRAM #3.
+
+        When `loop_clks is None`, defaults to 35 clks/word under `hw_rev="v0.3"` and
+        automatically selects 26 clks/word (zero DMA on SRAM #3) or 35 clks/word
+        (any DMA flow touching SRAM #3, due to DMA-aware prefetch throttle) under
+        `hw_rev="v0.4"`. Even if an explicit `loop_clks < 35` is passed under
+        `hw_rev="v0.4"`, `evaluate_rtc_admission` enforces `>= 35` whenever any DMA
+        flow targets SRAM #3.
+        """
+        auto_mode = loop_clks is None
+        eff_clks = BE_RX_DRAIN_LOOP_CLKS_V03 if auto_mode else loop_clks
+        eff_clks = _validate_positive_int(eff_clks, "loop_clks")
         if sram3_offsets is None:
             # Default 6-insn loop (waitev+in+st+addi+addi+bne = 35 clks, 7 SRAM #3 cycles)
-            if loop_clks >= 35:
+            if eff_clks >= 35:
                 sram3_offsets = (0, 6, 14, 16, 20, 25, 30)
             else:
-                step = max(2, loop_clks // max(1, loop_clks // 5))
-                sram3_offsets = tuple(range(0, loop_clks, step))
+                step = max(2, eff_clks // max(1, eff_clks // 5))
+                sram3_offsets = tuple(range(0, eff_clks, step))
         return cls(
             active=True,
             mode="fifo_consumer",
             serviced_tid=tid,
             serviced_dir="rx",
-            loop_clks=loop_clks,
+            loop_clks=eff_clks,
             sram3_offsets=sram3_offsets,
             first_service_clks=first_service_clks,
+            auto_loop_clks=auto_mode,
         )
 
     def sram3_arrival_curve(self, horizon: int) -> DiscreteCurve:
@@ -1369,12 +1384,49 @@ def evaluate_rtc_admission(
     beta_raw_sram4 = linear_curve(H, rate=1, label="beta_SRAM4_raw")
 
     # 2. Priority 0 (Host SPI) & Priority 1 (Byte-Engine)
+    # Under hw_rev="v0.4", DMA-aware BE fetch-ahead slows rx_drain_loop from 26 -> 35 clks/word
+    # whenever ANY DMA flow touches SRAM #3 (`dma_sram3_holdoff`); 26 clks/word applies ONLY
+    # when zero DMA flows target SRAM #3.
+    has_dma_sram3 = any(
+        fl.service_agent in ("dma0", "dma1") and fl.sram_sel == 0
+        for fl in profile.flows
+    )
+    eff_be = profile.byte_engine
+    if (
+        eff_hw_rev == "v0.4"
+        and eff_be.active
+        and eff_be.mode == "fifo_consumer"
+        and eff_be.serviced_dir == "rx"
+    ):
+        target_clks: Optional[int] = None
+        if has_dma_sram3 and eff_be.loop_clks < BE_RX_DRAIN_LOOP_CLKS_V03:
+            target_clks = BE_RX_DRAIN_LOOP_CLKS_V03
+        elif (not has_dma_sram3) and eff_be.auto_loop_clks:
+            target_clks = BE_RX_DRAIN_LOOP_CLKS_V04
+        if target_clks is not None:
+            rebuilt = ByteEngineProfile.rx_drain_loop(
+                tid=eff_be.serviced_tid if eff_be.serviced_tid is not None else 0,
+                loop_clks=target_clks,
+                first_service_clks=eff_be.first_service_clks,
+            )
+            eff_be = ByteEngineProfile(
+                active=rebuilt.active,
+                mode=rebuilt.mode,
+                serviced_tid=rebuilt.serviced_tid,
+                serviced_dir=rebuilt.serviced_dir,
+                loop_clks=rebuilt.loop_clks,
+                sram3_offsets=rebuilt.sram3_offsets,
+                first_service_clks=rebuilt.first_service_clks,
+                max_sram3_accesses=eff_be.max_sram3_accesses,
+                auto_loop_clks=eff_be.auto_loop_clks,
+            )
+
     alpha_host_sram3 = profile.host.sram3_arrival_curve(H)
     alpha_host_bus = profile.host.bus_arrival_curve(H)
 
     # Exact left-over service curve for Byte-Engine on shared 16-bit bus / SRAM #3
     beta_be_cyc = leftover_service_curve(beta_host_sram3, alpha_host_bus, label="beta_BE")
-    alpha_be_sram3 = profile.byte_engine.sram3_arrival_curve(H)
+    alpha_be_sram3 = eff_be.sram3_arrival_curve(H)
 
     # Total higher-priority demand preempting DMA on SRAM #3: Host(SRAM #3) + BE(SRAM #3)
     # Note: Even when Host collides with BE on a cycle, Host takes cycle k and BE shifts to k+1,
@@ -1593,12 +1645,12 @@ def evaluate_rtc_admission(
                 label=f"beta_T{fl.tid}_dma1",
             )
         elif fl.service_agent == "be":
-            be_cpw = max(1, profile.byte_engine.loop_clks)
+            be_cpw = max(1, eff_be.loop_clks)
             beta_words = scale_service_to_words(
                 beta_be_cyc,
                 be_cpw,
                 startup_clks=fl.startup_delay_clks,
-                first_service_clks=profile.byte_engine.first_service_clks,
+                first_service_clks=eff_be.first_service_clks,
                 label=f"beta_T{fl.tid}_be",
             )
             peer_be = [flow_alphas[j] for j in be_flow_indices if j != idx]
