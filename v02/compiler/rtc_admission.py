@@ -668,6 +668,9 @@ class ThreadFlowSpec:
     hard_deadline_tx: bool = False          # True for non-blocking TX_PULL deadlines (no WAIT_TX stall tolerance)
     initial_tx_prefill: Optional[int] = None  # Optional explicit TX prefill override (0..4); defaults to prefill_words
     first_tx_demand_cycle: Optional[int] = None  # Cycle of first non-blocking TX_PULL relative to service launch t=0
+    dma_base: Optional[int] = None          # Optional 9-bit DMA SRAM base address (0..511) for static bounds guard
+    dma_len: Optional[int] = None           # Optional raw DMA descriptor length (0..512; 0 encodes 512)
+    dma_wrap: bool = False                  # DMA address wrap mode (False=non-wrapping, True=circular)
 
     def __post_init__(self) -> None:
         if self.direction not in ("rx", "tx"):
@@ -691,6 +694,16 @@ class ThreadFlowSpec:
             )
         if self.max_service_words is not None:
             _validate_nonneg_int(self.max_service_words, f"Flow '{self.name}': max_service_words")
+        if self.dma_base is not None:
+            if isinstance(self.dma_base, bool) or not isinstance(self.dma_base, int) or not (0 <= self.dma_base <= 511):
+                raise ValueError(
+                    f"Flow '{self.name}': dma_base must be in [0, 511], got {self.dma_base!r}"
+                )
+        if self.dma_len is not None:
+            if isinstance(self.dma_len, bool) or not isinstance(self.dma_len, int) or not (0 <= self.dma_len <= 512):
+                raise ValueError(
+                    f"Flow '{self.name}': dma_len must be in [0, 512] (0 encodes 512), got {self.dma_len!r}"
+                )
         if self.hard_deadline_tx and self.direction != "tx":
             raise ValueError(
                 f"Flow '{self.name}': hard_deadline_tx=True is only valid for direction='tx' "
@@ -804,6 +817,7 @@ class Sram3WorkloadProfile:
     la_sram4_period_clks: Optional[int] = None
     dma_arb_mode: str = "rtl_rr"            # "rtl_rr" (exact RTL RR) or "strict_priority" (DMA0>DMA1)
     hw_rev: str = "v0.3"                    # "v0.3" (static CH0>CH1 TX push) or "v0.4" (fair RR TX push)
+    pair_mode: bool = False                 # True when braavos_pair lockstep comparator owns T0/T1 RX FIFOs
 
     def __post_init__(self) -> None:
         _validate_dma_arb_mode(self.dma_arb_mode)
@@ -1008,8 +1022,9 @@ class RtcAdmissionReport:
     def format_report(self) -> str:
         status = "ADMITTED" if self.admitted else "REJECTED"
         lines = [
-            f"BRAAVOS v0.3 Real-Time Calculus Admission Report: {self.name} [{status}]",
+            f"BRAAVOS {self.hw_rev} Real-Time Calculus Admission Report: {self.name} [{status}]",
             "=" * 78,
+            f"Hardware Rev : {self.hw_rev}",
             f"Clock: {self.clock_hz / 1e6:.3f} MHz | Horizon: {self.horizon_clks} clks | "
             f"FIFO Safe Limit: B_max <= {self.fifo_safe_threshold} (braavos_fifo.v full&&pop drop at 4)",
             (
@@ -1576,6 +1591,7 @@ def evaluate_rtc_admission(
     # 5. Evaluate each thread flow against its exact service curve and FIFO limit
     flow_results: List[FlowAdmissionResult] = []
     violations: List[str] = []
+    dma_static_guards_ok = True
 
     # Precompute Host SPI & Byte-Engine shared word-service pools for multi-flow sharing
     host_cpw = max(1, 32 * profile.host.spi_half_clks)
@@ -1768,11 +1784,44 @@ def evaluate_rtc_admission(
                     hard_deadline_ok = hd_rep.safe
                     hd_reason = hd_rep.reason
 
+        # Static v0.4 DMA hardware guards:
+        # (a) Non-wrapping (wrap=0) bursts must satisfy base + eff_len <= 512 (len==0 encodes 512)
+        # (b) pair_mode owns Thread 0/1 RX FIFOs and masks core_dma_rx_flush[1:0]
+        dma_oob = False
+        dma_oob_reason = ""
+        if fl.service_agent in ("dma0", "dma1") and fl.dma_base is not None:
+            raw_len = fl.dma_len if fl.dma_len is not None else fl.max_service_words
+            if raw_len is not None:
+                eff_dma_len = 512 if int(raw_len) == 0 else int(raw_len)
+                if (not fl.dma_wrap) and (fl.dma_base + eff_dma_len > 512):
+                    dma_oob = True
+                    dma_static_guards_ok = False
+                    dma_oob_reason = (
+                        f"REJECT: {fl.service_agent} non-wrapping (wrap=0) burst "
+                        f"base=0x{fl.dma_base:03X} + eff_len={eff_dma_len} (= {fl.dma_base + eff_dma_len}) > 512; "
+                        f"overshooting 0x1FF clamps repeated words onto 0x1FF and breaks TXN_HOLD exact address rewind"
+                    )
+        pair_mode_illegal = bool(
+            profile.pair_mode
+            and fl.service_agent in ("dma0", "dma1")
+            and fl.direction == "rx"
+            and fl.tid in (0, 1)
+        )
+        pair_mode_reason = ""
+        if pair_mode_illegal:
+            dma_static_guards_ok = False
+            pair_mode_reason = (
+                f"REJECT: {fl.service_agent} RX DMA on T{fl.tid} is illegal when pair_mode is enabled — "
+                f"braavos_pair lockstep comparator owns Thread 0/1 RX FIFOs and masks core_dma_rx_flush[1:0]"
+            )
+
         admitted_flow = (
             (b_max <= safe_thresh)
             and stable
             and (not horizon_truncated)
             and (not descriptor_short)
+            and (not dma_oob)
+            and (not pair_mode_illegal)
             and (hard_deadline_ok is not False)
         )
         naive_false_admit = (
@@ -1780,13 +1829,24 @@ def evaluate_rtc_admission(
             and stable
             and (not horizon_truncated)
             and (not descriptor_short)
+            and (not dma_oob)
+            and (not pair_mode_illegal)
             and (b_max <= naive_thresh)
             and (fl.direction == "rx")
         )
 
+        if dma_oob:
+            violations.append(f"T{fl.tid} ({fl.name}): {dma_oob_reason}")
+        if pair_mode_illegal:
+            violations.append(f"T{fl.tid} ({fl.name}): {pair_mode_reason}")
+
         if admitted_flow:
             hd_tag = ", hard-deadline pre-edge supply verified" if fl.hard_deadline_tx else ""
             reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words{hd_tag})"
+        elif dma_oob:
+            reason = dma_oob_reason
+        elif pair_mode_illegal:
+            reason = pair_mode_reason
         elif descriptor_short:
             demand_desc = "unbounded" if fl.total_words is None else f"{fl.total_words} words"
             reason = (
@@ -1872,10 +1932,16 @@ def evaluate_rtc_admission(
     for (tid, direction), owners in sorted(fifo_owners.items()):
         if len(owners) > 1:
             agents = ", ".join(f"{o.service_agent}('{o.name}')" for o in owners)
+            agent_set = {o.service_agent for o in owners}
+            dma_clobber_note = (
+                " (dual-channel same-(tid, direction) sharing causes cross-channel FIFO push/pop & TXN_UNDO flush clobber)"
+                if {"dma0", "dma1"}.issubset(agent_set)
+                else ""
+            )
             fifo_ownership_ok = False
             violations.append(
                 f"FIFO ownership conflict on T{tid} {direction.upper()}: concurrent active masters "
-                f"[{agents}] violate exclusive (tid, dir) FIFO ownership contract"
+                f"[{agents}] violate exclusive (tid, dir) FIFO ownership contract{dma_clobber_note}"
             )
 
     # 7. Compute active-window SRAM #3 bus utilization across all 4 masters
@@ -1915,6 +1981,7 @@ def evaluate_rtc_admission(
     naive_admitted = (
         crc_report.admitted
         and fifo_ownership_ok
+        and dma_static_guards_ok
         and all((f.stable and f.b_max <= f.naive_threshold) for f in flow_results)
     )
 
@@ -2255,6 +2322,7 @@ def analyze_compiled_protocol(
     be_profile: Optional[ByteEngineProfile] = None,
     dma_arb_mode: str = "rtl_rr",
     hw_rev: Optional[str] = None,
+    pair_mode: Optional[bool] = None,
     extra_flows: Sequence[ThreadFlowSpec] = (),
     rx_burst_words: Optional[int] = None,
     tx_burst_words: Optional[int] = None,
@@ -2266,7 +2334,9 @@ def analyze_compiled_protocol(
       - Per-thread word width `W` from `T_SHIFT` (`[3:0]+1` TX, `[7:4]+1` RX)
       - Per-thread achieved bitrates from `comp.timing_reports` (fallback: `step_clks`)
       - ALL autonomous DMA CH0/CH1 descriptors from `comp.dmas` (preserving duplicate claims so
-        same-FIFO ownership conflicts are never masked, and capping one-shot service at `len`)
+        same-FIFO ownership conflicts are never masked, enforcing `wrap=0` `base + eff_len <= 512`
+        bounds, and capping one-shot service at `len`)
+      - `pair_compare` lockstep mode (`comp.pair_compare & 1`) so RX DMA on T0/T1 fails closed
       - Independent Byte-Engine consumer/producer bindings (never masked by DMA `if/elif`)
       - Hardware CRC0/CRC1 unit claims from `comp.crcs` (`cfg[6]`, `cfg[8:7]`, `cfg[9]`)
       - Static RX & TX word production/consumption counts (`_estimate_thread_rx_words` /
@@ -2305,15 +2375,20 @@ def analyze_compiled_protocol(
         d_tid = (ctrl >> 3) & 0x3
         d_sram = (ctrl >> 5) & 1
         d_wrap = bool((ctrl >> 6) & 1)
-        d_len_raw = dm.get("length", 64)
-        d_len = _validate_nonneg_int(d_len_raw, "dma length")
-        if d_len == 0:
-            d_len = 512
+        d_base = _validate_nonneg_int(dm.get("base", 0), "dma base")
+        if d_base > 511:
+            raise ValueError(f"dma base must be in [0, 511], got {d_base}")
+        d_len_raw = _validate_nonneg_int(dm.get("length", 64), "dma length")
+        if d_len_raw > 512:
+            raise ValueError(f"dma length must be in [0, 512] (0 encodes 512), got {d_len_raw}")
+        d_len = 512 if d_len_raw == 0 else d_len_raw
         dma_by_key.setdefault((d_tid, d_dir), []).append(
             {
                 "channel": ch,
                 "sram_sel": d_sram,
                 "wrap": d_wrap,
+                "base": d_base,
+                "raw_length": d_len_raw,
                 "length": d_len,
                 "name": str(dm.get("name", f"dma{ch}")),
             }
@@ -2379,6 +2454,9 @@ def analyze_compiled_protocol(
                     service_agent=f"dma{dm['channel']}",
                     sram_sel=dm["sram_sel"],
                     max_service_words=dm["length"],
+                    dma_base=dm["base"],
+                    dma_len=dm["raw_length"],
+                    dma_wrap=dm["wrap"],
                 )
             )
         be_claims_rx = (
@@ -2439,6 +2517,9 @@ def analyze_compiled_protocol(
                     sram_sel=dm["sram_sel"],
                     prefill_words=FIFO_SAFE_BACKLOG,
                     max_service_words=dm["length"],
+                    dma_base=dm["base"],
+                    dma_len=dm["raw_length"],
+                    dma_wrap=dm["wrap"],
                 )
             )
         be_claims_tx = (
@@ -2512,6 +2593,13 @@ def analyze_compiled_protocol(
         if hw_rev is not None
         else (sram3_profile.hw_rev if sram3_profile is not None else "v0.3")
     )
+    pair_ctrl_raw = getattr(comp, "pair_compare", None)
+    comp_pair_mode = bool(pair_ctrl_raw is not None and (int(pair_ctrl_raw) & 1))
+    eff_pair_mode = (
+        bool(pair_mode)
+        if pair_mode is not None
+        else bool(comp_pair_mode or (sram3_profile.pair_mode if sram3_profile is not None else False))
+    )
     merged_profile = Sram3WorkloadProfile(
         name=name,
         clock_hz=clock_hz,
@@ -2524,6 +2612,7 @@ def analyze_compiled_protocol(
         la_sram4_period_clks=sram3_profile.la_sram4_period_clks if sram3_profile is not None else None,
         dma_arb_mode=eff_arb,
         hw_rev=eff_hw_rev,
+        pair_mode=eff_pair_mode,
     )
     return evaluate_rtc_admission(merged_profile)
 

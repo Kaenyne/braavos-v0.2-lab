@@ -1,0 +1,1211 @@
+{
+  "schema": "braavos.v04_sdf_signoff.v1",
+  "timestamp_utc": "2026-12-30T05:56:15Z",
+  "release_branch": "v0.4-exp",
+  "git_commit": "bfd216953ff21dc3c6b911b5ae1401142563dedd",
+  "git_commit_short": "bfd2169",
+  "ci_run_id": "52624177553",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "pdk": {
+    "FLOW_NAME": "LibreLane",
+    "FLOW_VERSION": "3.1.0",
+    "PDK": "ihp-sg13cmos5l",
+    "PDK_SOURCE": "IHP-Open-PDK",
+    "PDK_VERSION": "e73adb4045731ddec21634146d536380057f6a26"
+  },
+  "target_clock_mhz": 60.0,
+  "target_period_ns": 16.667,
+  "overall_verdict": "PASS",
+  "physical_signoff": {
+    "sta_3corner": {
+      "slow": {
+        "corner": "nom_slow_1p08V_125C",
+        "setup_ws_ns": 1.6146426874769837,
+        "setup_wns_ns": 0.0,
+        "setup_tns_ns": 0.0,
+        "setup_vio_count": 0,
+        "hold_ws_ns": 0.6561436024673153,
+        "hold_wns_ns": 0.0,
+        "hold_tns_ns": 0.0,
+        "hold_vio_count": 0,
+        "fmax_mhz": 66.43477571623905,
+        "max_cap_vio": 0,
+        "max_fanout_vio": 0,
+        "max_slew_vio": 61
+      },
+      "typ": {
+        "corner": "nom_typ_1p20V_25C",
+        "setup_ws_ns": 7.183632558801022,
+        "setup_wns_ns": 0.0,
+        "setup_tns_ns": 0.0,
+        "setup_vio_count": 0,
+        "hold_ws_ns": 0.30263181706099757,
+        "hold_wns_ns": 0.0,
+        "hold_tns_ns": 0.0,
+        "hold_vio_count": 0,
+        "fmax_mhz": 105.44777064837544,
+        "max_cap_vio": 0,
+        "max_fanout_vio": 0,
+        "max_slew_vio": 3
+      },
+      "fast": {
+        "corner": "nom_fast_1p32V_m40C",
+        "setup_ws_ns": 9.960622830693538,
+        "setup_wns_ns": 0.0,
+        "setup_tns_ns": 0.0,
+        "setup_vio_count": 0,
+        "hold_ws_ns": 0.10940437754289652,
+        "hold_wns_ns": 0.0,
+        "hold_tns_ns": 0.0,
+        "hold_vio_count": 0,
+        "fmax_mhz": 158.83211995721365,
+        "max_cap_vio": 0,
+        "max_fanout_vio": 0,
+        "max_slew_vio": 2
+      }
+    },
+    "slew_violations_detail": {
+      "nom_slow_1p08V_125C": {
+        "total": 61,
+        "sram_pins_violating_limit": 2,
+        "sram_pins_gt_0p595ns": 2,
+        "sram_limit_ns": 0.5952,
+        "stdcell_pins_violating_limit": 59,
+        "stdcell_limit_ns": 0.75,
+        "worst_sram_pin": {
+          "pin": "u_be_sram/A_DIN[11]",
+          "limit_ns": 0.5952,
+          "actual_ns": 0.788661,
+          "slack_ns": -0.193461,
+          "is_sram_pin": true
+        },
+        "all_sram_violators": [
+          {
+            "pin": "u_be_sram/A_DIN[11]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.788661,
+            "slack_ns": -0.193461,
+            "is_sram_pin": true
+          },
+          {
+            "pin": "u_be_sram/A_DIN[10]",
+            "limit_ns": 0.5952,
+            "actual_ns": 0.616535,
+            "slack_ns": -0.021335,
+            "is_sram_pin": true
+          }
+        ],
+        "worst_stdcell_pin": {
+          "pin": "_36663_/C",
+          "limit_ns": 0.75,
+          "actual_ns": 1.139688,
+          "slack_ns": -0.389688,
+          "is_sram_pin": false
+        }
+      },
+      "nom_typ_1p20V_25C": {
+        "total": 3,
+        "sram_pins_violating_limit": 1,
+        "sram_pins_gt_0p595ns": 0,
+        "sram_limit_ns": 0.476,
+        "stdcell_pins_violating_limit": 2,
+        "stdcell_limit_ns": 0.75,
+        "worst_sram_pin": {
+          "pin": "u_be_sram/A_DIN[11]",
+          "limit_ns": 0.476,
+          "actual_ns": 0.51312,
+          "slack_ns": -0.03712,
+          "is_sram_pin": true
+        },
+        "all_sram_violators": [
+          {
+            "pin": "u_be_sram/A_DIN[11]",
+            "limit_ns": 0.476,
+            "actual_ns": 0.51312,
+            "slack_ns": -0.03712,
+            "is_sram_pin": true
+          }
+        ],
+        "worst_stdcell_pin": {
+          "pin": "_43663_/A1",
+          "limit_ns": 0.75,
+          "actual_ns": 0.897368,
+          "slack_ns": -0.147368,
+          "is_sram_pin": false
+        }
+      },
+      "nom_fast_1p32V_m40C": {
+        "total": 2,
+        "sram_pins_violating_limit": 0,
+        "sram_pins_gt_0p595ns": 0,
+        "stdcell_pins_violating_limit": 2,
+        "stdcell_limit_ns": 0.75,
+        "worst_sram_pin": null,
+        "all_sram_violators": [],
+        "worst_stdcell_pin": {
+          "pin": "_43663_/A1",
+          "limit_ns": 0.75,
+          "actual_ns": 0.855673,
+          "slack_ns": -0.105673,
+          "is_sram_pin": false
+        }
+      }
+    },
+    "drc_lvs_antenna_cap_fanout": {
+      "max_cap_violations_all_corners": {
+        "slow": 0,
+        "typ": 0,
+        "fast": 0
+      },
+      "max_fanout_violations_all_corners": {
+        "slow": 0,
+        "typ": 0,
+        "fast": 0
+      },
+      "route_drc_errors": 0,
+      "klayout_drc_xml_items": {
+        "drc_sg13cmos5l.xml": 0,
+        "drc_pin_label.xml": 0,
+        "drc_zero_area.xml": 0
+      },
+      "klayout_drc_all_zero": true,
+      "precheck_passed": 10,
+      "precheck_total": 10,
+      "netgen_lvs": {
+        "lvs_error_count": 0,
+        "device_difference_count": 0,
+        "net_difference_count": 0,
+        "property_fail_count": 0,
+        "unmatched_device_count": 0,
+        "unmatched_net_count": 0,
+        "unmatched_pin_count": 0
+      },
+      "antenna": {
+        "route_antenna_violation_count": 0,
+        "violating_nets": 0,
+        "violating_pins": 0,
+        "antenna_diodes_inserted": 42,
+        "antenna_cell_instances": 154
+      },
+      "disconnected_pins": {
+        "total": 1,
+        "critical": 0,
+        "non_critical_pin": "ena"
+      },
+      "lint_and_synthesis": {
+        "lint_errors": 0,
+        "lint_warnings": 0,
+        "inferred_latches": 0,
+        "unmapped_instances": 0,
+        "flow_errors": 0
+      }
+    },
+    "pdn_ir_drop_typ_1p20v_25c": {
+      "vpwr_worst_drop_mv": 0.3182,
+      "vpwr_avg_drop_mv": 0.071,
+      "vpwr_worst_voltage_v": 1.19968,
+      "vgnd_worst_drop_mv": 0.3289,
+      "vgnd_avg_drop_mv": 0.0696,
+      "vpwr_all_shapes_connected": true,
+      "vgnd_all_shapes_connected": true,
+      "pre_extend_power_grid_violation_count": 12351
+    },
+    "area_utilization_and_cells": {
+      "die_bbox_um": "0.0 0.0 1724.16 710.64",
+      "core_bbox_um": "2.88 3.78 1721.28 706.86",
+      "die_area_um2": 1225260.0,
+      "core_area_um2": 1208170.0,
+      "total_instances": 91491,
+      "stdcell_instances": 48186,
+      "sequential_cells": 4283,
+      "macro_instances": 4,
+      "antenna_diodes_inserted": 42,
+      "utilization_total_pct": 72.805,
+      "utilization_stdcell_pct": 68.005,
+      "route_wirelength_um": 2294161,
+      "route_vias": 317562,
+      "power_total_mw_typ": 22.752,
+      "fill_cells": 43301,
+      "multi_input_combinational_cells": 26863,
+      "timing_repair_buffers": 14552,
+      "clock_buffers": 799,
+      "clock_inverters": 4,
+      "inverters": 1503,
+      "buffers": 28,
+      "active_cells_in_bucketed_netlist": 48036,
+      "dfrbpq_flops_randomized_in_sdf_tb": 4283
+    },
+    "magic_illegal_overlap_bbox_audit": {
+      "available": true,
+      "cif_scale_um_per_unit": 0.005,
+      "metrics_magic_illegal_overlap_count": 100,
+      "metrics_route_drc_errors": 0,
+      "metrics_lvs_errors": 0,
+      "parsed_marker_count": 100,
+      "inside_sram_macros_count": 100,
+      "outside_sram_macros_count": 0,
+      "all_100pct_inside_sram_macros": true,
+      "unique_feedback_messages": [
+        "feedback add \"Illegal overlap between obsm4 and metal4 (types do not connect)\" medium"
+      ],
+      "per_sram_macro": [
+        {
+          "instance": "u_be_sram",
+          "orientation": "FS",
+          "bbox_um": [
+            1352.16,
+            3.78,
+            1588.96,
+            195.12
+          ],
+          "overlap_count": 22,
+          "y_bands_um": [
+            [
+              149.915,
+              154.28
+            ],
+            [
+              154.27,
+              156.035
+            ]
+          ],
+          "macro_rel_y_bands_um": [
+            [
+              146.135,
+              150.5
+            ],
+            [
+              150.49,
+              152.255
+            ]
+          ]
+        },
+        {
+          "instance": "u_core.u_code_sram_hi",
+          "orientation": "N",
+          "bbox_um": [
+            3.36,
+            396.9,
+            240.16,
+            588.24
+          ],
+          "overlap_count": 28,
+          "y_bands_um": [
+            [
+              435.985,
+              441.28
+            ],
+            [
+              441.27,
+              442.105
+            ]
+          ],
+          "macro_rel_y_bands_um": [
+            [
+              39.085,
+              44.38
+            ],
+            [
+              44.37,
+              45.205
+            ]
+          ]
+        },
+        {
+          "instance": "u_core.u_code_sram_lo",
+          "orientation": "FS",
+          "bbox_um": [
+            3.36,
+            3.78,
+            240.16,
+            195.12
+          ],
+          "overlap_count": 28,
+          "y_bands_um": [
+            [
+              149.915,
+              154.28
+            ],
+            [
+              154.27,
+              156.035
+            ]
+          ],
+          "macro_rel_y_bands_um": [
+            [
+              146.135,
+              150.5
+            ],
+            [
+              150.49,
+              152.255
+            ]
+          ]
+        },
+        {
+          "instance": "u_la_fuzz.u_la_sram",
+          "orientation": "N",
+          "bbox_um": [
+            1352.16,
+            396.9,
+            1588.96,
+            588.24
+          ],
+          "overlap_count": 22,
+          "y_bands_um": [
+            [
+              435.985,
+              441.28
+            ],
+            [
+              441.27,
+              442.105
+            ]
+          ],
+          "macro_rel_y_bands_um": [
+            [
+              39.085,
+              44.38
+            ],
+            [
+              44.37,
+              45.205
+            ]
+          ]
+        }
+      ],
+      "outside_boxes_um": []
+    },
+    "ci_gatelevel_functional_tests": {
+      "passed": 8,
+      "total": 8,
+      "all_8_passed": true,
+      "total_wall_time_s": 300.004
+    },
+    "deliverable_digests": {
+      "tt_submission/tt_um_lucasew0_braavos_v02.gds": {
+        "size_bytes": 39913754,
+        "sha256": "34d380d6da743f0dd803caa438a7a9b581991f39887d707308e7c413e1b17c60"
+      },
+      "tt_submission/tt_um_lucasew0_braavos_v02.oas": {
+        "size_bytes": 1548498,
+        "sha256": "e81695a3b968dd4990efcaa7c8fc1cbdf49cf2417aab509dabac60686c2f9472"
+      },
+      "tt_submission/tt_um_lucasew0_braavos_v02.lef": {
+        "size_bytes": 23442,
+        "sha256": "19579f9fe0a759fadda09b146fba1f33594047fda2dc2a338f3f5fd45d277d92"
+      },
+      "tt_submission/tt_um_lucasew0_braavos_v02.v": {
+        "size_bytes": 6693396,
+        "sha256": "debbbf47db779f3a574129c82866fec4e4b85062f636e20cd303bb97e1c06022"
+      },
+      "tt_submission/tt_um_lucasew0_braavos_v02.nom.spef": {
+        "size_bytes": 50115226,
+        "sha256": "011260156c063a47f6b106b2f5be2ccff72497a2f1709990024b78e9593e16a8"
+      },
+      "tt_submission/stats/metrics.csv": {
+        "size_bytes": 11922,
+        "sha256": "5e0c9ef1098425ea67b3f4497233e6938c67ec2558ca7c41fdd2f7bc2f3d5d0f"
+      },
+      "tt_submission/stats/synthesis-stats.txt": {
+        "size_bytes": 1790,
+        "sha256": "c42d1f0fb4d3b82a3241b12367793cd006c1922ad3f268d41ab59c4e0f2b3266"
+      },
+      "tt_submission/resolved.json": {
+        "size_bytes": 26281,
+        "sha256": "1a6acfefcec620f436e99a3d8f600bd9d2985106250684174e1b6fd041083df4"
+      },
+      "tt_submission/pdk.json": {
+        "size_bytes": 177,
+        "sha256": "971fb275511dff2f0b016e85a2a16ffd582251774f7fd24c9f81f94adf9b02e1"
+      },
+      "tt_submission/commit_id.json": {
+        "size_bytes": 245,
+        "sha256": "4d5831cd71c3dc3e90b35874f81bf6d8941faad0a86ea11ed6706f4755380ba9"
+      }
+    }
+  },
+  "signoff_audit_script": {
+    "metrics_csv_only_verdict": "PASS",
+    "full_bundle_verdict": "PASS",
+    "frozen_ref_used": "bfd2169",
+    "strict_checks_passed": 49,
+    "strict_checks_total": 49,
+    "strict_checks_failed": 0,
+    "v02_rtl_vs_src_parity_clean": true,
+    "submission_matches_repo": {
+      "info_yaml_exact_match": true,
+      "src_config_json_exact_match": true,
+      "src_rtl_all_files_exact_match": true,
+      "src_rtl_mismatches": []
+    }
+  },
+  "routed_gl_cdc_audit": {
+    "verdict": "PASS",
+    "netlist_file": "tt_um_lucasew0_braavos_v02.nl.v",
+    "netlist_sha256": "debbbf47db779f3a574129c82866fec4e4b85062f636e20cd303bb97e1c06022",
+    "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+    "summary": {
+      "verdict": "PASS",
+      "total_async_pins_audited": 18,
+      "data_pins_total": 16,
+      "data_pins_pure_2ff_pass": 16,
+      "reset_pins_total": 1,
+      "reset_pins_pass_with_advisory": 1,
+      "unused_pins_total": 1,
+      "unused_pins_zero_sinks": 1,
+      "failures": 0,
+      "advisories": 1,
+      "clk_tree_net_count": 696,
+      "total_cells_in_module": 91491
+    }
+  },
+  "sdf_family_matrix_v0312": {
+    "verdict": {
+      "rtl_golden_ok": true,
+      "functional_gl_ok": true,
+      "sdf_corners_ok": true,
+      "monotonic_delays_ok": true,
+      "all_pass": true
+    },
+    "total_sdf_tests_passed": 42,
+    "total_sdf_tests": 42,
+    "positive_cases": [
+      "F1A_UART_STD_1P5M",
+      "F1B_UART_MIN_PERIOD_3M",
+      "F2A_SPI_MODE0",
+      "F2B_SPI_MODE3",
+      "F3A_I2C_OD_FULL",
+      "F3B_I2C_REPEATED_START",
+      "F4_MANCHESTER_DIFF",
+      "F5_PWM_PULSE_TIMING",
+      "F6_DMA_BURST_RESTART",
+      "F7_TCAM_REFLEX_KILL"
+    ],
+    "negative_control_cases": [
+      "N1_NEG_BAD_PAYLOAD",
+      "N2_NEG_BAD_FRAMING",
+      "N3_NEG_BAD_PHASE",
+      "N4_NEG_CORRUPTED_INPUT"
+    ],
+    "rtl_golden": {
+      "pass_count": 14,
+      "total_tests": 14,
+      "pos_pass": 10,
+      "neg_pass": 4,
+      "cycles_checked": 83748,
+      "x_leak_cycles": 0
+    },
+    "functional_gl": {
+      "pass_count": 14,
+      "total_tests": 14,
+      "pos_pass": 10,
+      "neg_pass": 4,
+      "cycles_checked": 83748,
+      "x_leak_cycles": 0
+    },
+    "sdf_3corner": {
+      "slow": {
+        "corner_name": "nom_slow_1p08V_125C",
+        "voltage_v": 1.08,
+        "temp_c": 125.0,
+        "tflag": "-Tmax",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "pos_pass": 10,
+          "pos_total": 10,
+          "neg_pass": 4,
+          "neg_total": 4,
+          "pass_count": 14,
+          "total_tests": 14,
+          "cycles_checked": 83748,
+          "x_leak_cycles": 0,
+          "miso_edges": 218,
+          "miso_min_ns": 2.607,
+          "miso_max_ns": 2.677,
+          "miso_avg_ns": 2.642,
+          "uio_edges": 645,
+          "uio_min_ns": 2.961,
+          "uio_max_ns": 5.465,
+          "uio_avg_ns": 4.6,
+          "sram_edges": 72,
+          "sram_min_ns": 6.27,
+          "sram_max_ns": 6.4,
+          "sram_avg_ns": 6.366
+        },
+        "groups": {
+          "G1_uart_spi": {
+            "group": "G1_uart_spi",
+            "period_ns": 16.667,
+            "pos_pass": 4,
+            "pos_total": 4,
+            "neg_pass": 3,
+            "neg_total": 3,
+            "pass_count": 7,
+            "total_tests": 7,
+            "cycles_checked": 28141,
+            "x_leak_cycles": 0,
+            "miso_edges": 52,
+            "miso_min_ns": 2.607,
+            "miso_max_ns": 2.677,
+            "miso_avg_ns": 2.642,
+            "uio_edges": 154,
+            "uio_min_ns": 3.218,
+            "uio_max_ns": 5.059,
+            "uio_avg_ns": 4.544,
+            "sram_edges": 0,
+            "sram_min_ns": 0.0,
+            "sram_max_ns": 0.0,
+            "sram_avg_ns": 0.0
+          },
+          "G2_i2c_pwm": {
+            "group": "G2_i2c_pwm",
+            "period_ns": 16.667,
+            "pos_pass": 3,
+            "pos_total": 3,
+            "neg_pass": 0,
+            "neg_total": 0,
+            "pass_count": 3,
+            "total_tests": 3,
+            "cycles_checked": 32686,
+            "x_leak_cycles": 0,
+            "miso_edges": 18,
+            "miso_min_ns": 2.607,
+            "miso_max_ns": 2.677,
+            "miso_avg_ns": 2.642,
+            "uio_edges": 133,
+            "uio_min_ns": 2.961,
+            "uio_max_ns": 5.465,
+            "uio_avg_ns": 4.476,
+            "sram_edges": 58,
+            "sram_min_ns": 6.27,
+            "sram_max_ns": 6.4,
+            "sram_avg_ns": 6.369
+          },
+          "G3_manch_dma_tcam": {
+            "group": "G3_manch_dma_tcam",
+            "period_ns": 16.667,
+            "pos_pass": 3,
+            "pos_total": 3,
+            "neg_pass": 1,
+            "neg_total": 1,
+            "pass_count": 4,
+            "total_tests": 4,
+            "cycles_checked": 22921,
+            "x_leak_cycles": 0,
+            "miso_edges": 148,
+            "miso_min_ns": 2.607,
+            "miso_max_ns": 2.677,
+            "miso_avg_ns": 2.642,
+            "uio_edges": 358,
+            "uio_min_ns": 3.241,
+            "uio_max_ns": 4.98,
+            "uio_avg_ns": 4.67,
+            "sram_edges": 14,
+            "sram_min_ns": 6.27,
+            "sram_max_ns": 6.4,
+            "sram_avg_ns": 6.354
+          }
+        }
+      },
+      "typ": {
+        "corner_name": "nom_typ_1p20V_25C",
+        "voltage_v": 1.2,
+        "temp_c": 25.0,
+        "tflag": "-Ttyp",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "pos_pass": 10,
+          "pos_total": 10,
+          "neg_pass": 4,
+          "neg_total": 4,
+          "pass_count": 14,
+          "total_tests": 14,
+          "cycles_checked": 83748,
+          "x_leak_cycles": 0,
+          "miso_edges": 218,
+          "miso_min_ns": 1.641,
+          "miso_max_ns": 1.711,
+          "miso_avg_ns": 1.676,
+          "uio_edges": 665,
+          "uio_min_ns": 1.866,
+          "uio_max_ns": 3.369,
+          "uio_avg_ns": 2.829,
+          "sram_edges": 72,
+          "sram_min_ns": 3.75,
+          "sram_max_ns": 3.83,
+          "sram_avg_ns": 3.809
+        },
+        "groups": {
+          "G1_uart_spi": {
+            "group": "G1_uart_spi",
+            "period_ns": 16.667,
+            "pos_pass": 4,
+            "pos_total": 4,
+            "neg_pass": 3,
+            "neg_total": 3,
+            "pass_count": 7,
+            "total_tests": 7,
+            "cycles_checked": 28141,
+            "x_leak_cycles": 0,
+            "miso_edges": 52,
+            "miso_min_ns": 1.641,
+            "miso_max_ns": 1.711,
+            "miso_avg_ns": 1.676,
+            "uio_edges": 154,
+            "uio_min_ns": 2.012,
+            "uio_max_ns": 3.112,
+            "uio_avg_ns": 2.795,
+            "sram_edges": 0,
+            "sram_min_ns": 0.0,
+            "sram_max_ns": 0.0,
+            "sram_avg_ns": 0.0
+          },
+          "G2_i2c_pwm": {
+            "group": "G2_i2c_pwm",
+            "period_ns": 16.667,
+            "pos_pass": 3,
+            "pos_total": 3,
+            "neg_pass": 0,
+            "neg_total": 0,
+            "pass_count": 3,
+            "total_tests": 3,
+            "cycles_checked": 32686,
+            "x_leak_cycles": 0,
+            "miso_edges": 18,
+            "miso_min_ns": 1.641,
+            "miso_max_ns": 1.711,
+            "miso_avg_ns": 1.676,
+            "uio_edges": 133,
+            "uio_min_ns": 1.866,
+            "uio_max_ns": 3.369,
+            "uio_avg_ns": 2.758,
+            "sram_edges": 58,
+            "sram_min_ns": 3.75,
+            "sram_max_ns": 3.83,
+            "sram_avg_ns": 3.811
+          },
+          "G3_manch_dma_tcam": {
+            "group": "G3_manch_dma_tcam",
+            "period_ns": 16.667,
+            "pos_pass": 3,
+            "pos_total": 3,
+            "neg_pass": 1,
+            "neg_total": 1,
+            "pass_count": 4,
+            "total_tests": 4,
+            "cycles_checked": 22921,
+            "x_leak_cycles": 0,
+            "miso_edges": 148,
+            "miso_min_ns": 1.641,
+            "miso_max_ns": 1.711,
+            "miso_avg_ns": 1.676,
+            "uio_edges": 378,
+            "uio_min_ns": 2.036,
+            "uio_max_ns": 3.054,
+            "uio_avg_ns": 2.868,
+            "sram_edges": 14,
+            "sram_min_ns": 3.75,
+            "sram_max_ns": 3.83,
+            "sram_avg_ns": 3.801
+          }
+        }
+      },
+      "fast": {
+        "corner_name": "nom_fast_1p32V_m40C",
+        "voltage_v": 1.32,
+        "temp_c": -40.0,
+        "tflag": "-Tmin",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "pos_pass": 10,
+          "pos_total": 10,
+          "neg_pass": 4,
+          "neg_total": 4,
+          "pass_count": 14,
+          "total_tests": 14,
+          "cycles_checked": 83748,
+          "x_leak_cycles": 0,
+          "miso_edges": 218,
+          "miso_min_ns": 1.105,
+          "miso_max_ns": 1.125,
+          "miso_avg_ns": 1.115,
+          "uio_edges": 644,
+          "uio_min_ns": 1.229,
+          "uio_max_ns": 2.203,
+          "uio_avg_ns": 1.832,
+          "sram_edges": 72,
+          "sram_min_ns": 2.28,
+          "sram_max_ns": 2.31,
+          "sram_avg_ns": 2.302
+        },
+        "groups": {
+          "G1_uart_spi": {
+            "group": "G1_uart_spi",
+            "period_ns": 16.667,
+            "pos_pass": 4,
+            "pos_total": 4,
+            "neg_pass": 3,
+            "neg_total": 3,
+            "pass_count": 7,
+            "total_tests": 7,
+            "cycles_checked": 28141,
+            "x_leak_cycles": 0,
+            "miso_edges": 52,
+            "miso_min_ns": 1.105,
+            "miso_max_ns": 1.125,
+            "miso_avg_ns": 1.115,
+            "uio_edges": 154,
+            "uio_min_ns": 1.336,
+            "uio_max_ns": 1.987,
+            "uio_avg_ns": 1.818,
+            "sram_edges": 0,
+            "sram_min_ns": 0.0,
+            "sram_max_ns": 0.0,
+            "sram_avg_ns": 0.0
+          },
+          "G2_i2c_pwm": {
+            "group": "G2_i2c_pwm",
+            "period_ns": 16.667,
+            "pos_pass": 3,
+            "pos_total": 3,
+            "neg_pass": 0,
+            "neg_total": 0,
+            "pass_count": 3,
+            "total_tests": 3,
+            "cycles_checked": 32686,
+            "x_leak_cycles": 0,
+            "miso_edges": 18,
+            "miso_min_ns": 1.105,
+            "miso_max_ns": 1.125,
+            "miso_avg_ns": 1.115,
+            "uio_edges": 133,
+            "uio_min_ns": 1.229,
+            "uio_max_ns": 2.203,
+            "uio_avg_ns": 1.791,
+            "sram_edges": 58,
+            "sram_min_ns": 2.28,
+            "sram_max_ns": 2.31,
+            "sram_avg_ns": 2.303
+          },
+          "G3_manch_dma_tcam": {
+            "group": "G3_manch_dma_tcam",
+            "period_ns": 16.667,
+            "pos_pass": 3,
+            "pos_total": 3,
+            "neg_pass": 1,
+            "neg_total": 1,
+            "pass_count": 4,
+            "total_tests": 4,
+            "cycles_checked": 22921,
+            "x_leak_cycles": 0,
+            "miso_edges": 148,
+            "miso_min_ns": 1.105,
+            "miso_max_ns": 1.125,
+            "miso_avg_ns": 1.115,
+            "uio_edges": 357,
+            "uio_min_ns": 1.339,
+            "uio_max_ns": 1.978,
+            "uio_avg_ns": 1.854,
+            "sram_edges": 14,
+            "sram_min_ns": 2.28,
+            "sram_max_ns": 2.31,
+            "sram_avg_ns": 2.299
+          }
+        }
+      }
+    },
+    "monotonic_delay_checks": {
+      "evaluated": true,
+      "miso_slow_gt_typ_gt_fast": true,
+      "uio_slow_gt_typ_gt_fast": true,
+      "sram_slow_gt_typ_gt_fast": true,
+      "all_strictly_monotonic": true,
+      "miso_avg_ns": {
+        "slow": 2.642,
+        "typ": 1.676,
+        "fast": 1.115
+      },
+      "uio_avg_ns": {
+        "slow": 4.6,
+        "typ": 2.829,
+        "fast": 1.832
+      },
+      "sram_avg_ns": {
+        "slow": 6.366,
+        "typ": 3.809,
+        "fast": 2.302
+      }
+    },
+    "sdf_annotation_stats": {
+      "slow": {
+        "total_orig_interconnects": 94355,
+        "annotated_top_clk_io_interconnects": 712,
+        "annotated_cells": 43501,
+        "annotated_iopaths": 138755,
+        "sram_a_clk_to_a_dout": {
+          "u_be_sram": {
+            "rise_min_ns": 6.297,
+            "rise_typ_ns": 6.4,
+            "rise_max_ns": 6.401,
+            "fall_min_ns": 6.184,
+            "fall_typ_ns": 6.267,
+            "fall_max_ns": 6.267
+          },
+          "u_core__u_code_sram_hi": {
+            "rise_min_ns": 6.301,
+            "rise_typ_ns": 6.363,
+            "rise_max_ns": 6.364,
+            "fall_min_ns": 6.187,
+            "fall_typ_ns": 6.238,
+            "fall_max_ns": 6.239
+          },
+          "u_core__u_code_sram_lo": {
+            "rise_min_ns": 6.318,
+            "rise_typ_ns": 6.348,
+            "rise_max_ns": 6.35,
+            "fall_min_ns": 6.202,
+            "fall_typ_ns": 6.226,
+            "fall_max_ns": 6.227
+          },
+          "u_la_fuzz__u_la_sram": {
+            "rise_min_ns": 6.298,
+            "rise_typ_ns": 6.378,
+            "rise_max_ns": 6.38,
+            "fall_min_ns": 6.184,
+            "fall_typ_ns": 6.25,
+            "fall_max_ns": 6.251
+          }
+        }
+      },
+      "typ": {
+        "total_orig_interconnects": 94355,
+        "annotated_top_clk_io_interconnects": 712,
+        "annotated_cells": 43501,
+        "annotated_iopaths": 138755,
+        "sram_a_clk_to_a_dout": {
+          "u_be_sram": {
+            "rise_min_ns": 3.762,
+            "rise_typ_ns": 3.825,
+            "rise_max_ns": 3.825,
+            "fall_min_ns": 3.699,
+            "fall_typ_ns": 3.747,
+            "fall_max_ns": 3.747
+          },
+          "u_core__u_code_sram_hi": {
+            "rise_min_ns": 3.765,
+            "rise_typ_ns": 3.802,
+            "rise_max_ns": 3.802,
+            "fall_min_ns": 3.701,
+            "fall_typ_ns": 3.731,
+            "fall_max_ns": 3.732
+          },
+          "u_core__u_code_sram_lo": {
+            "rise_min_ns": 3.776,
+            "rise_typ_ns": 3.793,
+            "rise_max_ns": 3.795,
+            "fall_min_ns": 3.71,
+            "fall_typ_ns": 3.724,
+            "fall_max_ns": 3.725
+          },
+          "u_la_fuzz__u_la_sram": {
+            "rise_min_ns": 3.763,
+            "rise_typ_ns": 3.812,
+            "rise_max_ns": 3.813,
+            "fall_min_ns": 3.699,
+            "fall_typ_ns": 3.739,
+            "fall_max_ns": 3.739
+          }
+        }
+      },
+      "fast": {
+        "total_orig_interconnects": 94355,
+        "annotated_top_clk_io_interconnects": 712,
+        "annotated_cells": 43501,
+        "annotated_iopaths": 138755,
+        "sram_a_clk_to_a_dout": {
+          "u_be_sram": {
+            "rise_min_ns": 2.311,
+            "rise_typ_ns": 2.349,
+            "rise_max_ns": 2.35,
+            "fall_min_ns": 2.275,
+            "fall_typ_ns": 2.304,
+            "fall_max_ns": 2.304
+          },
+          "u_core__u_code_sram_hi": {
+            "rise_min_ns": 2.314,
+            "rise_typ_ns": 2.337,
+            "rise_max_ns": 2.337,
+            "fall_min_ns": 2.278,
+            "fall_typ_ns": 2.297,
+            "fall_max_ns": 2.297
+          },
+          "u_core__u_code_sram_lo": {
+            "rise_min_ns": 2.32,
+            "rise_typ_ns": 2.332,
+            "rise_max_ns": 2.333,
+            "fall_min_ns": 2.284,
+            "fall_typ_ns": 2.292,
+            "fall_max_ns": 2.293
+          },
+          "u_la_fuzz__u_la_sram": {
+            "rise_min_ns": 2.311,
+            "rise_typ_ns": 2.342,
+            "rise_max_ns": 2.343,
+            "fall_min_ns": 2.275,
+            "fall_typ_ns": 2.3,
+            "fall_max_ns": 2.3
+          }
+        }
+      }
+    }
+  },
+  "sdf_3corner_and_overclock": {
+    "verdict": {
+      "nominal_3corner_60mhz_all_pass": true,
+      "delays_strictly_monotonic": true,
+      "negative_control_proven": true,
+      "fast_100mhz_contrast_pass": true,
+      "magic_overlaps_100pct_in_srams": true,
+      "overall_pass": true,
+      "total_wall_s": 29.99
+    },
+    "simulator": {
+      "tool": "Icarus Verilog 13.0",
+      "flags": [
+        "-g2005",
+        "-gspecify",
+        "-ginterconnect",
+        "-Tmax/-Ttyp/-Tmin"
+      ],
+      "sdf_annotation_method": "$sdf_annotate (100% of active cell IOPATHs + all 4 SRAM macro vector IOPATHs + top-level clock-tree & I/O INTERCONNECTs)"
+    },
+    "netlist_stats": {
+      "total_orig_cells": 91491,
+      "stripped_zero_port_physical_cells": 43455,
+      "active_cells": 48036,
+      "top_level_clk_io_cells": 712,
+      "bucketed_cells": 47324,
+      "submodules": 237,
+      "flop_count": 4283
+    },
+    "corner_delay_comparison_60mhz": {
+      "miso_uo_out7_avg_ns": {
+        "fast": 1.115,
+        "typ": 1.676,
+        "slow": 2.642,
+        "delta_slow_minus_fast_ns": 1.527,
+        "ratio_slow_over_fast": 2.37
+      },
+      "uio_protocol_pins_avg_ns": {
+        "fast": 1.806,
+        "typ": 2.794,
+        "slow": 4.536,
+        "delta_slow_minus_fast_ns": 2.73,
+        "ratio_slow_over_fast": 2.512
+      },
+      "sram_a_clk_to_a_dout_avg_ns": {
+        "fast": 2.302,
+        "typ": 3.809,
+        "slow": 6.365,
+        "delta_slow_minus_fast_ns": 4.063,
+        "ratio_slow_over_fast": 2.765
+      },
+      "strictly_monotonic_slow_gt_typ_gt_fast": true
+    },
+    "negative_control_overclock": {
+      "slow_100mhz_10ns_failed": true,
+      "slow_125mhz_8ns_failed": true,
+      "fast_100mhz_10ns_passed": true,
+      "sdf_timing_active_proven": true
+    },
+    "runs": {
+      "slow_60mhz": {
+        "corner": "slow",
+        "corner_name": "nom_slow_1p08V_125C",
+        "freq_mhz": 59.999,
+        "period_ns": 16.667,
+        "tflag": "-Tmax",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "period_ns": 16.667,
+          "pass_count": 6,
+          "total_tests": 6,
+          "cycles_checked": 61200,
+          "x_leak_cycles": 0,
+          "miso_edges": 160,
+          "miso_min_ns": 2.607,
+          "miso_max_ns": 2.677,
+          "miso_avg_ns": 2.642,
+          "uio_edges": 217,
+          "uio_min_ns": 2.961,
+          "uio_max_ns": 5.465,
+          "uio_avg_ns": 4.536,
+          "sram_edges": 67,
+          "sram_min_ns": 6.27,
+          "sram_max_ns": 6.4,
+          "sram_avg_ns": 6.365
+        },
+        "sim_s": 374.49
+      },
+      "typ_60mhz": {
+        "corner": "typ",
+        "corner_name": "nom_typ_1p20V_25C",
+        "freq_mhz": 59.999,
+        "period_ns": 16.667,
+        "tflag": "-Ttyp",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "period_ns": 16.667,
+          "pass_count": 6,
+          "total_tests": 6,
+          "cycles_checked": 61200,
+          "x_leak_cycles": 0,
+          "miso_edges": 160,
+          "miso_min_ns": 1.641,
+          "miso_max_ns": 1.711,
+          "miso_avg_ns": 1.676,
+          "uio_edges": 227,
+          "uio_min_ns": 1.866,
+          "uio_max_ns": 3.369,
+          "uio_avg_ns": 2.794,
+          "sram_edges": 67,
+          "sram_min_ns": 3.75,
+          "sram_max_ns": 3.83,
+          "sram_avg_ns": 3.809
+        },
+        "sim_s": 366.32
+      },
+      "fast_60mhz": {
+        "corner": "fast",
+        "corner_name": "nom_fast_1p32V_m40C",
+        "freq_mhz": 59.999,
+        "period_ns": 16.667,
+        "tflag": "-Tmin",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "period_ns": 16.667,
+          "pass_count": 6,
+          "total_tests": 6,
+          "cycles_checked": 61200,
+          "x_leak_cycles": 0,
+          "miso_edges": 160,
+          "miso_min_ns": 1.105,
+          "miso_max_ns": 1.125,
+          "miso_avg_ns": 1.115,
+          "uio_edges": 216,
+          "uio_min_ns": 1.229,
+          "uio_max_ns": 2.203,
+          "uio_avg_ns": 1.806,
+          "sram_edges": 67,
+          "sram_min_ns": 2.28,
+          "sram_max_ns": 2.31,
+          "sram_avg_ns": 2.302
+        },
+        "sim_s": 364.54
+      },
+      "slow_100mhz_negctrl": {
+        "corner": "slow",
+        "corner_name": "nom_slow_1p08V_125C",
+        "freq_mhz": 100.0,
+        "period_ns": 10.0,
+        "tflag": "-Tmax",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "period_ns": 10.0,
+          "pass_count": 1,
+          "total_tests": 6,
+          "cycles_checked": 61200,
+          "x_leak_cycles": 6,
+          "miso_edges": 148,
+          "miso_min_ns": 2.607,
+          "miso_max_ns": 2.677,
+          "miso_avg_ns": 2.642,
+          "uio_edges": 104,
+          "uio_min_ns": 3.218,
+          "uio_max_ns": 5.465,
+          "uio_avg_ns": 4.429,
+          "sram_edges": 17,
+          "sram_min_ns": 6.27,
+          "sram_max_ns": 6.4,
+          "sram_avg_ns": 6.354
+        },
+        "sim_s": 339.41
+      },
+      "slow_125mhz_negctrl": {
+        "corner": "slow",
+        "corner_name": "nom_slow_1p08V_125C",
+        "freq_mhz": 125.0,
+        "period_ns": 8.0,
+        "tflag": "-Tmax",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "period_ns": 8.0,
+          "pass_count": 0,
+          "total_tests": 6,
+          "cycles_checked": 61200,
+          "x_leak_cycles": 216,
+          "miso_edges": 133,
+          "miso_min_ns": 2.607,
+          "miso_max_ns": 2.677,
+          "miso_avg_ns": 2.642,
+          "uio_edges": 32,
+          "uio_min_ns": 3.218,
+          "uio_max_ns": 4.989,
+          "uio_avg_ns": 4.012,
+          "sram_edges": 7,
+          "sram_min_ns": 6.27,
+          "sram_max_ns": 6.4,
+          "sram_avg_ns": 6.344
+        },
+        "sim_s": 340.73
+      },
+      "fast_100mhz_contrast": {
+        "corner": "fast",
+        "corner_name": "nom_fast_1p32V_m40C",
+        "freq_mhz": 100.0,
+        "period_ns": 10.0,
+        "tflag": "-Tmin",
+        "sdf_annotated": true,
+        "sdf_error_count": 0,
+        "sdf_warning_count": 0,
+        "summary": {
+          "period_ns": 10.0,
+          "pass_count": 6,
+          "total_tests": 6,
+          "cycles_checked": 61200,
+          "x_leak_cycles": 0,
+          "miso_edges": 160,
+          "miso_min_ns": 1.105,
+          "miso_max_ns": 1.125,
+          "miso_avg_ns": 1.115,
+          "uio_edges": 216,
+          "uio_min_ns": 1.229,
+          "uio_max_ns": 2.203,
+          "uio_avg_ns": 1.806,
+          "sram_edges": 67,
+          "sram_min_ns": 2.28,
+          "sram_max_ns": 2.31,
+          "sram_avg_ns": 2.302
+        },
+        "sim_s": 313.79
+      }
+    }
+  }
+}

@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 import sys
-from typing import Dict, FrozenSet, List, Optional, Set, Tuple, Union
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 
 _COMPILER_DIR = os.path.dirname(os.path.abspath(__file__))
 _SW_DIR = os.path.join(os.path.dirname(_COMPILER_DIR), "sw")
@@ -307,6 +307,66 @@ class CompiledDma:
     length: int
     summary: str
 
+    @property
+    def direction(self) -> int:
+        """DMA direction bit from `ctrl[2]`: 0 = SRAM->TX, 1 = RX->SRAM."""
+        return (int(self.ctrl) >> 2) & 1
+
+    @property
+    def tid(self) -> int:
+        """Target hardware thread ID from `ctrl[4:3]` (0..3)."""
+        return (int(self.ctrl) >> 3) & 0x3
+
+    @property
+    def sram_sel(self) -> int:
+        """Target SRAM bank from `ctrl[5]`: 0 = SRAM #3 (BE), 1 = SRAM #4 (LA)."""
+        return (int(self.ctrl) >> 5) & 1
+
+    @property
+    def wrap(self) -> int:
+        """Address wrap mode from `ctrl[6]`: 0 = non-wrapping, 1 = circular wrap."""
+        return (int(self.ctrl) >> 6) & 1
+
+    @property
+    def effective_length(self) -> int:
+        """Effective hardware burst length in words (`length == 0` encodes 512)."""
+        return 512 if self.length == 0 else int(self.length)
+
+    def validate(self, pair_mode: bool = False) -> None:
+        """Validate static hardware invariants for this DMA channel descriptor.
+
+        Enforces:
+          1. `channel` in {0, 1}, `base` in [0, 511], `length` in [0, 512] (`0` -> 512 words).
+          2. Non-wrapping (`wrap == 0`) address bounds: `base + eff_len <= 512`.
+             Overshooting `0x1FF` with `wrap == 0` clamps repeated words onto `0x1FF`
+             and breaks `TXN_HOLD` exact address rewind.
+          3. `pair_mode` exclusivity: RX DMA (`direction == 1`) targeting `tid in (0, 1)`
+             is rejected when `pair_mode` is enabled because the lockstep comparator owns
+             Thread 0/1 RX FIFOs (`ext2_rx_empty[1:0] = 2'b11`) and masks `core_dma_rx_flush[1:0]`.
+        """
+        if isinstance(self.channel, bool) or not isinstance(self.channel, int) or self.channel not in (0, 1):
+            raise ValueError(f"DMA '{self.name}': channel {self.channel!r} out of hardware range [0, 1]")
+        if isinstance(self.base, bool) or not isinstance(self.base, int) or not (0 <= self.base <= 511):
+            raise ValueError(f"DMA '{self.name}': base {self.base!r} out of 9-bit SRAM range [0, 511]")
+        if isinstance(self.length, bool) or not isinstance(self.length, int) or not (0 <= self.length <= 512):
+            raise ValueError(
+                f"DMA '{self.name}': length {self.length!r} out of range [0, 512] (0 encodes 512)"
+            )
+        eff_len = self.effective_length
+        if self.wrap == 0 and (self.base + eff_len) > 512:
+            raise ValueError(
+                f"DMA '{self.name}' (ch={self.channel}): non-wrapping (wrap=0) burst "
+                f"base=0x{self.base:03X} + eff_len={eff_len} (= {self.base + eff_len}) > 512; "
+                f"overshooting 0x1FF clamps repeated words onto 0x1FF and breaks TXN_HOLD exact address rewind "
+                f"(reduce base/len or enable wrap=1)"
+            )
+        if pair_mode and self.direction == 1 and self.tid in (0, 1):
+            raise ValueError(
+                f"DMA '{self.name}' (ch={self.channel}): RX DMA on T{self.tid} is illegal when "
+                f"pair_mode is enabled — braavos_pair lockstep comparator owns Thread 0/1 RX FIFOs "
+                f"and masks core_dma_rx_flush[1:0]"
+            )
+
     def csr_writes(self) -> List[Tuple[int, int]]:
         if self.channel == 0:
             return [
@@ -314,14 +374,20 @@ class CompiledDma:
                 (D.EXT2_DMA_LEN, self.length & 0x3FF),
                 (D.EXT2_DMA_CTRL, self.ctrl & 0xFFFF),
             ]
-        return [
-            (D.EXT2_DMA1_BASE, self.base & 0x1FF),
-            (D.EXT2_DMA1_LEN, self.length & 0x3FF),
-            (D.EXT2_DMA1_CTRL, self.ctrl & 0xFFFF),
-        ]
+        if self.channel == 1:
+            return [
+                (D.EXT2_DMA1_BASE, self.base & 0x1FF),
+                (D.EXT2_DMA1_LEN, self.length & 0x3FF),
+                (D.EXT2_DMA1_CTRL, self.ctrl & 0xFFFF),
+            ]
+        raise ValueError(f"DMA '{self.name}': channel {self.channel!r} out of hardware range [0, 1]")
 
     def ctrl_reg(self) -> int:
-        return D.EXT2_DMA_CTRL if self.channel == 0 else D.EXT2_DMA1_CTRL
+        if self.channel == 0:
+            return D.EXT2_DMA_CTRL
+        if self.channel == 1:
+            return D.EXT2_DMA1_CTRL
+        raise ValueError(f"DMA '{self.name}': channel {self.channel!r} out of hardware range [0, 1]")
 
     def txn_hold_write(self) -> Tuple[int, int]:
         """1-cycle standalone transactional checkpoint snapshot (v0.4 TXN_HOLD)."""
@@ -352,6 +418,42 @@ class CompiledDma:
             "length": self.length,
             "summary": self.summary,
         }
+
+
+# Ergonomic alias for v0.4 DMA descriptor specifications
+DmaSpec = CompiledDma
+
+
+def validate_dma_specs(
+    dmas: Sequence[CompiledDma],
+    *,
+    pair_mode: bool = False,
+) -> None:
+    """Validate a collection of up to 2 DMA channel descriptors jointly.
+
+    Checks every per-channel invariant via `CompiledDma.validate(pair_mode=pair_mode)`
+    and rejects duplicate channels or dual-channel same-`(tid, direction)` sharing
+    (preventing cross-channel FIFO push/pop and `TXN_UNDO` flush clobber).
+    """
+    if len(dmas) > 2:
+        raise ValueError(f"configured {len(dmas)} DMA channels, exceeding hardware limit of 2")
+    used_channels: Set[int] = set()
+    fifo_owners: Dict[Tuple[int, int], Tuple[int, str]] = {}
+    for dm in dmas:
+        dm.validate(pair_mode=pair_mode)
+        if dm.channel in used_channels:
+            raise ValueError(f"DMA channel {dm.channel} assigned more than once")
+        used_channels.add(dm.channel)
+        key = (dm.tid, dm.direction)
+        if key in fifo_owners:
+            prev_ch, prev_name = fifo_owners[key]
+            dir_str = "RX" if dm.direction == 1 else "TX"
+            raise ValueError(
+                f"DMA '{dm.name}' (ch={dm.channel}) conflicts with DMA '{prev_name}' (ch={prev_ch}) on "
+                f"T{dm.tid} {dir_str} FIFO — dual-channel same-(tid, direction) sharing causes "
+                f"cross-channel FIFO push/pop & TXN_UNDO flush clobber"
+            )
+        fifo_owners[key] = (dm.channel, dm.name)
 
 
 @dataclass
@@ -452,6 +554,15 @@ class ProtocolIR:
     auto_fuzzer: Optional[CompiledAutoFuzzer] = None
     ext_csr_writes: List[Tuple[int, int]] = field(default_factory=list)
     source: Optional[str] = None
+
+    def validate_dmas(self, *, pair_mode: Optional[bool] = None) -> None:
+        """Validate all compiled DMA descriptors jointly against protocol hardware invariants."""
+        eff_pair = (
+            bool(pair_mode)
+            if pair_mode is not None
+            else bool(self.pair_compare is not None and self.pair_compare.enable)
+        )
+        validate_dma_specs(self.dmas, pair_mode=eff_pair)
 
 
 # =============================================================================
@@ -2079,13 +2190,23 @@ def _compile_dmas(
             raise ResourceError(f"dma '{dd.name}' base {dd.base} out of 9-bit SRAM range [0, 511]", dd.loc, source)
         if not (1 <= dd.length <= 512):
             raise ResourceError(f"dma '{dd.name}' len {dd.length} out of range [1, 512]", dd.loc, source)
+        if (not dd.wrap) and (dd.base + dd.length > 512):
+            raise ResourceError(
+                f"dma '{dd.name}' (ch={ch}): non-wrapping (wrap=0) burst "
+                f"base=0x{dd.base:03X} + len={dd.length} (= {dd.base + dd.length}) > 512; "
+                f"overshooting 0x1FF clamps repeated words onto 0x1FF and breaks TXN_HOLD exact address rewind "
+                f"(reduce base/len or enable wrap=true)",
+                dd.loc,
+                source,
+            )
         tid = thread_ids[dd.thread]
         dir_key = "tx" if dd.direction == "sram_to_tx" else "rx"
         if (tid, dir_key) in fifo_owners:
             prev_ch, prev_name = fifo_owners[(tid, dir_key)]
             raise ResourceError(
                 f"dma '{dd.name}' (ch={ch}) conflicts with dma '{prev_name}' (ch={prev_ch}) on "
-                f"T{tid}({dd.thread}) {dir_key.upper()} FIFO — hardware requires exclusive FIFO ownership",
+                f"T{tid}({dd.thread}) {dir_key.upper()} FIFO — hardware requires exclusive FIFO ownership "
+                f"(dual-channel same-(tid, direction) sharing causes cross-channel FIFO push/pop & TXN_UNDO flush clobber)",
                 dd.loc,
                 source,
             )

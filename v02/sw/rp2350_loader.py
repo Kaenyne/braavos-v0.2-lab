@@ -149,6 +149,114 @@ FUZZ_FORCE_1 = 1
 FUZZ_INVERT = 2
 FUZZ_FORCE_Z = 3
 
+# Ext 2 Event Crossbar + Dual-Channel Autonomous DMA & Pair Compare CSRs
+EXT2_XBAR_ROUTE = 0x120
+EXT2_XBAR_CTRL = 0x121
+EXT2_XBAR_STAT = 0x122
+EXT2_DMA_CTRL = 0x123
+EXT2_DMA_BASE = 0x124
+EXT2_DMA_LEN = 0x125
+EXT2_DMA_STAT = 0x126
+EXT2_DMA_CUR_ADDR = 0x127
+EXT2_DMA1_CTRL = 0x128
+EXT2_DMA1_BASE = 0x129
+EXT2_DMA1_LEN = 0x12A
+EXT2_DMA1_STAT = 0x12B
+EXT2_DMA1_CUR_ADDR = 0x12C
+PAIR_CTRL = 0x150
+
+# Ext 2 v0.4 Transactional DMA flags (DMA_CTRL[11:8] & DMA_STAT[12:11])
+EXT2_DMA_TXN_HOLD = 1 << 8
+EXT2_DMA_TXN_KEEP = 1 << 9
+EXT2_DMA_TXN_UNDO = 1 << 10
+EXT2_DMA_TXN_RESUME = 1 << 11
+EXT2_DMA_STAT_TXN_UNDONE = 1 << 11
+EXT2_DMA_STAT_TXN_HELD = 1 << 12
+
+
+def _parse_dma_dir(direction):
+    """Normalize DMA direction to 0 (SRAM->TX) or 1 (RX->SRAM)."""
+    if isinstance(direction, bool):
+        raise ValueError("DMA direction must be 0/'tx' or 1/'rx', not bool")
+    if isinstance(direction, int):
+        if direction in (0, 1):
+            return direction
+        raise ValueError("DMA direction must be 0 (TX) or 1 (RX), got %r" % (direction,))
+    if isinstance(direction, str):
+        d = direction.lower()
+        if d in ("tx", "sram_to_tx", "mem_to_tx"):
+            return 0
+        if d in ("rx", "rx_to_sram", "rx_to_mem"):
+            return 1
+    raise ValueError("DMA direction must be 0/'tx' or 1/'rx', got %r" % (direction,))
+
+
+def _parse_dma_sram(sram_sel):
+    """Normalize DMA SRAM selector to 0 (SRAM #3 / BE) or 1 (SRAM #4 / LA)."""
+    if isinstance(sram_sel, bool):
+        raise ValueError("DMA sram_sel must be 0/'be' or 1/'la', not bool")
+    if isinstance(sram_sel, int):
+        if sram_sel in (0, 1):
+            return sram_sel
+        raise ValueError("DMA sram_sel must be 0 (BE) or 1 (LA), got %r" % (sram_sel,))
+    if isinstance(sram_sel, str):
+        s = sram_sel.lower()
+        if s in ("be", "sram3"):
+            return 0
+        if s in ("la", "sram4"):
+            return 1
+    raise ValueError("DMA sram_sel must be 0/'be' or 1/'la', got %r" % (sram_sel,))
+
+
+def validate_dma_bounds(base, length, wrap=False):
+    """Validate Ext 2 DMA burst geometry (`length == 0` encodes `eff_len = 512`).
+
+    Enforces `base + eff_len <= 512` whenever `wrap == 0` because non-wrapping bursts
+    overshooting `0x1FF` clamp repeated words onto `0x1FF` and break v0.4 `TXN_HOLD`
+    exact address rewind. Returns `eff_len`.
+    """
+    if isinstance(base, bool) or not isinstance(base, int) or base < 0 or base > 511:
+        raise ValueError("DMA base %r out of 9-bit SRAM range [0, 511]" % (base,))
+    if isinstance(length, bool) or not isinstance(length, int) or length < 0 or length > 512:
+        raise ValueError("DMA length %r out of range [0, 512] (0 encodes 512)" % (length,))
+    eff_len = 512 if length == 0 else length
+    if (not wrap) and (base + eff_len > 512):
+        raise ValueError(
+            "non-wrapping (wrap=0) DMA burst base=0x%03X + eff_len=%d (= %d) > 512; "
+            "overshooting 0x1FF clamps repeated words onto 0x1FF and breaks TXN_HOLD exact address rewind"
+            % (base, eff_len, base + eff_len)
+        )
+    return eff_len
+
+
+def pack_dma_ctrl(
+    start=0,
+    abort=0,
+    direction=0,
+    tid=0,
+    sram_sel=0,
+    wrap=0,
+    xbar_trig_en=0,
+    txn_hold=0,
+    txn_keep=0,
+    txn_undo=0,
+    txn_resume=0,
+):
+    """Encode 16-bit Ext 2 DMA_CTRL word (matching `v02/sw/v02_defs.py`)."""
+    return (
+        (start & 1)
+        | ((abort & 1) << 1)
+        | ((direction & 1) << 2)
+        | ((tid & 3) << 3)
+        | ((sram_sel & 1) << 5)
+        | ((wrap & 1) << 6)
+        | ((xbar_trig_en & 1) << 7)
+        | ((txn_hold & 1) << 8)
+        | ((txn_keep & 1) << 9)
+        | ((txn_undo & 1) << 10)
+        | ((txn_resume & 1) << 11)
+    )
+
 
 def pack_wheel(slots):
     """Pack 1..8 TDM wheel thread IDs (0..3 or None for idle) into (tdm_cfg, w0, w1)."""
@@ -299,6 +407,7 @@ class BraavosV02Loader:
         self.spi = spi
         self.csn = csn
         self._last_la_mode_4ch = False
+        self._dma_cfg = {}
 
     # -------------------------------------------------------------------------
     # Low-Level Host SPI Bus Primitives
@@ -368,6 +477,34 @@ class BraavosV02Loader:
 
     def reset_byte_engine(self):
         self.write_reg(CSR_BASE + G_CTRL, 1 << 10)
+
+    def soft_reset_byte_engine(self, wait_cycles=2, wait_fn=None, verify_stopped=True):
+        """Safely soft-reset the Byte-Engine without corrupting an in-flight read pipeline.
+
+        Sequence enforced by hardware (`braavos_v02_top.v` 2-cycle `rd1/rd2` bus pipeline):
+          1. Clear `be_run=0` via `G_CTRL[9]` (`stop_byte_engine()`).
+          2. Wait `>= 2` system clock cycles so any in-flight `rd1/rd2` bus read drains
+             (calls optional `wait_fn(wait_cycles)` and reads `BE_STAT`, which takes >=192
+             system clocks over Host SPI and verifies `be_run == 0`).
+          3. Pulse `G_CTRL[10]` (`be_rst_req=1`).
+          4. Release `G_CTRL[10]` cleanly (`write_reg(G_CTRL, 0)`).
+        """
+        if isinstance(wait_cycles, bool) or not isinstance(wait_cycles, int) or wait_cycles < 2:
+            raise ValueError(
+                "soft_reset_byte_engine requires wait_cycles >= 2 to drain in-flight rd1/rd2 bus read pipeline"
+            )
+        # 1. Clear be_run=0 so BE cannot issue new bus reads
+        self.stop_byte_engine()
+        # 2. Drain >= 2 clock cycles (optional callback + synchronous BE_STAT SPI read)
+        if wait_fn is not None:
+            wait_fn(wait_cycles)
+        st = self.read_be_status()
+        if verify_stopped and st["running"]:
+            raise RuntimeError("Byte-Engine still running after clearing be_run=0; aborting soft reset")
+        # 3. Pulse G_CTRL[10] (be_rst_req=1)
+        self.write_reg(CSR_BASE + G_CTRL, 1 << 10)
+        # 4. Release cleanly
+        self.write_reg(CSR_BASE + G_CTRL, 0)
 
     def read_be_status(self):
         val = self.read_reg(CSR_BASE + BE_STAT)
@@ -541,6 +678,222 @@ class BraavosV02Loader:
 
     def pop_mailbox(self):
         return self.read_reg(CSR_BASE + MB_DATA)
+
+    # -------------------------------------------------------------------------
+    # Ext 2 Autonomous Burst DMA & v0.4 Transactional DMA Helpers
+    # -------------------------------------------------------------------------
+    def _dma_regs(self, channel):
+        if isinstance(channel, bool) or not isinstance(channel, int) or channel not in (0, 1):
+            raise ValueError("DMA channel must be 0 or 1, got %r" % (channel,))
+        if channel == 0:
+            return (
+                CSR_BASE + EXT2_DMA_CTRL,
+                CSR_BASE + EXT2_DMA_BASE,
+                CSR_BASE + EXT2_DMA_LEN,
+                CSR_BASE + EXT2_DMA_STAT,
+                CSR_BASE + EXT2_DMA_CUR_ADDR,
+            )
+        return (
+            CSR_BASE + EXT2_DMA1_CTRL,
+            CSR_BASE + EXT2_DMA1_BASE,
+            CSR_BASE + EXT2_DMA1_LEN,
+            CSR_BASE + EXT2_DMA1_STAT,
+            CSR_BASE + EXT2_DMA1_CUR_ADDR,
+        )
+
+    def _resolve_dma_dir_tid(self, channel, direction=None, tid=None):
+        cfg = self._dma_cfg.get(channel)
+        dir_bit = None if direction is None else _parse_dma_dir(direction)
+        eff_tid = None if tid is None else tid
+        if dir_bit is None and cfg is not None:
+            dir_bit = cfg["direction"]
+        if eff_tid is None and cfg is not None:
+            eff_tid = cfg["tid"]
+        if dir_bit is None or eff_tid is None:
+            ctrl_reg = self._dma_regs(channel)[0]
+            ctrl = self.read_reg(ctrl_reg)
+            if dir_bit is None:
+                dir_bit = (ctrl >> 2) & 1
+            if eff_tid is None:
+                eff_tid = (ctrl >> 3) & 0x3
+        if isinstance(eff_tid, bool) or not isinstance(eff_tid, int) or eff_tid < 0 or eff_tid > 3:
+            raise ValueError("DMA tid must be 0..3, got %r" % (eff_tid,))
+        return dir_bit, eff_tid
+
+    def configure_dma(
+        self,
+        channel,
+        tid,
+        direction=0,
+        base=0,
+        length=64,
+        sram_sel=0,
+        wrap=False,
+        xbar_trig_en=False,
+        start=True,
+        txn_hold=False,
+        pair_mode=False,
+    ):
+        """Configure (and optionally start) Ext 2 DMA channel 0 or 1.
+
+        Enforces static `wrap=0 && base + eff_len > 512` bounds validation (`length == 0`
+        encodes `eff_len = 512`) and rejects RX DMA on `tid in (0, 1)` when `pair_mode=True`.
+        Writes `DMA_BASE` and `DMA_LEN` strictly before `DMA_CTRL`.
+        """
+        ctrl_reg, base_reg, len_reg, _, _ = self._dma_regs(channel)
+        if isinstance(tid, bool) or not isinstance(tid, int) or tid < 0 or tid > 3:
+            raise ValueError("DMA tid must be 0..3, got %r" % (tid,))
+        dir_bit = _parse_dma_dir(direction)
+        sram_bit = _parse_dma_sram(sram_sel)
+        validate_dma_bounds(base, length, wrap=bool(wrap))
+        if pair_mode and dir_bit == 1 and tid in (0, 1):
+            raise ValueError(
+                "RX DMA on T%d is illegal when pair_mode is enabled — "
+                "braavos_pair lockstep comparator owns Thread 0/1 RX FIFOs and masks core_dma_rx_flush[1:0]"
+                % (tid,)
+            )
+        ctrl = pack_dma_ctrl(
+            start=1 if start else 0,
+            direction=dir_bit,
+            tid=tid,
+            sram_sel=sram_bit,
+            wrap=1 if wrap else 0,
+            xbar_trig_en=1 if xbar_trig_en else 0,
+            txn_hold=1 if txn_hold else 0,
+        )
+        self.write_reg(base_reg, base & 0x1FF)
+        self.write_reg(len_reg, length & 0x3FF)
+        self.write_reg(ctrl_reg, ctrl)
+        self._dma_cfg[channel] = {
+            "tid": tid,
+            "direction": dir_bit,
+            "base": base,
+            "length": length,
+            "sram_sel": sram_bit,
+            "wrap": bool(wrap),
+        }
+        return ctrl
+
+    def start_dma(
+        self,
+        channel,
+        tid,
+        direction=0,
+        base=0,
+        length=64,
+        sram_sel=0,
+        wrap=False,
+        xbar_trig_en=False,
+        txn_hold=False,
+        pair_mode=False,
+    ):
+        """Validate, configure, and immediately start (or XBAR-arm) Ext 2 DMA channel 0 or 1."""
+        return self.configure_dma(
+            channel=channel,
+            tid=tid,
+            direction=direction,
+            base=base,
+            length=length,
+            sram_sel=sram_sel,
+            wrap=wrap,
+            xbar_trig_en=xbar_trig_en,
+            start=True,
+            txn_hold=txn_hold,
+            pair_mode=pair_mode,
+        )
+
+    def abort_dma(self, channel):
+        """Immediately abort an active or XBAR-armed DMA channel."""
+        ctrl_reg = self._dma_regs(channel)[0]
+        self.write_reg(ctrl_reg, 1 << 1)
+
+    def read_dma_status(self, channel):
+        """Read DMA status register and current SRAM pointer for channel 0 or 1."""
+        _, _, _, stat_reg, cur_reg = self._dma_regs(channel)
+        stat = self.read_reg(stat_reg)
+        cur_addr = self.read_reg(cur_reg) & 0x1FF
+        return {
+            "busy": bool((stat >> 15) & 1),
+            "done": bool((stat >> 14) & 1),
+            "armed_xbar": bool((stat >> 13) & 1),
+            "txn_held": bool((stat >> 12) & 1),
+            "txn_undone": bool((stat >> 11) & 1),
+            "words_done": stat & 0x3FF,
+            "cur_addr": cur_addr,
+        }
+
+    def dma_txn_hold(self, channel):
+        """Pulse v0.4 `TXN_HOLD` (1-cycle standalone transactional checkpoint snapshot)."""
+        ctrl_reg = self._dma_regs(channel)[0]
+        self.write_reg(ctrl_reg, EXT2_DMA_TXN_HOLD)
+
+    def dma_txn_keep(self, channel):
+        """Pulse v0.4 `TXN_KEEP` (1-cycle transactional commit releasing checkpoint)."""
+        ctrl_reg = self._dma_regs(channel)[0]
+        self.write_reg(ctrl_reg, EXT2_DMA_TXN_KEEP)
+
+    def dma_txn_resume(self, channel):
+        """Pulse v0.4 `start | TXN_RESUME` (mid-stream resume from rolled-back pointers)."""
+        ctrl_reg = self._dma_regs(channel)[0]
+        self.write_reg(ctrl_reg, 1 | EXT2_DMA_TXN_RESUME)
+
+    def dma_txn_undo(
+        self,
+        channel,
+        direction=None,
+        tid=None,
+        quiesce_thread=True,
+        restart_thread=False,
+    ):
+        """Pulse v0.4 `TXN_UNDO` (1-cycle atomic rollback + stale FIFO flush).
+
+        When `quiesce_thread=True` (default) and the channel is TX-direction (`direction == 0`),
+        stops/quiesces the target VLIW thread via `G_CTRL` BEFORE pulsing `TXN_UNDO` (`flush_i`),
+        preventing same-cycle FWFT `TX_PULL && flush_i` wire duplication.
+        """
+        ctrl_reg = self._dma_regs(channel)[0]
+        was_running = False
+        need_quiesce = False
+        eff_tid = None
+        if quiesce_thread:
+            dir_bit, eff_tid = self._resolve_dma_dir_tid(channel, direction=direction, tid=tid)
+            if dir_bit == 0:
+                need_quiesce = True
+                if restart_thread:
+                    was_running = bool((self.read_running_mask() >> eff_tid) & 1)
+                self.stop_threads(1 << eff_tid)
+        self.write_reg(ctrl_reg, EXT2_DMA_TXN_UNDO)
+        if need_quiesce and restart_thread and was_running:
+            self.start_threads(1 << eff_tid)
+
+    def dma_txn_undo_resume(
+        self,
+        channel,
+        direction=None,
+        tid=None,
+        quiesce_thread=True,
+        restart_thread=False,
+    ):
+        """Pulse v0.4 `TXN_UNDO | TXN_RESUME` (1-cycle atomic rollback + FIFO flush + resume).
+
+        When `quiesce_thread=True` (default) and the channel is TX-direction (`direction == 0`),
+        stops/quiesces the target VLIW thread via `G_CTRL` BEFORE pulsing `TXN_UNDO | TXN_RESUME`,
+        preventing same-cycle FWFT `TX_PULL && flush_i` wire duplication.
+        """
+        ctrl_reg = self._dma_regs(channel)[0]
+        was_running = False
+        need_quiesce = False
+        eff_tid = None
+        if quiesce_thread:
+            dir_bit, eff_tid = self._resolve_dma_dir_tid(channel, direction=direction, tid=tid)
+            if dir_bit == 0:
+                need_quiesce = True
+                if restart_thread:
+                    was_running = bool((self.read_running_mask() >> eff_tid) & 1)
+                self.stop_threads(1 << eff_tid)
+        self.write_reg(ctrl_reg, EXT2_DMA_TXN_UNDO | EXT2_DMA_TXN_RESUME)
+        if need_quiesce and restart_thread and was_running:
+            self.start_threads(1 << eff_tid)
 
     # -------------------------------------------------------------------------
     # 60 MHz RLE Logic Analyzer & Deterministic Glitch Fuzzer (SRAM #4)

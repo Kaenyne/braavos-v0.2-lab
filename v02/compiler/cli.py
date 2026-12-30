@@ -15,6 +15,24 @@ from .backend import compile_file
 from .errors import CompilerError
 
 
+def _format_cli_report(compiled, hw_rev: str, rtc_report=None) -> str:
+    """Format compile report with Hardware Rev header and optional RTC admission report."""
+    rep_lines = compiled.format_report().splitlines()
+    out_lines = []
+    inserted = False
+    for line in rep_lines:
+        out_lines.append(line)
+        if not inserted and line.startswith("System Clock :"):
+            out_lines.append(f"Hardware Rev : {hw_rev}")
+            inserted = True
+    if not inserted:
+        out_lines.append(f"Hardware Rev : {hw_rev}")
+    if rtc_report is not None:
+        out_lines.append("")
+        out_lines.append(rtc_report.format_report())
+    return "\n".join(out_lines)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="braavos-bproto",
@@ -32,6 +50,11 @@ def main(argv=None) -> int:
         default=None,
         metavar="PCT",
         help="Enforce strict two-sided rate tolerance in percent (e.g. 2.0) across all at_rate regions",
+    )
+    ap.add_argument(
+        "--rtc",
+        action="store_true",
+        help="Run whole-chip Real-Time Calculus (RTC) resource admission verification",
     )
     ap.add_argument(
         "--superopt",
@@ -67,7 +90,7 @@ def main(argv=None) -> int:
         dest="hw_rev",
         choices=("v0.3", "v0.4"),
         default="v0.3",
-        help="Target silicon revision for superoptimizer RTC admission gate (default: v0.3)",
+        help="Target silicon revision for RTC admission & superoptimizer (default: v0.3)",
     )
     args = ap.parse_args(argv)
 
@@ -80,6 +103,7 @@ def main(argv=None) -> int:
         )
         return 1
 
+    hw_rev = str(args.hw_rev)
     use_superopt = bool(
         args.superopt
         or args.uart_abs_edge
@@ -93,7 +117,7 @@ def main(argv=None) -> int:
         or args.uart_4rx_dpll
         or args.abs_edge
         or args.adv_superopt
-        or args.hw_rev != "v0.3"
+        or hw_rev != "v0.3"
     ):
         from .superopt import SuperoptConfig
         so_cfg = SuperoptConfig(
@@ -101,7 +125,7 @@ def main(argv=None) -> int:
             uart_4rx_dpll=bool(args.uart_4rx_dpll),
             abs_edge=bool(args.abs_edge),
             adv_superopt=bool(args.adv_superopt),
-            hw_rev=str(args.hw_rev),
+            hw_rev=hw_rev,
         )
 
     try:
@@ -117,11 +141,33 @@ def main(argv=None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    compiled.metadata["hw_rev"] = hw_rev
+
+    rtc_report = None
+    if args.rtc:
+        from .rtc_admission import analyze_compiled_protocol
+
+        try:
+            rtc_report = analyze_compiled_protocol(compiled, hw_rev=hw_rev)
+        except ValueError as exc:
+            print(f"error: RTC admission error ({hw_rev}): {exc}", file=sys.stderr)
+            return 1
+        compiled.metadata["rtc_admission"] = rtc_report.to_dict()
+
+    if rtc_report is not None and not rtc_report.admitted:
+        if args.report or not args.json_out:
+            print(_format_cli_report(compiled, hw_rev, rtc_report=rtc_report))
+        print(
+            f"error: RTC admission rejected ({hw_rev}): {'; '.join(rtc_report.violations)}",
+            file=sys.stderr,
+        )
+        return 1
+
     if args.json_out:
         compiled.save_json(args.json_out)
 
     if args.report or not args.json_out:
-        print(compiled.format_report())
+        print(_format_cli_report(compiled, hw_rev, rtc_report=rtc_report))
 
     for r in compiled.timing_reports:
         if r.warning:

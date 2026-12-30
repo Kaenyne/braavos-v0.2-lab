@@ -1,0 +1,415 @@
+{
+  "campaign": "BRAAVOS v0.4-exp Niche Edge-Case Full-Chip Hostile Fuzzer",
+  "top_module_rtl": "src/braavos_v02_top.v",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "sram_model": "IHP RM_IHPSG13_1P_512x16_c2_bm_bist behavioral",
+  "seed_offset": 0,
+  "elapsed_sec": 176.22,
+  "totals": {
+    "scenarios": 160,
+    "passed": 160,
+    "failed": 0,
+    "total_sim_cycles": 4261227,
+    "total_xz_violations": 0
+  },
+  "categories": {
+    "Cat7_Live_VLIW_TX_PULL_RX_PUSH_vs_TXN_UNDO": {
+      "total": 40,
+      "passed": 40,
+      "failed": 0,
+      "cycles": 2549382,
+      "xz_violations": 0,
+      "elapsed_sec": 114.71,
+      "subcategories": {
+        "7A_quiesced_tx_undo_exact": {
+          "passed": 20,
+          "failed": 0
+        },
+        "7B_unquiesced_rx_push_flush_collision": {
+          "passed": 10,
+          "failed": 0
+        },
+        "7B_unquiesced_tx_pull_flush_collision": {
+          "passed": 10,
+          "failed": 0
+        }
+      },
+      "total_exact_tx_pull_flush_collisions": 10,
+      "total_exact_rx_push_flush_collisions": 10,
+      "fwft_boundary_observations": [
+        {
+          "case_id": "cat7b_rx_p10_s70030",
+          "phase": 10,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0000",
+          "recovered_words": 75
+        },
+        {
+          "case_id": "cat7b_rx_p11_s70031",
+          "phase": 11,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0001",
+          "recovered_words": 74
+        },
+        {
+          "case_id": "cat7b_rx_p12_s70032",
+          "phase": 12,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0000",
+          "recovered_words": 74
+        },
+        {
+          "case_id": "cat7b_rx_p13_s70033",
+          "phase": 13,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0001",
+          "recovered_words": 73
+        },
+        {
+          "case_id": "cat7b_rx_p14_s70034",
+          "phase": 14,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0000",
+          "recovered_words": 73
+        },
+        {
+          "case_id": "cat7b_rx_p15_s70035",
+          "phase": 15,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0000",
+          "recovered_words": 72
+        },
+        {
+          "case_id": "cat7b_rx_p16_s70036",
+          "phase": 16,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0001",
+          "recovered_words": 72
+        },
+        {
+          "case_id": "cat7b_rx_p17_s70037",
+          "phase": 17,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0000",
+          "recovered_words": 71
+        },
+        {
+          "case_id": "cat7b_rx_p18_s70038",
+          "phase": 18,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0001",
+          "recovered_words": 71
+        },
+        {
+          "case_id": "cat7b_rx_p19_s70039",
+          "phase": 19,
+          "rx_push_word_discarded_cleanly": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_dropped_word": "0x0000",
+          "recovered_words": 70
+        },
+        {
+          "case_id": "cat7b_tx_p00_s70020",
+          "phase": 0,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb0f4",
+          "sample_tsr_after": "0xb0f4",
+          "recovered_words": 199
+        },
+        {
+          "case_id": "cat7b_tx_p01_s70021",
+          "phase": 1,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb1a2",
+          "sample_tsr_after": "0xb1a2",
+          "recovered_words": 199
+        },
+        {
+          "case_id": "cat7b_tx_p02_s70022",
+          "phase": 2,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb2f5",
+          "sample_tsr_after": "0xb2f5",
+          "recovered_words": 198
+        },
+        {
+          "case_id": "cat7b_tx_p03_s70023",
+          "phase": 3,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb3a3",
+          "sample_tsr_after": "0xb3a3",
+          "recovered_words": 198
+        },
+        {
+          "case_id": "cat7b_tx_p04_s70024",
+          "phase": 4,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb4f6",
+          "sample_tsr_after": "0xb4f6",
+          "recovered_words": 197
+        },
+        {
+          "case_id": "cat7b_tx_p05_s70025",
+          "phase": 5,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb5a4",
+          "sample_tsr_after": "0xb5a4",
+          "recovered_words": 197
+        },
+        {
+          "case_id": "cat7b_tx_p06_s70026",
+          "phase": 6,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb6f7",
+          "sample_tsr_after": "0xb6f7",
+          "recovered_words": 196
+        },
+        {
+          "case_id": "cat7b_tx_p07_s70027",
+          "phase": 7,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb7a5",
+          "sample_tsr_after": "0xb7a5",
+          "recovered_words": 196
+        },
+        {
+          "case_id": "cat7b_tx_p08_s70028",
+          "phase": 8,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb8f8",
+          "sample_tsr_after": "0xb8f8",
+          "recovered_words": 195
+        },
+        {
+          "case_id": "cat7b_tx_p09_s70029",
+          "phase": 9,
+          "fwft_head_latched_into_tsr": true,
+          "post_flush_cnt_rp_wp_zero": true,
+          "sample_fwft_word": "0xb9a6",
+          "sample_tsr_after": "0xb9a6",
+          "recovered_words": 195
+        }
+      ]
+    },
+    "Cat8_Xbar_DMA_Kick_vs_TXN_CSR_Races": {
+      "total": 60,
+      "passed": 60,
+      "failed": 0,
+      "cycles": 591669,
+      "xz_violations": 0,
+      "elapsed_sec": 21.75,
+      "subcategories": {
+        "8_TXN_HOLD": {
+          "passed": 10,
+          "failed": 0
+        },
+        "8_TXN_KEEP": {
+          "passed": 5,
+          "failed": 0
+        },
+        "8_TXN_UNDO": {
+          "passed": 10,
+          "failed": 0
+        },
+        "8_TXN_UNDO_RESUME": {
+          "passed": 10,
+          "failed": 0
+        },
+        "8_START_RESUME": {
+          "passed": 10,
+          "failed": 0
+        },
+        "8_ABORT": {
+          "passed": 5,
+          "failed": 0
+        },
+        "8_DMA_BASE_EDIT": {
+          "passed": 10,
+          "failed": 0
+        }
+      },
+      "measured_delta_histogram": {
+        "-2": 12,
+        "-1": 12,
+        "0": 12,
+        "1": 12,
+        "2": 12
+      }
+    },
+    "Cat9_Byte_Engine_Prefetch_SoftReset_SMC_Wrap": {
+      "total": 40,
+      "passed": 40,
+      "failed": 0,
+      "cycles": 316289,
+      "xz_violations": 0,
+      "elapsed_sec": 11.3,
+      "subcategories": {
+        "9A_be_soft_reset_ALU_PREFETCH": {
+          "passed": 4,
+          "failed": 0
+        },
+        "9A_be_soft_reset_SRAM_LD": {
+          "passed": 3,
+          "failed": 0
+        },
+        "9A_be_soft_reset_CSR_IN": {
+          "passed": 3,
+          "failed": 0
+        },
+        "9B_be_smc_prefetch_discard": {
+          "passed": 10,
+          "failed": 0
+        },
+        "9C_be_1ff_to_000_wraparound_prefetch": {
+          "passed": 10,
+          "failed": 0
+        },
+        "9D_host_be_prefetch_dma_holdoff_arbitration": {
+          "passed": 10,
+          "failed": 0
+        }
+      },
+      "total_smc_prefetch_discards": 39,
+      "total_1ff_to_000_wrap_prefetches": 54,
+      "total_holdoff_on_transitions": 120,
+      "total_holdoff_off_transitions": 120,
+      "total_host_be_bus_collisions": 134,
+      "total_be_dma_sram3_collisions": 62
+    },
+    "Cat10_Wrap0_TopOfSRAM_Exact_and_Overshoot_Safety": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "cycles": 803887,
+      "xz_violations": 0,
+      "elapsed_sec": 28.2,
+      "subcategories": {
+        "10A_exact_top_dir0": {
+          "passed": 6,
+          "failed": 0
+        },
+        "10A_exact_top_dir1": {
+          "passed": 6,
+          "failed": 0
+        },
+        "10B_overshoot_dir0_done": {
+          "passed": 2,
+          "failed": 0
+        },
+        "10B_overshoot_dir0_abort": {
+          "passed": 2,
+          "failed": 0
+        },
+        "10B_overshoot_dir1_done": {
+          "passed": 2,
+          "failed": 0
+        },
+        "10B_overshoot_dir1_abort": {
+          "passed": 2,
+          "failed": 0
+        }
+      },
+      "overshoot_rewind_delta_log": [
+        {
+          "case_id": "cat10b_00_b1fd_l5_dir0_done_s100012",
+          "base": "0x1fd",
+          "len": 5,
+          "dir": 0,
+          "recovery": "done",
+          "overshoot_words": 2,
+          "measured_hold_chk_addr": "0x1fb",
+          "measured_rewind_delta": 2
+        },
+        {
+          "case_id": "cat10b_01_b1fe_l6_dir0_abort_s100013",
+          "base": "0x1fe",
+          "len": 6,
+          "dir": 0,
+          "recovery": "abort",
+          "overshoot_words": 4,
+          "measured_hold_chk_addr": "0x1fb",
+          "measured_rewind_delta": 3
+        },
+        {
+          "case_id": "cat10b_02_b1ff_l4_dir0_done_s100014",
+          "base": "0x1ff",
+          "len": 4,
+          "dir": 0,
+          "recovery": "done",
+          "overshoot_words": 3,
+          "measured_hold_chk_addr": "0x1fc",
+          "measured_rewind_delta": 3
+        },
+        {
+          "case_id": "cat10b_03_b1fc_l8_dir0_abort_s100015",
+          "base": "0x1fc",
+          "len": 8,
+          "dir": 0,
+          "recovery": "abort",
+          "overshoot_words": 4,
+          "measured_hold_chk_addr": "0x1fb",
+          "measured_rewind_delta": 1
+        },
+        {
+          "case_id": "cat10b_04_b1fd_l5_dir1_done_s100016",
+          "base": "0x1fd",
+          "len": 5,
+          "dir": 1,
+          "recovery": "done",
+          "overshoot_words": 2,
+          "measured_hold_chk_addr": "0x1ff",
+          "measured_rewind_delta": 2
+        },
+        {
+          "case_id": "cat10b_05_b1fe_l6_dir1_abort_s100017",
+          "base": "0x1fe",
+          "len": 6,
+          "dir": 1,
+          "recovery": "abort",
+          "overshoot_words": 4,
+          "measured_hold_chk_addr": "0x1ff",
+          "measured_rewind_delta": 3
+        },
+        {
+          "case_id": "cat10b_06_b1ff_l5_dir1_done_s100018",
+          "base": "0x1ff",
+          "len": 5,
+          "dir": 1,
+          "recovery": "done",
+          "overshoot_words": 4,
+          "measured_hold_chk_addr": "0x1ff",
+          "measured_rewind_delta": 4
+        },
+        {
+          "case_id": "cat10b_07_b1fa_l10_dir1_abort_s100019",
+          "base": "0x1fa",
+          "len": 10,
+          "dir": 1,
+          "recovery": "abort",
+          "overshoot_words": 4,
+          "measured_hold_chk_addr": "0x1ff",
+          "measured_rewind_delta": 3
+        }
+      ]
+    }
+  },
+  "failures": []
+}
