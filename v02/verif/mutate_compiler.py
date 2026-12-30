@@ -300,8 +300,8 @@ MUTANTS: List[CompilerMutant] = [
         compiler_pass="backend",
         file="backend.py",
         description="Corrupt TDM wheel CSR packing (hardcodes [0,1,2,3] instead of solved wheel_sol.wheel)",
-        find="        wheel=wheel_sol.wheel,",
-        replace="        wheel=[0, 1, 2, 3],",
+        find="    csr_writes = _build_expected_csr_writes(\n        wheel=wheel_sol.wheel,",
+        replace="    csr_writes = _build_expected_csr_writes(\n        wheel=[0, 1, 2, 3],",
         rtl_filter="adv_c_00",
     ),
     CompilerMutant(

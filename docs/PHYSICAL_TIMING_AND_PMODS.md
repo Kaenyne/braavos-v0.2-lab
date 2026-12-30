@@ -1,50 +1,88 @@
-# Physical-Layer Timing Budgets, External Pmods, and Sign-Off Forensics
+# Physical-Layer Timing Budgets, Board Bring-Up Limits, External Pmods, and Sign-Off Forensics
 
-This engineering note addresses the practical hardware bring-up questions raised in the
-Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`) and Jane Street competition FAQ for frozen
-**BRAAVOS `v0.3.3` (`5c15dbb`)**: CMOS5L pad/mux round-trip timing, clock-source ppm accuracy,
-`rst_n` / deselection behavior, external Pmod BOMs, and forensic explanations for every
-non-zero EDA counter in CI Run `52182769925`.
+This engineering reference covers practical board bring-up, electrical limits, clock accuracy,
+reset/deselection handling, embedded logic-analyzer observability, external Pmod BOMs, and
+post-route EDA sign-off forensics for **BRAAVOS `v0.4.1` (`tt_um_lucasew0_braavos_v02`,
+`G_ID = 0xC402`, `CSR_HW_REV = 0x0401`)** on Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8×4 tiles,
+`60 MHz`), together with extracted sign-off baselines from frozen `v0.4.0` (`bfd2169`, CI Run
+`52624177553`) and archived `v0.3.3` (`5c15dbb`, CI Run `52182769925`).
 
----
-
-## 1. IHP SG13CMOS5L Pad & Tiny Tapeout Mux Timing Budget
-
-Per the Tiny Tapeout `ttihp27a` / competition FAQ physical guidance:
-- **Estimated mux + pad round-trip delay:** `~10 ns` (`~5 ns` inbound pad+mux + `~5 ns` outbound mux+pad).
-- **Maximum output toggle rate:** `~66 MHz` (matching BRAAVOS's `60 MHz` system clock / `30 MHz` max synchronous toggle).
-- **Output jitter:** `"a few ns"` (modeled conservatively as `2–4 ns` pk-pk across mux/pad paths).
-- **Internal synchronization latency:** All 16 external inputs (`ui_in[7:0]`, `uio_in[7:0]`) pass through
-  strict 2-FF synchronizers (`2–3` clocks = `33.3–50.0 ns` inbound latency, verified structurally on
-  both RTL and the 91k-inst routed GL netlist in [`v02/verif/results/cdc_audit_v034.json`](../v02/verif/results/cdc_audit_v034.json)).
-
-### Per-Protocol Timing Margin Analysis (at `clk = 60 MHz`, `T_clk = 16.667 ns`)
-
-| Protocol | Bit / Half-Bit Period | Pad Jitter (`2–4 ns`) Fraction | Round-Trip / Sync Budget & Practical Limit |
-|---|---:|---:|---|
-| **UART** (`9.6k–1.5 Mbps`) | `666.7 ns` (@ 1.5M) | `0.3–0.6%` | `±1` clk (`16.67 ns` = `2.5%` @ 1.5M) + pad jitter (`<0.6%`) stays well within `±4%` UART sampling tolerance (`5/5` pass under random 1-clk input doubt). |
-| **SPI Host Port** (`ui[7:5]`/`uo[7]`) | `≥ 133.3 ns` (`≤ 7.5 MHz` SCK) | `3–6%` of half-SCK | `~10 ns` pad RT + `33.3–50.0 ns` 2-FF sync = `43–60 ns` vs `66.7 ns` half-SCK (`clk/8`). Recommended bring-up speed: `4–6 MHz` (`83–125 ns` half-SCK) for generous setup margin. |
-| **SPI Controller** (Protocol) | `≥ 160–533 ns` (`1.875–6 MHz`) | `2–5%` of half-SCK | BRAAVOS drives `SCLK`/`MOSI` synchronously; `MISO` incurs `~10 ns` pad RT + `33.3–50.0 ns` 2-FF sync (`~43–60 ns`). At `1.875–3.75 MHz` (`133–267 ns` half-SCK), margin exceeds `73 ns`. Above `~5 MHz`, add 1-slot capture phase delay or lower `SCLK`. |
-| **SPI Target** (Protocol) | `≥ 200–333 ns` (`3–5 MHz` max) | `2–4%` of half-SCK | **Round-trip bound:** External `SCLK` → `~5 ns` pad in → `33.3–50.0 ns` 2-FF sync → thread/TCAM response (`16.7 ns`) → `~5 ns` pad out = `~60–77 ns`. Caps reliable target `SCLK` at **`≤ 3–5 MHz`** (`100–167 ns` half-period) unless `MISO` bits are pre-staged on the prior edge. |
-| **I2C** (`100k / 400k / 1M`) | `10k / 2.5k / 1k ns` | `<0.4%` | `~10 ns` pad RT + `33.3–50 ns` 2-FF sync + `16.7 ns` TCAM 1-cycle ACK override (`~65–77 ns` total) meets `t_VD;ACK` across Standard (`3.45 µs`), Fast (`900 ns`), and Fast-Mode+ (`450 ns`). Hardware open-drain clamp (`!(oe & out)`) prevents contention. |
-| **CAN 2.0A** (`≤ 1 Mbps`) | `1,000 ns` | `0.2–0.4%` | `~10 ns` TT pad + `~150–250 ns` external transceiver loop delay fits comfortably within a 1 Mbps propagation segment (sample at 75–80% of bit time). `Pin-CLC0` sustain filter (`sustain=4`) absorbs `±1`-clk TX/RX edge doubt (`5/5` pass). |
-| **USB 1.1 LS** (`1.5 Mbps`) | `666.7 ns` | `0.3–0.6%` | Pad jitter (`2–4 ns`) is `<0.6%` of UI, well inside USB 1.1 LS `±1.5%` (`±10 ns`/bit) and `±75 ns` paired-transition budgets; on-chip PI-DPLL tracks `±1.5%` drift + Ext1 rejects EMI spikes. **PCB note:** Length-match `D+`/`D-` on adjacent `uio` pins so skew never synthesizes a false 1-clk `SE0` (see `input_doubt_v03_results.json`). |
-| **10BASE-T** (`10 Mbps` Manchester) | `50.0 ns` half-bit (`100 ns` bit) | `4–8%` of half-bit | Max toggle is `20 MHz` (well below `~66 MHz` pad limit). Pad jitter (`2–4 ns`) is well inside IEEE 802.3's `±11 ns` jitter budget and BRAAVOS's continuous PI-DPLL **`[-4.0%, +4.25%]`** tracking envelope (`400×` IEEE `±100 ppm`). **Caveat:** Do not stack extreme `±1.5%` drift on top of `16.67 ns` uncalibrated edge doubt (passes `5/5` at IEEE `±100 ppm`, fails `0/5` when both extremes stack). |
+> ### Provenance Classification Legend (Used Throughout This Document)
+> Every physical quantity below is explicitly tagged by its evidence source:
+> - **`EXTRACTED (OpenSTA/RCX)`** — Measured directly from post-route RC-extracted netlists,
+>   3-corner OpenSTA/OpenROAD reports, KLayout DRC, Netgen LVS, and back-annotated SDF post-layout
+>   simulation on routed layouts (`v0.3.3` CI `52182769925`, `v0.4.0` CI `52624177553`; `v0.4.1`
+>   `a073155` routed extraction pending Cloud CI GDS `52718527689`).
+> - **`MODELED (board/pad budget)`** — Analytical or simulation-derived system budget for Tiny
+>   Tapeout mux/pad round-trip delay, output jitter, PCB skew, pull-up RC rise time, external
+>   transceiver loop delay, and RP2350 crystal accuracy.
+> - **`UNMEASURED (pending fabricated silicon)`** — True on-bench electrical measurements on
+>   fabricated `ttihp27a` dies (real wafer PVT Fmax, pad drive/slew/jitter on PCB, quiescent/dynamic
+>   supply current, ESD/EMI noise floor).
 
 ---
 
-## 2. Clock Source & Frequency Accuracy (`60 MHz`)
+## 1. IHP SG13CMOS5L Pad, Mux, Synchronizer, and Observability Budgets
 
-| Clock Source | Accuracy | Duty Cycle / Jitter | Suitability |
+### 1.1 Pad, Mux & Clock-Domain Floor
+
+| Physical Parameter | Value | Provenance | Engineering Implication |
 |---|---|---|---|
-| **TT Demo Board RP2350 (`120 MHz / 2` integer PWM)** | Measured **`+92 ppm`** crystal | Exact `50%` duty cycle, zero fractional-divider jitter | Suitable for **all general protocols** (UART, SPI, I2C, CAN, USB 1.1 LS `±15,000 ppm`, JTAG, SWD, 1-Wire, WS2812B, etc.) and for **10BASE-T RX** (BRAAVOS's DPLLs track `[-4.0%, +4.25%]`). Leaves only `~8 ppm` margin vs IEEE 802.3 10BASE-T **`±100 ppm`** TX tolerance across temperature/aging. |
-| **External `60.000 MHz` CMOS Oscillator (`±50 ppm` or `±25 ppm`)** | `±25` to `±50 ppm` | Clean `50%` CMOS clock | **Recommended for strict IEEE 802.3 10BASE-T TX interoperability** with commercial Ethernet switches/PHYs requiring guaranteed `≤ ±100 ppm` transmit frequency tolerance. |
+| System clock period (`clk = 60 MHz`) | `16.667 ns` | `EXTRACTED (OpenSTA/RCX)` | `v0.4.0` (`bfd2169`) slow Fmax **`66.44 MHz`** (`+1.615 ns` setup WS, `+0.109 ns` fast hold WS); `v0.4.1` (`a073155`) pending CI `52718527689`. |
+| TT mux + CMOS5L pad round-trip delay | `~10 ns` (`~5 ns` in + `~5 ns` out) | `MODELED (board/pad budget)` | Adds directly to Host SPI MISO setup and external SPI Target turnaround. |
+| TT mux + pad maximum toggle rate | `~66 MHz` | `MODELED (board/pad budget)` | Comfortably above BRAAVOS's `30 MHz` max synchronous pin toggle (`20 MHz` for 10BASE-T). |
+| TT mux + pad output jitter | `2–4 ns` pk-pk (`"a few ns"`) | `MODELED (board/pad budget)` | Must be budgeted on top of `±1` clk (`16.67 ns`) 2-FF input synchronizer quantization. |
+| 2-FF input synchronizer latency (`ui[7:0]`, `uio[7:0]`) | `2–3` clks (`33.3–50.0 ns`) | `EXTRACTED (OpenSTA/RCX)` | Verified `16/16` routed 2-FF CDC clean on 91k-inst post-layout netlists (`v02/verif/results/cdc_audit_v034.json`, `v04_bfd2169_sdf_signoff.json`). |
+| **Short-pulse observability floor (edge-latched)** | **`≥ 16.67 ns` (`1 clk`)** | `MODELED (board/pad budget)` | External pulses wider than `1 T_clk + t_su + t_h` (`> 16.67 ns`) are guaranteed to cross the 2-FF synchronizer and be captured by `60 MHz` edge latches (`WM_EDGE_RISE`/`WM_EDGE_FALL`), Pin-CLC, TCAM, or the `60 MHz` RLE LA. |
+| **Short-pulse observability floor (unlatched TDM poll)** | **`≥ 16.67 × N ns` (`N` clks)** | `MODELED (board/pad budget)` | Unlatched level polling (`FLOW_JPIN`, `WM_PIN_0`/`WM_PIN_1`) samples only on the thread's TDM slot spacing `N = d_max` (e.g. `66.67 ns` at `N = 4` balanced wheel `[0,1,2,3]`, `50.0 ns` at `N = 3`). Use edge latches or Pin-CLC for narrower pulses. |
+| Host SPI conservative startup speed | **`4–6 MHz` (`5 MHz` default)** | `MODELED (board/pad budget)` | Hard 2-FF + pad ceiling is `≤ 7.5 MHz` (`clk/8`, `66.7 ns` half-SCK vs `43–60 ns` RT+sync). `5 MHz` (`100 ns` half-SCK) leaves `≥ 40 ns` setup margin. |
+| `rst_n` assert & release pulse width | **Min `≥ 2` clks (`33.4 ns`), Rec `≥ 16` clks (`266.7 ns`)** | `EXTRACTED (OpenSTA/RCX)` (RTL) / `MODELED (board/pad budget)` (board) | Synchronous 2-FF reset (`rst_a <= ~rst_n; rst <= rst_a`) requires `≥ 2` rising `clk` edges low and `≥ 2` high before `CS_n` falls; `≥ 16` clocks guarantees clean margin across RP2350 GPIO skew. |
+| True wafer PVT Fmax, pad slew, pin jitter, and supply current | *Awaiting fabricated dies* | `UNMEASURED (pending fabricated silicon)` | Replace modeled budgets with oscilloscope/VNA bench measurements once `ttihp27a` chips return. |
+
+### 1.2 Embedded RLE Logic Analyzer (`SRAM #4`) Capture Bandwidth & Wrap Behavior
+
+| Parameter | Specification | Provenance | Notes |
+|---|---|---|---|
+| Sampling rate & buffer depth | `60 MHz` (`16.667 ns`/sample), `512 × 16-bit` words (`SRAM #4`) | `EXTRACTED (OpenSTA/RCX)` | Dedicated macro `u_la_fuzz.u_la_sram`; arbitration priority `LA write > Host/BE > Ext2 DMA`. |
+| **8-channel mode (`mode_4ch = 0`)** | `{run_len_m1[7:0], sample[7:0]}` (`1–256` clks/word) | `EXTRACTED (OpenSTA/RCX)` | Captures `512` clks (`8.53 µs`, worst-case transition every clock) up to `131,072` clks (`2.18 ms`, idle/sparse transitions). |
+| **4-channel mode (`mode_4ch = 1`)** | `{run_len_m1[11:0], sample[3:0]}` (`1–4,096` clks/word) | `EXTRACTED (OpenSTA/RCX)` | Captures `512` clks (`8.53 µs` worst-case) up to `2,097,152` clks (`34.95 ms` sparse transitions). |
+| **Ring-buffer wrap indicator (`v0.4.1`)** | Sticky `LA_STAT[15]` (`la_wrapped`) + `LA_STAT[9:0]` (`la_wptr`) | `EXTRACTED (OpenSTA/RCX)` (RTL) | When `la_wrap = 1` and capture exceeds 512 words, `LA_STAT[15]` latches `1`. Host reads `[wptr..511]` followed by `[0..wptr-1]` for exact chronological reconstruction (handled automatically by `rp2350_loader.py:dump_la_rle()`). |
+| Live capture bandwidth limit | Lossless at `1` word/clk (`60 Mwords/s`) | `EXTRACTED (OpenSTA/RCX)` | `LA write` has strict top priority on SRAM #4, so back-to-back single-cycle pin transitions never drop samples; Host/DMA reads of SRAM #4 should wait for `LA_STAT.done` (or stop LA first). |
 
 ---
 
-## 3. Reset (`rst_n`), Deselection Behavior, and Host Reload Protocol
+## 2. Per-Protocol Board Bring-Up & Electrical Reference Table
 
-### 3.1 Synchronous 2-FF `rst_n` Behavior
+All pin assignments below match the reference `.bproto` / `v02/examples/` / `v02/verif/` configurations
+at `clk = 60 MHz` (`T_clk = 16.667 ns`). Physical timing margins are **`MODELED (board/pad budget)`**
+backed by RTL/post-layout simulation; on-PCB electrical compliance is **`UNMEASURED (pending fabricated silicon)`**.
+
+| Protocol | Default Pin Map & Directions | Electrical Mode & Pull-Ups | External PHY / Transceiver | Clock Accuracy Budget | Timing Margin / Practical Limit | First Expected Bring-Up Waveform |
+|---|---|---|---|---|---|---|
+| **UART** (`9.6k–1.5 Mbps`, 8N1) | `TX`: `uo[0]` (out) or `uio[0]` (out)<br>`RX`: `ui[0]` (in) or `uio[1]` (in) | Push-pull `3.3V` CMOS (idle HIGH; pre-load `T_LANECFG` before `PINSEL`) | None (direct `3.3V` UART or USB-UART adapter) | `≤ ±2%` (`±20,000 ppm`); RP2350 `+92 ppm` crystal has `> 200×` margin | `±1` clk (`16.67 ns` = `2.5%` @ 1.5M) + `2–4 ns` pad jitter (`<0.6%`) stays within `±4%` UART framing budget | Idle HIGH → `1`-bit LOW start → 8 LSB-first data bits → `1`-bit HIGH stop (e.g. `0x55` alternating square wave at exact bit period) |
+| **SPI** (Host Port & Protocol Ctrl/Tgt) | **Host:** `ui[7]=SCK` (in), `ui[6]=CS_n` (in), `ui[5]=MOSI` (in), `uo[7]=MISO` (out)<br>**Proto:** `uio[0]=MOSI`, `uio[1]=SCLK`, `uio[2]=MISO`, `uio[3]=CS_n` | Push-pull `3.3V` CMOS (`CS_n` idle HIGH) | None (optional `22–33 Ω` series damping) | Synchronous (no ppm limit) | **Host:** `4–6 MHz` rec (`5 MHz` default; `≤ 7.5 MHz` / `clk/8`). **Ctrl:** `1.875–5 MHz` (`~43–60 ns` MISO RT+sync). **Tgt:** `≤ 3–5 MHz` (`~60–77 ns` SCK→MISO RT) | **Host:** `0x03 80 81 00` returns `0xC402` (`G_ID`); `0x03 80 FA 00` returns `0x0401` (`CSR_HW_REV`). **Proto:** `CS_n` falls, `SCLK` toggles 8× per byte with `MOSI` stable on rising edge |
+| **I2C** (`100k` / `400k` / `1M` FM+) | `SDA`: `uio[0]` (bidir OD)<br>`SCL`: `uio[1]` (bidir OD) | **Open-drain** (`CSR_PIN_OD_MASK = 0x03` + `T_LANECFG.od_mask`); **`4.7 kΩ`** (`100 kHz`) or **`2.2 kΩ`** (`400 kHz` / `1 MHz`) pull-ups to `3.3V` | None (external pull-ups only) | Synchronous (pull-up RC sets rise time `t_r`) | `~10 ns` pad RT + `33.3–50 ns` sync + `16.7 ns` TCAM ACK (`~65–77 ns`) meets `t_VD;ACK` (`3.45 µs` / `900 ns` / `450 ns`). Post-mux `CSR_PIN_OD_MASK` proves `!(oe & out)` | Idle `SDA=1, SCL=1` → START (`SDA` falls while `SCL=1`) → 7-bit addr + R/W → 9th-clock LOW ACK → STOP (`SDA` rises while `SCL=1`) |
+| **1-Wire** (Standard `15.4 kbps` / Overdrive) | `DQ`: `uio[0]` (bidir OD) | **Open-drain** (`CSR_PIN_OD_MASK = 0x01` + `T_LANECFG.od_mask`); **`4.7 kΩ`** pull-up to `3.3V` (`2.2 kΩ` for long cable) | None (external pull-up only) | `≤ ±5%`; RP2350 `+92 ppm` crystal ample | `1 µs` slot resolution (`60` clks) gives `< 0.2%` quantization error against `60 µs` slots and `480 µs` reset pulse | Reset pulse: `DQ` pulled LOW `480 µs`, released HIGH `15–60 µs`, slave pulls LOW `60–240 µs` presence pulse |
+| **ARM SWD** (Serial Wire Debug, `1–3.75 MHz`) | `SWDIO`: `uio[0]` (bidir push-pull w/ turnaround Hi-Z)<br>`SWCLK`: `uio[1]` (out) | Push-pull `3.3V` CMOS with `10–47 kΩ` weak pull-up on `SWDIO` during 1-cycle turnaround Hi-Z | None (direct `3.3V` target SWD header) | Synchronous | `SWCLK` driven by BRAAVOS; `SWDIO` target response incurs `~43–60 ns` RT+sync → clean up to `3.75 MHz` (`133 ns` half-period) | `≥ 50` `SWCLK` cycles `SWDIO=1` line reset → `0xE79E` JTAG-to-SWD switch → `0xA5` DPIDR read request → `3`-bit `OK` (`0b001`) ACK + 32-bit DPIDR (e.g. `0x2BA01477`) + odd parity |
+| **USB 1.1 Low-Speed** (`1.5 Mbps`, NRZI) | `D+`: `uio[0]` (bidir)<br>`D−`: `uio[1]` (bidir) | Push-pull differential (`J`/`K`/`SE0`) during TX, Hi-Z during RX; **`1.5 kΩ`** pull-up on `D−`→`3.3V` (device mode) + **`22 Ω`** series resistors on `D+`/`D−` | Passive resistor network + optional ESD array (`USBLC6-2SC6`); length-match `D+`/`D−` traces on adjacent `uio` pins | USB 1.1 LS spec `±1.5%` (`±15,000 ppm`); RP2350 `+92 ppm` crystal has `> 160×` margin | `666.7 ns` UI; `2–4 ns` pad jitter `<0.6%` UI (`±10 ns` budget); on-chip PI-DPLL tracks `±1.5%` drift + Ext1 filters EMI. Avoid `> 10 ns` `D+`/`D−` PCB skew (prevents false 1-clk `SE0`) | Idle `J` (`D−=1, D+=0`) → SYNC `KJKJKJKK` → PID byte (`SETUP`/`IN`/`OUT`/`ACK`) → payload + CRC5/16 → `EOP` (`2` bit times `SE0` `00` + `1` bit `J`) |
+| **10BASE-T Ethernet** (`10 Mbps` Manchester) | `TX+`/`TX−`: `uio[0]`/`uio[1]` (out)<br>`RX+`/`RX−`: `uio[2]`/`uio[3]` (in) | Push-pull `3.3V` differential TX (`TX_DIFF_PEEK`/`SHIFT`, `TX_IDLE_DIFF` at EOF); `50.0 ns` half-bit (`20 MHz` max toggle) | Differential driver/receiver (`AM26LV31`/`AM26LV32` or `SN65LVDS31`/`32` or resistor driver + `TLV3502`) + **`1:1` Ethernet magnetics** (`H1102NL` / `HR911105A`) + `49.9 Ω` terminations | **TX:** **External `≤ ±50 ppm` `60.000 MHz` crystal/oscillator REQUIRED** for strict IEEE 802.3 `±100 ppm` TX compliance.<br>**RX:** On-chip PI-DPLL tracks **`[-4.0%, +4.25%]`** (`400×` IEEE spec; works on RP2350 `+92 ppm` clock) | `50.0 ns` half-bit; `2–4 ns` pad jitter (`4–8%`) fits inside IEEE `±11 ns` jitter budget. Do not stack `±1.5%` clock drift atop uncalibrated `16.67 ns` edge doubt (`5/5` pass at IEEE `±100 ppm`) | `100 ns` Normal Link Pulses (`NLP`) every `16 ms` (or immediate frame): `7`-byte `0x55` preamble + `0xD5` SFD (Manchester transitions every `50/100 ns`) → Ethernet header + FCS → `250 ns` TP_IDL |
+| **CAN 2.0A** (`≤ 1 Mbps`) | `TXD`: `uio[0]` (out)<br>`RXD`: `uio[1]` (in) | Push-pull `3.3V` CMOS to external CAN transceiver (idle recessive HIGH) | **`3.3V` CAN transceiver** (`SN65HVD230` / `TCAN330`) + **`120 Ω`** differential bus terminator (`CANH`–`CANL`) + `100 nF` bypass cap | `≤ ±0.5%` (`±5,000 ppm`) at `1 Mbps`; RP2350 `+92 ppm` crystal has `> 50×` margin | `1,000 ns` bit @ `1 Mbps`; `~10 ns` TT pad + `~150–250 ns` transceiver loop fits within propagation segment (sample at `75–80%`). `Pin-CLC0` sustain (`sustain=4`) absorbs `±1` clk doubt | Idle HIGH (recessive) → `1`-bit LOW Start-of-Frame → 11-bit ID + RTR/IDE/DLC + data + CRC-15 → recessive CRC delimiter → dominant ACK slot → 7-bit EOF |
+| **AETHER-16** (`1.500 Mbps` stateful FD + TCAM reflex) | `RX`: `ui[0]` (in)<br>`CTS_N`: `ui[1]` (in)<br>`TX`: `uo[0]` (out)<br>`FAULT_IN`: `uio[0]` (in)<br>`KILL_OUT`: `uio[1]` (out) | Push-pull `3.3V` CMOS (`RX`/`TX` idle HIGH; `CTS_N` active-high egress stall; `FAULT_IN`/`KILL_OUT` active-high) | None (direct `3.3V` CMOS loopback or peer MCU/FPGA) | `≤ ±2%` (`40` clks/bit @ `60 MHz`); RP2350 `+92 ppm` crystal ample | Full-duplex `1.500 Mbps` framed 6-byte request/reply (CRC-16/USB `0xA001` reflected) + concurrent `T2` SPI & `T3` UART. Hardware TCAM asserts `KILL_OUT` in **`3` clks (`50.0 ns`)** vs software polling | Send `[0xA5, (seq<<4)\|0x1, payL, payH, crcL, crcH]` on `ui[0]` → receive `[0x5A, (seq<<4)\|0x1, payL, payH, rcrcL, rcrcH]` on `uo[0]`; pulse `uio[0]=1` → `uio[1]` latches HIGH within `~60–67 ns` (incl. pad+sync) |
+
+---
+
+## 3. Clock Source & Frequency Accuracy (`60 MHz`)
+
+| Clock Source | Accuracy | Provenance | Duty Cycle / Jitter | Suitability |
+|---|---|---|---|---|
+| **TT Demo Board RP2350 (`120 MHz / 2` integer PWM)** | **`+92 ppm`** typical crystal | `MODELED (board/pad budget)` (demo board crystal spec/bench) | Exact `50%` duty cycle, zero fractional-divider jitter | Suitable for **all general protocols** (UART, SPI, I2C, 1-Wire, ARM SWD, CAN, USB 1.1 LS `±15,000 ppm`, AETHER-16, WS2812B) and for **10BASE-T RX** (PI-DPLLs track `[-4.0%, +4.25%]`). Leaves only `~8 ppm` margin vs. IEEE 802.3 10BASE-T **`±100 ppm`** TX tolerance across temperature/aging. |
+| **External `60.000 MHz` CMOS Oscillator (`≤ ±50 ppm` or `±25 ppm`)** | **`±25` to `±50 ppm`** | `MODELED (board/pad budget)` | Clean `50%` CMOS clock | **Required for strict IEEE 802.3 10BASE-T TX interoperability** with commercial Ethernet switches/PHYs requiring guaranteed `≤ ±100 ppm` transmit frequency tolerance. |
+
+---
+
+## 4. Reset (`rst_n`), Deselection Behavior, and Host Reload Protocol
+
+### 4.1 Synchronous 2-FF `rst_n` Behavior
 In `v02/rtl/braavos_v02_top.v:43-47`:
 ```verilog
 reg rst_a, rst;
@@ -53,106 +91,111 @@ always @(posedge clk) begin
   rst   <= rst_a;
 end
 ```
-- **Structural CDC audit (`v02/verif/results/cdc_audit_v034.json`):** `rst_n` passes with one
-  explicit advisory (`PASS_WITH_ADVISORY`): the single-input unate inverter before `rst_a` is
-  physically glitch-free with zero bypass fanout on both RTL and the 91k-inst routed GL netlist.
-- **Minimum reset pulse width:** Because `rst` is synchronous (not asynchronous), **`rst_n` must
-  remain low across at least `2` rising edges of `clk`** (`≥ 33.4 ns` at 60 MHz; recommend `≥ 10`
-  clocks) for internal `rst` to assert, clear all CSRs/FIFOs/crossbar/Pin-CLC/TCAM/LA state, and
-  drive **`uio_oe = 8'h00`** (all bidirectional pins safely Hi-Z).
-- **Release timing:** Keep `rst_n = 1` for at least `2` rising `clk` edges (recommend `≥ 10`
-  clocks) before driving the first host SPI `CS_n` falling edge.
+- **Structural CDC audit (`EXTRACTED (OpenSTA/RCX)`):** `rst_n` passes with one explicit advisory
+  (`PASS_WITH_ADVISORY` in `v02/verif/results/cdc_audit_v034.json`): the single-input unate
+  inverter before `rst_a` is physically glitch-free with zero bypass fanout on both RTL and the
+  routed post-layout netlist.
+- **Minimum & recommended pulse width:** Because `rst` is synchronous, **`rst_n` MUST remain low
+  across at least `2` rising `clk` edges** (`≥ 33.4 ns` at `60 MHz`; **recommend `≥ 16` clocks** =
+  `266.7 ns`) for internal `rst` to assert, clear all CSRs/FIFOs/crossbar/Pin-CLC/TCAM/LA/DMA state,
+  clear `CSR_PIN_OD_MASK = 0x00` and `CSR_FIFO_DROP_STAT = 0x0000`, and drive **`uio_oe = 8'h00`**
+  (all bidirectional pins safely Hi-Z).
+- **Release timing:** Hold `rst_n = 1` for at least `2` rising `clk` edges (**recommend `≥ 16`
+  clocks**) before driving the first Host SPI `CS_n` falling edge.
 
-### 3.2 Deselection & Volatility
+### 4.2 Deselection & Volatility
 - Tiny Tapeout project deselection disconnects/gates the tile design, and the four IHP
   `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros have **no hardware reset** and lose all contents
   when unpowered.
 - Randomized flop power-up immunity (`4,309` FFs across `ALL-0`, `ALL-1`, `ALL-X`, and 4 random
-  seeds) has been verified `18/18` PASS (`0` X-leakage cycles) in post-synthesis GL simulation
-  (`v02/verif/synth_gl_randinit_results.json`), confirming clean startup as long as the reset and
-  host reload sequence below is followed.
+  seeds) passed `18/18` (`0` X-leakage cycles) in post-synthesis GL simulation
+  (`v02/verif/synth_gl_randinit_results.json`, **`EXTRACTED (OpenSTA/RCX)`** GL netlist), confirming
+  clean startup whenever the reload sequence below is executed.
+- **Mid-session deselection / SPI fault recovery:** Whenever the chip is deselected or a Host SPI
+  fault occurs mid-session, re-pulse `rst_n` (`≥ 16` clks low, `≥ 16` clks high), call
+  `loader.invalidate_cache()` (or `loader.new_session()`), re-verify `G_ID` (`0xC402`) and
+  `CSR_HW_REV` (`0x0401`), and perform a full replacement `load_protocol(..., clean_state=True)`
+  with VLIW readback verification (demonstrated end-to-end in
+  [`v02/examples/rp2350_bringup_minimal.py`](../v02/examples/rp2350_bringup_minimal.py)).
 
-### 3.3 RP2350 Host Reload Sequence (`v02/sw/rp2350_loader.py`)
-1. Select the BRAAVOS slot on the Tiny Tapeout mux, enable `60 MHz` `clk`, assert `rst_n = 0`
-   for `≥ 10` clock cycles, then release `rst_n = 1` for `≥ 10` clock cycles.
-2. Verify SPI Mode 0 link (`ui[7]=SCK`, `ui[6]=CS_n`, `ui[5]=MOSI`, `uo[7]=MISO`, `SCK ≤ 7.5 MHz`)
-   by reading `G_ID` (`0x8081`) → expect **`0xC402`**.
-3. Write Byte-Engine program/data to SRAM #3 (`0x0000–0x01FF`) and 32-bit VLIW thread bundles to
-   SRAM #1/#2 (`0x4000–0x43FF`, even address = LO16, odd address = HI16).
-4. Configure per-thread `T_LANECFG` (`init_out`, `init_oe`, `od_mask`) **while threads are
-   stopped**, before writing `G_PINSEL` (`0x8082–0x808F`), to prevent power-on glitches on
-   idle-high buses (`UART TX`, `SPI CS_N`, `SCLK` for `CPOL=1`).
-5. Configure TDM wheel (`0x80B4–0x80B6`), Pin-CLC/TCAM/DPLL/Ext1–3 CSRs as needed, and start
-   threads/Byte-Engine via `G_CTRL` (`0x8080`).
+### 4.3 RP2350 Host Reload Sequence (`v02/sw/rp2350_loader.py`)
+1. Select the BRAAVOS slot on the Tiny Tapeout mux, enable `60 MHz` `clk`, hold `rst_n = 0` for
+   **`≥ 16` clock cycles** (min `2`), then release `rst_n = 1` for **`≥ 16` clock cycles**.
+2. Initialize Host SPI Mode 0 (`ui[7]=SCK`, `ui[6]=CS_n`, `ui[5]=MOSI`, `uo[7]=MISO`) at a
+   conservative **`4–6 MHz` (`5 MHz` default; `≤ 7.5 MHz` max)**.
+3. Verify chip identity and revision:
+   - Read `G_ID` (`0x8081`) → expect **`0xC402`**.
+   - Read `CSR_HW_REV` (`0x80FA`) → expect **`0x0401`** (`0x0000` indicates pre-`v0.4.1` hardware;
+     `loader.verify_profile(image)` rejects incompatible newer images automatically).
+4. Load a compiled `.bproto` JSON image (verifying SHA-256) with `load_protocol(img, start=False,
+   clean_state=True, verify_profile=True)`:
+   - Writes Byte-Engine SRAM #3 (`0x0000–0x01FF`) and 32-bit VLIW code SRAM #1/#2 (`0x4000–0x43FF`,
+     even=LO16, odd=HI16) while all threads are stopped.
+   - Pre-loads per-thread `T_LANECFG` (`init_out`, `init_oe`, `od_mask`) **before** `PINSEL`
+     (`0x8082–0x808F`) to eliminate idle-high power-on glitches.
+   - Programs post-mux `CSR_PIN_OD_MASK` (`0x80F9`) for any open-drain `uio[7:0]` pins.
+5. Read back every loaded VLIW word via `read_vliw_program()` to confirm bit-exact SRAM integrity,
+   clear `CSR_FIFO_DROP_STAT` (`0x80F8`), call `commit_staged_protocol()`, and monitor
+   `CSR_FIFO_DROP_STAT` for zero FIFO drops or DMA configuration errors (`0x0000`).
 
 ---
 
-## 4. External Pmod / Board BOM (Per Protocol)
+## 5. External Pmod / Board BOM (Per Protocol)
+
+*(All component values and RC/termination choices below are **`MODELED (board/pad budget)`**; final
+signal integrity on fabricated `ttihp27a` chips is **`UNMEASURED (pending fabricated silicon)`**.)*
 
 | Protocol Class | External Components Required | Example Parts / Values | Notes |
 |---|---|---|---|
-| **UART, SPI, SWD, JTAG, WS2812B, I2S, QSPI, MDIO** | None (direct 3.3V CMOS I/O) | Optional `22–33 Ω` series damping resistors | Push-pull CMOS levels directly from `uio[7:0]` / `uo[5:0]` / `ui[4:0]`. |
-| **I2C, 1-Wire, PS/2** (Open-Drain) | External pull-up resistors to `3.3V` | **`4.7 kΩ`** (100 kHz I2C, 1-Wire, PS/2) or **`2.2 kΩ`** (400 kHz+ I2C) | Hardware `od_mask` guarantees open-drain safety (`!(oe & out)`). |
-| **USB 1.1 Low-Speed** (`1.5 Mbps`) | `D−` speed-ID pull-up + series termination | **`1.5 kΩ`** pull-up (`D−` → `3.3V` for device mode); **`22 Ω`** (or `27 Ω`) series resistors on `D+` and `D−`; optional `15 kΩ` pull-downs for host mode | Route `D+`/`D−` on adjacent `uio` pins with matched trace lengths; optional ESD diode array (e.g., `USBLC6-2SC6`). |
-| **CAN 2.0A** (`≤ 1 Mbps`) | 3.3V CAN transceiver + bus termination | **TI `SN65HVD230`** (or `TCAN330`), **`120 Ω`** differential terminator (`CANH`–`CANL`), `100 nF` bypass cap | Connects directly to BRAAVOS `TXD`/`RXD` pins; `Pin-CLC` / hardware arbitration monitors `RXD`. |
-| **10BASE-T Ethernet** (`10 Mbps`) | Differential driver/receiver + `1:1` Ethernet magnetics | Driver/receiver: **`AM26LV31`/`AM26LV32`** (or `SN65LVDS31`/`32` or 3.3V resistor-network driver + **`TLV3502`** comparator); Magnetics: **`1:1` 10BASE-T transformer / RJ45 magjack** (e.g., Pulse `H1102NL` or HanRun `HR911105A`); `49.9 Ω` termination / pre-emphasis resistors | Use external `±50 ppm` `60 MHz` oscillator for strict IEEE 802.3 TX compliance. |
+| **UART, SPI, SWD, JTAG, WS2812B, I2S, QSPI, MDIO, AETHER-16** | None (direct `3.3V` CMOS I/O) | Optional `22–33 Ω` series damping resistors; `10–47 kΩ` weak pull-up on `SWDIO` | Push-pull CMOS levels directly from `uio[7:0]` / `uo[5:0]` / `ui[4:0]`. |
+| **I2C, 1-Wire, PS/2** (Open-Drain) | External pull-up resistors to `3.3V` | **`4.7 kΩ`** (`100 kHz` I2C, 1-Wire, PS/2) or **`2.2 kΩ`** (`400 kHz` / `1 MHz` I2C) | Hardware `CSR_PIN_OD_MASK` (`0x80F9`) + `T_LANECFG.od_mask` guarantees `!(oe & out)` at the final pads. |
+| **USB 1.1 Low-Speed** (`1.5 Mbps`) | `D−` speed-ID pull-up + series termination | **`1.5 kΩ`** pull-up (`D−` → `3.3V` for device mode); **`22 Ω`** (or `27 Ω`) series resistors on `D+` and `D−`; optional `15 kΩ` pull-downs for host mode | Route `D+`/`D−` on adjacent `uio` pins with matched trace lengths; optional ESD diode array (`USBLC6-2SC6`). |
+| **CAN 2.0A** (`≤ 1 Mbps`) | `3.3V` CAN transceiver + bus termination | **TI `SN65HVD230`** (or `TCAN330`), **`120 Ω`** differential terminator (`CANH`–`CANL`), `100 nF` bypass cap | Connects directly to BRAAVOS `TXD`/`RXD` pins; `Pin-CLC` / hardware arbitration monitors `RXD`. |
+| **10BASE-T Ethernet** (`10 Mbps`) | Differential driver/receiver + `1:1` Ethernet magnetics + `≤ ±50 ppm` clock | Driver/receiver: **`AM26LV31`/`AM26LV32`** (or `SN65LVDS31`/`32` or `3.3V` resistor driver + **`TLV3502`** comparator); Magnetics: **`1:1` 10BASE-T transformer / RJ45 magjack** (`H1102NL` / `HR911105A`); `49.9 Ω` termination resistors | Use external `≤ ±50 ppm` `60 MHz` oscillator for strict IEEE 802.3 TX compliance. |
 
 ---
 
-## 5. Forensic Sign-Off Metric Footnotes (`5c15dbb`, CI Run `52182769925`)
+## 6. Forensic Sign-Off Metric Footnotes (`EXTRACTED (OpenSTA/RCX)`)
 
-Every non-zero EDA counter in official Cloud CI Run `52182769925` (`v02/verif/results/signoff_audit_v034.json`)
-has been audited directly against the raw LibreLane/OpenROAD/Magic/OpenSTA logs:
+Every non-zero EDA counter in official Cloud CI sign-off runs (`v0.3.3` Run `52182769925` and
+`v0.4.0` Run `52624177553`) has been audited directly against raw LibreLane/OpenROAD/Magic/OpenSTA
+logs (`v02/verif/results/signoff_audit_v034.json`, `v02/verif/results/v04_bfd2169_sdf_signoff.json`).
+`v0.4.1` (`a073155`) post-route extraction is currently running in Cloud CI GDS `52718527689`.
 
-### 5.1 Step-21 `12,351` PDN Count vs Step-60 100% Connectivity
-- **Raw metric:** `design__power_grid_violation__count = 12,351` (`6,265` VPWR + `6,086` VGND).
-- **Root cause:** LibreLane records this metric at **Step 21 (`OpenROAD.GeneratePDN`)**, *before*
-  **Step 22 (`Project.ExtendPowerStripes`)** routes Metal4 vertical power stripes across the two
-  stacked SRAM corridors.
+### 6.1 Step-21 Pre-Extension PDN Count vs. Step-60 100% Connectivity (`EXTRACTED (OpenSTA/RCX)`)
+- **Raw metric (`v0.3.3`):** `design__power_grid_violation__count = 12,351` (`6,265` VPWR + `6,086` VGND)
+  recorded at **Step 21 (`OpenROAD.GeneratePDN`)**, *before* **Step 22 (`Project.ExtendPowerStripes`)**
+  routes Metal4 vertical power stripes across the two stacked SRAM corridors.
 - **Final sign-off proof:** **Step 60 (`Project.IRDropReport`)** analyzes the final post-route
-  database and reports `[INFO PSM-0040] All shapes on net VPWR/VGND are connected`, with worst-case
-  static IR drop **`0.345 mV` VPWR (`0.03%`)** and **`0.444 mV` VGND (`0.04%`)** at `22.44 mW`
-  typical power.
+  database and reports `[INFO PSM-0040] All shapes on net VPWR/VGND are connected`:
+  - `v0.3.3` (`5c15dbb`, CI `52182769925`): worst static IR drop **`0.345 mV` VPWR** / **`0.444 mV` VGND** at `22.44 mW` typ power.
+  - `v0.4.0` (`bfd2169`, CI `52624177553`): worst static IR drop **`0.318 mV` VPWR** / **`0.329 mV` VGND** at `22.75 mW` typ power.
 
-### 5.2 `104/104` Magic Illegal Overlaps
-- **Raw metric:** `magic__illegal_overlap__count = 104`.
+### 6.2 `104/104` Magic Illegal Overlaps (`EXTRACTED (OpenSTA/RCX)`)
 - **Root cause:** Forensic parsing of `66-magic-spiceextraction/feedback.txt` proves **104 of 104**
-  entries are identically:
-  `"Illegal overlap between obsm4 and metal4 (types do not connect)"`
-  inside the 4 IHP SRAM macro corridors where `Project.ExtendPowerStripes` overlaps the macro LEF
+  entries are identically `"Illegal overlap between obsm4 and metal4 (types do not connect)"`
+  inside the 4 IHP SRAM macro corridors where `Project.ExtendPowerStripes` crosses the macro LEF
   `OBS LAYER Metal4` abstract obstruction boxes.
-- **Final sign-off proof:** Actual merged-GDS **KLayout SG13CMOS5L DRC = `0`** (`drc_sg13cmos5l.xml`),
-  **KLayout pin-label DRC = `0`**, **KLayout zero-area DRC = `0`**, and **Netgen LVS = `0`**
-  (device/net/property/unmatched all `0`).
+- **Final sign-off proof:** Actual merged-GDS **KLayout SG13CMOS5L DRC = `0`**, **KLayout pin-label
+  DRC = `0`**, **KLayout zero-area DRC = `0`**, and **Netgen LVS = `0`** on both `v0.3.3` and `v0.4.0`.
 
-### 5.3 `13,840` Resizer Timing-Repair Buffers
-- **Raw metric:** `design__instance__count__class:timing_repair_buffer = 13,840` (`193,143 µm²`)
-  out of `45,854` total stdcells (`799` clock buffers, `11` final post-GRT setup buffers, `9`
-  final post-GRT hold buffers, `45,169` fill cells, `4` macros = `91,027` total instances).
-- **Why this count is elevated:** `src/config.json` enforces an aggressive `0.75 ns`
-  `MAX_TRANSITION_CONSTRAINT`, `3.0 ns` pre-placement / `0.5 ns` post-GRT setup margins, and
-  `0.2 ns` / `0.15 ns` hold margins across a wide `1718.40 × 703.08 µm` core area
-  (`1724.16 × 710.64 µm` 8×4 die bbox) spanning the two SRAM corridors. Even with these buffers, total utilization stays healthy at **`70.65%`**
-  (`65.47%` stdcell) with **`0` routing DRC** and **`0` antenna violations**.
+### 6.3 Resizer Timing-Repair Buffers (`EXTRACTED (OpenSTA/RCX)`)
+- On `v0.3.3` (`5c15dbb`), `design__instance__count__class:timing_repair_buffer = 13,840` out of
+  `45,854` stdcells (`70.65%` total / `65.47%` stdcell util); on `v0.4.0` (`bfd2169`), `48,186`
+  stdcells (`72.81%` total / `68.01%` stdcell util) closed `60 MHz` STA at **`+1.615 ns` slow
+  slack (`66.44 MHz` Fmax)** with `0` routing DRC and `0` antenna violations across the
+  `1718.40 × 703.08 µm` core (`1724.16 × 710.64 µm` die).
 
-### 5.4 `48 / 9 / 1` Max-Slew Breakdown (Honest Advisory)
-`src/config.json` sets `MAX_TRANSITION_CONSTRAINT = 0.75 ns` (tighter than the `1.5 ns` stdcell
-table). Inspecting `59-openroad-stapostpnr/*/checks.rpt` from CI Run `52182769925` shows the exact
-breakdown:
+### 6.4 Max-Slew Progression (`v0.3.3` → `v0.4.0` → `v0.4.1`) (`EXTRACTED (OpenSTA/RCX)`)
+`src/config.json` enforces `MAX_TRANSITION_CONSTRAINT = 0.75 ns` (tighter than the `1.5 ns` stdcell
+table; IHP SRAM `.lib` input limits are `0.5952 ns` slow / `0.4760 ns` typ / `0.3800 ns` fast):
 
-| Corner | Total Slew Flags | SRAM Input Pins (vs SRAM `.lib` limit) | Stdcell Pins (vs `0.75 ns` limit) | Worst Pin & Actual Slew |
+| Revision & CI Run | Slow (`1.08V, 125°C`) Total / SRAM | Typ (`1.20V, 25°C`) Total / SRAM | Fast (`1.32V, -40°C`) Total / SRAM | Worst Slow SRAM Pin |
 |---|---:|---:|---:|---|
-| **Slow (`1.08V, 125°C`)** | `48` | **`5`** (limit `0.5952 ns`) | `43` | SRAM: `u_be_sram/A_DIN[10]` **`0.936 ns`** (`-0.341 ns`)<br>Stdcell: `_40275_/A2` **`1.582 ns`** (`-0.832 ns`) |
-| **Typ (`1.20V, 25°C`)** | `9` | **`4`** (limit `0.4760 ns`) | `5` | SRAM: `u_be_sram/A_DIN[10]` **`0.613 ns`** (`-0.137 ns`)<br>Stdcell: `_40275_/A2` **`1.057 ns`** (`-0.307 ns`) |
-| **Fast (`1.32V, -40°C`)** | `1` | **`1`** (limit `0.3800 ns`) | `0` | SRAM: `u_be_sram/A_DIN[10]` **`0.405 ns`** (`-0.025 ns`) |
+| **`v0.3.3` (`5c15dbb`, CI `52182769925`)** — `EXTRACTED` | `48` / **`5` SRAM** | `9` / **`4` SRAM** | `1` / **`1` SRAM** | `u_be_sram/A_DIN[10]`: `0.936 ns` (`-0.341 ns`) |
+| **`v0.4.0` (`bfd2169`, CI `52624177553`)** — `EXTRACTED` | `61` / **`2` SRAM** | `3` / **`1` SRAM** | `2` / **`0` SRAM** | `u_be_sram/A_DIN[11]`: `0.789 ns` (`-0.193 ns`) |
+| **`v0.4.1` (`a073155`, CI `52718527689`)** — *Pending CI* | Targeting **`0` SRAM** | Targeting **`0` SRAM** | Targeting **`0` SRAM** | Tightened `DESIGN_REPAIR_MAX_SLEW_PCT = 35` & `GRT_DESIGN_REPAIR_MAX_SLEW_PCT = 35` in `src/config.json` |
 
-- **Complete slow-corner SRAM slew list (5 pins):**
-  `u_be_sram/A_DIN[10]` (`0.936 ns`), `u_core.u_code_sram_lo/A_ADDR[5]` (`0.757 ns`),
-  `u_core.u_code_sram_hi/A_ADDR[5]` (`0.757 ns`), `u_be_sram/A_DIN[8]` (`0.749 ns`), and
-  `u_be_sram/A_DIN[5]` (`0.602 ns`).
-- **Impact & honesty:** Setup (`+1.239 ns` slow, `+6.887 ns` typ, `+9.676 ns` fast) and hold
-  (`+0.116 ns` fast) still close cleanly across all 3 corners with `0` max-cap and `0` max-fanout
-  violations, and `8/8` post-layout GL tests pass. Nevertheless, these 5 SRAM pins and 1 slow
-  stdcell net (`1.582 ns`) are **genuine post-PnR slew advisories** on frozen `5c15dbb` (if RTL or
-  PnR config were ever unfrozen for a future spin, tightening post-GRT slew repair on
-  `u_be_sram/A_DIN` and `_40275_` would clear them).
+Setup and hold close cleanly with `0` max-cap and `0` max-fanout violations across all 3 corners on
+both extracted baselines, and `42/42` 3-corner back-annotated SDF post-layout simulations pass with
+`0` X/Z states.

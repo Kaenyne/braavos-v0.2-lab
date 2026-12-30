@@ -120,15 +120,15 @@ def _esc(s: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Figure 1A & 1B: Annotated Real Silicon GDS Floorplan (v0.3 & v0.4-exp)
+# Figure 1A & 1B: Annotated Routed Layout GDS Floorplan (v0.3 & v0.4-exp)
 # ---------------------------------------------------------------------------
 
 DIE_SPECS: Dict[str, dict] = {
     "v03": {
         "tag": "v0.3",
-        "badge": "FROZEN TAPEOUT SILICON",
+        "badge": "FROZEN ROUTED LAYOUT",
         "badge_bg": "#1D4ED8",
-        "title": "BRAAVOS Frozen Tapeout Silicon — v0.3 (5c15dbb)",
+        "title": "BRAAVOS Frozen Routed Layout — v0.3 (5c15dbb)",
         "subtitle": "tt_um_lucasew0_braavos_v02 · IHP sg13cmos5l (130 nm, 5-Metal) · Tiny Tapeout 8×4 Tiles · CI Run 52581332797",
         "stdcells": "45,854",
         "total_inst": "91,027",
@@ -151,9 +151,9 @@ DIE_SPECS: Dict[str, dict] = {
     },
     "v04": {
         "tag": "v0.4-exp",
-        "badge": "EXPERIMENTAL SILICON (v0.4-exp)",
+        "badge": "EXPERIMENTAL ROUTED LAYOUT (v0.4-exp)",
         "badge_bg": "#059669",
-        "title": "BRAAVOS Experimental Silicon — v0.4-exp (faf8f4d)",
+        "title": "BRAAVOS Experimental Routed Layout — v0.4-exp (faf8f4d)",
         "subtitle": "tt_um_lucasew0_braavos_v02 · IHP sg13cmos5l (130 nm, 5-Metal) · 2.17× Fetch-Ahead BE + Transactional DMA · CI Run 52480192823",
         "stdcells": "48,198",
         "total_inst": "91,861",
@@ -398,14 +398,14 @@ def build_die_gds_svg(spec_key: str, gds_png_path: Path) -> Tuple[str, int, int]
   <rect x="1070" y="14" width="114" height="26" rx="13" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1"/>
   <text x="1127" y="30.5" text-anchor="middle" font-family="{FONT_SANS}" font-size="8.6" font-weight="800" fill="#BAE6FD">42/42 3-CORNER SDF</text>
 
-  <!-- Left Silicon Viewport Frame -->
+  <!-- Left Routed Layout Viewport Frame -->
   <rect x="16" y="68" width="862" height="476" rx="10" fill="#0F172A" stroke="#1E2D4A" stroke-width="1.2"/>
-  <text x="30" y="86" font-family="{FONT_SANS}" font-size="9.4" font-weight="800" letter-spacing="0.8" fill="#94A3B8">ACTUAL TAPEOUT SILICON GDS RENDER  (PIXEL-ACCURATE DEF MACRO OVERLAY)</text>
+  <text x="30" y="86" font-family="{FONT_SANS}" font-size="9.4" font-weight="800" letter-spacing="0.8" fill="#94A3B8">ROUTED LAYOUT GDS RENDER  (PIXEL-ACCURATE DEF MACRO OVERLAY)</text>
   <text x="862" y="86" text-anchor="end" font-family="{FONT_MONO}" font-size="8.0" fill="{sp['accent']}">1:1 isotropic · ihp-sg13cmos5l</text>
 
   {rulers_svg}
 
-  <!-- Real GDS Render Image -->
+  <!-- Routed Layout GDS Render Image -->
   <image href="data:image/png;base64,{gds_b64}" x="{gds_x:.2f}" y="{gds_y:.2f}" width="{gds_w:.2f}" height="{gds_h:.2f}" preserveAspectRatio="none" clip-path="url(#gdsClip)"/>
   <rect x="{gds_x:.2f}" y="{gds_y:.2f}" width="{gds_w:.2f}" height="{gds_h:.2f}" rx="4" fill="none" stroke="#475569" stroke-width="1.2"/>
 
@@ -419,7 +419,7 @@ def build_die_gds_svg(spec_key: str, gds_png_path: Path) -> Tuple[str, int, int]
   <!-- Right Executive Spec Sidebar -->
   <!-- Card 1: Geometry & Density -->
   <rect x="892" y="68" width="292" height="120" rx="10" fill="#0F172A" stroke="#1E2D4A" stroke-width="1.2"/>
-  <text x="904" y="87" font-family="{FONT_SANS}" font-size="8.8" font-weight="800" letter-spacing="0.8" fill="{sp['accent']}">SILICON GEOMETRY &amp; DENSITY</text>
+  <text x="904" y="87" font-family="{FONT_SANS}" font-size="8.8" font-weight="800" letter-spacing="0.8" fill="{sp['accent']}">ROUTED LAYOUT GEOMETRY &amp; DENSITY</text>
   <line x1="904" y1="93" x2="1172" y2="93" stroke="#1E2D4A" stroke-width="1"/>
 
   <text x="906" y="110" font-family="{FONT_SANS}" font-size="8.4" fill="#94A3B8">Die / Tiles</text>
@@ -1218,7 +1218,7 @@ def build_live_waveforms_svg() -> Tuple[str, int, int]:
   <!-- Header -->
   <rect x="0" y="0" width="{W}" height="58" fill="url(#wfHdr)"/>
   <line x1="0" y1="58" x2="{W}" y2="58" stroke="#1E3A5F" stroke-width="1.2"/>
-  <text x="24" y="27" font-family="{FONT_SANS}" font-size="17" font-weight="800" fill="#F8FAFC">Live Silicon Waveforms &amp; Cycle-Accurate Autonomous Timing Showcase</text>
+  <text x="24" y="27" font-family="{FONT_SANS}" font-size="17" font-weight="800" fill="#F8FAFC">Post-Layout &amp; RTL Simulation Waveforms — Autonomous Timing Showcase</text>
   <text x="24" y="45" font-family="{FONT_SANS}" font-size="9.5" fill="#94A3B8">Drawn from Verified Live RTL VCD Traces &amp; JSON Artifacts (eth10_onchip_responder_v035 · hft_risk_bridge_v039 · autonomous_demos_v037 · adv_superopt_v0313)</text>
   <rect x="974" y="15" width="204" height="26" rx="13" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
   <text x="1076" y="31.5" text-anchor="middle" font-family="{FONT_SANS}" font-size="8.6" font-weight="800" fill="#A7F3D0">60 MHz LIVE RTL · 0 HOST SPI · 0 OD VIO</text>
@@ -1635,7 +1635,7 @@ def build_verification_dashboard_svg() -> Tuple[str, int, int]:
   <!-- Header -->
   <rect x="0" y="0" width="{W}" height="58" fill="url(#dashHdr)"/>
   <text x="24" y="27" font-family="{FONT_SANS}" font-size="17" font-weight="800" fill="#F8FAFC">BRAAVOS Verification Depth, Compiler Superoptimization &amp; 3-Corner SDF Dashboard</text>
-  <text x="24" y="45" font-family="{FONT_SANS}" font-size="9.5" fill="#94A3B8">Frozen v0.3 (5c15dbb) &amp; Experimental v0.4-exp (faf8f4d) · IHP sg13cmos5l 60 MHz Silicon Evidence Summary</text>
+  <text x="24" y="45" font-family="{FONT_SANS}" font-size="9.5" fill="#94A3B8">Frozen v0.3 (5c15dbb) &amp; Experimental v0.4-exp (faf8f4d) · IHP sg13cmos5l 60 MHz Post-Layout Sign-Off Evidence Summary</text>
   <rect x="964" y="15" width="214" height="26" rx="13" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
   <text x="1071" y="31.5" text-anchor="middle" font-family="{FONT_SANS}" font-size="8.6" font-weight="800" fill="#A7F3D0">ALL GATES PASS · 0 UNEXPLAINED DIFFS</text>
 
@@ -1713,16 +1713,16 @@ def build_interactive_html_showcase(fig_dir: Path, out_html: Path) -> None:
         return base64.b64encode(p.read_bytes()).decode("ascii")
 
     entries = [
-        ("die_v03", "die_gds_v03_annotated.png", "Frozen v0.3 (5c15dbb) Silicon GDS",
-         "Real Tiny Tapeout IHP sg13cmos5l GDS render with pixel-accurate DEF overlays for all 4× 1 KiB SRAM macros, central stdcell logic sea, 3-corner STA (64.8 / 102.3 / 152.7 MHz), and 42/42 SDF signoff."),
-        ("die_v04", "die_gds_v04_annotated.png", "Experimental v0.4-exp (faf8f4d) Silicon GDS",
-         "Real Tiny Tapeout v0.4-exp GDS render featuring the 2.17× fetch-ahead Byte Engine, Transactional HOLD/KEEP/UNDO/RESUME DMA, and slew polish (48→27 slow, 5→2 SRAM, 0 fast)."),
+        ("die_v03", "die_gds_v03_annotated.png", "Frozen v0.3 (5c15dbb) Routed Layout GDS",
+         "Routed Tiny Tapeout IHP sg13cmos5l GDS render with pixel-accurate DEF overlays for all 4× 1 KiB SRAM macros, central stdcell logic sea, 3-corner STA (64.8 / 102.3 / 152.7 MHz), and 42/42 SDF post-layout simulation."),
+        ("die_v04", "die_gds_v04_annotated.png", "Experimental v0.4-exp (faf8f4d) Routed Layout GDS",
+         "Routed Tiny Tapeout v0.4-exp GDS render featuring the 2.17× fetch-ahead Byte Engine, Transactional HOLD/KEEP/UNDO/RESUME DMA, and slew polish (48→27 slow, 5→2 SRAM, 0 fast)."),
         ("arch", "architecture_overview.png", "System Architecture Overview",
          "Clean vector signal-flow diagram connecting Host SPI Loader, 4×1 KiB Hard SRAMs, 4-Context 32-bit VLIW Barrel Core, 60 MHz Pin Front-End (CLC/TCAM/2×DPLL), and 16-bit Byte Engine + Ext2 Dual-DMA."),
         ("isa", "vliw_isa_and_tdm_wheel.png", "32-bit VLIW ISA & Asymmetric TDM Wheel + 2× DPLL",
          "Exact RTL 32-bit VLIW bundle layout ([31:28] TX .. [9:0] IMM) paired with the asymmetric [C,D,A,C,D,B] wheel + 2× hardware PI-DPLL timeline proving 24/24 (100%) 4-port UART pass at 45% jitter."),
-        ("wave", "live_waveforms_showcase.png", "Live Waveforms & Cycle-Accurate Timing Showcase",
-         "Four real verified waveform panels: Zero-Host 10BASE-T ARP/ICMP, HFT Pre-Trade Risk Gate with 50.0 ns (3-cycle) TCAM kill-switch, Hung-I2C 9-SCL UM10204 recovery, and 2 Mbaud UART adversarial eye + 47.875-clk live RTL fail witness."),
+        ("wave", "live_waveforms_showcase.png", "Post-Layout & RTL Simulation Waveforms Showcase",
+         "Four verified waveform panels: Zero-Host 10BASE-T ARP/ICMP, HFT Pre-Trade Risk Gate with 50.0 ns (3-cycle) TCAM kill-switch, Hung-I2C 9-SCL UM10204 recovery, and 2 Mbaud UART adversarial eye + 47.875-clk live RTL fail witness."),
         ("dash", "verification_and_sdf_dashboard.png", "Verification Depth, Superoptimizer & 3-Corner SDF Dashboard",
          "2×2 executive metrics dashboard covering 3-corner SDF monotonicity (42/42 PASS), compiler superoptimization jumps (63%→99.2%, 6→49/49, 9→24/24, 223→291/320), verification matrix, and v0.3 vs v0.4-exp speedups."),
     ]
@@ -1759,8 +1759,8 @@ def build_interactive_html_showcase(fig_dir: Path, out_html: Path) -> None:
         <section class="compare-panel" id="tab-compare">
           <div class="compare-head">
             <div>
-              <h2>Interactive Silicon Die Curtain — Frozen v0.3 (5c15dbb) ↔ v0.4-exp (faf8f4d)</h2>
-              <p>Drag the slider to compare real post-route silicon density, macro alignment, STA margins, and slew reduction side-by-side.</p>
+              <h2>Interactive Routed Layout Curtain — Frozen v0.3 (5c15dbb) ↔ v0.4-exp (faf8f4d)</h2>
+              <p>Drag the slider to compare post-route layout density, macro alignment, STA margins, and slew reduction side-by-side.</p>
             </div>
             <div class="compare-badges">
               <span class="badge blue">LEFT: Frozen v0.3 (5c15dbb)</span>
@@ -1768,12 +1768,12 @@ def build_interactive_html_showcase(fig_dir: Path, out_html: Path) -> None:
             </div>
           </div>
           <div class="curtain-wrap" id="curtainWrap">
-            <img src="data:image/png;base64,{imgs_b64['die_v04']}" class="curtain-base" alt="v0.4-exp silicon"/>
+            <img src="data:image/png;base64,{imgs_b64['die_v04']}" class="curtain-base" alt="v0.4-exp routed layout"/>
             <div class="curtain-top" id="curtainTop">
-              <img src="data:image/png;base64,{imgs_b64['die_v03']}" alt="v0.3 silicon"/>
+              <img src="data:image/png;base64,{imgs_b64['die_v03']}" alt="v0.3 routed layout"/>
             </div>
             <div class="curtain-line" id="curtainLine"><div class="curtain-knob">↔</div></div>
-            <input type="range" min="0" max="100" value="50" class="curtain-range" id="curtainRange" aria-label="Compare v0.3 and v0.4-exp silicon"/>
+            <input type="range" min="0" max="100" value="50" class="curtain-range" id="curtainRange" aria-label="Compare v0.3 and v0.4-exp routed layout"/>
           </div>
         </section>
         """
@@ -1911,7 +1911,7 @@ def build_interactive_html_showcase(fig_dir: Path, out_html: Path) -> None:
     <div class="brand">
       <div class="logo">BRAAVOS</div>
       <div>
-        <h1>Publication-Grade Silicon &amp; Verification Visuals Gallery</h1>
+        <h1>Publication-Grade Routed Layout &amp; Verification Visuals Gallery</h1>
         <p>Frozen v0.3 (5c15dbb) &amp; Experimental v0.4-exp (faf8f4d) · IHP sg13cmos5l · 8×4 Tiles · 60 MHz</p>
       </div>
     </div>
@@ -1927,12 +1927,12 @@ def build_interactive_html_showcase(fig_dir: Path, out_html: Path) -> None:
 
 <div class="toolbar">
   <button class="tab-btn active" onclick="filterView('all', this)">All Figures (6)</button>
-  <button class="tab-btn" onclick="filterView('compare', this)">v0.3 ↔ v0.4 Die Slider</button>
-  <button class="tab-btn" onclick="filterView('die_v03', this)">v0.3 Silicon GDS</button>
-  <button class="tab-btn" onclick="filterView('die_v04', this)">v0.4-exp Silicon GDS</button>
+  <button class="tab-btn" onclick="filterView('compare', this)">v0.3 ↔ v0.4 Layout Slider</button>
+  <button class="tab-btn" onclick="filterView('die_v03', this)">v0.3 Routed GDS</button>
+  <button class="tab-btn" onclick="filterView('die_v04', this)">v0.4-exp Routed GDS</button>
   <button class="tab-btn" onclick="filterView('arch', this)">Architecture</button>
   <button class="tab-btn" onclick="filterView('isa', this)">VLIW ISA &amp; TDM</button>
-  <button class="tab-btn" onclick="filterView('wave', this)">Live Waveforms</button>
+  <button class="tab-btn" onclick="filterView('wave', this)">Sim Waveforms</button>
   <button class="tab-btn" onclick="filterView('dash', this)">Verification &amp; SDF</button>
 </div>
 
@@ -2027,7 +2027,7 @@ def main() -> None:
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Annotated Real Silicon GDS Renders (v0.3 & v0.4-exp)
+    # 1. Annotated Routed Layout GDS Renders (v0.3 & v0.4-exp)
     for key, gds_path, fname in [
         ("v03", args.v03_gds, "die_gds_v03_annotated.png"),
         ("v04", args.v04_gds, "die_gds_v04_annotated.png"),
