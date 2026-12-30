@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# BRAAVOS v0.3 — 2-Minute Unfamiliar Protocol Quickstart
-# Compiles .bproto specifications, executes live frozen-RTL iverilog simulations,
-# and verifies external wire traces with unmodified sigrok-cli + --spoil controls.
+# BRAAVOS v0.4 — 2-Minute Unfamiliar Protocol Quickstart
+# Compiles .bproto specifications with v0.4 RTC admission, executes live frozen-RTL
+# iverilog simulations, and verifies external wire traces with unmodified sigrok-cli + --spoil controls.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,21 +10,21 @@ OUT_JSON="${1:-/tmp/braavos_quickstart.json}"
 
 cd "${REPO_ROOT}"
 
-echo "==> [1/3] Verify frozen silicon RTL identity (commit 5c15dbb)"
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git cat-file -e 5c15dbb^{commit} 2>/dev/null; then
-    DIFF_OUT="$(git diff 5c15dbb -- src/ v02/rtl/)"
+echo "==> [1/3] Verify frozen v0.4 silicon RTL identity (commit bfd2169)"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git cat-file -e bfd2169^{commit} 2>/dev/null; then
+    DIFF_OUT="$(git diff bfd2169 -- src/ v02/rtl/ src/config.json info.yaml)"
     if [[ -n "${DIFF_OUT}" ]]; then
-        echo "ERROR: RTL differs from frozen commit 5c15dbb!" >&2
+        echo "ERROR: RTL/config differs from frozen v0.4 silicon commit bfd2169!" >&2
         exit 1
     fi
-    echo "OK: src/ and v02/rtl/ are byte-identical to frozen silicon commit 5c15dbb."
+    echo "OK: src/, v02/rtl/, src/config.json, and info.yaml are byte-identical to frozen v0.4 commit bfd2169."
 else
-    echo "SKIP: git history for 5c15dbb not present in this checkout."
+    echo "SKIP: git history for bfd2169 not present in this checkout."
 fi
 
 echo
-echo "==> [2/3] Compile bidirectional ARM SWD .bproto specification"
-python3 -m v02.compiler.cli v02/compiler/examples/arm_swd.bproto --report
+echo "==> [2/3] Compile bidirectional ARM SWD .bproto specification (--hw-rev v0.4 --rtc)"
+python3 -m v02.compiler.cli v02/compiler/examples/arm_swd.bproto --hw-rev v0.4 --rtc --report
 
 echo
 echo "==> [3/3] Compile -> Live Frozen-RTL Sim -> Unmodified sigrok-cli + --spoil"
