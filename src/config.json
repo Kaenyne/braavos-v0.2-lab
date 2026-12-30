@@ -24,7 +24,6 @@
   },
   "MAX_TRANSITION_CONSTRAINT": 0.75,
   "MAX_FANOUT_CONSTRAINT": 10,
-  "PNR_SDC_FILE": "dir::pnr_sram_slew.sdc",
   "DESIGN_REPAIR_MAX_SLEW_PCT": 25,
   "DESIGN_REPAIR_MAX_CAP_PCT": 25,
   "PL_RESIZER_SETUP_SLACK_MARGIN": 3.5,
@@ -45,6 +44,7 @@
     "flow": "Classic",
     "substituting_steps": {
       "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "+OpenROAD.ResizerTimingPostGRT": "Project.RepairSramSlewPostGRT",
       "OpenROAD.IRDropReport": "Project.IRDropReport"
     }
   },

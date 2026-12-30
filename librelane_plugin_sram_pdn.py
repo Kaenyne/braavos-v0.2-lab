@@ -23,12 +23,13 @@ import subprocess
 import sys
 from decimal import Decimal
 
+from librelane.common import get_script_dir
 from librelane.config import Variable
 from librelane.state import DesignFormat, State
 from librelane.steps import Step, StepException
 from librelane.steps.klayout import KLayoutStep
 from librelane.steps.odb import OdbpyStep
-from librelane.steps.openroad import IRDropReport
+from librelane.steps.openroad import IRDropReport, RepairDesignPostGRT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -161,3 +162,80 @@ class IRDropReportRealMetal(IRDropReport):
         )
         check_state = State(state_in, overrides={DesignFormat.ODB: odb_out}, metrics=state_in.metrics)
         return super().run(check_state, **kwargs)
+
+
+@Step.factory.register()
+class RepairSramSlewPostGRT(RepairDesignPostGRT):
+    """
+    Surgical post-ResizerTimingPostGRT SRAM input slew guard.
+
+    1. Runs `odb_buffer_sram_inputs.py` on the post-resizer ODB to insert a
+       local `sg13cmos5l_buf_4` right beside any active IHP SRAM functional
+       input pin (A_DIN, A_ADDR, A_MEN, A_WEN, A_REN) not already privately
+       driven by a nearby strong buffer.
+    2. Runs `repair_sram_slew_postgrt.tcl` (legalizing the new buffers via
+       `dpl.tcl`, re-running GRT + parasitic estimation, re-running
+       `repair_design` at the standard 25% margin to catch any nets perturbed
+       by `ResizerTimingPostGRT`/`UnbufferMove`, and writing updated views).
+    """
+
+    id = "Project.RepairSramSlewPostGRT"
+    name = "Buffer SRAM Inputs & Repair Design (Post-Resizer)"
+
+    config_vars = RepairDesignPostGRT.config_vars + [
+        Variable(
+            "SRAM_SLEW_BUFFER_CELL",
+            str,
+            "Buffer master cell inserted locally at weak or distant SRAM input pins.",
+            default="sg13cmos5l_buf_4",
+        ),
+        Variable(
+            "SRAM_SLEW_MAX_LOCAL_DIST_UM",
+            Decimal,
+            "Maximum driver-to-SRAM-pin Manhattan distance (µm) for an existing buf_4/8/16 to skip re-buffering.",
+            units="µm",
+            default=Decimal("50"),
+        ),
+    ]
+
+    def get_script_path(self):
+        return _resolve_helper("repair_sram_slew_postgrt.tcl", "repair_sram_slew_postgrt.tcl")
+
+    def run(self, state_in, **kwargs):
+        launch = OdbpyStep.get_launch_info()
+        script = _resolve_helper("odb_buffer_sram_inputs.py", "odb_buffer_sram_inputs.py")
+        buffered_odb = os.path.join(self.step_dir, "sram_buffered.odb")
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = ":".join(
+            p for p in (env.get("PYTHONPATH", ""), os.path.join(get_script_dir(), "odbpy")) if p
+        )
+        if not launch.built_in_interpreter:
+            env["NIX_PYTHONPATH"] = ":".join(site.getsitepackages() + sys.path)
+
+        cmd = [
+            *launch.args,
+            script,
+            "--buffer-cell",
+            str(self.config["SRAM_SLEW_BUFFER_CELL"]),
+            "--max-local-dist-um",
+            str(self.config["SRAM_SLEW_MAX_LOCAL_DIST_UM"]),
+            "--output-odb",
+            buffered_odb,
+            str(state_in[DesignFormat.ODB]),
+        ]
+        self.run_subprocess(
+            cmd,
+            log_to=os.path.join(self.step_dir, "buffer_sram_inputs.log"),
+            env=env,
+        )
+        if not os.path.exists(buffered_odb):
+            raise StepException("odb_buffer_sram_inputs.py did not produce sram_buffered.odb")
+
+        buffered_state = State(
+            state_in,
+            overrides={DesignFormat.ODB: buffered_odb},
+            metrics=state_in.metrics,
+        )
+        return super().run(buffered_state, **kwargs)
+

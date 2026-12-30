@@ -44,6 +44,7 @@
     "flow": "Classic",
     "substituting_steps": {
       "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "+OpenROAD.ResizerTimingPostGRT": "Project.RepairSramSlewPostGRT",
       "OpenROAD.IRDropReport": "Project.IRDropReport"
     }
   },
@@ -108,7 +109,7 @@
     "u_la_fuzz\\.u_la_sram VPWR VGND VDD! VSS!",
     "u_la_fuzz\\.u_la_sram VPWR VGND VDDARRAY! VSS!"
   ],
-  "PDN_CFG": "dir::pdn_cfg_v02.tcl",
+  "PDN_CFG": "dir::pdn_cfg.tcl",
   "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
   "ERROR_ON_PDN_VIOLATIONS": 0,
   "RUN_MAGIC_DRC": 0,
@@ -131,6 +132,5 @@
   "RUN_CTS": 1,
   "PDN_MULTILAYER": 0,
   "MAGIC_DEF_LABELS": 0,
-  "MAGIC_WRITE_LEF_PINONLY": 1,
-  "PNR_SDC_FILE": "dir::pnr_sram_slew.sdc"
+  "MAGIC_WRITE_LEF_PINONLY": 1
 }
