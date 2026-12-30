@@ -75,7 +75,8 @@ module braavos_v02_la_fuzzer (
   reg        la_running;
   reg        la_full;
   reg        la_done;
-  reg [9:0]  la_wptr;         // 0..512 words written
+  reg        la_wrapped;
+  reg [9:0]  la_wptr;         // 0..512 words written (0..511 in wrap mode)
   reg [23:0] la_total_cyc;
 
   reg        has_cur;
@@ -175,7 +176,7 @@ module braavos_v02_la_fuzzer (
       end
       CSR_LA_STAT: begin
         csr_hit   = 1'b1;
-        csr_rdata = {2'd0, la_done, la_full, la_running, la_armed, la_wptr};
+        csr_rdata = {la_wrapped, 1'b0, la_done, la_full, la_running, la_armed, la_wptr};
       end
       CSR_LA_TRIG: begin
         csr_hit   = 1'b1;
@@ -216,7 +217,7 @@ module braavos_v02_la_fuzzer (
       la_mode_4ch  <= 1'b0; la_trig_en <= 1'b0; la_trig_clc <= 1'b0;
       la_src_uo    <= 1'b0; la_wrap    <= 1'b0;
       la_trig_val  <= 8'd0; la_trig_mask <= 8'd0;
-      la_armed     <= 1'b0; la_running <= 1'b0; la_full <= 1'b0; la_done <= 1'b0;
+      la_armed     <= 1'b0; la_running <= 1'b0; la_full <= 1'b0; la_done <= 1'b0; la_wrapped <= 1'b0;
       la_wptr      <= 10'd0;
       la_total_cyc <= 24'd0;
       has_cur      <= 1'b0;
@@ -242,8 +243,15 @@ module braavos_v02_la_fuzzer (
           la_wr_en   <= 1'b1;
           la_wr_addr <= la_wptr[8:0];
           la_wr_din  <= cur_rle_word;
-          if (la_wptr < 10'd512)
+          if (la_wrap) begin
+            la_wptr <= {1'b0, la_wptr[8:0] + 9'd1};
+            if (la_wptr[8:0] == 9'd511)
+              la_wrapped <= 1'b1;
+          end else if (la_wptr < 10'd512) begin
             la_wptr <= la_wptr + 10'd1;
+            if (la_wptr == 10'd511)
+              la_full <= 1'b1;
+          end
         end
         la_armed   <= 1'b0;
         la_running <= 1'b0;
@@ -259,6 +267,7 @@ module braavos_v02_la_fuzzer (
         la_running   <= 1'b0;
         la_full      <= 1'b0;
         la_done      <= 1'b0;
+        la_wrapped   <= 1'b0;
         la_wptr      <= 10'd0;
         la_total_cyc <= 24'd0;
         has_cur      <= 1'b0;
@@ -296,6 +305,8 @@ module braavos_v02_la_fuzzer (
               la_total_cyc <= la_total_cyc;
             end else begin
               la_wptr  <= la_wrap ? {1'b0, la_wptr[8:0] + 9'd1} : (la_wptr + 10'd1);
+              if (la_wrap && (la_wptr[8:0] == 9'd511))
+                la_wrapped <= 1'b1;
               cur_samp <= s_now;
               cur_cnt  <= 12'd0;
             end

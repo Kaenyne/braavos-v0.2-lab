@@ -91,7 +91,8 @@ module formal_v02_tdm_3slot (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(),
       .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat(),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   // Thread 3 was never started and must never spuriously run

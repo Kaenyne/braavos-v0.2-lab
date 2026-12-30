@@ -107,6 +107,14 @@ class _MockSpiModel:
                 be_stat &= ~0x1FF  # reset BE PC to 0
             self.mem[L.CSR_BASE + L.BE_STAT] = be_stat
             return
+        if addr in (L.CSR_BASE + L.EXT2_DMA_CTRL, L.CSR_BASE + L.EXT2_DMA1_CTRL):
+            abort = (val >> 1) & 1
+            txn_bits = val & 0x0F00
+            if (not abort) and txn_bits and not ((val & 1) and not (val & (L.EXT2_DMA_TXN_UNDO | L.EXT2_DMA_TXN_RESUME))):
+                # Match RTL `csr_keep_cfg`: TXN_HOLD/KEEP/UNDO/RESUME preserve dma_dir/dma_tid/sram/wrap/xbar [7:2]
+                prev = self.mem.get(addr, 0)
+                self.mem[addr] = (prev & 0x00FC) | (val & ~0x00FC)
+                return
         self.mem[addr] = val
 
 
@@ -534,21 +542,23 @@ def test_rp2350_loader_dma_bounds_and_txn_helpers():
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, 1 | L.EXT2_DMA_TXN_RESUME),
     ]
 
-    # TX-direction TXN_UNDO with quiesce_thread=True pauses tid=2 BEFORE pulsing TXN_UNDO
+    # TX-direction TXN_UNDO with quiesce_thread=True cross-checks live HW DMA_CTRL and pauses tid=2 BEFORE pulsing TXN_UNDO
     loader.start_threads(1 << 2)
     model.events.clear()
     loader.dma_txn_undo(0, quiesce_thread=True, restart_thread=True)
     assert model.events == [
+        ("read", L.CSR_BASE + L.EXT2_DMA_CTRL, 1),
         ("read", L.CSR_BASE + L.G_CTRL, 1),
         ("write", L.CSR_BASE + L.G_CTRL, (1 << 2) << 4),
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_UNDO),
         ("write", L.CSR_BASE + L.G_CTRL, 1 << 2),
     ]
 
-    # TX-direction TXN_UNDO_RESUME with quiesce_thread=True (default) pauses tid=2 BEFORE pulsing
+    # TX-direction TXN_UNDO_RESUME with quiesce_thread=True (default) cross-checks live DMA_CTRL & pauses tid=2
     model.events.clear()
     loader.dma_txn_undo_resume(0)
     assert model.events == [
+        ("read", L.CSR_BASE + L.EXT2_DMA_CTRL, 1),
         ("write", L.CSR_BASE + L.G_CTRL, (1 << 2) << 4),
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_UNDO | L.EXT2_DMA_TXN_RESUME),
     ]
@@ -560,15 +570,15 @@ def test_rp2350_loader_dma_bounds_and_txn_helpers():
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_UNDO),
     ]
 
-    # RX-direction TXN_UNDO on CH1 (tid=3) does NOT stop the VLIW thread even when quiesce_thread=True
+    # RX-direction TXN_UNDO on CH1 (tid=3) cross-checks live DMA1_CTRL and does NOT stop the VLIW thread
     model.events.clear()
     loader.dma_txn_undo(1, quiesce_thread=True)
     assert model.events == [
+        ("read", L.CSR_BASE + L.EXT2_DMA1_CTRL, 1),
         ("write", L.CSR_BASE + L.EXT2_DMA1_CTRL, L.EXT2_DMA_TXN_UNDO),
     ]
 
-    # Works without cached _dma_cfg by reading live DMA_CTRL from hardware
-    loader._dma_cfg.clear()
+    # Live HW DMA_CTRL cross-check catches external DMA reconfiguration even if cache had stale tid!
     model.mem[L.CSR_BASE + L.EXT2_DMA_CTRL] = L.pack_dma_ctrl(start=1, direction=0, tid=1)
     model.events.clear()
     loader.dma_txn_undo(0, quiesce_thread=True)
@@ -580,7 +590,7 @@ def test_rp2350_loader_dma_bounds_and_txn_helpers():
 
 
 # =============================================================================
-# 5. End-to-End CLI --hw-rev {v0.3,v0.4} --rtc --report Plumbing
+# 5. End-to-End CLI --hw-rev {v0.3,v0.4} Default v0.4 + Default --rtc + Manifests
 # =============================================================================
 def test_cli_hw_rev_v04_rtc_and_report_end_to_end(tmp_path, capsys):
     src_ok = """
@@ -621,31 +631,60 @@ def test_cli_hw_rev_v04_rtc_and_report_end_to_end(tmp_path, capsys):
     bp.write_text(src_ok, encoding="utf-8")
     out_json = tmp_path / "cli_v04_ok.json"
 
-    # 1. --hw-rev v0.4 --rtc --report --json
-    rc = cli_main([str(bp), "--hw-rev", "v0.4", "--rtc", "--report", "--json", str(out_json)])
+    # 1. Default CLI (no --hw-rev, no --rtc): defaults to --hw-rev v0.4 AND --rtc enabled!
+    rc = cli_main([str(bp), "--report", "--json", str(out_json)])
     captured = capsys.readouterr()
     assert rc == 0, captured.err
     assert "Hardware Rev : v0.4" in captured.out
     assert "BRAAVOS v0.4 Real-Time Calculus Admission Report" in captured.out
     assert "[ADMITTED]" in captured.out
+    assert "Checked Properties:" in captured.out
+    assert "Release Profile:" in captured.out
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["metadata"]["hw_rev"] == "v0.4"
     assert payload["metadata"]["rtc_admission"]["hw_rev"] == "v0.4"
     assert payload["metadata"]["rtc_admission"]["admitted"] is True
+    assert payload["release_profile"] == {
+        "hw_rev": "v0.4",
+        "min_hw_rev_code": 0x0401,
+        "chip_id": 0xC402,
+        "sys_clk_hz": 60000000,
+    }
+    assert payload["metadata"]["release_profile"] == payload["release_profile"]
+    cp = payload["checked_properties"]
+    assert cp["rate_checked_regions"] == 1
+    assert cp["unchecked_wait_delay_loops"] == 0
+    assert cp["edge_windows_checked"] is False
+    assert cp["edge_mode"] == "rate_tol"
+    assert cp["rtc_admitted"] is True
+    assert cp["pin_safety_checked"] is True
+    assert cp["hw_od_mask"] == 0
 
-    # 2. Default --hw-rev (v0.3) backward compatibility
-    rc_def = cli_main([str(bp), "--rtc", "--report"])
-    out_def = capsys.readouterr().out
-    assert rc_def == 0
-    assert "Hardware Rev : v0.3" in out_def
-    assert "BRAAVOS v0.3 Real-Time Calculus Admission Report" in out_def
+    # 2. Explicit --hw-rev v0.3 backward compatibility & --no-rtc opt-out
+    rc_v03 = cli_main([str(bp), "--hw-rev", "v0.3", "--rtc", "--report"])
+    out_v03 = capsys.readouterr().out
+    assert rc_v03 == 0
+    assert "Hardware Rev : v0.3" in out_v03
+    assert "BRAAVOS v0.3 Real-Time Calculus Admission Report" in out_v03
 
-    # 3. --adv-superopt --hw-rev v0.4 --rtc --report end-to-end
-    rc_adv = cli_main([str(bp), "--adv-superopt", "--hw-rev", "v0.4", "--rtc", "--report"])
+    out_nortc = tmp_path / "cli_nortc.json"
+    rc_nortc = cli_main([str(bp), "--no-rtc", "--report", "--json", str(out_nortc)])
+    out_nr = capsys.readouterr().out
+    assert rc_nortc == 0
+    assert "SKIPPED (--no-rtc)" in out_nr
+    nr_payload = json.loads(out_nortc.read_text(encoding="utf-8"))
+    assert nr_payload["checked_properties"]["rtc_admitted"] is None
+
+    # 3. --adv-superopt --hw-rev v0.4 --rtc --report end-to-end sets edge_windows_checked=True
+    out_adv = tmp_path / "cli_adv.json"
+    rc_adv = cli_main([str(bp), "--adv-superopt", "--hw-rev", "v0.4", "--rtc", "--report", "--json", str(out_adv)])
     cap_adv = capsys.readouterr()
     assert rc_adv == 0, cap_adv.err
     assert "Hardware Rev : v0.4" in cap_adv.out
     assert "BRAAVOS v0.4 Real-Time Calculus Admission Report" in cap_adv.out
+    adv_payload = json.loads(out_adv.read_text(encoding="utf-8"))
+    assert adv_payload["checked_properties"]["edge_windows_checked"] is True
+    assert adv_payload["checked_properties"]["edge_mode"] == "abs_edge"
 
     # 4. Negative CLI test: non-wrapping wrap=0 overshoot rejected with rc=1
     bp_oob = tmp_path / "cli_oob.bproto"
@@ -655,7 +694,8 @@ def test_cli_hw_rev_v04_rtc_and_report_end_to_end(tmp_path, capsys):
     assert rc_oob == 1
     assert "0x1FF" in cap_oob.err and "TXN_HOLD" in cap_oob.err
 
-    # 5. Negative CLI test: pair_compare + RX DMA tid=1 rejected by --rtc with rc=1
+    # 5. Negative CLI test: pair_compare + RX DMA tid=1 rejected by default RTC with rc=1
+    #    AND existing --json file is NOT modified/replaced!
     bp_pair = tmp_path / "cli_pair_bad.bproto"
     bp_pair.write_text(
         """
@@ -670,8 +710,518 @@ def test_cli_hw_rev_v04_rtc_and_report_end_to_end(tmp_path, capsys):
         """,
         encoding="utf-8",
     )
-    rc_pair = cli_main([str(bp_pair), "--hw-rev", "v0.4", "--rtc", "--report"])
+    preserved_json = tmp_path / "preserved.json"
+    preserved_json.write_text('{"sentinel": "untouched"}\n', encoding="utf-8")
+    rc_pair = cli_main([str(bp_pair), "--report", "--json", str(preserved_json)])
     cap_pair = capsys.readouterr()
     assert rc_pair == 1
     assert "pair_mode" in cap_pair.err
+    assert "NOT written or modified" in cap_pair.err
+    assert preserved_json.read_text(encoding="utf-8") == '{"sentinel": "untouched"}\n'
     assert "Hardware Rev : v0.4" in cap_pair.out
+
+
+# =============================================================================
+# 6. Auto-Emitted CSR_PIN_OD_MASK, Unchecked Wait/Delay Loops & Clean CLI Errors
+# =============================================================================
+def test_auto_csr_pin_od_mask_unchecked_loops_and_missing_file(tmp_path, capsys):
+    src_od_and_loops = """
+    protocol OD_AND_BARE_LOOPS {
+        clock 60 MHz;
+        pins {
+            sda: uio[0] open_drain;
+            scl: uio[2] open_drain;
+            clk: uio[4] input;
+            led: uio[5] push_pull init=0;
+        }
+        thread t0 [mode=tx, bits=8] {
+            repeat 4 {
+                wait_rise clk;
+                drive sda=0;
+                delay 100 ns;
+                release sda;
+            }
+            repeat 2 {
+                delay 200 ns;
+                drive led=1;
+            }
+            halt;
+        }
+    }
+    """
+    bp = tmp_path / "od_loops.bproto"
+    bp.write_text(src_od_and_loops, encoding="utf-8")
+    out_json = tmp_path / "od_loops.json"
+
+    comp = compile_protocol(src_od_and_loops)
+    # uio[0] (bit 0) and uio[2] (bit 2) -> mask = 0x05 auto-emitted at CSR_PIN_OD_MASK (0x0F9)!
+    assert (0x0F9, 0x05) in comp.ext_csr_writes
+    assert (0x0F9, 0x05) in comp.csr_writes
+
+    rc = cli_main([str(bp), "--report", "--json", str(out_json)])
+    cap = capsys.readouterr()
+    assert rc == 0, cap.err
+    assert "unchecked_wait_delay_loops : 2" in cap.out
+    assert "hw_od_mask                 : 0x05 (HW clamp active)" in cap.out
+    data = json.loads(out_json.read_text(encoding="utf-8"))
+    assert data["release_profile"]["min_hw_rev_code"] == 0x0401
+    assert data["checked_properties"]["rate_checked_regions"] == 0
+    assert data["checked_properties"]["unchecked_wait_delay_loops"] == 2
+    assert data["checked_properties"]["hw_od_mask"] == 0x05
+    assert data["checked_properties"]["pin_safety_checked"] is True
+
+    # Missing .bproto file -> clean error diagnostic on stderr & rc=1 (no Python traceback!)
+    missing = tmp_path / "does_not_exist.bproto"
+    rc_miss = cli_main([str(missing)])
+    cap_miss = capsys.readouterr()
+    assert rc_miss == 1
+    assert "not found" in cap_miss.err and "does_not_exist.bproto" in cap_miss.err
+    assert "Traceback" not in cap_miss.err
+
+    # Directory passed instead of .bproto -> clean error & rc=1
+    rc_dir = cli_main([str(tmp_path)])
+    cap_dir = capsys.readouterr()
+    assert rc_dir == 1
+    assert "directory" in cap_dir.err.lower()
+    assert "Traceback" not in cap_dir.err
+
+
+# =============================================================================
+# 7. v0.4.1 Loader: verify_profile, OD Mask, FIFO Drop, Live-Reload Gate
+# =============================================================================
+def test_rp2350_loader_v041_profile_od_fifo_drop_and_live_reload():
+    loader, model = _make_mock_loader()
+
+    # v0.3 silicon returns CSR_HW_REV == 0x0000 -> rejects v0.4 & v0.4.1 profiles!
+    model.mem[L.CSR_BASE + L.CSR_HW_REV] = 0x0000
+    assert loader.read_hw_rev() == 0x0000
+    v04_prof = {"hw_rev": "v0.4", "min_hw_rev_code": 0x0400, "chip_id": 0xC402, "sys_clk_hz": 60_000_000}
+    v041_prof = {"hw_rev": "v0.4", "min_hw_rev_code": 0x0401, "chip_id": 0xC402, "sys_clk_hz": 60_000_000}
+    v03_prof = {"hw_rev": "v0.3", "min_hw_rev_code": 0x0000, "chip_id": 0xC402, "sys_clk_hz": 60_000_000}
+    with pytest.raises(RuntimeError, match="Incompatible silicon revision"):
+        loader.verify_profile(v04_prof)
+    with pytest.raises(RuntimeError, match="Incompatible silicon revision"):
+        loader.verify_profile(v041_prof)
+    assert loader.verify_profile(v03_prof)["verified"] is True
+
+    # v0.4.1 silicon returns 0x0401 -> accepts v0.3, v0.4, and v0.4.1 profiles!
+    model.mem[L.CSR_BASE + L.CSR_HW_REV] = 0x0401
+    assert loader.read_hw_rev() == 0x0401
+    res = loader.verify_profile(v041_prof)
+    assert res["verified"] is True and res["hw_rev"] == 0x0401
+
+    # Wrong CHIP_ID rejected cleanly
+    model.mem[L.CSR_BASE + L.G_ID] = 0xDEAD
+    with pytest.raises(RuntimeError, match="CHIP_ID mismatch"):
+        loader.verify_profile(v041_prof)
+    model.mem[L.CSR_BASE + L.G_ID] = L.CHIP_ID
+
+    # HW OD mask CSR (0x80F9)
+    loader.set_pin_od_mask(0xA5)
+    assert model.mem[L.CSR_BASE + L.CSR_PIN_OD_MASK] == 0xA5
+    assert loader.read_pin_od_mask() == 0xA5
+    with pytest.raises(ValueError):
+        loader.set_pin_od_mask(0x100)
+    with pytest.raises(ValueError):
+        loader.set_pin_od_mask(True)
+
+    # FIFO drop status CSR (0x80F8) decode & W1C clear
+    model.mem[L.CSR_BASE + L.CSR_FIFO_DROP_STAT] = (0x3 << 10) | (1 << 9) | (1 << 8) | (0x5 << 4) | 0x2
+    st = loader.read_fifo_drop_status()
+    assert st["tx_drop"] == 0x2
+    assert st["rx_drop"] == 0x5
+    assert st["h2b_drop"] is True
+    assert st["b2h_drop"] is True
+    assert st["dma_cfg_err"] == 0x3
+    assert st["any_drop"] is True
+    loader.clear_fifo_drop_status(0x0FFF)
+    assert model.events[-1] == ("write", L.CSR_BASE + L.CSR_FIFO_DROP_STAT, 0x0FFF)
+
+    # Live-code-load IMEM protection: refuses IMEM write while any thread is running!
+    loader.start_threads(1 << 0)
+    with pytest.raises(RuntimeError, match="live IMEM write"):
+        loader.load_vliw_program(1, [0x11223344], origin=0)
+    # force_live_reload=True succeeds with explicit fetch-steal RuntimeWarning
+    with pytest.warns(RuntimeWarning, match="fetch cycle"):
+        loader.load_vliw_program(1, [0x11223344], origin=0, force_live_reload=True)
+    # Stopped threads allow clean load with zero warnings
+    loader.stop_threads(0xF)
+    loader.load_vliw_program(1, [0x55667788], origin=0)
+    assert loader.read_vliw_program(1, 1, origin=0) == [0x55667788]
+
+
+# =============================================================================
+# 8. Reproduced Bug Regressions in rp2350_loader.py (Re-Audit Sweep)
+# =============================================================================
+def test_rp2350_loader_strict_validation_bank_bounds_and_spi_guards():
+    loader, model = _make_mock_loader()
+
+    # 1. Strict int/range checks: pack_wheel([4]), bool/float, configure_thread(4), div=512, pc=128
+    with pytest.raises(ValueError):
+        L.pack_wheel([4])
+    with pytest.raises(ValueError):
+        L.pack_wheel([True])
+    with pytest.raises(ValueError):
+        L.pack_wheel([1.0])
+    with pytest.raises(ValueError):
+        loader.configure_thread(4)
+    assert model.events == []  # Never wrote 0x8081 G_ID!
+    with pytest.raises(ValueError):
+        loader.configure_thread(True)
+    with pytest.raises(ValueError):
+        loader.configure_thread(0, start_pc=128)
+    with pytest.raises(ValueError):
+        loader.configure_thread(0, trap_pc=128)
+    with pytest.raises(ValueError):
+        loader.configure_thread(0, div=512)
+    with pytest.raises(ValueError):
+        loader.configure_thread(0, div=-1)
+    with pytest.raises(ValueError):
+        loader.configure_thread(0, div=1.5)
+
+    # 2. Shared bank/range validator on reads AND writes (fixes wrap-to-0 & cross-thread read!)
+    with pytest.raises(ValueError):
+        loader.read_vliw_program(0, 1, origin=128)
+    with pytest.raises(ValueError):
+        loader.read_vliw_program(0, 2, origin=127)
+    with pytest.raises(ValueError):
+        loader.load_vliw_program(0, [0, 1], origin=127)
+    assert loader.read_vliw_program(0, 0, origin=0) == []
+    with pytest.raises(ValueError):
+        loader.read_byte_engine(2, origin=511)
+    assert loader.read_byte_engine(0, origin=0) == []
+
+    # 3. Strict SPI boundary & response validation
+    with pytest.raises(ValueError):
+        loader.write_reg(-1, 0)
+    with pytest.raises(ValueError):
+        loader.write_reg(L.CSR_BASE + L.G_CTRL, -1)
+    with pytest.raises(ValueError):
+        loader.write_reg(L.CSR_BASE + L.G_CTRL, 0x10000)
+    with pytest.raises(ValueError):
+        loader.write_words(0x01FF, [1, 2])  # crosses BE_SRAM boundary 0x01FF -> 0x0200
+    with pytest.raises(ValueError):
+        loader.read_words(0x81FF, 2)  # crosses CSR boundary 0x81FF -> 0x8200
+    with pytest.raises(ValueError):
+        loader.read_reg(0x2000)  # unmapped gap outside legal windows
+    # Explicit raw_write_reg / raw_read_reg bypass window check intentionally
+    loader.raw_write_reg(0x2000, 0x1234)
+    assert loader.raw_read_reg(0x2000) == 0x1234
+    # Short SPI response raises RuntimeError instead of bare IndexError
+    with pytest.raises(RuntimeError, match="Short SPI read response"):
+        L.decode_read_frame(b"\x00\x00\x00", count=1)
+
+    # 4. Dual-channel same-(tid, direction) rejected even when pair_mode=False
+    loader.configure_dma(channel=0, tid=1, direction="rx", base=0, length=16, pair_mode=False)
+    with pytest.raises(ValueError, match="conflicts with active CH0.*TXN_UNDO"):
+        loader.configure_dma(channel=1, tid=1, direction="rx", base=32, length=16, pair_mode=False)
+    # Aborting CH0 clears cache and allows CH1 to take T1 RX
+    loader.abort_dma(0)
+    loader.configure_dma(channel=1, tid=1, direction="rx", base=32, length=16, pair_mode=False)
+
+    # 5. Safe reset_byte_engine() calls soft_reset_byte_engine() by default
+    model.events.clear()
+    loader.reset_byte_engine()
+    assert model.events == [
+        ("write", L.CSR_BASE + L.G_CTRL, 1 << 9),
+        ("read", L.CSR_BASE + L.BE_STAT, 1),
+        ("write", L.CSR_BASE + L.G_CTRL, 1 << 10),
+        ("write", L.CSR_BASE + L.G_CTRL, 0),
+    ]
+
+
+def test_rp2350_loader_inert_staging_replacement_timers_la_and_checked_fifos():
+    loader, model = _make_mock_loader()
+
+    # 1. Prevalidation rejects bad bundle BEFORE first SPI write
+    class _BadBundle:
+        wheel = [4]  # illegal slot!
+        threads = {}
+        pinsel = []
+        be_words = []
+        crcs = []
+        clcs = []
+        tcam_rules = []
+        tcam_ctrl = None
+        ext_csr_writes = []
+        thread_mask = 0
+
+    model.events.clear()
+    with pytest.raises(ValueError):
+        loader.load_protocol(_BadBundle(), start=False)
+    assert model.events == []
+
+    # 2. Replacement clears stale PINSEL & OD mask; start=False is 100% inert!
+    model.mem[L.CSR_BASE + L.PINSEL_BASE + 7] = L.pack_pinsel(1, 3, 0)  # stale PINSEL[7]
+    model.mem[L.CSR_BASE + L.CSR_PIN_OD_MASK] = 0xFF                    # stale OD mask
+    comp_stage = compile_protocol(
+        """
+        protocol INERT_STAGE {
+            clock 60 MHz;
+            pins { p0: uio[0] push_pull init=0; p1: uio[1] input; }
+            dma d0 [ch=0] { thread = t0; dir = sram_to_tx; sram = be; base = 0; len = 8; }
+            reflex r0 on (p1=1) -> drive p0=1;
+            thread t0 [mode=tx, bits=8] { pull; drive p0=1; halt; }
+        }
+        """
+    )
+    loader.load_protocol(comp_stage, start=False)
+    # Stale PINSEL[7] and stale CSR_PIN_OD_MASK were cleared!
+    assert model.mem[L.CSR_BASE + L.PINSEL_BASE + 7] == 0
+    assert model.mem[L.CSR_BASE + L.CSR_PIN_OD_MASK] == 0
+    # 100% inert while start=False: threads stopped, TCAM disabled, DMA not started!
+    assert (model.mem[L.CSR_BASE + L.G_CTRL] & 0xF) == 0
+    assert (model.mem.get(L.CSR_BASE + L.TCAM_CTRL, 0) & 1) == 0
+    assert (model.mem.get(L.CSR_BASE + L.EXT2_DMA_CTRL, 0) & 1) == 0
+    # commit_staged_protocol() activates cleanly
+    loader.commit_staged_protocol()
+    assert (model.mem[L.CSR_BASE + L.G_CTRL] & 0xF) == comp_stage.thread_mask
+    assert (model.mem[L.CSR_BASE + L.TCAM_CTRL] & 1) == 1
+    assert (model.mem[L.CSR_BASE + L.EXT2_DMA_CTRL] & 1) == 1
+
+    # 3. High-low-high tear-free read_timer24() survives rollover tear!
+    tmr_reads = {"hi_calls": 0}
+    orig_handle = model.handle_spi
+
+    def _tearing_spi(tx_bytes: bytes) -> bytes:
+        cmd = tx_bytes[0]
+        addr = (tx_bytes[1] << 8) | tx_bytes[2]
+        if cmd == L.CMD_READ and addr == L.CSR_BASE + L.TMR_HI:
+            tmr_reads["hi_calls"] += 1
+            # 1st read: hi=0x01; then rollover happens before 2nd read -> hi=0x02; 3rd & 4th stabilize at 0x02!
+            model.mem[addr] = 0x0001 if tmr_reads["hi_calls"] == 1 else 0x0002
+        elif cmd == L.CMD_READ and addr == L.CSR_BASE + L.TMR_LO:
+            model.mem[addr] = 0x0005 if tmr_reads["hi_calls"] >= 2 else 0xFFFF
+        return orig_handle(tx_bytes)
+
+    loader.spi.handler = _tearing_spi
+    assert loader.read_timer24() == 0x020005
+    assert tmr_reads["hi_calls"] == 4  # Retried once on tear, then stabilized!
+    loader.spi.handler = orig_handle
+
+    # Atomic read_tcap()
+    model.mem[L.CSR_BASE + L.TCAP_LO] = 0x3456
+    model.mem[L.CSR_BASE + L.TCAP_HI] = 0xAB12
+    assert loader.read_tcap() == (0x123456, 0xAB)
+
+    # 4. Wrap-aware dump_la_rle() + streaming iter_la_rle_cycles() + 4-ch trigger guard
+    with pytest.raises(ValueError, match="unrecorded upper channels"):
+        loader.arm_la(mode_4ch=True, trig_en=True, trig_mask=0x80, trig_val=0x80)
+    loader.arm_la(mode_4ch=True, trig_en=True, trig_mask=0x80, trig_val=0x80, allow_unrecorded_trigger=True)
+
+    # Live LA dump refused unless allow_live=True
+    model.mem[L.CSR_BASE + L.LA_CTRL] = 0x0000  # 8-ch
+    model.mem[L.CSR_BASE + L.LA_STAT] = (1 << 11) | 2  # running=1
+    with pytest.raises(RuntimeError, match="still live"):
+        loader.dump_la_rle()
+
+    # Wrapped ring buffer rotation: wptr=3 -> oldest at index 3..511, newest at 0..2
+    for i in range(L.LA_DEPTH):
+        # run_len=1 (run_len_m1=0), sample = i & 0xFF
+        model.mem[L.LA_SRAM_BASE + i] = i & 0xFF
+    model.mem[L.CSR_BASE + L.LA_STAT] = (1 << 15) | (1 << 13) | 3  # wrapped=1, done=1, wptr=3
+    model.mem[L.CSR_BASE + L.LA_CYC_LO] = 600
+    model.mem[L.CSR_BASE + L.LA_CYC_HI] = 0
+    cap = loader.dump_la_rle()
+    assert cap["wrapped"] is True
+    assert cap["retained_samples"] == 512
+    assert cap["overwritten_samples"] == 88
+    assert cap["samples"][0] == 3
+    assert cap["samples"][-1] == 2
+    assert list(loader.iter_la_rle()) == cap["samples"]
+
+    # 5. Checked FIFO helpers with stable return types
+    # TX FIFO full on 2nd word -> accepted=1, dropped=2
+    tx_ctrl_addr = L.CSR_BASE + (0 << 5) + L.T_CTRL
+    tx_push_cnt = {"n": 0}
+
+    def _fifo_spi(tx_bytes: bytes) -> bytes:
+        cmd = tx_bytes[0]
+        addr = (tx_bytes[1] << 8) | tx_bytes[2]
+        if cmd == L.CMD_WRITE and addr == L.CSR_BASE + (0 << 5) + L.T_TXDATA:
+            tx_push_cnt["n"] += 1
+        if cmd == L.CMD_READ and addr == tx_ctrl_addr:
+            # txf_full (bit 3) becomes 1 after 1 push; rxf_empty (bit 4) = 0 for 1st read then 1
+            model.mem[tx_ctrl_addr] = (1 << 3) if tx_push_cnt["n"] >= 1 else 0
+        return orig_handle(tx_bytes)
+
+    model.mem[L.CSR_BASE + L.CSR_FIFO_DROP_STAT] = 0
+    loader.spi.handler = _fifo_spi
+    res_tx = loader.push_tx_checked(0, [0xAA, 0xBB, 0xCC])
+    assert res_tx["accepted"] == 1 and res_tx["dropped"] == 2 and res_tx["ok"] is False
+
+    # pop_rx_checked always returns List[int], stopping when rxf_empty==1
+    loader.spi.handler = orig_handle
+    model.mem[tx_ctrl_addr] = 0  # rxf_empty=0
+    model.mem[L.CSR_BASE + (0 << 5) + L.T_RXDATA] = 0xCAFE
+    got_one = loader.pop_rx_checked(0, count=1)
+    assert isinstance(got_one, list) and got_one == [0xCAFE]
+    model.mem[tx_ctrl_addr] = (1 << 4)  # rxf_empty=1
+    assert loader.pop_rx_checked(0, count=4) == []
+    assert loader.pop_rx_checked(0, count=0) == []
+
+
+# =============================================================================
+# 9. signoff_audit.py Hard SRAM Slew Gate, Skip/Duplicate Guard & Release Mode
+# =============================================================================
+def test_signoff_audit_sram_slew_gate_skip_duplicate_and_release_mode(tmp_path):
+    from v02.verif import signoff_audit as SA
+
+    # 1. parse_checks_rpt_slew separates SRAM macro .lib violations from stdcell advisories
+    chk_sram_fail = tmp_path / "checks_slow.rpt"
+    chk_sram_fail.write_text(
+        """
+===========================================================================
+ report_check_types -max_slew -max_cap -max_fanout -violators
+============================================================================
+max slew
+
+Pin                                        Limit        Slew       Slack
+------------------------------------------------------------------------
+_36663_/C                               0.750000    1.139688   -0.389688 (VIOLATED)
+u_be_sram/A_DIN[11]                     0.595200    0.788661   -0.193461 (VIOLATED)
+u_be_sram/A_DIN[10]                     0.595200    0.616535   -0.021335 (VIOLATED)
+
+max slew violation count 3
+""",
+        encoding="utf-8",
+    )
+    chk_clean_sram = tmp_path / "checks_clean.rpt"
+    chk_clean_sram.write_text(
+        """
+max slew
+
+Pin                                        Limit        Slew       Slack
+------------------------------------------------------------------------
+_43663_/A1                              0.750000    0.855673   -0.105673 (VIOLATED)
+
+max slew violation count 1
+""",
+        encoding="utf-8",
+    )
+    parsed_fail = SA.parse_checks_rpt_slew(chk_sram_fail)
+    assert parsed_fail["sram_pin_violators"] == 2
+    assert parsed_fail["stdcell_pin_violators"] == 1
+    parsed_clean = SA.parse_checks_rpt_slew(chk_clean_sram)
+    assert parsed_clean["sram_pin_violators"] == 0
+    assert parsed_clean["stdcell_pin_violators"] == 1
+
+    # Build clean passing metrics dict
+    metrics = {
+        "design__lint_error__count": "0",
+        "design__lint_timing_construct__count": "0",
+        "design__lint_warning__count": "0",
+        "design__inferred_latch__count": "0",
+        "design__instance_unmapped__count": "0",
+        "synthesis__check_error__count": "0",
+        "route__drc_errors": "0",
+        "route__antenna_violation__count": "0",
+        "antenna__violating__nets": "0",
+        "antenna__violating__pins": "0",
+        "design__lvs_device_difference__count": "0",
+        "design__lvs_net_difference__count": "0",
+        "design__lvs_property_fail__count": "0",
+        "design__lvs_error__count": "0",
+        "design__lvs_unmatched_device__count": "0",
+        "design__lvs_unmatched_net__count": "0",
+        "design__lvs_unmatched_pin__count": "0",
+        "design__critical_disconnected_pin__count": "0",
+        "flow__errors__count": "0",
+    }
+    for _, corner in SA.STA_CORNERS:
+        metrics[f"timing__setup__ws__corner:{corner}"] = "2.5"
+        metrics[f"timing__setup__wns__corner:{corner}"] = "0.0"
+        metrics[f"timing__setup__tns__corner:{corner}"] = "0.0"
+        metrics[f"timing__setup_vio__count__corner:{corner}"] = "0"
+        metrics[f"timing__hold__ws__corner:{corner}"] = "0.2"
+        metrics[f"timing__hold__wns__corner:{corner}"] = "0.0"
+        metrics[f"timing__hold__tns__corner:{corner}"] = "0.0"
+        metrics[f"timing__hold_vio__count__corner:{corner}"] = "0"
+        metrics[f"timing__clock__fmax__corner:{corner}__clock:clk"] = "75.0"
+        metrics[f"design__max_cap_violation__count__corner:{corner}"] = "0"
+        metrics[f"design__max_fanout_violation__count__corner:{corner}"] = "0"
+        metrics[f"design__max_slew_violation__count__corner:{corner}"] = "1"
+
+    # Hard FAIL when SRAM pin slew violation exists in slow corner!
+    audit_fail = SA.audit_metrics(
+        metrics,
+        slew_breakdown={"slow": parsed_fail, "typ": parsed_clean, "fast": parsed_clean},
+        require_sram_slew_reports=True,
+    )
+    assert audit_fail["all_strict_thresholds_passed"] is False
+    failed_names = {c["check"] for c in audit_fail["failed_checks"]}
+    assert "sta_slow_sram_pin_slew_vio" in failed_names
+    assert "sta_all_corners_sram_pin_slew_vio" in failed_names
+
+    # PASS when 0 SRAM pin slew violations (even though stdcell design-target advisory == 1)!
+    audit_pass = SA.audit_metrics(
+        metrics,
+        slew_breakdown={"slow": parsed_clean, "typ": parsed_clean, "fast": parsed_clean},
+        require_sram_slew_reports=True,
+    )
+    assert audit_pass["all_strict_thresholds_passed"] is True
+    assert audit_pass["advisories_and_honest_caveats"]["sram_macro_slew_hard_gate"]["pass"] is True
+    assert audit_pass["advisories_and_honest_caveats"]["stdcell_design_target_slew_advisories"]["slow"] == 1
+
+    # Hard FAIL in release mode if checks.rpt is missing for any corner!
+    audit_missing = SA.audit_metrics(
+        metrics,
+        slew_breakdown={"slow": parsed_clean, "typ": parsed_clean},
+        require_sram_slew_reports=True,
+    )
+    assert audit_missing["all_strict_thresholds_passed"] is False
+
+    # 2. Precheck skip & duplicate bug regression: 10 skipped tests MUST FAIL!
+    pc_dir = tmp_path / "precheck_skip"
+    pc_dir.mkdir()
+    for drc in ("drc_sg13cmos5l.xml", "drc_pin_label.xml", "drc_zero_area.xml"):
+        (pc_dir / drc).write_text("<report-database><items/></report-database>", encoding="utf-8")
+    skipped_xml = (
+        "<testsuites><testsuite name='Tiny Tapeout Prechecks'>"
+        + "".join(f"<testcase name='{n}' time='0.0'><skipped/></testcase>" for n in sorted(SA.EXPECTED_PRECHECK_TESTS))
+        + "</testsuite></testsuites>"
+    )
+    (pc_dir / "results.xml").write_text(skipped_xml, encoding="utf-8")
+    pc_skip = SA.parse_precheck_reports(pc_dir)
+    assert pc_skip["all_10_passed"] is False
+    assert pc_skip["skipped"] == 10
+    assert pc_skip["passed"] == 0
+
+    # Duplicate test name replacing a missing expected test MUST FAIL!
+    dup_names = sorted(SA.EXPECTED_PRECHECK_TESTS)[:-1] + [sorted(SA.EXPECTED_PRECHECK_TESTS)[0]]
+    dup_xml = (
+        "<testsuites><testsuite name='Tiny Tapeout Prechecks'>"
+        + "".join(f"<testcase name='{n}' time='0.1'/>" for n in dup_names)
+        + "</testsuite></testsuites>"
+    )
+    (pc_dir / "results.xml").write_text(dup_xml, encoding="utf-8")
+    pc_dup = SA.parse_precheck_reports(pc_dir)
+    assert pc_dup["all_10_passed"] is False
+    assert len(pc_dup["duplicate_names"]) == 1
+    assert len(pc_dup["missing_expected_tests"]) == 1
+
+    # Exact 10 executed non-skipped precheck tests PASS!
+    ok_xml = (
+        "<testsuites><testsuite name='Tiny Tapeout Prechecks'>"
+        + "".join(f"<testcase name='{n}' time='0.1'/>" for n in sorted(SA.EXPECTED_PRECHECK_TESTS))
+        + "</testsuite></testsuites>"
+    )
+    (pc_dir / "results.xml").write_text(ok_xml, encoding="utf-8")
+    pc_ok = SA.parse_precheck_reports(pc_dir)
+    assert pc_ok["all_10_passed"] is True and pc_ok["skipped"] == 0 and pc_ok["klayout_drc_all_zero"] is True
+
+    # 3. GL skip & duplicate bug regression
+    gl_dir = tmp_path / "gl_bad"
+    gl_dir.mkdir()
+    gl_dup_names = sorted(SA.EXPECTED_GL_TESTS)[:-1] + [sorted(SA.EXPECTED_GL_TESTS)[0]]
+    (gl_dir / "results.xml").write_text(
+        "<testsuites><testsuite name='test' time='1.0'>"
+        + "".join(f"<testcase name='{n}' time='0.1'/>" for n in gl_dup_names)
+        + "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+    gl_dup = SA.parse_gl_test_results(gl_dir)
+    assert gl_dup["all_8_passed"] is False
+    assert len(gl_dup["duplicate_names"]) == 1
+    assert len(gl_dup["missing_expected_tests"]) == 1
+

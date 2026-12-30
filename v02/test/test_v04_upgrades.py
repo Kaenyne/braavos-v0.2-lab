@@ -152,109 +152,133 @@ async def test_v04_dma_fair_tx_rr(dut):
     """Prove CH0 & CH1 share tx_fifo_wdata fairly (max ready-wait <= 1 cycle, both_want >= 10)."""
     host = await reset_dut(dut, half=4)
 
-    n_words = 24
-    ch0_data = [0xA000 | i for i in range(n_words)]
-    ch1_data = [0xB100 | i for i in range(n_words)]
-    await host.write(D.BE_SRAM_BASE + 0x000, ch0_data)
-    await host.write(D.BE_SRAM_BASE + 0x040, ch1_data)
+    n_slow = 20
+    n_fast = 60
+    ch0_a = [0xA000 | i for i in range(n_slow)]
+    ch1_a = [0xB100 | i for i in range(n_fast)]
+    ch0_b = [0xC000 | i for i in range(n_fast)]
+    ch1_b = [0xD100 | i for i in range(n_slow)]
 
-    # Both CH0 & CH1 feed T0's TX FIFO (tid=0): while T0 is stopped, T0 TX FIFO fills (4/4)
-    # and BOTH CH0 & CH1 buffer a word in their skid buffers. Once T0 starts draining 1 word
-    # per cycle, BOTH ch0_tx_want==1 AND ch1_tx_want==1 on EVERY drain cycle!
-    # In v0.3.3 (FINDING-1), CH0 won 100% of ties and starved CH1 for the entire burst.
-    # In v0.4-exp (fair RR tx_rr_last), CH0 & CH1 alternate strictly (max wait <= 1 cycle)!
-    p0 = V02Asm()
-    p0.label("loop")
-    p0.insn(flow="FLOW_PULL_WAIT", dly=1)
-    p0.insn(flow="FLOW_JMP", imm="loop")
-    await host.load_program(0, p0)
+    # CH0 feeds TX0 (tid=0) and CH1 feeds TX1 (tid=1), respecting v0.4.1's same-(tid,dir) guard.
+    # Unrolled 16x TX_PULL avoids taken-branch bubbles so T0+T1 drain at exactly 1.0 word/cyc:
+    # - Phase A (wheel [0,1,1,1]): CH0 parks at TX0 4/4 + skid0 while CH1 streams to empty TX1 ->
+    #   CH1 pushes solo between ties (setting tx_rr_last=0), so CH0 wins every direct tie!
+    # - Phase B (wheel [1,0,0,0]): CH1 parks at TX1 4/4 + skid1 while CH0 streams to empty TX0 ->
+    #   CH0 pushes solo between ties (setting tx_rr_last=1), so CH1 wins every direct tie!
+    # Under v0.3.3 static CH0 priority (FINDING-1), Phase B gives ch1_tie_wins == 0 & starves CH1;
+    # under v0.4+ fair RR (tx_rr_last), BOTH CH0 & CH1 win >= 10 direct ties with max_wait <= 1!
+    p_drain = V02Asm()
+    p_drain.label("loop")
+    for _ in range(16):
+        p_drain.insn(tx="TX_PULL")
+    p_drain.insn(tx="TX_PULL", flow="FLOW_JMP", imm="loop")
+    await host.load_program(0, p_drain)
+    await host.load_program(1, p_drain)
     await host.write(D.thr_csr(0, D.T_PC_CFG), [0, 0, 0x0FF, 0, 0, 0])
-    await host.set_wheel([0])
-
-    await host.write(D.csr_addr(D.EXT2_XBAR_ROUTE), 0x0001)
-    await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), D.EXT2_ACT_WAKE_DMA << 4)
-
-    await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x000, n_words])
-    await host.write(D.csr_addr(D.EXT2_DMA1_BASE), [0x040, n_words])
-    # Both channels: start=1, dir=0 (SRAM->TX), tid=0, sram_sel=0, xbar_trig_en=1
-    ch_ctrl = (1 << 0) | (0 << 2) | (0 << 3) | (0 << 5) | (1 << 7)
-    await host.write(D.csr_addr(D.EXT2_DMA_CTRL), ch_ctrl)
-    await host.write(D.csr_addr(D.EXT2_DMA1_CTRL), ch_ctrl)
+    await host.write(D.thr_csr(1, D.T_PC_CFG), [0, 0, 0x0FF, 0, 0, 0])
 
     stats = {
-        "ch0_pushes": [],
-        "ch1_pushes": [],
         "both_want_cycles": 0,
         "ch0_tie_wins": 0,
         "ch1_tie_wins": 0,
         "max_ch0_wait": 0,
         "max_ch1_wait": 0,
-        "cur_ch0_wait": 0,
-        "cur_ch1_wait": 0,
         "mutex_violations": 0,
     }
 
-    async def _monitor():
-        for _ in range(3000):
-            await RisingEdge(dut.clk)
-            ext2 = dut.user_project.u_ext2
-            p0_v = int(ext2.ch0_tx_push.value)
-            p1_v = int(ext2.ch1_tx_push.value)
-            w0 = int(ext2.ch0_tx_want.value)
-            w1 = int(ext2.ch1_tx_want.value)
-            wdata = int(ext2.tx_fifo_wdata.value)
+    async def _run_phase(wheel, d0, d1, park_ch):
+        await host.write(D.csr_addr(D.G_CTRL), 0x00F0)
+        await host.write(D.thr_csr(0, D.T_PC_CFG), 0)
+        await host.write(D.thr_csr(1, D.T_PC_CFG), 0)
+        await host.set_wheel(wheel)
+        await host.write(D.BE_SRAM_BASE + 0x000, d0)
+        await host.write(D.BE_SRAM_BASE + 0x080, d1)
+        await host.write(D.csr_addr(D.EXT2_DMA_BASE), [0x000, len(d0)])
+        await host.write(D.csr_addr(D.EXT2_DMA1_BASE), [0x080, len(d1)])
 
-            if p0_v and p1_v:
-                stats["mutex_violations"] += 1
-            if p0_v:
-                stats["ch0_pushes"].append(wdata)
-            if p1_v:
-                stats["ch1_pushes"].append(wdata)
+        if park_ch == 0:
+            ch0_ctrl = (1 << 0) | (0 << 2) | (0 << 3) | (0 << 5)
+            ch1_ctrl = (1 << 0) | (0 << 2) | (1 << 3) | (0 << 5) | (1 << 7)
+            xbar_act = (D.EXT2_ACT_START << 0) | (D.EXT2_ACT_WAKE_DMA << 2)
+            pre_run  = 0x0002
+        else:
+            ch0_ctrl = (1 << 0) | (0 << 2) | (0 << 3) | (0 << 5) | (1 << 7)
+            ch1_ctrl = (1 << 0) | (0 << 2) | (1 << 3) | (0 << 5)
+            xbar_act = (D.EXT2_ACT_WAKE_DMA << 0) | (D.EXT2_ACT_START << 2)
+            pre_run  = 0x0001
 
-            if w0 and w1:
-                stats["both_want_cycles"] += 1
+        await host.write(D.csr_addr(D.EXT2_XBAR_ROUTE), 0x0011)
+        await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), xbar_act << 4)
+
+        p0_list, p1_list = [], []
+        cur0, cur1 = 0, 0
+
+        async def _mon():
+            nonlocal cur0, cur1
+            for _ in range(4000):
+                await RisingEdge(dut.clk)
+                ext2 = dut.user_project.u_ext2
+                p0_v = int(ext2.ch0_tx_push.value)
+                p1_v = int(ext2.ch1_tx_push.value)
+                w0 = int(ext2.ch0_tx_want.value)
+                w1 = int(ext2.ch1_tx_want.value)
+                wdata = int(ext2.tx_fifo_wdata.value)
+
+                if p0_v and p1_v:
+                    stats["mutex_violations"] += 1
                 if p0_v:
-                    stats["ch0_tie_wins"] += 1
+                    p0_list.append(wdata)
                 if p1_v:
-                    stats["ch1_tie_wins"] += 1
+                    p1_list.append(wdata)
+                if w0 and w1:
+                    stats["both_want_cycles"] += 1
+                    if p0_v:
+                        stats["ch0_tie_wins"] += 1
+                    if p1_v:
+                        stats["ch1_tie_wins"] += 1
+                if w0 and not p0_v:
+                    cur0 += 1
+                    stats["max_ch0_wait"] = max(stats["max_ch0_wait"], cur0)
+                else:
+                    cur0 = 0
+                if w1 and not p1_v:
+                    cur1 += 1
+                    stats["max_ch1_wait"] = max(stats["max_ch1_wait"], cur1)
+                else:
+                    cur1 = 0
+                if len(p0_list) == len(d0) and len(p1_list) == len(d1):
+                    return
 
-            if w0 and not p0_v:
-                stats["cur_ch0_wait"] += 1
-                stats["max_ch0_wait"] = max(stats["max_ch0_wait"], stats["cur_ch0_wait"])
-            else:
-                stats["cur_ch0_wait"] = 0
+        mon = cocotb.start_soon(_mon())
+        await host.write(D.csr_addr(D.G_CTRL), pre_run)
+        if park_ch == 0:
+            await host.write(D.csr_addr(D.EXT2_DMA_CTRL), ch0_ctrl)
+            await host.write(D.csr_addr(D.EXT2_DMA1_CTRL), ch1_ctrl)
+        else:
+            await host.write(D.csr_addr(D.EXT2_DMA1_CTRL), ch1_ctrl)
+            await host.write(D.csr_addr(D.EXT2_DMA_CTRL), ch0_ctrl)
+        await ClockCycles(dut.clk, 20)
+        await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), (xbar_act << 4) | 0x1)
+        await mon
+        assert p0_list == d0, f"Phase park_ch={park_ch} CH0 data mismatch"
+        assert p1_list == d1, f"Phase park_ch={park_ch} CH1 data mismatch"
+        st0 = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
+        st1 = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
+        assert (st0 & 0x43FF) == (0x4000 | len(d0)), f"Unexpected CH0 STAT=0x{st0:04X}"
+        assert (st1 & 0x43FF) == (0x4000 | len(d1)), f"Unexpected CH1 STAT=0x{st1:04X}"
+        # Drain residual TX FIFO words before next phase
+        await ClockCycles(dut.clk, 30)
 
-            if w1 and not p1_v:
-                stats["cur_ch1_wait"] += 1
-                stats["max_ch1_wait"] = max(stats["max_ch1_wait"], stats["cur_ch1_wait"])
-            else:
-                stats["cur_ch1_wait"] = 0
-
-            if len(stats["ch0_pushes"]) == n_words and len(stats["ch1_pushes"]) == n_words:
-                return
-
-    mon = cocotb.start_soon(_monitor())
-    # Kick BOTH DMAs while T0 stopped -> fills T0 TX FIFO (4/4) + BOTH skid buffers!
-    await host.write(D.csr_addr(D.EXT2_XBAR_CTRL), (D.EXT2_ACT_WAKE_DMA << 4) | 0x1)
-    await ClockCycles(dut.clk, 20)
-    # Start T0 -> drains T0 TX FIFO word-by-word, creating repeated exact both_want ties!
-    await host.write(D.csr_addr(D.G_CTRL), 0x0001)
-    await mon
+    await _run_phase([0, 1, 1, 1], ch0_a, ch1_a, park_ch=0)
+    await _run_phase([1, 0, 0, 0], ch0_b, ch1_b, park_ch=1)
 
     assert stats["mutex_violations"] == 0, f"TX bus mutex violation: {stats}"
-    assert stats["ch0_pushes"] == ch0_data, "CH0 data mismatch"
-    assert stats["ch1_pushes"] == ch1_data, "CH1 data mismatch"
     assert stats["both_want_cycles"] >= 10, f"Expected >=10 direct TX tie contentions: {stats}"
     assert stats["ch0_tie_wins"] >= 5 and stats["ch1_tie_wins"] >= 5, (
         f"Expected balanced tie wins for both CH0 & CH1: {stats}"
     )
     assert stats["max_ch0_wait"] <= 1, f"CH0 waited > 1 ready cycle: {stats}"
     assert stats["max_ch1_wait"] <= 1, f"CH1 starved/waited > 1 ready cycle: {stats}"
-
-    st0 = await host.read(D.csr_addr(D.EXT2_DMA_STAT))
-    st1 = await host.read(D.csr_addr(D.EXT2_DMA1_STAT))
-    assert (st0 & 0x43FF) == (0x4000 | n_words), f"Unexpected CH0 STAT=0x{st0:04X}"
-    assert (st1 & 0x43FF) == (0x4000 | n_words), f"Unexpected CH1 STAT=0x{st1:04X}"
     dut._log.info(
         f"FINDING-1 PASS: dual-ch RR TX arbitration: max_wait=(CH0:{stats['max_ch0_wait']}, "
         f"CH1:{stats['max_ch1_wait']}), both_want={stats['both_want_cycles']} "

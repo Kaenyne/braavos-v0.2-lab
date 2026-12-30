@@ -54,6 +54,15 @@ module ext2_dma_ch (
     output reg  [3:0]  rxf_flush_o,
     output reg  [3:0]  txf_flush_o,
 
+    input  wire        pair_mode_i,
+    input  wire        peer_active_i,
+    input  wire        peer_dir_i,
+    input  wire [1:0]  peer_tid_i,
+    output wire        ch_active_o,
+    output wire        ch_dir_o,
+    output wire [1:0]  ch_tid_o,
+    output reg         dma_cfg_err_o,
+
     input  wire        reg_we,
     input  wire [2:0]  reg_off,       // 0=CTRL, 1=BASE, 2=LEN, 3=STAT, 4=CUR_ADDR
     input  wire [15:0] csr_wdata,
@@ -199,7 +208,10 @@ module ext2_dma_ch (
     endcase
   end
 
-  wire [9:0] eff_len           = (dma_len == 10'd0) ? 10'd512 : dma_len;
+  assign ch_active_o = dma_busy || dma_armed_xbar;
+  assign ch_dir_o    = dma_dir;
+  assign ch_tid_o    = dma_tid;
+
   wire       csr_dma_start     = reg_we && (reg_off == 3'd0) && csr_wdata[0];
   wire       csr_dma_abort     = reg_we && (reg_off == 3'd0) && csr_wdata[1];
   wire       csr_txn_hold      = reg_we && (reg_off == 3'd0) && csr_wdata[8];
@@ -212,6 +224,19 @@ module ext2_dma_ch (
                                  );
   wire       do_txn_undo       = csr_txn_undo && !csr_dma_abort && txn_held;
   wire       is_resume_start   = csr_txn_resume || csr_txn_undo;
+  wire       fresh_start       = csr_dma_start && !csr_dma_abort && !is_resume_start;
+  wire       req_dir           = csr_keep_cfg ? dma_dir : csr_wdata[2];
+  wire [1:0] req_tid           = csr_keep_cfg ? dma_tid : csr_wdata[4:3];
+  wire       eff_wrap          = (reg_we && (reg_off == 3'd0) && !csr_keep_cfg) ? csr_wdata[6] : dma_wrap;
+  wire [9:0] raw_eff_len       = (dma_len == 10'd0) ? 10'd512 : dma_len;
+  wire [9:0] max_nowrap_len    = 10'd512 - {1'b0, dma_base};
+  wire       nowrap_ovf        = !eff_wrap && (raw_eff_len > max_nowrap_len);
+  wire [9:0] eff_len           = nowrap_ovf ? max_nowrap_len : raw_eff_len;
+  wire       pair_rx_conflict  = pair_mode_i && req_dir && !req_tid[1];
+  wire       peer_conflict     = peer_active_i && (req_dir == peer_dir_i) && (req_tid == peer_tid_i);
+  wire       start_reject      = fresh_start && (pair_rx_conflict || peer_conflict);
+  wire       kick_reject       = (pair_mode_i && dma_dir && !dma_tid[1]) ||
+                                 (peer_active_i && (dma_dir == peer_dir_i) && (dma_tid == peer_tid_i));
   wire       ignore_act_resume = csr_dma_start && is_resume_start && dma_busy && !do_txn_undo;
   wire [8:0] start_addr_mux    = do_txn_undo     ? txn_chk_addr   :
                                  is_resume_start ? dma_cur_addr   : dma_base;
@@ -284,8 +309,10 @@ module ext2_dma_ch (
       skid_valid       <= 1'b0;
       skid_data        <= 16'd0;
       dma_done_irq_o   <= 1'b0;
+      dma_cfg_err_o    <= 1'b0;
     end else begin
       dma_done_irq_o <= 1'b0;
+      dma_cfg_err_o  <= 1'b0;
 
       if (dma_busy) begin
         if (!dma_dir) begin
@@ -334,14 +361,23 @@ module ext2_dma_ch (
         end
       end else if (dma_armed_xbar && xbar_dma_kick_i) begin
         dma_armed_xbar <= 1'b0;
-        dma_busy       <= 1'b1;
-        dma_done       <= 1'b0;
-        dma_cur_addr   <= dma_base;
-        addr_sat       <= 1'b0;
-        dma_issue_rem  <= eff_len;
-        dma_words_done <= 10'd0;
-        rd_in_flight   <= 1'b0;
-        skid_valid     <= 1'b0;
+        if (kick_reject) begin
+          dma_busy       <= 1'b0;
+          dma_done       <= 1'b0;
+          dma_done_irq_o <= 1'b0;
+          dma_cfg_err_o  <= 1'b1;
+        end else begin
+          dma_busy       <= 1'b1;
+          dma_done       <= 1'b0;
+          dma_cur_addr   <= dma_base;
+          addr_sat       <= 1'b0;
+          dma_issue_rem  <= eff_len;
+          dma_words_done <= 10'd0;
+          rd_in_flight   <= 1'b0;
+          skid_valid     <= 1'b0;
+          if (nowrap_ovf)
+            dma_cfg_err_o <= 1'b1;
+        end
       end
 
       if (reg_we) begin
@@ -349,7 +385,7 @@ module ext2_dma_ch (
           3'd1: dma_base <= csr_wdata[8:0];
           3'd2: dma_len  <= csr_wdata[9:0];
           3'd0: begin
-            if (!csr_keep_cfg) begin
+            if (!csr_keep_cfg && !start_reject) begin
               dma_dir          <= csr_wdata[2];
               dma_tid          <= csr_wdata[4:3];
               dma_sram_sel     <= csr_wdata[5];
@@ -364,6 +400,14 @@ module ext2_dma_ch (
               addr_sat       <= 1'b0;
               rd_in_flight   <= 1'b0;
               skid_valid     <= 1'b0;
+            end else if (start_reject) begin
+              dma_busy       <= 1'b0;
+              dma_done       <= 1'b0;
+              dma_done_irq_o <= 1'b0;
+              dma_armed_xbar <= 1'b0;
+              rd_in_flight   <= 1'b0;
+              skid_valid     <= 1'b0;
+              dma_cfg_err_o  <= 1'b1;
             end else if (csr_dma_start) begin
               if (!ignore_act_resume) begin
                 dma_done_irq_o <= 1'b0;
@@ -394,6 +438,8 @@ module ext2_dma_ch (
                   dma_words_done <= start_wdone_mux;
                   rd_in_flight   <= 1'b0;
                   skid_valid     <= 1'b0;
+                  if (fresh_start && nowrap_ovf)
+                    dma_cfg_err_o <= 1'b1;
                 end
               end else if (csr_txn_hold) begin
                 // Active-channel resume ignored, but honor orthogonal TXN_HOLD snapshot cleanly
@@ -477,6 +523,8 @@ module ext2_thread_xbar_dma (
     input  wire [15:0] sram_rdata,
 
     output wire        dma_done_irq_o,
+    input  wire        pair_mode_i,
+    output wire [1:0]  dma_cfg_err_o,
 
     // Shared 16-bit CSR bus (9-bit offset from 0x8000, range 0x120..0x12C)
     input  wire        csr_we,
@@ -546,6 +594,10 @@ module ext2_thread_xbar_dma (
   wire [15:0] ch1_sram_wdata;
   wire        ch0_done_irq, ch1_done_irq;
   wire        ch0_tx_want, ch1_tx_want;
+  wire        ch0_active, ch1_active;
+  wire        ch0_dir, ch1_dir;
+  wire [1:0]  ch0_tid, ch1_tid;
+  wire        ch0_cfg_err, ch1_cfg_err;
   wire [15:0] ch0_rdata, ch1_rdata;
 
   reg rr_prio;
@@ -577,6 +629,7 @@ module ext2_thread_xbar_dma (
   assign rxf_flush_o    = ch0_rxf_flush | ch1_rxf_flush;
   assign txf_flush_o    = ch0_txf_flush | ch1_txf_flush;
   assign dma_done_irq_o = ch0_done_irq | ch1_done_irq;
+  assign dma_cfg_err_o  = {ch1_cfg_err, ch0_cfg_err};
 
   wire ch0_sel = (ca >= CSR_EXT2_DMA_CTRL)  && (ca <= CSR_EXT2_DMA_CUR_ADDR);
   wire ch1_sel = (ca >= CSR_EXT2_DMA1_CTRL) && (ca <= CSR_EXT2_DMA1_CUR_ADDR);
@@ -606,6 +659,14 @@ module ext2_thread_xbar_dma (
       .tx_want_o          (ch0_tx_want),
       .rxf_flush_o        (ch0_rxf_flush),
       .txf_flush_o        (ch0_txf_flush),
+      .pair_mode_i        (pair_mode_i),
+      .peer_active_i      (ch1_active),
+      .peer_dir_i         (ch1_dir),
+      .peer_tid_i         (ch1_tid),
+      .ch_active_o        (ch0_active),
+      .ch_dir_o           (ch0_dir),
+      .ch_tid_o           (ch0_tid),
+      .dma_cfg_err_o      (ch0_cfg_err),
       .reg_we             (csr_we & ch0_sel),
       .reg_off            (ch0_off),
       .csr_wdata          (csr_wdata),
@@ -635,6 +696,14 @@ module ext2_thread_xbar_dma (
       .tx_want_o          (ch1_tx_want),
       .rxf_flush_o        (ch1_rxf_flush),
       .txf_flush_o        (ch1_txf_flush),
+      .pair_mode_i        (pair_mode_i),
+      .peer_active_i      (ch0_active),
+      .peer_dir_i         (ch0_dir),
+      .peer_tid_i         (ch0_tid),
+      .ch_active_o        (ch1_active),
+      .ch_dir_o           (ch1_dir),
+      .ch_tid_o           (ch1_tid),
+      .dma_cfg_err_o      (ch1_cfg_err),
       .reg_we             (csr_we & ch1_sel),
       .reg_off            (ch1_off),
       .csr_wdata          (csr_wdata),

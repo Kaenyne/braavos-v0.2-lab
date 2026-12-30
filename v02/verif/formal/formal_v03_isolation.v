@@ -90,7 +90,7 @@ module formal_v03_iso_p1a_halted (
       .rxf_flush_o(), .txf_flush_o(),
       .sram_req(), .sram_we(), .sram_sel(), .sram_addr(), .sram_wdata(),
       .sram_gnt(1'b0), .sram4_gnt(1'b0), .sram_rdata(16'd0),
-      .dma_done_irq_o(),
+      .dma_done_irq_o(), .pair_mode_i(1'b0), .dma_cfg_err_o(),
       .csr_we(safe_ext2_we), .ca(ext2_ca_sym), .csr_wdata(safe_ext2_wdata),
       .csr_rdata(), .csr_hit()
   );
@@ -120,7 +120,8 @@ module formal_v03_iso_p1a_halted (
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(dma_tx_full),
       .dma_rx_pop(4'd0), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_o),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   assign t0_lane_out_o = lane_out_flat[3:0];
@@ -197,7 +198,8 @@ module formal_v03_iso_p1b_active_miter (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push({atk_dma_tx_push_a, 1'b0}), .dma_tx_wdata(atk_dma_tx_wdata_a), .dma_tx_full(),
       .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat(rxf_rd_a),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   braavos_v02_barrel_core u_core_b (
@@ -223,7 +225,8 @@ module formal_v03_iso_p1b_active_miter (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push({atk_dma_tx_push_b, 1'b0}), .dma_tx_wdata(atk_dma_tx_wdata_b), .dma_tx_full(),
       .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat(rxf_rd_b),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   assign code_eq_now = (code_lo_a == code_lo_b) && (code_hi_a == code_hi_b);
@@ -308,7 +311,7 @@ module formal_v03_iso_p2_pin_xbar (
       .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(dpll_in),
       .lane_out_flat(lane_out_a), .lane_oe_flat(lane_oe_a),
       .lane_in_sel_flat(80'd0), .lane_in_flat(),
-      .csr_we(do_cfg), .ca(ca), .csr_wdata(csr_wdata), .csr_rdata(), .csr_hit(),
+      .csr_we(do_cfg), .csr_re(1'b0), .ca(ca), .csr_wdata(csr_wdata), .csr_rdata(), .csr_hit(),
       .clc_out_o(), .clc_fire_o(),
       .tcam_trap_en_o(), .tcam_trap_tid_o(), .tcam_hit_pulse_o(), .timer_o(),
       .fe_uio_out(fe_uio_out_a), .fe_uio_oe(fe_uio_oe_a), .fe_uo_proto(fe_uo_a)
@@ -319,7 +322,7 @@ module formal_v03_iso_p2_pin_xbar (
       .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(dpll_in),
       .lane_out_flat(eff_out_b), .lane_oe_flat(eff_oe_b),
       .lane_in_sel_flat(80'd0), .lane_in_flat(),
-      .csr_we(do_cfg), .ca(ca), .csr_wdata(csr_wdata), .csr_rdata(), .csr_hit(),
+      .csr_we(do_cfg), .csr_re(1'b0), .ca(ca), .csr_wdata(csr_wdata), .csr_rdata(), .csr_hit(),
       .clc_out_o(), .clc_fire_o(),
       .tcam_trap_en_o(), .tcam_trap_tid_o(), .tcam_hit_pulse_o(), .timer_o(),
       .fe_uio_out(fe_uio_out_b), .fe_uio_oe(fe_uio_oe_b), .fe_uo_proto(fe_uo_b)
@@ -417,7 +420,7 @@ module formal_v03_iso_p3b_tcam_transp (
       .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(dpll_in),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(80'd0), .lane_in_flat(),
-      .csr_we(csr_we), .ca(ca), .csr_wdata(safe_wdata), .csr_rdata(), .csr_hit(),
+      .csr_we(csr_we), .csr_re(1'b0), .ca(ca), .csr_wdata(safe_wdata), .csr_rdata(), .csr_hit(),
       .clc_out_o(), .clc_fire_o(),
       .tcam_trap_en_o(tcam_trap_en_o), .tcam_trap_tid_o(),
       .tcam_hit_pulse_o(tcam_hit_pulse_o), .timer_o(),
@@ -514,7 +517,8 @@ module formal_v03_iso_p4_pair_passive (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(dma_tx_full_a),
       .dma_rx_pop(core_a_rx_pop), .dma_rx_empty(dma_rx_empty_a), .dma_rx_rdata_flat(dma_rx_rdata_a),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   braavos_v02_barrel_core u_core_b (
@@ -539,7 +543,8 @@ module formal_v03_iso_p4_pair_passive (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(dma_tx_full_b),
       .dma_rx_pop(4'd0), .dma_rx_empty(dma_rx_empty_b), .dma_rx_rdata_flat(dma_rx_rdata_b),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   assign code_eq_now = (code_lo_a == code_lo_b) && (code_hi_a == code_hi_b);

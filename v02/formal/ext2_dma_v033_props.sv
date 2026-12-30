@@ -112,6 +112,8 @@ module ext2_dma_v033_props (
       .sram4_gnt          (sram4_gnt),
       .sram_rdata         (sram_rdata),
       .dma_done_irq_o     (dma_done_irq_o),
+      .pair_mode_i        (1'b0),
+      .dma_cfg_err_o      (),
       .csr_we             (csr_we),
       .ca                 (ca),
       .csr_wdata          (csr_wdata),

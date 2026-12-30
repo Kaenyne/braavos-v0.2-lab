@@ -172,7 +172,8 @@ module formal_v02_reflex_latency (
       .xbar_wake(4'd0), .xbar_start(4'd0), .xbar_trap(4'd0),
       .dma_tx_push(4'd0), .dma_tx_wdata(16'd0), .dma_tx_full(),
       .dma_rx_pop(4'd0), .dma_rx_empty(), .dma_rx_rdata_flat(),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   braavos_v02_pin_fe u_pin_fe (
@@ -180,7 +181,7 @@ module formal_v02_reflex_latency (
       .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(8'd0),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
-      .csr_we(fe_csr_we), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
+      .csr_we(fe_csr_we), .csr_re(1'b0), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
       .csr_rdata(fe_csr_rdata), .csr_hit(fe_csr_hit),
       .clc_out_o(clc_out), .clc_fire_o(clc_fire),
       .tcam_trap_en_o(tcam_trap_en), .tcam_trap_tid_o(tcam_trap_tid),

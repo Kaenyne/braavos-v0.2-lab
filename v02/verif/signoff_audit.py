@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cryptographic Physical Sign-Off Evidence Auditor for BRAAVOS v0.3.x.
+Cryptographic Physical Sign-Off Evidence Auditor for BRAAVOS v0.3.x / v0.4.x.
 
 Programmatically verifies and hashes the complete frozen-RTL-to-GDS sign-off
 chain without hardcoded claims:
@@ -9,40 +9,39 @@ chain without hardcoded claims:
        - Computes SHA-256 digests of `info.yaml`, `src/config.json`, all
          `v02/rtl/*.{v,vh}`, and all `src/*.{v,vh}`.
        - Verifies byte-for-byte parity between `v02/rtl/*` and `src/*`.
-  2. Official CI Physical Sign-Off Metrics (`metrics.csv`):
+  2. Official CI Physical Sign-Off Metrics (`metrics.csv`) & 3-Corner STA Slew Gate:
        - Parses LibreLane `metrics.csv` (from `--artifact-dir` or `--metrics-csv`).
        - Enforces strict sign-off thresholds across ALL 3 STA corners
          (`nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, `nom_fast_1p32V_m40C`):
            * Setup worst slack (`ws`) > 0.0 ns, `wns` == 0.0, `tns` == 0.0, `vio_count` == 0
            * Hold worst slack (`ws`) > 0.0 ns, `wns` == 0.0, `tns` == 0.0, `vio_count` == 0
+           * SRAM macro pin `max_transition` violations == 0 across ALL 3 corners (HARD GATE!)
            * Route DRC == 0
            * LVS errors (device, net, property, error, unmatched) == 0
            * Antenna violations (nets, pins, route) == 0
            * Max Cap violations == 0 (all corners)
            * Max Fanout violations == 0 (all corners)
            * Lint errors == 0, Lint warnings == 0, Inferred latches == 0, Unmapped cells == 0
-       - Honestly reports non-zero advisory/limitation metrics without hiding them:
-           * Max slew violations per corner (`slow`, `typ`, `fast`) + exact pin
-             breakdown from `checks.rpt` when `GDS_logs` is present
-           * `magic__illegal_overlap__count` + exact root-cause classification
-             from `feedback.txt` when `GDS_logs` is present
-           * `design__disconnected_pin__count` vs `critical_disconnected_pin__count`
-           * `design__power_grid_violation__count` (pre-ExtendPowerStripes step 21)
-             vs final post-ExtendPowerStripes IR-drop metrics (`VPWR`/`VGND`)
+       - Separately reports stdcell design-target slew advisories (0.75 ns target)
+         clearly distinguished from hard SRAM macro `.lib` max_transition limits.
   3. Tiny Tapeout Factory Precheck (`precheck_reports`) & Gate-Level Sim (`gatelevel_test_results`):
-       - Parses `precheck_reports/results.xml` (10/10) and counts `<item>` tags
-         in `drc_sg13cmos5l.xml`, `drc_pin_label.xml`, `drc_zero_area.xml` (enforcing 0).
-       - Parses `gatelevel_test_results/results.xml` (8/8, 0 failures, 0 errors, 0 skipped).
+       - Parses `precheck_reports/results.xml` requiring the EXACT expected set of 10
+         precheck test names, ALL executed, 0 skips, 0 duplicates, 0 failures/errors,
+         plus 0 `<item>` tags in `drc_sg13cmos5l.xml`, `drc_pin_label.xml`, `drc_zero_area.xml`.
+       - Parses `gatelevel_test_results/results.xml` requiring the EXACT expected set of 8
+         GL test names, ALL executed, 0 skips, 0 duplicates, 0 failures/errors.
        - Computes SHA-256 digests of final tapeout deliverables (`.gds`, `.oas`,
-         `.lef`, `.v`, `.nom.spef`, `metrics.csv`, `resolved.json`, `pdk.json`,
-         `commit_id.json`) and verifies `tt_submission/info.yaml` and
-         `tt_submission/src/config.json` match the repo byte-for-byte.
+         `.lef`, `.v`, `.nom.spef`, all 3 corner `.sdf` files, `metrics.csv`,
+         `resolved.json`, `pdk.json`, `commit_id.json`), enforces same-run consistency
+         and matching CI run IDs in `--mode release`, and verifies `tt_submission/info.yaml`
+         and `tt_submission/src/config.json` match the repo byte-for-byte.
 
 Usage:
   python3 v02/verif/signoff_audit.py \\
+      --mode release \\
       --artifact-dir ./ci_artifacts \\
-      --ci-run-id 52182769925 \\
-      --out v02/verif/results/signoff_audit_v034.json
+      --ci-run-id 52624177553 \\
+      --out v02/verif/results/signoff_audit.json
 """
 
 from __future__ import annotations
@@ -58,7 +57,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -68,6 +67,30 @@ STA_CORNERS = [
     ("typ", "nom_typ_1p20V_25C"),
     ("fast", "nom_fast_1p32V_m40C"),
 ]
+
+EXPECTED_PRECHECK_TESTS: FrozenSet[str] = frozenset({
+    "KLayout pin label overlapping drawing",
+    "KLayout SG13CMOS5L DRC",
+    "KLayout zero area",
+    "KLayout Checks",
+    "Pin check",
+    "Boundary check",
+    "Layer check",
+    "Cell name check",
+    "Analog pin check",
+    "Verilog syntax check",
+})
+
+EXPECTED_GL_TESTS: FrozenSet[str] = frozenset({
+    "test_01_host_spi_sram_and_csrs",
+    "test_02_10baset_full_duplex_3slot",
+    "test_03_half_duplex_turnaround_and_pin_clc_trap",
+    "test_04_tcam_wildcard_1cycle_reflex",
+    "test_05_rle_la_capture_and_deterministic_glitch_fuzzer",
+    "test_06_turbo_60mhz_rpt_and_4thread_concurrency",
+    "test_07_pin_clc_steady_high_no_wrap",
+    "test_08_rpt_wait_delay_single_inst_all_wheels",
+})
 
 
 def sha256_file(path: Path) -> str:
@@ -95,7 +118,6 @@ def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
 
     rtl_diff_empty = (rc_ref == 0 and rc_diff == 0 and diff_out == "")
 
-    # Hash info.yaml, src/config.json, all v02/rtl/*.{v,vh}, all src/*.{v,vh}
     config_hashes = {
         "info.yaml": sha256_file(repo_root / "info.yaml"),
         "src/config.json": sha256_file(repo_root / "src/config.json"),
@@ -113,7 +135,6 @@ def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
     v02_rtl_hashes = {f"v02/rtl/{p.name}": sha256_file(p) for p in v02_rtl_files}
     src_rtl_hashes = {f"src/{p.name}": sha256_file(p) for p in src_rtl_files}
 
-    # Check exact parity between v02/rtl/* and src/*
     parity_mismatches = []
     for p in v02_rtl_files:
         src_copy = repo_root / "src" / p.name
@@ -167,7 +188,88 @@ def m_int(metrics: Dict[str, str], key: str) -> Optional[int]:
     return int(round(float(val)))
 
 
-def audit_metrics(metrics: Dict[str, str]) -> Dict[str, Any]:
+def _is_sram_macro_pin(pin_name: str) -> bool:
+    """Return True if `pin_name` belongs to an SRAM macro instance (library max_transition)."""
+    low = pin_name.lower()
+    return ("sram" in low) or ("rm_ihpsg13" in low)
+
+
+def parse_checks_rpt_slew(chk_path: Path) -> Dict[str, Any]:
+    """Parse OpenSTA `checks.rpt` max_slew section into SRAM macro violations vs stdcell advisories."""
+    txt = chk_path.read_text(encoding="utf-8", errors="replace")
+    lines = txt.splitlines()
+
+    violators: List[Dict[str, Any]] = []
+    in_max_slew = False
+    for line in lines:
+        stripped = line.strip()
+        if not in_max_slew:
+            if stripped == "max slew":
+                in_max_slew = True
+            continue
+        # Stop when reaching the next OpenSTA report section
+        if (
+            stripped.startswith("====")
+            or stripped.startswith("report_")
+            or stripped in ("max capacitance", "max cap", "max fanout")
+            or stripped.startswith("max slew violation count")
+        ):
+            in_max_slew = False
+            continue
+        if "(VIOLATED)" in line or "VIOLATED" in line:
+            parts = line.split()
+            if len(parts) >= 4:
+                try:
+                    pin_name = parts[0]
+                    limit_ns = float(parts[1])
+                    actual_ns = float(parts[2])
+                    slack_ns = float(parts[3])
+                except ValueError:
+                    continue
+                violators.append({
+                    "pin": pin_name,
+                    "limit_ns": limit_ns,
+                    "actual_ns": actual_ns,
+                    "slack_ns": slack_ns,
+                    "is_sram_pin": _is_sram_macro_pin(pin_name),
+                })
+
+    reported_count: Optional[int] = None
+    m_cnt = re.search(r"max slew violation count\s+(\d+)", txt)
+    if m_cnt:
+        reported_count = int(m_cnt.group(1))
+
+    sram_vios = [v for v in violators if v["is_sram_pin"]]
+    stdcell_vios = [v for v in violators if not v["is_sram_pin"]]
+    return {
+        "checks_rpt_path": chk_path.name,
+        "reported_max_slew_count": reported_count,
+        "total_violators": len(violators),
+        "sram_pin_violators": len(sram_vios),
+        "stdcell_pin_violators": len(stdcell_vios),
+        "worst_sram_pin": sram_vios[0] if sram_vios else None,
+        "worst_stdcell_pin": stdcell_vios[0] if stdcell_vios else None,
+        "all_sram_violators": sram_vios,
+        "stdcell_design_target_advisories_count": len(stdcell_vios),
+    }
+
+
+def parse_sta_slew_breakdown_from_dir(run_dir: Path) -> Dict[str, Any]:
+    """Parse post-PnR `checks.rpt` slew breakdown across all 3 STA corners."""
+    slew_breakdown: Dict[str, Any] = {}
+    for short_name, corner in STA_CORNERS:
+        chk = run_dir / f"59-openroad-stapostpnr/{corner}/checks.rpt"
+        if chk.exists():
+            slew_breakdown[short_name] = parse_checks_rpt_slew(chk)
+    return slew_breakdown
+
+
+def audit_metrics(
+    metrics: Dict[str, str],
+    *,
+    slew_breakdown: Optional[Dict[str, Any]] = None,
+    require_sram_slew_reports: bool = False,
+) -> Dict[str, Any]:
     checks: List[Dict[str, Any]] = []
 
     def add_check(name: str, observed: Any, requirement: str, passed: bool) -> None:
@@ -192,6 +294,10 @@ def audit_metrics(metrics: Dict[str, str]) -> Dict[str, Any]:
 
     # 2. All 3 STA corners
     corners_summary: Dict[str, Any] = {}
+    sram_slew_by_corner: Dict[str, Optional[int]] = {}
+    stdcell_slew_by_corner: Dict[str, Optional[int]] = {}
+    sram_violators_all: Dict[str, List[Dict[str, Any]]] = {}
+
     for short_name, corner in STA_CORNERS:
         setup_ws = m_float(metrics, f"timing__setup__ws__corner:{corner}")
         setup_wns = m_float(metrics, f"timing__setup__wns__corner:{corner}")
@@ -217,6 +323,32 @@ def audit_metrics(metrics: Dict[str, str]) -> Dict[str, Any]:
         add_check(f"sta_{short_name}_max_cap_vio", max_cap, "== 0", max_cap == 0)
         add_check(f"sta_{short_name}_max_fanout_vio", max_fanout, "== 0", max_fanout == 0)
 
+        sb_corner = slew_breakdown.get(short_name) if slew_breakdown else None
+        if sb_corner is not None:
+            sram_cnt = int(sb_corner["sram_pin_violators"])
+            stdcell_cnt = int(sb_corner["stdcell_pin_violators"])
+            sram_slew_by_corner[short_name] = sram_cnt
+            stdcell_slew_by_corner[short_name] = stdcell_cnt
+            sram_violators_all[short_name] = list(sb_corner.get("all_sram_violators", []))
+            # HARD PASS/FAIL GATE: Zero SRAM macro pins may exceed their .lib max_transition!
+            add_check(
+                f"sta_{short_name}_sram_pin_slew_vio",
+                sram_cnt,
+                "== 0 (SRAM macro .lib max_transition)",
+                sram_cnt == 0,
+            )
+        else:
+            sram_slew_by_corner[short_name] = None
+            stdcell_slew_by_corner[short_name] = None
+            sram_violators_all[short_name] = []
+            if require_sram_slew_reports:
+                add_check(
+                    f"sta_{short_name}_sram_pin_slew_vio",
+                    None,
+                    "== 0 (missing 59-openroad-stapostpnr checks.rpt)",
+                    False,
+                )
+
         corners_summary[short_name] = {
             "corner": corner,
             "setup_ws_ns": setup_ws,
@@ -231,7 +363,24 @@ def audit_metrics(metrics: Dict[str, str]) -> Dict[str, Any]:
             "max_cap_vio": max_cap,
             "max_fanout_vio": max_fanout,
             "max_slew_vio": max_slew,
+            "sram_pin_slew_vio": sram_slew_by_corner[short_name],
+            "stdcell_design_target_slew_advisories": stdcell_slew_by_corner[short_name],
         }
+
+    # Aggregate SRAM macro pin slew gate across all 3 corners
+    all_sram_corners_checked = all(sram_slew_by_corner[s] is not None for s, _ in STA_CORNERS)
+    total_sram_slew_vios: Optional[int] = (
+        sum(int(sram_slew_by_corner[s] or 0) for s, _ in STA_CORNERS)
+        if all_sram_corners_checked
+        else None
+    )
+    if require_sram_slew_reports or (slew_breakdown is not None and len(slew_breakdown) > 0):
+        add_check(
+            "sta_all_corners_sram_pin_slew_vio",
+            total_sram_slew_vios,
+            "== 0 across slow/typ/fast",
+            all_sram_corners_checked and total_sram_slew_vios == 0,
+        )
 
     # 3. Physical DRC / Antenna / LVS / Critical Disconnected Pins
     strict_zero_keys = [
@@ -253,8 +402,26 @@ def audit_metrics(metrics: Dict[str, str]) -> Dict[str, Any]:
         v = m_int(metrics, k)
         add_check(k, v, "== 0", v == 0)
 
-    # 4. Honest non-zero / advisory physical metrics
+    # 4. Honest non-zero / advisory physical metrics (clearly separating hard SRAM limits vs stdcell targets)
     advisories = {
+        "sram_macro_slew_hard_gate": {
+            "checked_all_3_corners": all_sram_corners_checked,
+            "slow": sram_slew_by_corner["slow"],
+            "typ": sram_slew_by_corner["typ"],
+            "fast": sram_slew_by_corner["fast"],
+            "total": total_sram_slew_vios,
+            "pass": (all_sram_corners_checked and total_sram_slew_vios == 0)
+            if (require_sram_slew_reports or all_sram_corners_checked)
+            else None,
+            "violators": sram_violators_all,
+        },
+        "stdcell_design_target_slew_advisories": {
+            "slow": stdcell_slew_by_corner["slow"],
+            "typ": stdcell_slew_by_corner["typ"],
+            "fast": stdcell_slew_by_corner["fast"],
+            "configured_design_target_ns": 0.75,
+            "note": "Stdcell design-target slew advisories (0.75 ns target), tracked separately from hard SRAM macro .lib max_transition limits.",
+        },
         "max_slew_violations": {
             "slow": m_int(metrics, "design__max_slew_violation__count__corner:nom_slow_1p08V_125C"),
             "typ": m_int(metrics, "design__max_slew_violation__count__corner:nom_typ_1p20V_25C"),
@@ -312,23 +479,89 @@ def audit_metrics(metrics: Dict[str, str]) -> Dict[str, Any]:
     }
 
 
-def parse_precheck_reports(precheck_dir: Path) -> Dict[str, Any]:
-    xml_path = precheck_dir / "results.xml"
-    root = ET.parse(xml_path).getroot()
-    cases = []
+def _audit_junit_testcases(
+    root: ET.Element,
+    expected_names: FrozenSet[str],
+    *,
+    extract_cocotb_props: bool = False,
+) -> Dict[str, Any]:
+    """Strictly audit JUnit XML testcases: 0 skips, 0 failures/errors, 0 duplicates, exact expected set."""
+    cases: List[Dict[str, Any]] = []
     passed = 0
     failed = 0
+    skipped = 0
+    name_counts: Counter[str] = Counter()
+
     for tc in root.findall(".//testcase"):
         name = tc.attrib.get("name", "unknown")
         t_sec = float(tc.attrib.get("time", "0"))
         fail_el = tc.find("failure")
         err_el = tc.find("error")
-        ok = (fail_el is None and err_el is None)
-        if ok:
-            passed += 1
-        else:
+        skip_el = tc.find("skipped")
+        name_counts[name] += 1
+
+        is_skipped = skip_el is not None
+        is_failed = (fail_el is not None) or (err_el is not None)
+        ok = (not is_skipped) and (not is_failed)
+
+        if is_skipped:
+            skipped += 1
+        elif is_failed:
             failed += 1
-        cases.append({"name": name, "time_s": t_sec, "pass": ok})
+        else:
+            passed += 1
+
+        entry: Dict[str, Any] = {
+            "name": name,
+            "pass": ok,
+            "skipped": is_skipped,
+        }
+        if extract_cocotb_props:
+            sim_dur = None
+            seed = None
+            for prop in tc.findall(".//property"):
+                if prop.attrib.get("name") == "sim_time_duration":
+                    sim_dur = float(prop.attrib.get("value", "0"))
+                elif prop.attrib.get("name") == "random_seed":
+                    seed = prop.attrib.get("value")
+            entry["wall_time_s"] = t_sec
+            entry["sim_duration_ns"] = sim_dur
+            entry["random_seed"] = seed
+        else:
+            entry["time_s"] = t_sec
+        cases.append(entry)
+
+    duplicate_names = sorted(n for n, c in name_counts.items() if c > 1)
+    observed_names = set(name_counts.keys())
+    missing_expected = sorted(expected_names - observed_names)
+    unexpected_names = sorted(observed_names - expected_names)
+
+    exact_set_passed = (
+        passed == len(expected_names)
+        and failed == 0
+        and skipped == 0
+        and len(duplicate_names) == 0
+        and len(missing_expected) == 0
+        and len(unexpected_names) == 0
+    )
+
+    return {
+        "passed": passed,
+        "failed": failed,
+        "skipped": skipped,
+        "total": len(cases),
+        "duplicate_names": duplicate_names,
+        "missing_expected_tests": missing_expected,
+        "unexpected_tests": unexpected_names,
+        "exact_set_passed": exact_set_passed,
+        "cases": cases,
+    }
+
+
+def parse_precheck_reports(precheck_dir: Path) -> Dict[str, Any]:
+    xml_path = precheck_dir / "results.xml"
+    root = ET.parse(xml_path).getroot()
+    tc_audit = _audit_junit_testcases(root, EXPECTED_PRECHECK_TESTS, extract_cocotb_props=False)
 
     # Inspect KLayout DRC XML reports directly for <item> violation counts
     drc_xml_counts: Dict[str, int] = {}
@@ -345,13 +578,17 @@ def parse_precheck_reports(precheck_dir: Path) -> Dict[str, Any]:
     )
 
     return {
-        "passed": passed,
-        "failed": failed,
-        "total": len(cases),
-        "all_10_passed": (len(cases) == 10 and failed == 0),
+        "passed": tc_audit["passed"],
+        "failed": tc_audit["failed"],
+        "skipped": tc_audit["skipped"],
+        "total": tc_audit["total"],
+        "duplicate_names": tc_audit["duplicate_names"],
+        "missing_expected_tests": tc_audit["missing_expected_tests"],
+        "unexpected_tests": tc_audit["unexpected_tests"],
+        "all_10_passed": tc_audit["exact_set_passed"],
         "klayout_drc_xml_item_counts": drc_xml_counts,
         "klayout_drc_all_zero": klayout_drc_zero,
-        "cases": cases,
+        "cases": tc_audit["cases"],
     }
 
 
@@ -359,43 +596,20 @@ def parse_gl_test_results(gl_dir: Path) -> Dict[str, Any]:
     xml_path = gl_dir / "results.xml"
     root = ET.parse(xml_path).getroot()
     ts = root.find("testsuite")
-    cases = []
-    passed = 0
-    failed = 0
-    for tc in root.findall(".//testcase"):
-        name = tc.attrib.get("name", "unknown")
-        t_sec = float(tc.attrib.get("time", "0"))
-        fail_el = tc.find("failure")
-        err_el = tc.find("error")
-        skip_el = tc.find("skipped")
-        ok = (fail_el is None and err_el is None and skip_el is None)
-        if ok:
-            passed += 1
-        else:
-            failed += 1
-        sim_dur = None
-        seed = None
-        for prop in tc.findall(".//property"):
-            if prop.attrib.get("name") == "sim_time_duration":
-                sim_dur = float(prop.attrib.get("value", "0"))
-            elif prop.attrib.get("name") == "random_seed":
-                seed = prop.attrib.get("value")
-        cases.append({
-            "name": name,
-            "wall_time_s": t_sec,
-            "sim_duration_ns": sim_dur,
-            "random_seed": seed,
-            "pass": ok,
-        })
+    tc_audit = _audit_junit_testcases(root, EXPECTED_GL_TESTS, extract_cocotb_props=True)
 
     return {
-        "passed": passed,
-        "failed": failed,
-        "total": len(cases),
-        "all_8_passed": (len(cases) == 8 and failed == 0),
+        "passed": tc_audit["passed"],
+        "failed": tc_audit["failed"],
+        "skipped": tc_audit["skipped"],
+        "total": tc_audit["total"],
+        "duplicate_names": tc_audit["duplicate_names"],
+        "missing_expected_tests": tc_audit["missing_expected_tests"],
+        "unexpected_tests": tc_audit["unexpected_tests"],
+        "all_8_passed": tc_audit["exact_set_passed"],
         "testsuite_timestamp": ts.attrib.get("timestamp") if ts is not None else None,
         "total_wall_time_s": float(ts.attrib.get("time", "0")) if ts is not None else None,
-        "cases": cases,
+        "cases": tc_audit["cases"],
     }
 
 
@@ -424,35 +638,7 @@ def inspect_gds_logs_forensics(gds_logs_dir: Path) -> Optional[Dict[str, Any]]:
         }
 
     # 2. Exact post-PnR slew violator breakdown across all 3 corners
-    slew_breakdown: Dict[str, Any] = {}
-    for short_name, corner in STA_CORNERS:
-        chk = run_dir / f"59-openroad-stapostpnr/{corner}/checks.rpt"
-        if chk.exists():
-            txt = chk.read_text(encoding="utf-8", errors="replace")
-            m = re.search(r"max slew\n(.*?)(?:\n\n|\Z)", txt, re.S)
-            violators = []
-            if m:
-                for line in m.group(1).splitlines():
-                    if "VIOLATED" in line:
-                        parts = line.split()
-                        if len(parts) >= 4:
-                            violators.append({
-                                "pin": parts[0],
-                                "limit_ns": float(parts[1]),
-                                "actual_ns": float(parts[2]),
-                                "slack_ns": float(parts[3]),
-                                "is_sram_pin": ("sram" in parts[0].lower()),
-                            })
-            sram_vios = [v for v in violators if v["is_sram_pin"]]
-            stdcell_vios = [v for v in violators if not v["is_sram_pin"]]
-            slew_breakdown[short_name] = {
-                "total_violators": len(violators),
-                "sram_pin_violators": len(sram_vios),
-                "stdcell_pin_violators": len(stdcell_vios),
-                "worst_sram_pin": sram_vios[0] if sram_vios else None,
-                "worst_stdcell_pin": stdcell_vios[0] if stdcell_vios else None,
-                "all_sram_violators": sram_vios,
-            }
+    slew_breakdown = parse_sta_slew_breakdown_from_dir(run_dir)
     if slew_breakdown:
         forensics["slew_violator_breakdown"] = slew_breakdown
 
@@ -484,24 +670,24 @@ def audit_artifact_bundle(
     repo_root: Path,
     artifact_dir: Path,
     rtl_audit: Dict[str, Any],
+    *,
+    release_mode: bool = True,
 ) -> Dict[str, Any]:
     tt_sub_outer = artifact_dir / "tt_submission"
     tt_sub_inner = tt_sub_outer / "tt_submission"
     precheck_dir = artifact_dir / "precheck_reports"
     gl_dir = artifact_dir / "gatelevel_test_results"
     gds_logs_dir = artifact_dir / "GDS_logs"
+    gds_run_dir = gds_logs_dir / "runs/wokwi"
 
-    # Parse commit_id.json and pdk.json
     commit_id_json = json.loads((tt_sub_inner / "commit_id.json").read_text(encoding="utf-8"))
     pdk_json = json.loads((tt_sub_inner / "pdk.json").read_text(encoding="utf-8"))
 
-    # Verify tt_submission config files match current repo byte-for-byte
     sub_info_sha = sha256_file(tt_sub_outer / "info.yaml")
     sub_cfg_sha = sha256_file(tt_sub_outer / "src/config.json")
     info_matches_repo = (sub_info_sha == rtl_audit["config_sha256"]["info.yaml"])
     cfg_matches_repo = (sub_cfg_sha == rtl_audit["config_sha256"]["src/config.json"])
 
-    # Verify tt_submission/src/*.{v,vh} match current repo src/*.{v,vh}
     sub_src_mismatches = []
     for rel, repo_sha in rtl_audit["src_rtl_sha256"].items():
         fname = Path(rel).name
@@ -511,7 +697,6 @@ def audit_artifact_bundle(
         elif sha256_file(sub_p) != repo_sha:
             sub_src_mismatches.append(f"SHA-256 mismatch in tt_submission/src/{fname}")
 
-    # Compute SHA-256 digests of final tapeout deliverables
     deliverable_files = [
         ("tt_submission/tt_um_lucasew0_braavos_v02.gds", tt_sub_inner / "tt_um_lucasew0_braavos_v02.gds"),
         ("tt_submission/tt_um_lucasew0_braavos_v02.oas", tt_sub_inner / "tt_um_lucasew0_braavos_v02.oas"),
@@ -524,6 +709,10 @@ def audit_artifact_bundle(
         ("tt_submission/pdk.json", tt_sub_inner / "pdk.json"),
         ("tt_submission/commit_id.json", tt_sub_inner / "commit_id.json"),
     ]
+    for short_name, corner in STA_CORNERS:
+        sdf_p = gds_run_dir / f"final/sdf/{corner}/tt_um_lucasew0_braavos_v02__{corner}.sdf"
+        deliverable_files.append((f"sdf/{short_name}/{sdf_p.name}", sdf_p))
+
     artifact_digests = {}
     for logical_name, fpath in deliverable_files:
         if fpath.exists():
@@ -532,11 +721,39 @@ def audit_artifact_bundle(
                 "sha256": sha256_file(fpath),
             }
 
-    metrics = parse_metrics_csv(tt_sub_inner / "stats/metrics.csv")
-    metrics_audit = audit_metrics(metrics)
-    precheck_audit = parse_precheck_reports(precheck_dir) if precheck_dir.exists() else None
-    gl_audit = parse_gl_test_results(gl_dir) if gl_dir.exists() else None
+    # Same-run consistency check between GDS_logs final/metrics.csv and tt_submission stats/metrics.csv
+    gds_final_metrics = gds_run_dir / "final/metrics.csv"
+    sub_metrics_path = tt_sub_inner / "stats/metrics.csv"
+    gds_metrics_matches_sub: Optional[bool] = None
+    if gds_final_metrics.exists() and sub_metrics_path.exists():
+        gds_metrics_matches_sub = (sha256_file(gds_final_metrics) == sha256_file(sub_metrics_path))
+
     forensics = inspect_gds_logs_forensics(gds_logs_dir) if gds_logs_dir.exists() else None
+    slew_breakdown = (
+        forensics.get("slew_violator_breakdown")
+        if isinstance(forensics, dict)
+        else None
+    )
+
+    metrics = parse_metrics_csv(sub_metrics_path)
+    metrics_audit = audit_metrics(
+        metrics,
+        slew_breakdown=slew_breakdown,
+        require_sram_slew_reports=release_mode,
+    )
+    precheck_audit = parse_precheck_reports(precheck_dir) if (precheck_dir / "results.xml").exists() else None
+    gl_audit = parse_gl_test_results(gl_dir) if (gl_dir / "results.xml").exists() else None
+
+    required_release_deliverables = [
+        "tt_submission/tt_um_lucasew0_braavos_v02.gds",
+        "tt_submission/tt_um_lucasew0_braavos_v02.v",
+    ] + [
+        f"sdf/{short_name}/tt_um_lucasew0_braavos_v02__{corner}.sdf"
+        for short_name, corner in STA_CORNERS
+    ]
+    missing_release_deliverables = [
+        k for k in required_release_deliverables if k not in artifact_digests
+    ]
 
     return {
         "commit_id_metadata": commit_id_json,
@@ -546,8 +763,10 @@ def audit_artifact_bundle(
             "src_config_json_exact_match": cfg_matches_repo,
             "src_rtl_all_files_exact_match": len(sub_src_mismatches) == 0,
             "src_rtl_mismatches": sub_src_mismatches,
+            "gds_logs_metrics_matches_submission": gds_metrics_matches_sub,
         },
         "deliverable_digests": artifact_digests,
+        "missing_release_deliverables": missing_release_deliverables,
         "metrics_audit": metrics_audit,
         "precheck_audit": precheck_audit,
         "gatelevel_test_audit": gl_audit,
@@ -557,6 +776,7 @@ def audit_artifact_bundle(
 
 def print_summary(manifest: Dict[str, Any]) -> None:
     print("=== BRAAVOS Cryptographic Physical Sign-Off Audit ===")
+    print(f"Audit Mode           : {manifest.get('audit_mode', 'release')}")
     rtl = manifest["frozen_rtl_identity"]
     print(f"Git HEAD             : {rtl['git_head_sha']}")
     print(f"Frozen RTL ref       : {rtl['frozen_ref_requested']} ({rtl['frozen_ref_sha']})")
@@ -568,38 +788,94 @@ def print_summary(manifest: Dict[str, Any]) -> None:
     print(f"Strict metric gates  : {ma['strict_checks_passed']}/{ma['strict_checks_total']} PASS")
     for short_name in ("slow", "typ", "fast"):
         c = ma["sta_corners"][short_name]
+        sram_s = c.get("sram_pin_slew_vio")
+        std_s = c.get("stdcell_design_target_slew_advisories")
+        slew_detail = (
+            f"sram_slew={sram_s} stdcell_adv={std_s}"
+            if sram_s is not None
+            else f"slew={c['max_slew_vio']}"
+        )
         print(
             f"  STA {short_name:4s} ({c['corner']}): "
             f"setup_ws=+{c['setup_ws_ns']:.3f}ns hold_ws=+{c['hold_ws_ns']:.3f}ns "
-            f"fmax={c['fmax_mhz']:.2f}MHz cap={c['max_cap_vio']} fanout={c['max_fanout_vio']} slew={c['max_slew_vio']}"
+            f"fmax={c['fmax_mhz']:.2f}MHz cap={c['max_cap_vio']} fanout={c['max_fanout_vio']} {slew_detail}"
         )
 
     pc = manifest.get("precheck_audit")
     if pc:
-        print(f"Precheck             : {pc['passed']}/{pc['total']} PASS (KLayout DRC XML items={pc['klayout_drc_xml_item_counts']})")
+        print(
+            f"Precheck             : {pc['passed']}/{pc['total']} PASS "
+            f"(skipped={pc['skipped']}, dup={len(pc['duplicate_names'])}, "
+            f"missing={len(pc['missing_expected_tests'])}, "
+            f"KLayout DRC XML items={pc['klayout_drc_xml_item_counts']})"
+        )
 
     gl = manifest.get("gatelevel_test_audit")
     if gl:
-        print(f"Post-layout GL test  : {gl['passed']}/{gl['total']} PASS ({gl['total_wall_time_s']:.1f}s)")
+        wt = gl.get("total_wall_time_s")
+        wt_str = f"{wt:.1f}s" if wt is not None else "n/a"
+        print(
+            f"Post-layout GL test  : {gl['passed']}/{gl['total']} PASS "
+            f"(skipped={gl['skipped']}, dup={len(gl['duplicate_names'])}, "
+            f"missing={len(gl['missing_expected_tests'])}, {wt_str})"
+        )
 
     adv = ma["advisories_and_honest_caveats"]
-    print(f"Honest caveats       : slew={adv['max_slew_violations']['slow']}/{adv['max_slew_violations']['typ']}/{adv['max_slew_violations']['fast']} (slow/typ/fast), magic_overlap={adv['magic_illegal_overlap_count']}, disc_pins={adv['disconnected_pin_count']} (crit={adv['critical_disconnected_pin_count']})")
+    sram_gate = adv.get("sram_macro_slew_hard_gate", {})
+    std_adv = adv.get("stdcell_design_target_slew_advisories", {})
+    print(
+        f"SRAM .lib slew gate  : slow={sram_gate.get('slow')} typ={sram_gate.get('typ')} "
+        f"fast={sram_gate.get('fast')} total={sram_gate.get('total')} pass={sram_gate.get('pass')}"
+    )
+    print(
+        f"Stdcell slew advisory: slow={std_adv.get('slow')} typ={std_adv.get('typ')} "
+        f"fast={std_adv.get('fast')} (0.75 ns design target)"
+    )
+    print(
+        f"Honest caveats       : slew_total={adv['max_slew_violations']['slow']}/"
+        f"{adv['max_slew_violations']['typ']}/{adv['max_slew_violations']['fast']} (slow/typ/fast), "
+        f"magic_overlap={adv['magic_illegal_overlap_count']}, "
+        f"disc_pins={adv['disconnected_pin_count']} (crit={adv['critical_disconnected_pin_count']})"
+    )
+    if manifest.get("release_gate_failures"):
+        print(f"Release gate failures: {manifest['release_gate_failures']}")
     print(f"OVERALL VERDICT      : {manifest['verdict']}")
 
 
-def main() -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="BRAAVOS Cryptographic Physical Sign-Off Evidence Auditor")
     ap.add_argument("--frozen-ref", default=DEFAULT_FROZEN_REF, help=f"Frozen RTL git ref (default: {DEFAULT_FROZEN_REF})")
-    ap.add_argument("--artifact-dir", type=Path, default=None, help="Directory containing downloaded CI artifacts (tt_submission, precheck_reports, gatelevel_test_results, optional GDS_logs)")
-    ap.add_argument("--metrics-csv", type=Path, default=None, help="Fallback path to metrics.csv if --artifact-dir is not given")
-    ap.add_argument("--ci-run-id", default=None, help="CI run ID being audited (inferred from commit_id.json if omitted)")
+    ap.add_argument(
+        "--mode",
+        choices=("auto", "release", "metrics-only"),
+        default="auto",
+        help="Audit mode: 'release' enforces all 3 corner STA checks.rpt + SRAM slew gate + precheck + GL + digests; 'metrics-only' audits metrics.csv only (default: auto)",
+    )
+    ap.add_argument("--artifact-dir", type=Path, default=None, help="Directory containing downloaded CI artifacts (tt_submission, precheck_reports, gatelevel_test_results, GDS_logs)")
+    ap.add_argument("--metrics-csv", type=Path, default=None, help="Path to metrics.csv (for --mode metrics-only)")
+    ap.add_argument("--ci-run-id", "--run-id", dest="ci_run_id", default=None, help="CI run ID being audited (cross-checked against commit_id.json in release mode)")
     ap.add_argument("--out", type=Path, default=None, help="Output JSON manifest path")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+
+    eff_mode = args.mode
+    if eff_mode == "auto":
+        eff_mode = "release" if args.artifact_dir is not None else "metrics-only"
+
+    if eff_mode == "release" and args.artifact_dir is None:
+        ap.error("--mode release requires --artifact-dir with full CI bundle (STA checks.rpt, precheck, GL, deliverables)")
+    if args.artifact_dir is None and args.metrics_csv is None:
+        ap.error("Must provide either --artifact-dir or --metrics-csv")
 
     rtl_audit = audit_frozen_rtl(REPO_ROOT, args.frozen_ref)
+    release_gate_failures: List[str] = []
 
     if args.artifact_dir is not None:
-        bundle = audit_artifact_bundle(REPO_ROOT, args.artifact_dir, rtl_audit)
+        bundle = audit_artifact_bundle(
+            REPO_ROOT,
+            args.artifact_dir,
+            rtl_audit,
+            release_mode=(eff_mode == "release"),
+        )
         metrics_audit = bundle["metrics_audit"]
         precheck_audit = bundle["precheck_audit"]
         gl_audit = bundle["gatelevel_test_audit"]
@@ -608,15 +884,21 @@ def main() -> int:
         m_run = re.search(r"/actions/runs/(\d+)", wf_url)
         if m_run:
             inferred_run_id = m_run.group(1)
+        if args.ci_run_id and inferred_run_id and str(args.ci_run_id) != str(inferred_run_id):
+            release_gate_failures.append(
+                f"CI run ID mismatch: explicit --ci-run-id={args.ci_run_id} != commit_id.json workflow run {inferred_run_id}"
+            )
         ci_run_id = args.ci_run_id or inferred_run_id or "unknown"
-    elif args.metrics_csv is not None:
+    else:
         bundle = None
-        metrics_audit = audit_metrics(parse_metrics_csv(args.metrics_csv))
+        metrics_audit = audit_metrics(
+            parse_metrics_csv(args.metrics_csv),
+            slew_breakdown=None,
+            require_sram_slew_reports=False,
+        )
         precheck_audit = None
         gl_audit = None
         ci_run_id = args.ci_run_id or "local"
-    else:
-        ap.error("Must provide either --artifact-dir or --metrics-csv")
 
     # Compute overall strict verdict
     all_ok = (
@@ -626,17 +908,54 @@ def main() -> int:
     )
     if bundle is not None:
         sub_ok = bundle["submission_matches_repo"]
-        all_ok = all_ok and sub_ok["info_yaml_exact_match"] and sub_ok["src_config_json_exact_match"] and sub_ok["src_rtl_all_files_exact_match"]
-        if precheck_audit is not None:
-            all_ok = all_ok and precheck_audit["all_10_passed"] and precheck_audit["klayout_drc_all_zero"]
-        if gl_audit is not None:
-            all_ok = all_ok and gl_audit["all_8_passed"]
+        if not (sub_ok["info_yaml_exact_match"] and sub_ok["src_config_json_exact_match"] and sub_ok["src_rtl_all_files_exact_match"]):
+            release_gate_failures.append("tt_submission config/RTL does not match repository byte-for-byte")
+        if sub_ok.get("gds_logs_metrics_matches_submission") is False:
+            release_gate_failures.append("GDS_logs/final/metrics.csv does not match tt_submission/stats/metrics.csv (cross-run mismatch)")
+
+        if eff_mode == "release":
+            if precheck_audit is None:
+                release_gate_failures.append("missing precheck_reports/results.xml")
+            else:
+                if not precheck_audit["all_10_passed"]:
+                    release_gate_failures.append(
+                        f"precheck incomplete/failed: passed={precheck_audit['passed']}, "
+                        f"skipped={precheck_audit['skipped']}, failed={precheck_audit['failed']}, "
+                        f"dup={precheck_audit['duplicate_names']}, missing={precheck_audit['missing_expected_tests']}"
+                    )
+                if not precheck_audit["klayout_drc_all_zero"]:
+                    release_gate_failures.append(
+                        f"KLayout DRC XML non-zero or missing: {precheck_audit['klayout_drc_xml_item_counts']}"
+                    )
+            if gl_audit is None:
+                release_gate_failures.append("missing gatelevel_test_results/results.xml")
+            elif not gl_audit["all_8_passed"]:
+                release_gate_failures.append(
+                    f"gate-level sim incomplete/failed: passed={gl_audit['passed']}, "
+                    f"skipped={gl_audit['skipped']}, failed={gl_audit['failed']}, "
+                    f"dup={gl_audit['duplicate_names']}, missing={gl_audit['missing_expected_tests']}"
+                )
+            if bundle["missing_release_deliverables"]:
+                release_gate_failures.append(
+                    f"missing required release deliverables: {bundle['missing_release_deliverables']}"
+                )
+        else:
+            if precheck_audit is not None and not (precheck_audit["all_10_passed"] and precheck_audit["klayout_drc_all_zero"]):
+                release_gate_failures.append("precheck failed")
+            if gl_audit is not None and not gl_audit["all_8_passed"]:
+                release_gate_failures.append("gate-level sim failed")
+
+        if release_gate_failures:
+            all_ok = False
 
     manifest: Dict[str, Any] = {
-        "schema": "braavos.signoff_audit.v1",
+        "schema": "braavos.signoff_audit.v2",
+        "audit_mode": eff_mode,
+        "release_ready": bool(all_ok and eff_mode == "release"),
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "verdict": "PASS" if all_ok else "FAIL",
         "ci_run_id": ci_run_id,
+        "release_gate_failures": release_gate_failures,
         "frozen_rtl_identity": rtl_audit,
         "metrics_audit": metrics_audit,
     }

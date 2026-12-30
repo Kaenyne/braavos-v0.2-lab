@@ -586,6 +586,7 @@ class ProtocolAST:
     auto_fuzzer: Optional[AutoFuzzerDecl] = None
     threads: List[ThreadDecl] = field(default_factory=list)
     loc: Optional[SourceLoc] = None
+    decl_locs: Dict[str, SourceLoc] = field(default_factory=dict)
 
 
 # =============================================================================
@@ -860,6 +861,29 @@ class Parser:
             return None, self._parse_quantity(allow_symbolic=False)
         return self._parse_int(), None
 
+    def _record_singleton(
+        self,
+        seen: Dict[str, Tuple[str, SourceLoc]],
+        key: str,
+        label: str,
+        loc: SourceLoc,
+        context: str,
+    ) -> None:
+        if key in seen:
+            prev_label, prev_loc = seen[key]
+            if prev_label == label:
+                raise self._error(
+                    f"duplicate {label} declaration in {context} on line {loc.line} "
+                    f"(first declared on line {prev_loc.line})",
+                    loc,
+                )
+            raise self._error(
+                f"conflicting {label} declaration in {context} on line {loc.line} "
+                f"(already declared as {prev_label} on line {prev_loc.line})",
+                loc,
+            )
+        seen[key] = (label, loc)
+
     # -------------------------------------------------------------------------
     # Top-level Protocol
     # -------------------------------------------------------------------------
@@ -869,6 +893,8 @@ class Parser:
         self._expect("LBRACE")
 
         proto = ProtocolAST(name=name, loc=loc)
+        seen_top: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = f"protocol '{name}'"
         while self._cur().kind != "RBRACE":
             if self._cur().kind == "EOF":
                 raise self._error("unexpected end of file inside protocol block")
@@ -876,23 +902,31 @@ class Parser:
             if kw.kind != "IDENT":
                 raise self._error(f"unexpected token {kw.value!r} at protocol level", kw.loc)
             if kw.value == "clock":
+                self._record_singleton(seen_top, "clock", "clock", kw.loc, ctx)
+                proto.decl_locs["clock"] = kw.loc
                 self._advance()
                 q = self._parse_quantity(allow_symbolic=False)
                 self._expect("SEMI")
                 proto.clock_hz = q.to_hz()
             elif kw.value == "bitrate":
+                self._record_singleton(seen_top, "rate", "bitrate", kw.loc, ctx)
+                proto.decl_locs["bitrate"] = kw.loc
                 self._advance()
                 q = self._parse_quantity(allow_symbolic=False)
                 self._expect("SEMI")
                 proto.bitrate_hz = q.to_hz()
                 proto.bit_time_ns = 1e9 / proto.bitrate_hz
             elif kw.value == "bit_time":
+                self._record_singleton(seen_top, "rate", "bit_time", kw.loc, ctx)
+                proto.decl_locs["bit_time"] = kw.loc
                 self._advance()
                 q = self._parse_quantity(allow_symbolic=False)
                 self._expect("SEMI")
                 proto.bit_time_ns = q.to_ns()
                 proto.bitrate_hz = 1e9 / proto.bit_time_ns
             elif kw.value == "wheel":
+                self._record_singleton(seen_top, "wheel", "wheel", kw.loc, ctx)
+                proto.decl_locs["wheel"] = kw.loc
                 proto.wheel = self._parse_wheel_decl()
             elif kw.value == "pins":
                 proto.pins.extend(self._parse_pins_block())
@@ -911,12 +945,12 @@ class Parser:
             elif kw.value == "glitch_filter":
                 proto.glitch_filters.append(self._parse_glitch_filter_decl())
             elif kw.value == "pair_compare":
-                if proto.pair_compare is not None:
-                    raise self._error("duplicate pair_compare declaration", kw.loc)
+                self._record_singleton(seen_top, "pair_compare", "pair_compare", kw.loc, ctx)
+                proto.decl_locs["pair_compare"] = kw.loc
                 proto.pair_compare = self._parse_pair_compare_decl()
             elif kw.value == "auto_fuzzer":
-                if proto.auto_fuzzer is not None:
-                    raise self._error("duplicate auto_fuzzer declaration", kw.loc)
+                self._record_singleton(seen_top, "auto_fuzzer", "auto_fuzzer", kw.loc, ctx)
+                proto.decl_locs["auto_fuzzer"] = kw.loc
                 proto.auto_fuzzer = self._parse_auto_fuzzer_decl()
             elif kw.value == "thread":
                 proto.threads.append(self._parse_thread_decl())
@@ -952,11 +986,14 @@ class Parser:
         loc = self._expect("IDENT", "dpll").loc
         name = self._expect("IDENT").value
         decl = DpllDecl(name=name, loc=loc)
+        seen: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = f"dpll '{name}'"
 
         while self._match("LBRACK"):
             while self._cur().kind != "RBRACK":
                 attr = self._expect("IDENT")
                 if attr.value in ("unit", "ch", "channel"):
+                    self._record_singleton(seen, "unit", attr.value, attr.loc, ctx)
                     self._expect("EQ")
                     decl.unit = self._parse_int()
                 else:
@@ -969,21 +1006,27 @@ class Parser:
             k = self._expect("IDENT")
             kv = k.value
             if kv in ("unit", "ch", "channel"):
+                self._record_singleton(seen, "unit", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.unit = self._parse_int()
             elif kv in ("pin", "pin_p"):
+                self._record_singleton(seen, "pin_p", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.pin_p = self._expect("IDENT").value
             elif kv == "pin_n":
+                self._record_singleton(seen, "pin_n", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.pin_n = self._expect("IDENT").value
             elif kv in ("rate", "bitrate"):
+                self._record_singleton(seen, "rate", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.rate = self._parse_quantity(allow_symbolic=True)
             elif kv == "step":
+                self._record_singleton(seen, "step", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.step = self._parse_int()
             elif kv == "mode":
+                self._record_singleton(seen, "mode", kv, k.loc, ctx)
                 self._expect("EQ")
                 m = self._expect("IDENT").value.lower()
                 if m in ("nrz", "nrzi"):
@@ -993,10 +1036,13 @@ class Parser:
                 else:
                     raise self._error(f"invalid dpll mode {m!r} (expected nrz, nrzi, or manchester)", k.loc)
             elif kv == "manchester":
+                self._record_singleton(seen, "mode", kv, k.loc, ctx)
                 decl.manchester = self._parse_bool() if self._match("EQ") else True
             elif kv in ("diff", "diff_en"):
+                self._record_singleton(seen, "diff", kv, k.loc, ctx)
                 decl.diff = self._parse_bool() if self._match("EQ") else True
             elif kv in ("start", "start_mode"):
+                self._record_singleton(seen, "start_mode", kv, k.loc, ctx)
                 self._expect("EQ")
                 sm = self._expect("IDENT").value.lower()
                 sm_norm = {
@@ -1011,29 +1057,39 @@ class Parser:
                     raise self._error(f"invalid dpll start mode {sm!r}", k.loc)
                 decl.start_mode = sm_norm
             elif kv in ("kp", "kp_shift"):
+                self._record_singleton(seen, "kp_shift", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.kp_shift = self._parse_int()
             elif kv == "ki":
+                self._record_singleton(seen, "ki_en", kv, k.loc, ctx)
+                self._record_singleton(seen, "ki_shift", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.ki_en = True
                 decl.ki_shift = self._parse_int()
             elif kv == "ki_en":
+                self._record_singleton(seen, "ki_en", kv, k.loc, ctx)
                 decl.ki_en = self._parse_bool() if self._match("EQ") else True
             elif kv == "ki_shift":
+                self._record_singleton(seen, "ki_shift", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.ki_shift = self._parse_int()
             elif kv in ("invert", "inv_in"):
+                self._record_singleton(seen, "invert", kv, k.loc, ctx)
                 decl.invert = self._parse_bool() if self._match("EQ") else True
             elif kv == "eof_thresh":
+                self._record_singleton(seen, "eof_thresh", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.eof_thresh = self._parse_int()
             elif kv in ("window", "win_cfg"):
+                self._record_singleton(seen, "win_cfg", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.win_cfg = self._parse_int()
             elif kv == "phase":
+                self._record_singleton(seen, "phase", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.phase = self._parse_int()
             elif kv in ("enable", "en"):
+                self._record_singleton(seen, "enable", kv, k.loc, ctx)
                 decl.enable = self._parse_bool() if self._match("EQ") else True
             else:
                 raise self._error(f"unknown dpll field {kv!r}", k.loc)
@@ -1084,11 +1140,14 @@ class Parser:
         loc = self._expect("IDENT", "dma").loc
         name = self._expect("IDENT").value
         decl = DmaDecl(name=name, loc=loc)
+        seen: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = f"dma '{name}'"
 
         while self._match("LBRACK"):
             while self._cur().kind != "RBRACK":
                 attr = self._expect("IDENT")
                 if attr.value in ("ch", "channel"):
+                    self._record_singleton(seen, "channel", attr.value, attr.loc, ctx)
                     self._expect("EQ")
                     decl.channel = self._parse_int()
                 else:
@@ -1103,12 +1162,15 @@ class Parser:
             k = self._expect("IDENT")
             kv = k.value
             if kv in ("ch", "channel"):
+                self._record_singleton(seen, "channel", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.channel = self._parse_int()
             elif kv == "thread":
+                self._record_singleton(seen, "thread", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.thread = self._expect("IDENT").value
             elif kv in ("dir", "direction"):
+                self._record_singleton(seen, "direction", kv, k.loc, ctx)
                 self._expect("EQ")
                 d = self._expect("IDENT").value.lower()
                 if d in ("sram_to_tx", "tx", "mem_to_tx"):
@@ -1119,13 +1181,16 @@ class Parser:
                     raise self._error(f"invalid dma dir {d!r} (expected sram_to_tx or rx_to_sram)", k.loc)
                 has_dir = True
             elif kv == "base":
+                self._record_singleton(seen, "base", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.base = self._parse_int()
             elif kv in ("len", "length"):
+                self._record_singleton(seen, "length", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.length = self._parse_int()
                 has_len = True
             elif kv == "sram":
+                self._record_singleton(seen, "sram", kv, k.loc, ctx)
                 self._expect("EQ")
                 sr = self._expect("IDENT").value.lower()
                 if sr in ("be", "sram3"):
@@ -1135,8 +1200,10 @@ class Parser:
                 else:
                     raise self._error(f"invalid dma sram {sr!r} (expected be or la)", k.loc)
             elif kv == "wrap":
+                self._record_singleton(seen, "wrap", kv, k.loc, ctx)
                 decl.wrap = self._parse_bool() if self._match("EQ") else True
             elif kv in ("trigger", "xbar_trigger"):
+                self._record_singleton(seen, "xbar_trigger", kv, k.loc, ctx)
                 if self._match("EQ"):
                     if self._cur().kind == "IDENT" and self._cur().value.lower() in ("xbar", "event", "immediate", "now"):
                         tv = self._advance().value.lower()
@@ -1146,6 +1213,7 @@ class Parser:
                 else:
                     decl.xbar_trigger = True
             elif kv == "start":
+                self._record_singleton(seen, "start", kv, k.loc, ctx)
                 decl.start = self._parse_bool() if self._match("EQ") else True
             else:
                 raise self._error(f"unknown dma field {kv!r}", k.loc)
@@ -1200,15 +1268,20 @@ class Parser:
         loc = self._expect("IDENT", "pair_compare").loc
         self._expect("LBRACE")
         decl = PairCompareDecl(loc=loc)
+        seen: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = "pair_compare"
         while self._cur().kind != "RBRACE":
             k = self._expect("IDENT")
             kv = k.value
             if kv in ("enable", "en"):
+                self._record_singleton(seen, "enable", kv, k.loc, ctx)
                 decl.enable = self._parse_bool() if self._match("EQ") else True
             elif kv == "window":
+                self._record_singleton(seen, "window", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.window, decl.window_qty = self._parse_int_or_qty()
             elif kv == "threads":
+                self._record_singleton(seen, "threads", kv, k.loc, ctx)
                 self._expect("EQ")
                 if self._match("LPAREN") or self._match("LBRACK"):
                     decl.threads = self._parse_pin_list()
@@ -1226,6 +1299,8 @@ class Parser:
         loc = self._expect("IDENT", "auto_fuzzer").loc
         self._expect("LBRACE")
         decl = AutoFuzzerDecl(loc=loc)
+        seen: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = "auto_fuzzer"
         while self._cur().kind != "RBRACE":
             k = self._expect("IDENT")
             kv = k.value
@@ -1233,6 +1308,7 @@ class Parser:
                 self._expect("EQ")
                 decl.triggers.extend(self._parse_pin_list())
             elif kv == "match":
+                self._record_singleton(seen, "match", kv, k.loc, ctx)
                 self._expect("EQ")
                 mv = self._expect("IDENT").value.lower()
                 if mv in ("any", "or"):
@@ -1245,40 +1321,50 @@ class Parser:
                 self._expect("EQ")
                 decl.pins.extend(self._parse_pin_list())
             elif kv in ("mode", "fault_mode"):
+                self._record_singleton(seen, "fault_mode", kv, k.loc, ctx)
                 self._expect("EQ")
                 fm = self._expect("IDENT").value.lower()
                 if fm not in ("bitflip", "stuck0", "stuck1", "clk_stretch", "pulse_shorten", "force_z"):
                     raise self._error(f"invalid auto_fuzzer mode {fm!r}", k.loc)
                 decl.fault_mode = fm
             elif kv == "delay":
+                self._record_singleton(seen, "delay", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.delay, decl.delay_qty = self._parse_int_or_qty()
             elif kv == "width":
+                self._record_singleton(seen, "width", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.width, decl.width_qty = self._parse_int_or_qty()
             elif kv == "holdoff":
+                self._record_singleton(seen, "holdoff", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.holdoff, decl.holdoff_qty = self._parse_int_or_qty()
             elif kv == "max_shots":
+                self._record_singleton(seen, "max_shots", kv, k.loc, ctx)
                 self._expect("EQ")
                 decl.max_shots = self._parse_int()
             elif kv == "auto_rearm":
+                self._record_singleton(seen, "auto_rearm", kv, k.loc, ctx)
                 decl.auto_rearm = self._parse_bool() if self._match("EQ") else True
             elif kv == "idle_pol":
+                self._record_singleton(seen, "idle_pol", kv, k.loc, ctx)
                 self._expect("EQ")
                 v = self._parse_int()
                 if v not in (0, 1):
                     raise self._error(f"idle_pol must be 0 or 1, got {v}", k.loc)
                 decl.idle_pol = v
             elif kv == "stretch_sync":
+                self._record_singleton(seen, "stretch_sync", kv, k.loc, ctx)
                 decl.stretch_sync = self._parse_bool() if self._match("EQ") else True
             elif kv in ("la_trigger", "la_trig"):
+                self._record_singleton(seen, "la_trigger", kv, k.loc, ctx)
                 self._expect("EQ")
                 lt = self._expect("IDENT").value.lower()
                 if lt not in ("off", "on_cond", "on_fault", "both"):
                     raise self._error(f"invalid auto_fuzzer la_trigger {lt!r}", k.loc)
                 decl.la_trigger = lt
             elif kv == "arm":
+                self._record_singleton(seen, "arm", kv, k.loc, ctx)
                 decl.arm = self._parse_bool() if self._match("EQ") else True
             else:
                 raise self._error(f"unknown auto_fuzzer field {kv!r}", k.loc)
@@ -1312,9 +1398,11 @@ class Parser:
                     mode_tok.loc,
                 )
             init_val: Optional[Union[int, str]] = None
+            seen_pin_opts: Dict[str, Tuple[str, SourceLoc]] = {}
             while self._cur().kind != "SEMI":
                 opt = self._expect("IDENT")
                 if opt.value == "init":
+                    self._record_singleton(seen_pin_opts, "init", "init", opt.loc, f"pin '{pin_name}'")
                     self._expect("EQ")
                     if self._cur().kind == "INT":
                         v = self._parse_int()
@@ -1367,18 +1455,24 @@ class Parser:
         reflect: bool = False
         tap_dir: Optional[str] = None
         tap_thread: Optional[str] = None
+        seen_crc: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = f"crc '{name}'"
         while self._cur().kind != "RBRACE":
             k = self._expect("IDENT")
             if k.value == "width":
+                self._record_singleton(seen_crc, "width", "width", k.loc, ctx)
                 self._expect("EQ")
                 width = self._parse_int()
             elif k.value == "poly":
+                self._record_singleton(seen_crc, "poly", "poly", k.loc, ctx)
                 self._expect("EQ")
                 poly = self._parse_int()
             elif k.value == "init":
+                self._record_singleton(seen_crc, "init", "init", k.loc, ctx)
                 self._expect("EQ")
                 init = self._parse_int()
             elif k.value == "reflect":
+                self._record_singleton(seen_crc, "reflect", "reflect", k.loc, ctx)
                 if self._match("EQ"):
                     if self._cur().kind == "INT":
                         reflect = bool(self._parse_int())
@@ -1387,6 +1481,7 @@ class Parser:
                 else:
                     reflect = True
             elif k.value == "tap":
+                self._record_singleton(seen_crc, "tap", "tap", k.loc, ctx)
                 self._expect("EQ")
                 d_tok = self._expect("IDENT")
                 if d_tok.value not in ("tx", "rx"):
@@ -1413,11 +1508,15 @@ class Parser:
         expr = self._parse_bool_or()
         sustain = 1
         edge_only = False
+        seen_trig: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = f"trigger '{name}'"
         while self._cur().kind != "SEMI":
             kw = self._expect("IDENT")
             if kw.value == "sustain":
+                self._record_singleton(seen_trig, "sustain", "sustain", kw.loc, ctx)
                 sustain = self._parse_int()
             elif kw.value == "edge":
+                self._record_singleton(seen_trig, "edge", "edge", kw.loc, ctx)
                 edge_only = True
             else:
                 raise self._error(f"unexpected trigger modifier {kw.value!r}", kw.loc)
@@ -1490,11 +1589,14 @@ class Parser:
 
         conditions: List[ReflexCond] = []
         state: Optional[int] = None
+        seen_cond: Dict[str, Tuple[str, SourceLoc]] = {}
+        ctx = f"reflex '{name}'"
 
         if self._match("LPAREN"):
             while self._cur().kind != "RPAREN":
                 if self._cur().kind == "IDENT" and self._cur().value == "state":
-                    self._advance()
+                    st_tok = self._advance()
+                    self._record_singleton(seen_cond, "state", "state", st_tok.loc, ctx)
                     self._match("EQ")
                     state = self._parse_int()
                 else:
@@ -1506,23 +1608,27 @@ class Parser:
             conditions.append(self._parse_reflex_cond())
             while self._match("COMMA") or self._match("AMP"):
                 if self._cur().kind == "IDENT" and self._cur().value == "state":
-                    self._advance()
+                    st_tok = self._advance()
+                    self._record_singleton(seen_cond, "state", "state", st_tok.loc, ctx)
                     self._match("EQ")
                     state = self._parse_int()
                 else:
                     conditions.append(self._parse_reflex_cond())
 
         if self._cur().kind == "IDENT" and self._cur().value == "state":
-            self._advance()
+            st_tok = self._advance()
+            self._record_singleton(seen_cond, "state", "state", st_tok.loc, ctx)
             self._match("EQ")
             state = self._parse_int()
 
         self._expect("ARROW")
         act = ReflexAction(loc=self._cur().loc)
+        seen_act: Dict[str, Tuple[str, SourceLoc]] = {}
 
         while self._cur().kind != "SEMI":
             kw = self._expect("IDENT")
             if kw.value == "drive":
+                self._record_singleton(seen_act, "drive", "drive", kw.loc, ctx)
                 pin = self._expect("IDENT").value
                 self._expect("EQ")
                 val = self._parse_int()
@@ -1535,6 +1641,7 @@ class Parser:
                     self._advance()
                     act.hold = True
             elif kw.value == "tristate":
+                self._record_singleton(seen_act, "drive", "tristate", kw.loc, ctx)
                 pin = self._expect("IDENT").value
                 act.drive_pin = pin
                 act.drive_val = 0
@@ -1543,6 +1650,7 @@ class Parser:
                     self._advance()
                     act.hold = True
             elif kw.value == "release":
+                self._record_singleton(seen_act, "release", "release", kw.loc, ctx)
                 if self._cur().kind == "IDENT" and self._cur().value not in ("next_state", "trap", "capture_ts", "hold"):
                     act.release_pin = self._expect("IDENT").value
                 else:
@@ -1551,11 +1659,14 @@ class Parser:
             elif kw.value == "hold":
                 act.hold = True
             elif kw.value == "next_state":
+                self._record_singleton(seen_act, "next_state", "next_state", kw.loc, ctx)
                 self._match("EQ")
                 act.next_state = self._parse_int()
             elif kw.value == "trap":
+                self._record_singleton(seen_act, "trap", "trap", kw.loc, ctx)
                 act.trap_thread = self._expect("IDENT").value
             elif kw.value == "capture_ts":
+                self._record_singleton(seen_act, "capture_ts", "capture_ts", kw.loc, ctx)
                 act.capture_ts = True
             else:
                 raise self._error(f"unknown reflex action {kw.value!r}", kw.loc)
@@ -1595,6 +1706,10 @@ class Parser:
         loc = self._expect("IDENT", "thread").loc
         name = self._expect("IDENT").value
         td = ThreadDecl(name=name, loc=loc)
+        seen_attrs: Dict[str, Tuple[str, SourceLoc]] = {}
+        seen_trap_trigs: Dict[str, SourceLoc] = {}
+        on_trap_label_loc: Optional[SourceLoc] = None
+        ctx = f"thread '{name}'"
 
         # Parse zero or more [...] attribute groups
         while self._match("LBRACK"):
@@ -1602,76 +1717,105 @@ class Parser:
                 attr = self._expect("IDENT")
                 k = attr.value
                 if k == "mode":
+                    self._record_singleton(seen_attrs, "mode", "mode", attr.loc, ctx)
                     self._expect("EQ")
                     v = self._expect("IDENT").value
                     if v not in ("tx", "rx", "txrx"):
                         raise self._error(f"invalid thread mode {v!r}", attr.loc)
                     td.mode = v
                 elif k == "bits":
+                    self._record_singleton(seen_attrs, "tx_bits", "bits", attr.loc, ctx)
+                    self._record_singleton(seen_attrs, "rx_bits", "bits", attr.loc, ctx)
                     self._expect("EQ")
                     b = self._parse_int()
                     td.tx_bits = b
                     td.rx_bits = b
                 elif k == "tx_bits":
+                    self._record_singleton(seen_attrs, "tx_bits", "tx_bits", attr.loc, ctx)
                     self._expect("EQ")
                     td.tx_bits = self._parse_int()
                 elif k == "rx_bits":
+                    self._record_singleton(seen_attrs, "rx_bits", "rx_bits", attr.loc, ctx)
                     self._expect("EQ")
                     td.rx_bits = self._parse_int()
                 elif k == "order":
+                    self._record_singleton(seen_attrs, "order", "order", attr.loc, ctx)
                     self._expect("EQ")
                     v = self._expect("IDENT").value
                     if v not in ("lsb", "msb"):
                         raise self._error(f"invalid bit order {v!r}", attr.loc)
                     td.order = v
                 elif k == "autopull":
+                    self._record_singleton(seen_attrs, "autopull", "autopull", attr.loc, ctx)
                     if self._match("EQ"):
                         td.autopull = self._expect("IDENT").value.lower() == "true"
                     else:
                         td.autopull = True
                 elif k == "autopush":
+                    self._record_singleton(seen_attrs, "autopush", "autopush", attr.loc, ctx)
                     if self._match("EQ"):
                         td.autopush = self._expect("IDENT").value.lower() == "true"
                     else:
                         td.autopush = True
                 elif k == "oversample":
+                    self._record_singleton(seen_attrs, "oversample", "oversample", attr.loc, ctx)
                     self._expect("EQ")
                     os_val = self._parse_int()
                     if os_val < 1:
                         raise self._error(f"oversample must be >= 1, got {os_val}", attr.loc)
                     td.oversample = os_val
                 elif k == "step_rate":
+                    self._record_singleton(seen_attrs, "step_rate", "step_rate", attr.loc, ctx)
                     self._expect("EQ")
                     sr_qty = self._parse_quantity(allow_symbolic=False)
                     sr_qty.to_hz()  # Validate finite and > 0
                     td.step_rate = sr_qty
                 elif k == "div":
+                    self._record_singleton(seen_attrs, "div", "div", attr.loc, ctx)
                     self._expect("EQ")
                     td.div = self._parse_int()
                 elif k in ("min_share", "share"):
+                    self._record_singleton(seen_attrs, "min_share", k, attr.loc, ctx)
                     self._expect("EQ")
                     td.min_share = self._parse_share()
                 elif k in ("max_gap", "d_max"):
+                    self._record_singleton(seen_attrs, "max_gap", k, attr.loc, ctx)
                     self._expect("EQ")
                     gap_v = self._parse_int()
                     if gap_v < 1 or gap_v > 8:
                         raise self._error(f"max_gap {gap_v} out of range [1, 8]", attr.loc)
                     td.max_gap = gap_v
                 elif k == "on_trap":
-                    if self._match("EQ"):
-                        first = self._expect("IDENT").value
-                        if self._match("ARROW"):
-                            td.on_trap_triggers.append(first)
-                            td.on_trap_label = self._expect("IDENT").value
-                        else:
-                            td.on_trap_label = first
+                    self._match("EQ")
+                    first = self._expect("IDENT").value
+                    if self._match("ARROW"):
+                        if first in seen_trap_trigs:
+                            raise self._error(
+                                f"duplicate on_trap trigger '{first}' in {ctx} on line {attr.loc.line} "
+                                f"(first declared on line {seen_trap_trigs[first].line})",
+                                attr.loc,
+                            )
+                        seen_trap_trigs[first] = attr.loc
+                        td.on_trap_triggers.append(first)
+                        new_label = self._expect("IDENT").value
                     else:
-                        first = self._expect("IDENT").value
-                        if self._match("ARROW"):
-                            td.on_trap_triggers.append(first)
-                            td.on_trap_label = self._expect("IDENT").value
-                        else:
-                            td.on_trap_label = first
+                        if on_trap_label_loc is not None and not td.on_trap_triggers:
+                            raise self._error(
+                                f"duplicate on_trap attribute in {ctx} on line {attr.loc.line} "
+                                f"(first declared on line {on_trap_label_loc.line})",
+                                attr.loc,
+                            )
+                        new_label = first
+                    if td.on_trap_label is not None and td.on_trap_label != new_label:
+                        prev_line = on_trap_label_loc.line if on_trap_label_loc is not None else loc.line
+                        raise self._error(
+                            f"conflicting on_trap label '{new_label}' in {ctx} on line {attr.loc.line} "
+                            f"(first declared as '{td.on_trap_label}' on line {prev_line})",
+                            attr.loc,
+                        )
+                    td.on_trap_label = new_label
+                    if on_trap_label_loc is None:
+                        on_trap_label_loc = attr.loc
                 else:
                     raise self._error(f"unknown thread attribute {k!r}", attr.loc)
                 self._match("COMMA")

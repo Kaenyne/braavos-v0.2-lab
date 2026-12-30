@@ -28,11 +28,13 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -62,10 +64,46 @@ TOP_COI_SLICES: List[Tuple[str, int]] = [
 TOP_KERNEL_WIRES: List[str] = [
     "be_run*", "be_rst_req*", "be_sram_*", "rd1*", "rd2*", "rd_by_be*", "rd_src*", "rd_q*",
     "dma_*", "b_*", "csr_*", "host_*", "g_start*", "g_stop*", "tmr_rst_req*", "t_running*",
+    "fifo_drop_stat*", "pin_od_mask*", "sel_*",
     "u_h2b.*", "u_b2h.*",
     "u_ext2.*", "u_pair.enabled*", "u_dpll.sel_u1*",
-    "u_pin_fe.timer*", "u_pin_fe.clc_*", "u_core.t_irq*", "u_core.t_running*",
+    "u_pin_fe.timer*", "u_pin_fe.tmr_*", "u_pin_fe.tcap_*", "u_pin_fe.clc_*",
+    "u_core.t_irq*", "u_core.t_running*",
 ]
+
+# Post-kernel COI slices: once the bus/CSR/DMA kernel is proven & pruned via
+# `equiv_remove; opt_clean`, each peripheral and core slice closes in seconds
+# instead of solving all remaining cones in a single monolithic SAT instance.
+TOP_POST_KERNEL_SLICES: List[Tuple[str, int]] = [
+    ("u_pair.*", 2),
+    ("u_ext1.*", 2),
+    ("u_ext3.*", 2),
+    ("u_crc0.*", 2),
+    ("u_crc1.*", 2),
+    ("u_la_fuzz.*", 2),
+    ("u_dpll.*", 2),
+    ("u_pin_fe.*", 2),
+    ("u_core.*", 4),
+]
+
+SRAM_CUT_POINTS: Dict[str, List[str]] = {
+    "braavos_v02_la_fuzzer": ["u_la_sram"],
+    "braavos_v02_barrel_core": ["u_code_sram_lo", "u_code_sram_hi"],
+    "tt_um_lucasew0_braavos_v02": [
+        "u_core.u_code_sram_lo",
+        "u_core.u_code_sram_hi",
+        "u_be_sram",
+        "u_la_fuzz.u_la_sram",
+    ],
+}
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def parse_yosys_stat(output: str) -> Dict[str, object]:
@@ -240,6 +278,13 @@ def verify_target(
         stage_cmds.append("equiv_status")
         stage_cmds.append("equiv_remove")
         stage_cmds.append("opt_clean")
+        for sl, seq in TOP_POST_KERNEL_SLICES:
+            sel = f"w:{sl} %ci1 t:$equiv %i %ci1:+$equiv[A,B] %ci*:-$equiv"
+            stage_cmds.append(f"equiv_simple -short {sel}")
+            stage_cmds.append(f"equiv_induct -seq {seq} {sel}")
+        stage_cmds.append("equiv_simple -short")
+        stage_cmds.append("equiv_remove")
+        stage_cmds.append("opt_clean")
         stage_cmds.append("equiv_induct t:$equiv %ci1:+$equiv[A,B] %ci*:-$equiv")
         stage_cmds.append("equiv_status -assert")
         prove_cmds = "; ".join(stage_cmds)
@@ -297,10 +342,14 @@ def verify_target(
         err_lines = [ln.strip() for ln in log_text.splitlines() if "ERROR:" in ln or "Unproven $equiv" in ln]
         err_msg = "\n".join(err_lines[-10:]) if err_lines else "Equivalence check failed"
 
+    netlist_sha256 = sha256_file(gl_path) if gl_path.exists() else ""
+
     return {
         "module": mod,
         "is_top": is_top,
         "sram_blackboxes": sram_count,
+        "sram_blackbox_cut_points": SRAM_CUT_POINTS.get(mod, []),
+        "netlist_sha256": netlist_sha256,
         "synth_elapsed_s": synth_elapsed,
         "equiv_elapsed_s": equiv_elapsed,
         "total_elapsed_s": round(time.monotonic() - t_all, 2),
@@ -313,6 +362,13 @@ def verify_target(
         "rc": rc,
         "error": err_msg,
     }
+
+
+def _rel_display(path: Path, repo_root: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(repo_root.resolve()))
+    except ValueError:
+        return path.name
 
 
 def main() -> int:
@@ -346,11 +402,26 @@ def main() -> int:
         if not matched:
             raise SystemExit(f"ERROR: --top '{args.top}' not in known module table")
         targets = matched
-        mode = "external_gl_netlist"
+        mode = "routed_pdk_gl"
+        gl_netlist_label = _rel_display(args.gl_netlist, repo_root)
+        gl_netlist_sha256 = sha256_file(args.gl_netlist)
+        cell_models = [
+            {"path": _rel_display(c, repo_root), "sha256": sha256_file(c)}
+            for c in args.cell_lib if c.exists()
+        ]
     else:
         only_set = {x.strip() for x in args.only.split(",") if x.strip()} if args.only else set()
         targets = [t for t in all_targets if (not only_set or t[0] in only_set)]
         mode = "yosys_synth_gl"
+        gl_netlist_label = "yosys_synth_abc_cmos_gates"
+        gl_netlist_sha256 = ""
+        cell_models = [{"path": "yosys_internal_$_cells", "gates": "AND,NAND,OR,NOR,XOR,XNOR,MUX,DFF"}]
+
+    sanitized_argv = [_rel_display(Path(sys.argv[0]), repo_root)] + [
+        _rel_display(Path(a), repo_root) if os.path.exists(a) else a
+        for a in sys.argv[1:]
+    ]
+    exact_command = "python3 " + " ".join(sanitized_argv)
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="braavos_equiv_gl_"))
     t_suite = time.monotonic()
@@ -364,7 +435,7 @@ def main() -> int:
         # so the 12 submodules finish in parallel while full-chip top runs.
         ordered_submit = list(reversed(targets))
         print(
-            f"[Equiv] Running {len(sub_targets)} RTL submodules + {len(top_targets)} full-chip top "
+            f"[Equiv/{mode}] Running {len(sub_targets)} RTL submodules + {len(top_targets)} full-chip top "
             f"equivalence checks ({args.workers} workers)...",
             flush=True,
         )
@@ -405,14 +476,40 @@ def main() -> int:
         tot_eq_unproven = sum(int(r["equiv_cells_unproven"]) for r in ordered_modules)
         suite_elapsed = round(time.monotonic() - t_suite, 2)
 
+        top_netlist_sha256 = (
+            gl_netlist_sha256
+            if mode == "routed_pdk_gl"
+            else (str(top_res[0].get("netlist_sha256", "")) if top_res else "")
+        )
+        verdict_label = (
+            "ROUTED PDK GL EQUIVALENT"
+            if mode == "routed_pdk_gl"
+            else "SYNTHESIZED GL EQUIVALENT (yosys_synth_gl, not routed PDK netlist)"
+        )
+
         payload = {
-            "target": "BRAAVOS v0.3 RTL === Gate-Level Formal Equivalence (equiv_make + equiv_simple + equiv_induct)",
+            "target": "BRAAVOS v0.4.1 RTL === Gate-Level Formal Equivalence (equiv_make + equiv_simple + equiv_induct)",
             "mode": mode,
+            "is_routed_pdk_netlist": (mode == "routed_pdk_gl"),
+            "command": exact_command,
             "yosys_version": yosys_ver,
-            "gl_netlist": str(args.gl_netlist) if args.gl_netlist else "yosys_synth_abc_cmos_gates",
-            "cell_libs": [str(c) for c in args.cell_lib],
+            "gl_netlist": gl_netlist_label,
+            "gl_netlist_sha256": top_netlist_sha256,
+            "cell_libs": [_rel_display(c, repo_root) for c in args.cell_lib],
+            "cell_models": cell_models,
+            "reset_premises": (
+                "Unconstrained inductive equivalence (equiv_simple + equiv_induct): "
+                "all $equiv cells proven across arbitrary reachable and unreachable states "
+                "without assuming reset or initial-state constraints."
+            ),
+            "sram_blackbox_module": "RM_IHPSG13_1P_512x16_c2_bm_bist",
+            "sram_blackbox_def": _rel_display(sram_bb, repo_root),
+            "sram_blackbox_def_sha256": sha256_file(sram_bb) if sram_bb.exists() else "",
+            "sram_blackbox_cut_points": SRAM_CUT_POINTS["tt_um_lucasew0_braavos_v02"],
             "modules": ordered_modules,
             "summary": {
+                "mode": mode,
+                "verdict": verdict_label,
                 "submodules_proven": n_sub_ok,
                 "submodules_total": len(sub_res),
                 "top_proven": (n_top_ok == len(top_res) and len(top_res) > 0),
@@ -428,8 +525,8 @@ def main() -> int:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(
-            f"\nFormal Equivalence Summary: {n_sub_ok}/{len(sub_res)} submodules + "
-            f"{n_top_ok}/{len(top_res)} full-chip top PROVEN EQUIVALENT "
+            f"\nFormal Equivalence Summary [{mode}]: {n_sub_ok}/{len(sub_res)} submodules + "
+            f"{n_top_ok}/{len(top_res)} full-chip top {verdict_label} "
             f"({tot_eq_proven:,} $equiv cells proven, {tot_eq_unproven} unproven, {suite_elapsed}s)"
         )
         return 0 if payload["summary"]["all_equivalent"] else 1

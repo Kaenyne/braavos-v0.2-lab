@@ -1,47 +1,47 @@
 {
   "target": "BRAAVOS v0.3 Hybrid Full-Chip RTL (8 modules)",
   "workers": 4,
-  "elapsed_s": 307.02,
+  "elapsed_s": 521.12,
   "summary": {
-    "total": 98,
+    "total": 108,
     "errors": 0,
-    "baseline_killed": 26,
-    "baseline_survived": 72,
-    "baseline_score_pct": 26.53,
-    "combined_killed": 98,
+    "baseline_killed": 19,
+    "baseline_survived": 89,
+    "baseline_score_pct": 17.59,
+    "combined_killed": 108,
     "combined_survived": 0,
     "combined_score_pct": 100.0,
     "layer_kills_on_baseline_survivors": {
-      "test_v02_mutkill": 58,
+      "test_v02_mutkill": 66,
       "fuzz_v02_barrel": 12,
-      "formal_sat_v02": 12
+      "formal_sat_v02": 15
     }
   },
   "by_module": {
     "braavos_v02_barrel_core.v": {
-      "total": 18,
+      "total": 19,
       "baseline_killed": 8,
-      "baseline_survived": 10,
-      "baseline_score_pct": 44.44,
-      "combined_killed": 18,
+      "baseline_survived": 11,
+      "baseline_score_pct": 42.11,
+      "combined_killed": 19,
       "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "braavos_v02_pin_fe.v": {
-      "total": 12,
+      "total": 13,
       "baseline_killed": 5,
-      "baseline_survived": 7,
-      "baseline_score_pct": 41.67,
-      "combined_killed": 12,
+      "baseline_survived": 8,
+      "baseline_score_pct": 38.46,
+      "combined_killed": 13,
       "combined_survived": 0,
       "combined_score_pct": 100.0
     },
     "braavos_v02_la_fuzzer.v": {
-      "total": 12,
-      "baseline_killed": 11,
-      "baseline_survived": 1,
-      "baseline_score_pct": 91.67,
-      "combined_killed": 12,
+      "total": 13,
+      "baseline_killed": 3,
+      "baseline_survived": 10,
+      "baseline_score_pct": 23.08,
+      "combined_killed": 13,
       "combined_survived": 0,
       "combined_score_pct": 100.0
     },
@@ -64,11 +64,11 @@
       "combined_score_pct": 100.0
     },
     "ext2_thread_xbar_dma.v": {
-      "total": 20,
-      "baseline_killed": 1,
-      "baseline_survived": 19,
-      "baseline_score_pct": 5.0,
-      "combined_killed": 20,
+      "total": 23,
+      "baseline_killed": 2,
+      "baseline_survived": 21,
+      "baseline_score_pct": 8.7,
+      "combined_killed": 23,
       "combined_survived": 0,
       "combined_score_pct": 100.0
     },
@@ -91,11 +91,11 @@
       "combined_score_pct": 100.0
     },
     "braavos_v02_top.v": {
-      "total": 1,
+      "total": 5,
       "baseline_killed": 0,
-      "baseline_survived": 1,
+      "baseline_survived": 5,
       "baseline_score_pct": 0.0,
-      "combined_killed": 1,
+      "combined_killed": 5,
       "combined_survived": 0,
       "combined_score_pct": 100.0
     }
@@ -121,7 +121,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 33.17
+      "elapsed_s": 24.55
     },
     {
       "id": "CORE_TDM_SLOT4_MUX",
@@ -150,7 +150,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 86.14
+      "elapsed_s": 65.42
     },
     {
       "id": "CORE_OD_DRIVE_HIGH",
@@ -181,7 +181,7 @@
         "fuzzer_killed": true,
         "formal_killed": true
       },
-      "elapsed_s": 107.61
+      "elapsed_s": 75.36
     },
     {
       "id": "CORE_OD_OE_POL",
@@ -210,7 +210,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 83.91
+      "elapsed_s": 61.43
     },
     {
       "id": "CORE_RPT_FWD_OFF",
@@ -231,7 +231,7 @@
         "baseline:test_v02(test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 34.1
+      "elapsed_s": 24.84
     },
     {
       "id": "CORE_RPT_CNT_OFF1",
@@ -255,7 +255,7 @@
         "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 19.51
+      "elapsed_s": 16.31
     },
     {
       "id": "CORE_RPT_XSRC_OFF",
@@ -283,7 +283,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 63.78
+      "elapsed_s": 48.11
     },
     {
       "id": "CORE_OE_L0_HIZ_NOP",
@@ -306,7 +306,7 @@
         "baseline:test_v02(test_03_half_duplex_turnaround_and_pin_clc_trap,test_06_turbo_60mhz_rpt_and_4thread_concurrency)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 19.71
+      "elapsed_s": 19.58
     },
     {
       "id": "CORE_DIFF_PEEK_CM",
@@ -327,7 +327,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 23.72
+      "elapsed_s": 24.96
     },
     {
       "id": "CORE_DIFF_SHIFT_CM",
@@ -348,7 +348,7 @@
         "baseline:test_v02(test_02_10baset_full_duplex_3slot)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 24.53
+      "elapsed_s": 21.67
     },
     {
       "id": "CORE_JNZ_X_INV",
@@ -377,7 +377,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 58.44
+      "elapsed_s": 37.49
     },
     {
       "id": "CORE_JNZ_Y_INV",
@@ -406,7 +406,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 56.71
+      "elapsed_s": 35.25
     },
     {
       "id": "CORE_ARB_CHK_OFF",
@@ -435,7 +435,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 58.94
+      "elapsed_s": 33.81
     },
     {
       "id": "CORE_WAIT60_NOP",
@@ -464,7 +464,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 59.79
+      "elapsed_s": 34.73
     },
     {
       "id": "CORE_TRAP_NO_RPT_CLR",
@@ -492,7 +492,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 60.66
+      "elapsed_s": 38.41
     },
     {
       "id": "CORE_RST_WHEEL_DIS",
@@ -520,7 +520,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 56.44
+      "elapsed_s": 35.3
     },
     {
       "id": "CORE_RPT_ROLLBACK_OFF",
@@ -541,7 +541,7 @@
         "baseline:test_v02(test_08_rpt_wait_delay_single_inst_all_wheels)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 20.22
+      "elapsed_s": 12.47
     },
     {
       "id": "CORE_RPT_1INST_FLUSH_OFF",
@@ -562,7 +562,7 @@
         "baseline:test_v02(test_08_rpt_wait_delay_single_inst_all_wheels)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 21.29
+      "elapsed_s": 12.9
     },
     {
       "id": "FE_CLC_LUT_IDX",
@@ -583,7 +583,7 @@
         "baseline:test_v02(test_07_pin_clc_steady_high_no_wrap)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 23.31
+      "elapsed_s": 15.17
     },
     {
       "id": "FE_CLC_SUSTAIN_OFF",
@@ -612,7 +612,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 59.99
+      "elapsed_s": 34.39
     },
     {
       "id": "FE_CLC_CHAIN0_OFF",
@@ -641,7 +641,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 63.0
+      "elapsed_s": 32.51
     },
     {
       "id": "FE_CLC_W1C_BROKEN",
@@ -662,7 +662,7 @@
         "baseline:test_v02(test_07_pin_clc_steady_high_no_wrap)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 25.74
+      "elapsed_s": 14.87
     },
     {
       "id": "FE_TCAM_MASK_OR",
@@ -683,7 +683,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 27.68
+      "elapsed_s": 15.01
     },
     {
       "id": "FE_TCAM_PRIO_SWAP",
@@ -712,7 +712,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 79.34
+      "elapsed_s": 34.73
     },
     {
       "id": "FE_TCAM_PULSE_OFF",
@@ -741,7 +741,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 78.55
+      "elapsed_s": 33.31
     },
     {
       "id": "FE_TCAM_CLRHOLD_OFF",
@@ -769,7 +769,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 87.85
+      "elapsed_s": 36.79
     },
     {
       "id": "FE_TCAM_OVR_MUX_OFF",
@@ -790,7 +790,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 39.55
+      "elapsed_s": 13.01
     },
     {
       "id": "FE_TMR_NO_INC",
@@ -811,7 +811,7 @@
         "baseline:test_v02(test_01_host_spi_sram_and_csrs)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 39.01
+      "elapsed_s": 15.38
     },
     {
       "id": "FE_TMR_RST_OFF",
@@ -839,7 +839,7 @@
         },
         "fuzzer_killed": false
       },
-      "elapsed_s": 95.96
+      "elapsed_s": 39.73
     },
     {
       "id": "FE_UO_IDLE_LOW",
@@ -868,7 +868,7 @@
         },
         "fuzzer_killed": true
       },
-      "elapsed_s": 79.34
+      "elapsed_s": 33.89
     },
     {
       "id": "LA_RLE_NO_COMP",
@@ -889,7 +889,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 34.37
+      "elapsed_s": 14.06
     },
     {
       "id": "LA_RLE_MAXCNT_OVF",
@@ -910,7 +910,7 @@
         "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 37.17
+      "elapsed_s": 15.29
     },
     {
       "id": "LA_MODE4CH_MAX",
@@ -922,16 +922,24 @@
       "occurrence": 1,
       "formal_proof": "proof4c_la_rle_flush_4ch_unbounded",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)",
+        "formal:proof4c_la_rle_flush_4ch_unbounded"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.37
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 34.08
     },
     {
       "id": "LA_TRIG_PAT_INV",
@@ -943,16 +951,22 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.31
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 31.26
     },
     {
       "id": "LA_TRIG_CLC_OFF",
@@ -964,16 +978,22 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.29
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 31.49
     },
     {
       "id": "LA_FULL_NO_STOP",
@@ -985,16 +1005,24 @@
       "occurrence": 1,
       "formal_proof": "proof4d_la_sram511_stop_unbounded",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)",
+        "formal:proof4d_la_sram511_stop_unbounded"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.32
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 32.6
     },
     {
       "id": "LA_WRAP_NO_RING",
@@ -1006,16 +1034,22 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.27
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 31.77
     },
     {
       "id": "LA_STOP_NO_FLUSH",
@@ -1029,14 +1063,14 @@
       "extra_suite": "",
       "baseline_status": "KILLED",
       "baseline_failed_tests": [
-        "TIMEOUT"
+        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer"
       ],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "baseline:test_v02(test_05_rle_la_capture_and_deterministic_glitch_fuzzer)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 45.34
+      "elapsed_s": 12.81
     },
     {
       "id": "FUZZ_DLY_OFF1",
@@ -1048,16 +1082,22 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.34
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 32.33
     },
     {
       "id": "FUZZ_TMR_TRIG_OFF",
@@ -1069,16 +1109,22 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.37
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 34.72
     },
     {
       "id": "FUZZ_OP_INVERT_OFF",
@@ -1090,16 +1136,22 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "",
-      "baseline_status": "KILLED",
-      "baseline_failed_tests": [
-        "TIMEOUT"
-      ],
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
       "combined_status": "KILLED",
       "killers": [
-        "baseline:test_v02(TIMEOUT)"
+        "mutkill:test_v02_mutkill(test_mk03_la_and_glitch_fuzzer_corners)"
       ],
-      "stage2_detail": {},
-      "elapsed_s": 45.18
+      "stage2_detail": {
+        "mutkill": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_mk03_la_and_glitch_fuzzer_corners"
+          ]
+        }
+      },
+      "elapsed_s": 32.76
     },
     {
       "id": "FUZZ_OP_FORCEZ_OFF",
@@ -1126,7 +1178,7 @@
           ]
         }
       },
-      "elapsed_s": 86.48
+      "elapsed_s": 34.01
     },
     {
       "id": "DPLL_PROP_NUDGE_OFF",
@@ -1153,7 +1205,7 @@
           ]
         }
       },
-      "elapsed_s": 81.7
+      "elapsed_s": 30.57
     },
     {
       "id": "DPLL_PROP_NUDGE_INV",
@@ -1180,7 +1232,7 @@
           ]
         }
       },
-      "elapsed_s": 82.08
+      "elapsed_s": 29.96
     },
     {
       "id": "DPLL_KI_TRIM_FREEZE",
@@ -1207,7 +1259,7 @@
           ]
         }
       },
-      "elapsed_s": 65.88
+      "elapsed_s": 31.09
     },
     {
       "id": "DPLL_TRIM_SAT_POS_OFF",
@@ -1236,7 +1288,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 59.64
+      "elapsed_s": 31.06
     },
     {
       "id": "DPLL_TRIM_SAT_NEG_OFF",
@@ -1265,7 +1317,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 59.93
+      "elapsed_s": 31.84
     },
     {
       "id": "DPLL_MANCH_WIN_OFF",
@@ -1292,7 +1344,7 @@
           ]
         }
       },
-      "elapsed_s": 59.98
+      "elapsed_s": 32.08
     },
     {
       "id": "DPLL_MANCH_SAMP_PHASE",
@@ -1319,7 +1371,7 @@
           ]
         }
       },
-      "elapsed_s": 60.52
+      "elapsed_s": 30.81
     },
     {
       "id": "DPLL_EDGE_FALL_POL",
@@ -1346,7 +1398,7 @@
           ]
         }
       },
-      "elapsed_s": 54.08
+      "elapsed_s": 31.97
     },
     {
       "id": "DPLL_EOF_THRESH_OFF",
@@ -1373,7 +1425,7 @@
           ]
         }
       },
-      "elapsed_s": 52.99
+      "elapsed_s": 32.2
     },
     {
       "id": "DPLL_Q_POP_PTR_FREEZE",
@@ -1400,7 +1452,7 @@
           ]
         }
       },
-      "elapsed_s": 58.87
+      "elapsed_s": 32.74
     },
     {
       "id": "EXT1_BYPASS_FORCE_RAW",
@@ -1427,7 +1479,7 @@
           ]
         }
       },
-      "elapsed_s": 54.28
+      "elapsed_s": 32.36
     },
     {
       "id": "EXT1_MAJ3_BYPASS",
@@ -1454,7 +1506,7 @@
           ]
         }
       },
-      "elapsed_s": 54.96
+      "elapsed_s": 33.05
     },
     {
       "id": "EXT1_MAJ3_TERM_DROP",
@@ -1481,7 +1533,7 @@
           ]
         }
       },
-      "elapsed_s": 51.3
+      "elapsed_s": 33.23
     },
     {
       "id": "EXT1_DEGL_THRESH_OFF",
@@ -1508,7 +1560,7 @@
           ]
         }
       },
-      "elapsed_s": 54.09
+      "elapsed_s": 33.34
     },
     {
       "id": "EXT1_DEGL_CLAMP_OFF",
@@ -1535,7 +1587,7 @@
           ]
         }
       },
-      "elapsed_s": 51.64
+      "elapsed_s": 32.93
     },
     {
       "id": "EXT1_RST_BYPASS_ZERO",
@@ -1556,7 +1608,7 @@
         "baseline:test_v02(test_04_tcam_wildcard_1cycle_reflex)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 25.56
+      "elapsed_s": 15.5
     },
     {
       "id": "EXT1_GLITCH_CNT_FREEZE",
@@ -1583,7 +1635,7 @@
           ]
         }
       },
-      "elapsed_s": 54.12
+      "elapsed_s": 33.51
     },
     {
       "id": "EXT1_GLITCH_W1C_OFF",
@@ -1610,7 +1662,7 @@
           ]
         }
       },
-      "elapsed_s": 55.2
+      "elapsed_s": 33.55
     },
     {
       "id": "EXT2_XBAR_MASK_OFF",
@@ -1631,7 +1683,7 @@
         "baseline:test_v02(test_08_rpt_wait_delay_single_inst_all_wheels)"
       ],
       "stage2_detail": {},
-      "elapsed_s": 23.74
+      "elapsed_s": 13.85
     },
     {
       "id": "EXT2_XBAR_W1C_OFF",
@@ -1658,7 +1710,7 @@
           ]
         }
       },
-      "elapsed_s": 51.8
+      "elapsed_s": 31.85
     },
     {
       "id": "EXT2_XBAR_ACT_START_OFF",
@@ -1685,7 +1737,7 @@
           ]
         }
       },
-      "elapsed_s": 48.7
+      "elapsed_s": 32.51
     },
     {
       "id": "EXT2_XBAR_ACT_TRAP_OFF",
@@ -1712,7 +1764,7 @@
           ]
         }
       },
-      "elapsed_s": 47.83
+      "elapsed_s": 30.27
     },
     {
       "id": "EXT2_XBAR_DMA_KICK_OFF",
@@ -1739,7 +1791,7 @@
           ]
         }
       },
-      "elapsed_s": 45.87
+      "elapsed_s": 32.98
     },
     {
       "id": "EXT2_DMA_RR_STUCK_CH0",
@@ -1766,7 +1818,7 @@
           ]
         }
       },
-      "elapsed_s": 44.96
+      "elapsed_s": 33.93
     },
     {
       "id": "EXT2_DMA_TX_ADDR_FREEZE",
@@ -1793,7 +1845,7 @@
           ]
         }
       },
-      "elapsed_s": 42.6
+      "elapsed_s": 30.37
     },
     {
       "id": "EXT2_DMA_RX_ADDR_FREEZE",
@@ -1820,7 +1872,7 @@
           ]
         }
       },
-      "elapsed_s": 46.85
+      "elapsed_s": 32.64
     },
     {
       "id": "EXT2_DMA_REM_NO_DEC",
@@ -1849,7 +1901,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 49.34
+      "elapsed_s": 37.92
     },
     {
       "id": "EXT2_DMA_DONE_FLAG_OFF",
@@ -1876,7 +1928,7 @@
           ]
         }
       },
-      "elapsed_s": 44.86
+      "elapsed_s": 31.96
     },
     {
       "id": "EXT3_TRIG_MASK_OFF",
@@ -1903,7 +1955,7 @@
           ]
         }
       },
-      "elapsed_s": 47.55
+      "elapsed_s": 32.85
     },
     {
       "id": "EXT3_TRIG_ALL_MODE_OFF",
@@ -1930,7 +1982,7 @@
           ]
         }
       },
-      "elapsed_s": 47.84
+      "elapsed_s": 30.7
     },
     {
       "id": "EXT3_DELAY_OFF1",
@@ -1957,7 +2009,7 @@
           ]
         }
       },
-      "elapsed_s": 41.25
+      "elapsed_s": 34.47
     },
     {
       "id": "EXT3_BITFLIP_POL_OFF",
@@ -1984,7 +2036,7 @@
           ]
         }
       },
-      "elapsed_s": 45.5
+      "elapsed_s": 31.87
     },
     {
       "id": "EXT3_FORCE_Z_OE_OFF",
@@ -2013,7 +2065,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 46.05
+      "elapsed_s": 32.26
     },
     {
       "id": "EXT3_STRETCH_SYNC_OFF",
@@ -2042,7 +2094,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 46.03
+      "elapsed_s": 33.64
     },
     {
       "id": "EXT3_LA_TRIG_FAULT_OFF",
@@ -2069,7 +2121,7 @@
           ]
         }
       },
-      "elapsed_s": 75.56
+      "elapsed_s": 34.79
     },
     {
       "id": "EXT3_REARM_MAXSHOTS_OFF",
@@ -2096,7 +2148,7 @@
           ]
         }
       },
-      "elapsed_s": 75.26
+      "elapsed_s": 34.05
     },
     {
       "id": "PAIR_EN_GATE_OFF",
@@ -2122,7 +2174,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 76.96
+      "elapsed_s": 33.48
     },
     {
       "id": "PAIR_FAULT_NO_FREEZE",
@@ -2151,7 +2203,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 71.29
+      "elapsed_s": 32.2
     },
     {
       "id": "PAIR_SAME_TID_OFF",
@@ -2180,7 +2232,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 60.43
+      "elapsed_s": 32.28
     },
     {
       "id": "PAIR_DATA_CMP_INV",
@@ -2209,7 +2261,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 56.38
+      "elapsed_s": 30.19
     },
     {
       "id": "PAIR_COUNT_NO_SAT",
@@ -2235,7 +2287,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 59.6
+      "elapsed_s": 33.83
     },
     {
       "id": "PAIR_COUNT_NO_INC",
@@ -2262,7 +2314,7 @@
           ]
         }
       },
-      "elapsed_s": 54.42
+      "elapsed_s": 30.27
     },
     {
       "id": "PAIR_DEADLINE_OFF1",
@@ -2291,7 +2343,7 @@
         },
         "formal_killed": true
       },
-      "elapsed_s": 41.63
+      "elapsed_s": 34.26
     },
     {
       "id": "PAIR_CFG_NO_CLR",
@@ -2318,7 +2370,7 @@
           ]
         }
       },
-      "elapsed_s": 41.07
+      "elapsed_s": 31.16
     },
     {
       "id": "V04_EXT2_TX_RR_REGRESS",
@@ -2350,7 +2402,7 @@
           ]
         }
       },
-      "elapsed_s": 83.36
+      "elapsed_s": 78.0
     },
     {
       "id": "V04_EXT1_C12_W1C_DROP",
@@ -2382,7 +2434,7 @@
           ]
         }
       },
-      "elapsed_s": 73.25
+      "elapsed_s": 67.03
     },
     {
       "id": "V04_EXT2_TXN_UNDO_OFF",
@@ -2416,7 +2468,7 @@
           ]
         }
       },
-      "elapsed_s": 41.97
+      "elapsed_s": 39.11
     },
     {
       "id": "V04_TOP_DMA_PREFETCH_HOLDOFF_OFF",
@@ -2448,7 +2500,7 @@
           ]
         }
       },
-      "elapsed_s": 50.9
+      "elapsed_s": 44.83
     },
     {
       "id": "V04_EXT2_TXN_RESUME_OFF",
@@ -2481,7 +2533,7 @@
           ]
         }
       },
-      "elapsed_s": 42.59
+      "elapsed_s": 40.21
     },
     {
       "id": "V04_EXT2_TXN_UNDO_FLUSH_OFF",
@@ -2493,28 +2545,19 @@
       "occurrence": 1,
       "formal_proof": "",
       "extra_suite": "test_v04_txn_packet_filter",
-      "baseline_status": "SURVIVED",
-      "baseline_failed_tests": [],
+      "baseline_status": "KILLED",
+      "baseline_failed_tests": [
+        "test_02_10baset_full_duplex_3slot",
+        "test_03_half_duplex_turnaround_and_pin_clc_trap",
+        "test_05_rle_la_capture_and_deterministic_glitch_fuzzer",
+        "test_06_turbo_60mhz_rpt_and_4thread_concurrency"
+      ],
       "combined_status": "KILLED",
       "killers": [
-        "extra:test_v04_txn_packet_filter(test_v04_midstream_hold_stale_fifo_undo_resume,test_v04_tx_hold_txf_cnt_and_active_resume_guard)"
+        "baseline:test_v02(test_02_10baset_full_duplex_3slot,test_03_half_duplex_turnaround_and_pin_clc_trap)"
       ],
-      "stage2_detail": {
-        "mutkill": {
-          "status": "SURVIVED",
-          "kill_reason": "",
-          "failed_tests": []
-        },
-        "extra_suite": {
-          "status": "KILLED",
-          "kill_reason": "assertion",
-          "failed_tests": [
-            "test_v04_midstream_hold_stale_fifo_undo_resume",
-            "test_v04_tx_hold_txf_cnt_and_active_resume_guard"
-          ]
-        }
-      },
-      "elapsed_s": 43.42
+      "stage2_detail": {},
+      "elapsed_s": 11.95
     },
     {
       "id": "V04_EXT2_TX_HOLD_TXF_CNT_OFF",
@@ -2546,7 +2589,7 @@
           ]
         }
       },
-      "elapsed_s": 41.68
+      "elapsed_s": 39.21
     },
     {
       "id": "V04_EXT2_ACTIVE_RESUME_GUARD_OFF",
@@ -2578,7 +2621,7 @@
           ]
         }
       },
-      "elapsed_s": 43.01
+      "elapsed_s": 39.24
     },
     {
       "id": "V04_EXT2_NOWRAP_TOP_HOLD_OFF",
@@ -2610,7 +2653,7 @@
           ]
         }
       },
-      "elapsed_s": 43.78
+      "elapsed_s": 40.39
     },
     {
       "id": "V04_EXT2_BUSY_START_UNDO_GUARD_OFF",
@@ -2642,7 +2685,7 @@
           ]
         }
       },
-      "elapsed_s": 41.74
+      "elapsed_s": 39.98
     },
     {
       "id": "V04_EXT2_BUSY_RESUME_HOLD_DROP",
@@ -2674,7 +2717,7 @@
           ]
         }
       },
-      "elapsed_s": 42.21
+      "elapsed_s": 39.38
     },
     {
       "id": "V04_EXT2_ADDR_SAT_OFF",
@@ -2706,7 +2749,323 @@
           ]
         }
       },
-      "elapsed_s": 39.12
+      "elapsed_s": 41.05
+    },
+    {
+      "id": "V041_TOP_PIN_OD_CLAMP_OFF",
+      "module": "braavos_v02_top.v",
+      "category": "v041_postmux_od_clamp",
+      "description": "Remove hard post-mux pin_od_mask output clamp (allows TCAM/LA/Ext3 push-pull HIGH on OD-masked pins)",
+      "find": "      assign uio_out[god] = pin_od_mask[god] ? 1'b0 : final_uio_out[god];",
+      "replace": "      assign uio_out[god] = final_uio_out[god];",
+      "occurrence": 1,
+      "formal_proof": "proof1f_od_postmux_top_unbounded",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "formal:proof1f_od_postmux_top_unbounded"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "formal_killed": true
+      },
+      "elapsed_s": 53.26
+    },
+    {
+      "id": "V041_CORE_TX_FLUSH_PRIO_OFF",
+      "module": "braavos_v02_barrel_core.v",
+      "category": "v041_tx_flush_prio",
+      "description": "Remove consumer-side txf_flush_i priority over TX_PULL/FLOW_PULL_WAIT (allows stale head latch on TXN_UNDO)",
+      "find": "  wire [3:0]  eff_txf_empty = txf_empty | txf_flush_i;",
+      "replace": "  wire [3:0]  eff_txf_empty = txf_empty;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_03_tx_flush_priority_over_tx_pull)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "fuzzer_killed": false,
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_03_tx_flush_priority_over_tx_pull"
+          ]
+        }
+      },
+      "elapsed_s": 92.75
+    },
+    {
+      "id": "V041_TOP_BE_RST_DRAIN_OFF",
+      "module": "braavos_v02_top.v",
+      "category": "v041_be_rst_drain",
+      "description": "Remove hardware-safe be_rst_req read-pipe drain (allows stale rd_by_be to leak across 1-cycle BE soft-reset)",
+      "find": "      rd1         <= (be_rst_req && b_by_be) ? 1'b0 : (b_req & ~b_we);\n      rd2         <= ((be_rst_req || be_rst_now) && rd_by_be1) ? 1'b0 : rd1;\n      rd_by_be1   <= be_rst_req ? 1'b0 : b_by_be;\n      rd_by_be2   <= (be_rst_req || be_rst_now) ? 1'b0 : rd_by_be1;",
+      "replace": "      rd1         <= b_req & ~b_we;\n      rd2         <= rd1;\n      rd_by_be1   <= b_by_be;\n      rd_by_be2   <= rd_by_be1;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_04_be_soft_reset_read_pipe_drain)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_04_be_soft_reset_read_pipe_drain"
+          ]
+        }
+      },
+      "elapsed_s": 82.47
+    },
+    {
+      "id": "V041_EXT2_NOWRAP_CLAMP_OFF",
+      "module": "ext2_thread_xbar_dma.v",
+      "category": "v041_dma_nowrap_clamp",
+      "description": "Disable hardware wrap=0 in-bounds eff_len clamp (allows raw-CSR base+len>512 overshoot)",
+      "find": "  wire [9:0] eff_len           = nowrap_ovf ? max_nowrap_len : raw_eff_len;",
+      "replace": "  wire [9:0] eff_len           = raw_eff_len;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_05_dma_wrap0_inbounds_clamp_and_txn_rewind)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_05_dma_wrap0_inbounds_clamp_and_txn_rewind"
+          ]
+        }
+      },
+      "elapsed_s": 85.63
+    },
+    {
+      "id": "V041_EXT2_PAIR_RX_REJECT_OFF",
+      "module": "ext2_thread_xbar_dma.v",
+      "category": "v041_dma_pair_reject",
+      "description": "Disable hardware pair_mode RX-DMA rejection for tid in {0,1}",
+      "find": "  wire       pair_rx_conflict  = pair_mode_i && req_dir && !req_tid[1];",
+      "replace": "  wire       pair_rx_conflict  = 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_06_dma_pair_mode_and_dual_ch_conflict_rejection)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_06_dma_pair_mode_and_dual_ch_conflict_rejection"
+          ]
+        }
+      },
+      "elapsed_s": 87.33
+    },
+    {
+      "id": "V041_EXT2_PEER_CONFLICT_OFF",
+      "module": "ext2_thread_xbar_dma.v",
+      "category": "v041_dma_peer_reject",
+      "description": "Disable hardware dual-channel same-(tid, dir) DMA conflict rejection",
+      "find": "  wire       peer_conflict     = peer_active_i && (req_dir == peer_dir_i) && (req_tid == peer_tid_i);",
+      "replace": "  wire       peer_conflict     = 1'b0;",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_06_dma_pair_mode_and_dual_ch_conflict_rejection)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_06_dma_pair_mode_and_dual_ch_conflict_rejection"
+          ]
+        }
+      },
+      "elapsed_s": 83.25
+    },
+    {
+      "id": "V041_TOP_DROP_W1C_RACE_OFF",
+      "module": "braavos_v02_top.v",
+      "category": "v041_fifo_drop_stat",
+      "description": "Break race-free W1C on CSR_FIFO_DROP_STAT (loses same-cycle drop events on W1C clear)",
+      "find": "        fifo_drop_stat <= (fifo_drop_stat & ~b_wdata[11:0]) | fifo_drop_events;",
+      "replace": "        fifo_drop_stat <= (fifo_drop_stat & ~b_wdata[11:0]);",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_07_fifo_drop_stat_all_sources_and_race_free_w1c)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_07_fifo_drop_stat_all_sources_and_race_free_w1c"
+          ]
+        }
+      },
+      "elapsed_s": 82.71
+    },
+    {
+      "id": "V041_FE_TMR_ATOMIC_SNAP_OFF",
+      "module": "braavos_v02_pin_fe.v",
+      "category": "v041_atomic_tmr_snap",
+      "description": "Disable atomic TMR_HI read-latching snapshot (allows 24-bit timestamp tearing across rollover)",
+      "find": "      csr_rdata = {8'd0, tmr_snap_valid ? tmr_hi_snap : timer[23:16]};",
+      "replace": "      csr_rdata = {8'd0, timer[23:16]};",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_08_atomic_timestamp_and_tcap_read_latching)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "fuzzer_killed": false,
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_08_atomic_timestamp_and_tcap_read_latching"
+          ]
+        }
+      },
+      "elapsed_s": 84.46
+    },
+    {
+      "id": "V041_LA_WRAPPED_FLAG_OFF",
+      "module": "braavos_v02_la_fuzzer.v",
+      "category": "v041_la_wrapped",
+      "description": "Hide sticky la_wrapped flag in CSR_LA_STAT[15] (prevents chronological wrap rotation)",
+      "find": "        csr_rdata = {la_wrapped, 1'b0, la_done, la_full, la_running, la_armed, la_wptr};",
+      "replace": "        csr_rdata = {2'd0, la_done, la_full, la_running, la_armed, la_wptr};",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_09_la_wrapped_flag_and_chronological_rotation)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_09_la_wrapped_flag_and_chronological_rotation"
+          ]
+        }
+      },
+      "elapsed_s": 62.82
+    },
+    {
+      "id": "V041_TOP_STRICT_DECODE_OFF",
+      "module": "braavos_v02_top.v",
+      "category": "v041_strict_bus_decode",
+      "description": "Relax CSR window decode back to b_addr[15:12]==4'h8 (re-introduces undocumented 0x8200..0x8FFF aliases)",
+      "find": "  wire sel_csr     = (b_addr[15:9]  == 7'b1000_000);",
+      "replace": "  wire sel_csr     = (b_addr[15:12] == 4'h8);",
+      "occurrence": 1,
+      "formal_proof": "",
+      "extra_suite": "test_v041_rtl_safety",
+      "baseline_status": "SURVIVED",
+      "baseline_failed_tests": [],
+      "combined_status": "KILLED",
+      "killers": [
+        "extra:test_v041_rtl_safety(test_10_strict_bus_window_address_decode)"
+      ],
+      "stage2_detail": {
+        "mutkill": {
+          "status": "SURVIVED",
+          "kill_reason": "",
+          "failed_tests": []
+        },
+        "extra_suite": {
+          "status": "KILLED",
+          "kill_reason": "assertion",
+          "failed_tests": [
+            "test_10_strict_bus_window_address_decode"
+          ]
+        }
+      },
+      "elapsed_s": 68.48
     }
   ]
 }

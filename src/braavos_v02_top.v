@@ -74,9 +74,9 @@ module tt_um_lucasew0_braavos_v02 (
   // =========================================================================
   wire        be_req, be_we;
   wire [15:0] be_addr, be_wdata;
-  wire        be_gnt = be_req & ~h_req;
-  wire [7:0]  be_events;
   reg         be_run, be_rst_req;
+  wire        be_gnt = be_req & ~h_req & ~be_rst_req;
+  wire [7:0]  be_events;
   wire        be_halted;
   wire [8:0]  be_pc;
   reg  [3:0]  dma_sram3_holdoff;
@@ -98,10 +98,10 @@ module tt_um_lucasew0_braavos_v02 (
   wire [15:0] b_wdata = h_req ? h_wdata : be_wdata;
   wire        b_by_be = ~h_req;
 
-  wire sel_be_sram = (b_addr[15:12] == 4'h0);   // 0x0000..0x01FF
-  wire sel_code    = (b_addr[15:12] == 4'h4);   // 0x4000..0x43FF (512x32 dual-SRAM)
-  wire sel_la_sram = (b_addr[15:12] == 4'h6);   // 0x6000..0x61FF (512x16 LA SRAM)
-  wire sel_csr     = (b_addr[15:12] == 4'h8);   // 0x8000..0x81FF
+  wire sel_be_sram = (b_addr[15:9]  == 7'b0000_000);  // 0x0000..0x01FF (512 words)
+  wire sel_code    = (b_addr[15:10] == 6'b0100_00);   // 0x4000..0x43FF (512x32 dual-SRAM)
+  wire sel_la_sram = (b_addr[15:9]  == 7'b0110_000);  // 0x6000..0x61FF (512 words)
+  wire sel_csr     = (b_addr[15:9]  == 7'b1000_000);  // 0x8000..0x81FF (512 CSRs)
 
   wire       csr_we = b_req &  b_we & sel_csr;
   wire       csr_re = b_req & ~b_we & sel_csr & ~(h_req & h_spec);
@@ -272,8 +272,11 @@ module tt_um_lucasew0_braavos_v02 (
   wire [11:0] dma_tx_cnt_flat;
   wire [15:0] dma_tx_wdata;
   wire [63:0] dma_rx_rdata_flat;
+  wire [3:0]  tx_drop_pulse, rx_drop_pulse;
+  wire [1:0]  dma_cfg_err;
   reg  [3:0]  g_start, g_stop;
   reg         tmr_rst_req;
+  reg  [7:0]  pin_od_mask;
 
   // =========================================================================
   // Paired VLIW Lockstep Comparator (0x150..0x154, from codex/braavos-paired-vliw)
@@ -348,7 +351,8 @@ module tt_um_lucasew0_braavos_v02 (
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(dma_tx_full),
       .dma_rx_pop(core_dma_rx_pop), .dma_rx_empty(dma_rx_empty), .dma_rx_rdata_flat(dma_rx_rdata_flat),
       .rxf_flush_i(core_dma_rx_flush), .txf_flush_i(dma_tx_flush),
-      .txf_cnt_o(dma_tx_cnt_flat)
+      .txf_cnt_o(dma_tx_cnt_flat),
+      .tx_drop_pulse_o(tx_drop_pulse), .rx_drop_pulse_o(rx_drop_pulse)
   );
 
   // =========================================================================
@@ -366,7 +370,7 @@ module tt_um_lucasew0_braavos_v02 (
       .dpll_in(dpll_pin_vec),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
-      .csr_we(csr_we), .ca(ca), .csr_wdata(b_wdata),
+      .csr_we(csr_we), .csr_re(csr_re), .ca(ca), .csr_wdata(b_wdata),
       .csr_rdata(fe_csr_rdata), .csr_hit(fe_csr_hit),
       .clc_out_o(clc_out), .clc_fire_o(clc_fire),
       .tcam_trap_en_o(tcam_trap_en), .tcam_trap_tid_o(tcam_trap_tid),
@@ -405,6 +409,7 @@ module tt_um_lucasew0_braavos_v02 (
   // =========================================================================
   wire [15:0] ext3_csr_rdata;
   wire        ext3_csr_hit;
+  wire [7:0]  final_uio_out, final_uio_oe;
 
   ext3_tcam_auto_fuzzer u_ext3 (
       .clk           (clk),
@@ -414,8 +419,8 @@ module tt_um_lucasew0_braavos_v02 (
       .uio_obs       (uio_filt),
       .fe_uio_out    (la_uio_out),
       .fe_uio_oe     (la_uio_oe),
-      .top_uio_out   (uio_out),
-      .top_uio_oe    (uio_oe),
+      .top_uio_out   (final_uio_out),
+      .top_uio_oe    (final_uio_oe),
       .la_trig_o     (ext3_la_trig),
       .fuzz_active_o (ext3_fuzz_active),
       .csr_we        (csr_we),
@@ -424,6 +429,16 @@ module tt_um_lucasew0_braavos_v02 (
       .csr_rdata     (ext3_csr_rdata),
       .csr_hit       (ext3_csr_hit)
   );
+
+  // Hard post-mux hardware open-drain clamp (AFTER u_pin_fe, u_la_fuzz, AND u_ext3):
+  // when pin_od_mask[i]==1, push-pull HIGH (uio_out[i] && uio_oe[i]) is physically impossible.
+  genvar god;
+  generate
+    for (god = 0; god < 8; god = god + 1) begin : g_pin_od
+      assign uio_out[god] = pin_od_mask[god] ? 1'b0 : final_uio_out[god];
+      assign uio_oe[god]  = pin_od_mask[god] ? (final_uio_oe[god] & ~final_uio_out[god]) : final_uio_oe[god];
+    end
+  endgenerate
 
   // =========================================================================
   // Ext 2: 1-Cycle 4x4 Thread Event Crossbar + Dual-Channel Autonomous DMA
@@ -458,6 +473,8 @@ module tt_um_lucasew0_braavos_v02 (
       .sram4_gnt          (dma_la_gnt),
       .sram_rdata         (dma_sram_rdata),
       .dma_done_irq_o     (dma_done_irq),
+      .pair_mode_i        (pair_mode),
+      .dma_cfg_err_o      (dma_cfg_err),
       .csr_we             (csr_we),
       .ca                 (ca),
       .csr_wdata          (b_wdata),
@@ -510,7 +527,16 @@ module tt_um_lucasew0_braavos_v02 (
   // =========================================================================
   // Global CSRs
   // =========================================================================
-  reg host_irq;
+  reg        host_irq;
+  reg [11:0] fifo_drop_stat;
+  wire [11:0] fifo_drop_events = {
+      dma_cfg_err,
+      b2h_push & b2h_full,
+      h2b_push & h2b_full,
+      rx_drop_pulse,
+      tx_drop_pulse
+  };
+  wire be_rst_now = csr_we & (ca == CSR_G_CTRL) & b_wdata[10];
 
   always @(posedge clk) begin
     g_start     <= 4'd0;
@@ -518,11 +544,17 @@ module tt_um_lucasew0_braavos_v02 (
     be_rst_req  <= 1'b0;
     tmr_rst_req <= 1'b0;
     if (rst) begin
-      be_run   <= 1'b0;
-      host_irq <= 1'b0;
+      be_run         <= 1'b0;
+      host_irq       <= 1'b0;
+      fifo_drop_stat <= 12'd0;
+      pin_od_mask    <= 8'h00;
     end else begin
       if (be_halted) be_run <= 1'b0;
       if (core_host_irq_pulse) host_irq <= 1'b1;
+      if (csr_we && (ca == CSR_FIFO_DROP_STAT))
+        fifo_drop_stat <= (fifo_drop_stat & ~b_wdata[11:0]) | fifo_drop_events;
+      else
+        fifo_drop_stat <= fifo_drop_stat | fifo_drop_events;
       if (csr_we) begin
         if (ca == CSR_G_CTRL) begin
           g_start     <= b_wdata[3:0];
@@ -532,7 +564,8 @@ module tt_um_lucasew0_braavos_v02 (
           be_rst_req  <= b_wdata[10];
           tmr_rst_req <= b_wdata[11];
         end
-        if (ca == CSR_HOST_IRQ) host_irq <= b_wdata[0] | core_host_irq_pulse;
+        if (ca == CSR_HOST_IRQ)    host_irq    <= b_wdata[0] | core_host_irq_pulse;
+        if (ca == CSR_PIN_OD_MASK) pin_od_mask <= b_wdata[7:0];
       end
     end
   end
@@ -541,16 +574,19 @@ module tt_um_lucasew0_braavos_v02 (
   reg [15:0] csr_rd_b1;
   always @* begin
     csr_rd_b1 = 16'd0;
-    if      (tdm_sel)            csr_rd_b1 = tdm_rdata;
-    else if (ca == CSR_G_CTRL)   csr_rd_b1 = {7'd0, be_run, 4'd0, t_running};
-    else if (ca == CSR_G_ID)     csr_rd_b1 = V02_CHIP_ID;
-    else if (crc0_sel)           csr_rd_b1 = crc0_rdata;
-    else if (crc1_sel)           csr_rd_b1 = crc1_rdata;
-    else if (ca == CSR_MB_DATA)  csr_rd_b1 = b_by_be ? h2b_head : b2h_head;
-    else if (ca == CSR_MB_STAT)  csr_rd_b1 = {8'd0, ~b2h_empty, ~h2b_empty, b2h_lvl, h2b_lvl};
-    else if (ca == CSR_HOST_IRQ) csr_rd_b1 = {15'd0, host_irq};
-    else if (ca == CSR_BE_STAT)  csr_rd_b1 = {6'd0, be_run, be_pc};
-    else if (fe_csr_hit)         csr_rd_b1 = fe_csr_rdata;
+    if      (tdm_sel)                   csr_rd_b1 = tdm_rdata;
+    else if (ca == CSR_G_CTRL)          csr_rd_b1 = {7'd0, be_run, 4'd0, t_running};
+    else if (ca == CSR_G_ID)            csr_rd_b1 = V02_CHIP_ID;
+    else if (crc0_sel)                  csr_rd_b1 = crc0_rdata;
+    else if (crc1_sel)                  csr_rd_b1 = crc1_rdata;
+    else if (ca == CSR_MB_DATA)         csr_rd_b1 = b_by_be ? h2b_head : b2h_head;
+    else if (ca == CSR_MB_STAT)         csr_rd_b1 = {8'd0, ~b2h_empty, ~h2b_empty, b2h_lvl, h2b_lvl};
+    else if (ca == CSR_HOST_IRQ)        csr_rd_b1 = {15'd0, host_irq};
+    else if (ca == CSR_BE_STAT)         csr_rd_b1 = {6'd0, be_run, be_pc};
+    else if (ca == CSR_FIFO_DROP_STAT)  csr_rd_b1 = {4'd0, fifo_drop_stat};
+    else if (ca == CSR_PIN_OD_MASK)     csr_rd_b1 = {8'd0, pin_od_mask};
+    else if (ca == CSR_HW_REV)          csr_rd_b1 = V02_HW_REV;
+    else if (fe_csr_hit)                csr_rd_b1 = fe_csr_rdata;
   end
 
   reg [15:0] pair_csr_rdata;
@@ -604,17 +640,17 @@ module tt_um_lucasew0_braavos_v02 (
       rd_src1 <= RD_CSR; rd_src2 <= RD_CSR;
       rd_q1 <= 16'd0; rd_q2 <= 16'd0;
     end else begin
-      rd1         <= b_req & ~b_we;
-      rd2         <= rd1;
-      rd_by_be1   <= b_by_be;
-      rd_by_be2   <= rd_by_be1;
+      rd1         <= (be_rst_req && b_by_be) ? 1'b0 : (b_req & ~b_we);
+      rd2         <= ((be_rst_req || be_rst_now) && rd_by_be1) ? 1'b0 : rd1;
+      rd_by_be1   <= be_rst_req ? 1'b0 : b_by_be;
+      rd_by_be2   <= (be_rst_req || be_rst_now) ? 1'b0 : rd_by_be1;
       rd_code_hi1 <= b_addr[0];
       rd_code_hi2 <= rd_code_hi1;
       rd_src1     <= sel_be_sram ? RD_BE :
                      sel_code    ? RD_CODE :
                      sel_la_sram ? RD_LA : RD_CSR;
       rd_src2     <= rd_src1;
-      rd_q1       <= csr_rd;
+      rd_q1       <= sel_csr ? csr_rd : 16'd0;
       rd_q2       <= rd_q1;
     end
   end
@@ -631,7 +667,7 @@ module tt_um_lucasew0_braavos_v02 (
   assign be_events = {(timer24[15:0] == 16'hFFFF), (|t_irq) | (|clc_fire) | dma_done_irq, ~h2b_empty, |t_txs, eff_t_rxa};
   assign uo_out    = {h_miso, host_irq, uo_proto};
 
-  wire _unused_top = &{ena, h2b_full, b2h_full, timer24[23:16], b_addr[11:10],
+  wire _unused_top = &{ena, timer24[23:16],
                        ext1_glitch_evt, ext1_csr_hit, ext2_csr_hit, ext3_csr_hit,
                        la_csr_hit, dpll_csr_hit, ext3_fuzz_active, xbar_doorbell_pend, 1'b0};
 

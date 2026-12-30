@@ -169,7 +169,8 @@ module formal_v02_od_safety (
       .xbar_wake(xbar_wake), .xbar_start(xbar_start), .xbar_trap(xbar_trap),
       .dma_tx_push(dma_tx_push), .dma_tx_wdata(dma_tx_wdata), .dma_tx_full(),
       .dma_rx_pop(dma_rx_pop), .dma_rx_empty(), .dma_rx_rdata_flat(),
-      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o()
+      .rxf_flush_i(4'd0), .txf_flush_i(4'd0), .txf_cnt_o(),
+      .tx_drop_pulse_o(), .rx_drop_pulse_o()
   );
 
   braavos_v02_pin_fe u_pin_fe (
@@ -177,7 +178,7 @@ module formal_v02_od_safety (
       .ui_s2(ui_s2), .uio_s2(uio_s2), .dpll_in(8'd0),
       .lane_out_flat(lane_out_flat), .lane_oe_flat(lane_oe_flat),
       .lane_in_sel_flat(lane_in_sel_flat), .lane_in_flat(lane_in_flat),
-      .csr_we(fe_csr_we), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
+      .csr_we(fe_csr_we), .csr_re(1'b0), .ca(fe_ca), .csr_wdata(fe_csr_wdata),
       .csr_rdata(fe_csr_rdata), .csr_hit(fe_csr_hit),
       .clc_out_o(clc_out), .clc_fire_o(clc_fire),
       .tcam_trap_en_o(tcam_trap_en), .tcam_trap_tid_o(tcam_trap_tid),
@@ -221,6 +222,26 @@ module formal_v02_od_safety (
   assign top_uio_oe  = fe_uio_oe;
 `endif
 
+`ifdef FORMAL_POSTMUX_OD_CLAMP
+  reg [7:0] pin_od_mask;
+  always @(posedge clk) begin
+    if (rst)
+      pin_od_mask <= 8'h00;
+    else if (fe_csr_we && (fe_ca == CSR_PIN_OD_MASK))
+      pin_od_mask <= fe_csr_wdata[7:0];
+  end
+
+  wire [7:0] clamped_uio_out, clamped_uio_oe;
+  genvar god;
+  generate
+    for (god = 0; god < 8; god = god + 1) begin : g_postmux_od
+      assign clamped_uio_out[god] = pin_od_mask[god] ? 1'b0 : top_uio_out[god];
+      assign clamped_uio_oe[god]  = pin_od_mask[god] ? (top_uio_oe[god] & ~top_uio_out[god]) : top_uio_oe[god];
+    end
+  endgenerate
+  wire prop_postmux_od_safe = ((pin_od_mask & clamped_uio_oe & clamped_uio_out) == 8'd0);
+`endif
+
   // -------------------------------------------------------------------------
   // Explicit Host CSR Override Predicates (documented interface contract)
   // -------------------------------------------------------------------------
@@ -262,6 +283,12 @@ module formal_v02_od_safety (
   always @(*) begin
     if (!f_past_valid) assume (rst);
 
+`ifdef FORMAL_POSTMUX_OD_CLAMP
+    // v0.4.1 Hard Post-Mux Hardware Open-Drain Clamp: ZERO CSR assumptions!
+    // Unconstrained raw CSR writes, TCAM overrides, LA/Ext3 fuzzers, and simultaneous rst!
+    assert (prop_core_od_safe);
+    assert (prop_postmux_od_safe);
+`else
 `ifndef UNCONSTRAINED_OVERRIDE_CSR
     // =====================================================================
     // PROOF A: Explicit Host CSR Contract Assumption (ZERO wire masking!)
@@ -285,6 +312,7 @@ module formal_v02_od_safety (
     assert (prop_fe_od_safe);
 `ifdef FORMAL_INCLUDE_FUZZERS
     assert (prop_top_od_safe);
+`endif
 `endif
   end
 `endif

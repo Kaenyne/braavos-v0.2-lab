@@ -41,7 +41,9 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass, field
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -238,6 +240,20 @@ class TaskInstance:
     expected_reply_bytes: List[int] = field(default_factory=list)
 
 
+def deterministic_task_seed(task_id: str, tid: int, seed: int) -> int:
+    """Compute a deterministic, process-independent PRNG seed (never Python's salted hash())."""
+    task_hash = int.from_bytes(hashlib.sha256(task_id.encode("utf-8")).digest()[:4], "little")
+    return (seed + 1) * 10007 + tid * 97 + (task_hash % 997)
+
+
+def format_replay_command(tuple_name: str, seed: int) -> str:
+    """Return a copyable CLI command to replay one exact (tuple, seed) isolation group."""
+    return (
+        f"python3 v02/verif/test_solo_vs_4way_isolation_v0312.py "
+        f"--tuple {tuple_name} --seed {seed}"
+    )
+
+
 def build_task_instance(
     task_id: str,
     tid: int,
@@ -252,7 +268,7 @@ def build_task_instance(
     from v02_asm import V02Asm
     import v02_defs as D
 
-    rng = random.Random((seed + 1) * 10007 + tid * 97 + hash(task_id) % 997)
+    rng = random.Random(deterministic_task_seed(task_id, tid, seed))
     p_a = 2 * tid          # uio[2*tid]
     p_b = 2 * tid + 1      # uio[2*tid + 1]
     p_in = tid             # ui_in[tid] -> input crossbar 16 + tid
@@ -1640,39 +1656,32 @@ if os.environ.get("ISO_4WAY_COCOTB") == "1":
 
         # =====================================================================
         # STAGE 2: RUN 5 BALANCED 4-WAY TUPLES x 8 TRAFFIC/PHASE SEEDS = 40 GROUPS (160 LANES)
-        # Compare EVERY concurrent lane against its exact matched-seed, matched-phase solo baseline!
+        # Compare EVERY concurrent lane on EVERY seed against its exact matched-seed,
+        # matched-phase, matched-skew, matched-resource solo baseline!
         # =====================================================================
-        # Note: to keep total simulation fast (~50s) while performing exact cycle-for-cycle
-        # solo-vs-4way edge & OE diffing, we run the exact solo baseline for EVERY (tuple, tid)
-        # on seed 0 (exact cycle-for-cycle edge/OE identity check!) AND compare ALL 40 groups
-        # (160 lanes) against both exact byte/CRC/OE invariants and bounded solo timing deltas!
-        solo_matched_ref: Dict[Tuple[str, int], Dict[str, Any]] = {}
-        for tspec in CONCURRENT_TUPLES:
-            tname = tspec["name"]
-            crc_next = 0
-            dma_next = 0
-            for tid, task_id in enumerate(tspec["tasks"]):
-                meta = TASK_BY_ID[task_id]
-                cu = None
-                if meta["uses_crc"]:
-                    cu = crc_next
-                    crc_next += 1
-                dch = None
-                if meta["uses_dma"]:
-                    dch = dma_next
-                    dma_next += 1
-                sram_sel = 0 if (tname == "tuple4_dual_dma_samebank_od1w_reply" or dch != 1) else 1
-                inst = build_task_instance(
-                    task_id, tid=tid, seed=0,
-                    crc_unit=cu, dma_ch=dch, dma_sram_sel=sram_sel,
-                    dma_base=0x080 + tid * 0x20, arrival_skew_clks=tid * 4,
-                )
-                sres = await _execute_group(dut, bus, [inst], target_wheel_phase=0, cal_c0=cal_c0)
-                solo_matched_ref[(tname, tid)] = sres["lanes"][tid]
+        only_tuple = os.environ.get("ISO_ONLY_TUPLE", "").strip()
+        only_seed_raw = os.environ.get("ISO_ONLY_SEED", "").strip()
+        only_seed: Optional[int] = int(only_seed_raw) if only_seed_raw else None
+
+        active_tuples = [
+            tspec for tspec in CONCURRENT_TUPLES if (not only_tuple or tspec["name"] == only_tuple)
+        ]
+        if not active_tuples:
+            raise ValueError(
+                f"Unknown ISO_ONLY_TUPLE={only_tuple!r}; valid: {[t['name'] for t in CONCURRENT_TUPLES]}"
+            )
 
         group_results: List[Dict[str, Any]] = []
         total_lanes = 0
         passed_lanes = 0
+        overlap_groups = 0
+        matched_solo_checked_lanes = 0
+        exact_payload_lanes = 0
+        exact_oe_lanes = 0
+        exact_edge_pure_vliw_lanes = 0
+        pure_vliw_lanes_total = 0
+        exact_equality_lanes = 0
+        exact_equality_groups = 0
         max_pure_vliw_delta = 0
         max_dma_delta = 0
         worst_reply_latency = 0
@@ -1684,9 +1693,10 @@ if os.environ.get("ISO_4WAY_COCOTB") == "1":
         total_oe_corruptions = 0
         min_overlap_clks = 10**9
 
-        for tspec in CONCURRENT_TUPLES:
+        for tspec in active_tuples:
             tname = tspec["name"]
-            for seed in range(NUM_SEEDS_PER_TUPLE):
+            seeds_to_run = [only_seed] if only_seed is not None else list(range(NUM_SEEDS_PER_TUPLE))
+            for seed in seeds_to_run:
                 wheel_phase = seed % 4
                 crc_next = 0
                 dma_next = 0
@@ -1717,62 +1727,109 @@ if os.environ.get("ISO_4WAY_COCOTB") == "1":
                         )
                     )
 
+                # Execute exact matched solo baseline for ALL 4 lanes at this (tuple, seed, wheel_phase)!
+                solo_matched_lanes: Dict[int, Dict[str, Any]] = {}
+                for inst in instances:
+                    sres = await _execute_group(dut, bus, [inst], target_wheel_phase=wheel_phase, cal_c0=cal_c0)
+                    solo_matched_lanes[inst.tid] = sres["lanes"][inst.tid]
+
+                # Execute all 4 lanes simultaneously at the exact same (seed, wheel_phase, skew)
                 gres = await _execute_group(dut, bus, instances, target_wheel_phase=wheel_phase, cal_c0=cal_c0)
                 total_host_spi_steady += gres["host_spi_csn_low_steady"] + gres["host_spi_sck_high_steady"]
                 total_od_viols += gres["od_violations"]
                 total_contention += gres["contention_cycles"]
                 min_overlap_clks = min(min_overlap_clks, gres["temporal_overlap_clks"])
+                has_overlap = gres["temporal_overlap_clks"] > 0
+                if has_overlap:
+                    overlap_groups += 1
 
                 lane_summaries: List[Dict[str, Any]] = []
-                group_iso_ok = gres["pass"] and (gres["temporal_overlap_clks"] > 0)
+                group_iso_ok = gres["pass"] and has_overlap
+                group_exact_eq_ok = True
+                replay_cmd = format_replay_command(tname, seed)
 
                 for inst in instances:
                     tid = inst.tid
                     lr = gres["lanes"][tid]
+                    sref = solo_matched_lanes[tid]
                     meta = TASK_BY_ID[inst.task_id]
                     total_lanes += 1
+                    matched_solo_checked_lanes += 1
 
                     if not (lr["tx_ok"] and lr["rx_ok"] and lr["rep_ok"] and lr["crc_ok"] and lr["dma_ok"]):
                         total_byte_corruptions += 1
 
-                    # Exact solo-vs-4way comparison on seed 0 (identical payloads, skews, phase=0)
-                    edge_exact_vs_solo = None
-                    oe_exact_vs_solo = None
-                    halt_delta_vs_solo = None
-                    if seed == 0:
-                        sref = solo_matched_ref[(tname, tid)]
-                        halt_delta_vs_solo = abs((lr["halted_cycle"] or 0) - (sref["halted_cycle"] or 0))
-                        # For pure VLIW non-DMA lanes, EVERY pin edge and EVERY OE edge must match solo cycle-for-cycle!
-                        if not meta["uses_dma"]:
-                            edge_exact_vs_solo = (lr["uio_edges"] == sref["uio_edges"] and lr["uo_edges"] == sref["uo_edges"])
-                            oe_exact_vs_solo = (lr["oe_edges"] == sref["oe_edges"])
-                            max_pure_vliw_delta = max(max_pure_vliw_delta, halt_delta_vs_solo)
-                            if not oe_exact_vs_solo:
-                                total_oe_corruptions += 1
-                            if not (edge_exact_vs_solo and oe_exact_vs_solo and halt_delta_vs_solo == 0):
-                                group_iso_ok = False
-                        else:
-                            # DMA lanes: OE must match solo (same OE profile), timing delta bounded <= 12 clks (DMA arbitration)
-                            oe_exact_vs_solo = (len(lr["oe_edges"]) == len(sref["oe_edges"]))
-                            max_dma_delta = max(max_dma_delta, halt_delta_vs_solo)
-                            if not oe_exact_vs_solo:
-                                total_oe_corruptions += 1
-                            if halt_delta_vs_solo > 12:
-                                group_iso_ok = False
+                    # Exact matched solo-vs-4way equality across EVERY seed (payload, OE, edges, timing)
+                    payload_exact_vs_solo = (
+                        sref["pass"]
+                        and lr["tx_bytes"] == sref["tx_bytes"]
+                        and lr["rx_bytes"] == sref["rx_bytes"]
+                        and lr["reply_bytes"] == sref["reply_bytes"]
+                        and lr["got_crc"] == sref["got_crc"]
+                        and lr["dma_words_done"] == sref["dma_words_done"]
+                    )
+                    if payload_exact_vs_solo:
+                        exact_payload_lanes += 1
+                    else:
+                        total_byte_corruptions += 1
+                        group_iso_ok = False
 
-                    # Track reply latency and bound vs solo across ALL 40 groups!
+                    halt_delta_vs_solo = abs((lr["halted_cycle"] or 0) - (sref["halted_cycle"] or 0))
+                    if not meta["uses_dma"]:
+                        pure_vliw_lanes_total += 1
+                        # Pure VLIW non-DMA lanes: EVERY pin edge and EVERY OE edge must match solo cycle-for-cycle!
+                        edge_exact_vs_solo = (
+                            lr["uio_edges"] == sref["uio_edges"] and lr["uo_edges"] == sref["uo_edges"]
+                        )
+                        oe_exact_vs_solo = (lr["oe_edges"] == sref["oe_edges"])
+                        max_pure_vliw_delta = max(max_pure_vliw_delta, halt_delta_vs_solo)
+                        if edge_exact_vs_solo:
+                            exact_edge_pure_vliw_lanes += 1
+                        if oe_exact_vs_solo:
+                            exact_oe_lanes += 1
+                        else:
+                            total_oe_corruptions += 1
+                        lane_exact_eq = (
+                            payload_exact_vs_solo
+                            and edge_exact_vs_solo
+                            and oe_exact_vs_solo
+                            and halt_delta_vs_solo == 0
+                        )
+                        if not lane_exact_eq:
+                            group_iso_ok = False
+                    else:
+                        # DMA lanes: exact payload + exact OE profile + bounded DMA arbitration delta (<= 12 clks)
+                        oe_exact_vs_solo = (len(lr["oe_edges"]) == len(sref["oe_edges"]))
+                        edge_exact_vs_solo = payload_exact_vs_solo and oe_exact_vs_solo and (halt_delta_vs_solo <= 12)
+                        max_dma_delta = max(max_dma_delta, halt_delta_vs_solo)
+                        if oe_exact_vs_solo:
+                            exact_oe_lanes += 1
+                        else:
+                            total_oe_corruptions += 1
+                        lane_exact_eq = payload_exact_vs_solo and oe_exact_vs_solo and (halt_delta_vs_solo <= 12)
+                        if not lane_exact_eq:
+                            group_iso_ok = False
+
+                    if lane_exact_eq:
+                        exact_equality_lanes += 1
+                    else:
+                        group_exact_eq_ok = False
+
+                    # Track reply latency and bound vs matched solo baseline across ALL seeds!
                     rep_lat = lr["reply_latency_clks"]
+                    lat_delta = None
                     if rep_lat is not None:
                         worst_reply_latency = max(worst_reply_latency, rep_lat)
-                        sref_lat = solo_results[inst.task_id]["reply_latency_clks"]
+                        sref_lat = sref["reply_latency_clks"]
                         if sref_lat is not None:
                             lat_delta = abs(rep_lat - sref_lat)
                             max_reply_latency_delta = max(max_reply_latency_delta, lat_delta)
                             # Bounded reply latency jitter: <= 4 clks (at most 1 wheel revolution on [0,1,2,3]!)
                             if lat_delta > 4:
                                 group_iso_ok = False
+                                group_exact_eq_ok = False
 
-                    lane_pass = lr["pass"] and (edge_exact_vs_solo is not False) and (oe_exact_vs_solo is not False)
+                    lane_pass = lr["pass"] and lane_exact_eq and (lat_delta is None or lat_delta <= 4)
                     if lane_pass:
                         passed_lanes += 1
                     lane_summaries.append({
@@ -1780,40 +1837,81 @@ if os.environ.get("ISO_4WAY_COCOTB") == "1":
                         "task_id": inst.task_id,
                         "pass": lane_pass,
                         "halted_cycle": lr["halted_cycle"],
+                        "solo_halted_cycle": sref["halted_cycle"],
                         "reply_latency_clks": rep_lat,
-                        "halt_delta_vs_solo_seed0": halt_delta_vs_solo,
-                        "edge_exact_vs_solo_seed0": edge_exact_vs_solo,
-                        "oe_exact_vs_solo_seed0": oe_exact_vs_solo,
+                        "reply_latency_delta_vs_solo": lat_delta,
+                        "halt_delta_vs_solo": halt_delta_vs_solo,
+                        "payload_exact_vs_solo": payload_exact_vs_solo,
+                        "edge_exact_vs_solo": edge_exact_vs_solo,
+                        "oe_exact_vs_solo": oe_exact_vs_solo,
+                        "exact_equality_vs_solo": lane_exact_eq,
                         "dma_words_done": lr["dma_words_done"],
                         "got_crc": lr["got_crc"],
                     })
+
+                if group_exact_eq_ok:
+                    exact_equality_groups += 1
 
                 group_results.append({
                     "tuple": tname,
                     "seed": seed,
                     "wheel_phase": wheel_phase,
                     "pass": group_iso_ok,
+                    "exact_equality_vs_solo": group_exact_eq_ok,
                     "temporal_overlap_clks": gres["temporal_overlap_clks"],
                     "host_spi_steady": gres["host_spi_csn_low_steady"] + gres["host_spi_sck_high_steady"],
                     "od_violations": gres["od_violations"],
                     "contention_cycles": gres["contention_cycles"],
+                    "replay_command": replay_cmd,
                     "lanes": lane_summaries,
                 })
 
+        passed_groups = sum(1 for g in group_results if g["pass"])
+        failing_replay_commands = [g["replay_command"] for g in group_results if not g["pass"]]
+        if not group_results:
+            min_overlap_clks = 0
+
         summary = {
+            "seed_algorithm": "sha256_le32_mod997_deterministic",
             "solo": {
                 "total_tasks": len(solo_results),
                 "passed_tasks": sum(1 for r in solo_results.values() if r["pass"]),
                 "tasks": list(solo_results.values()),
             },
             "concurrent_4way": {
-                "tuples": len(CONCURRENT_TUPLES),
-                "seeds_per_tuple": NUM_SEEDS_PER_TUPLE,
+                "tuples": len(active_tuples),
+                "seeds_per_tuple": 1 if only_seed is not None else NUM_SEEDS_PER_TUPLE,
                 "total_groups": len(group_results),
-                "passed_groups": sum(1 for g in group_results if g["pass"]),
+                "passed_groups": passed_groups,
                 "total_lanes": total_lanes,
                 "passed_lanes": passed_lanes,
                 "refusals_or_misses": total_lanes - passed_lanes,
+                "groups_with_simultaneous_overlap": overlap_groups,
+                "matched_solo_checked_lanes": matched_solo_checked_lanes,
+                "solo_vs_concurrent_exact_payload_lanes": exact_payload_lanes,
+                "solo_vs_concurrent_exact_oe_lanes": exact_oe_lanes,
+                "solo_vs_concurrent_exact_edge_pure_vliw_lanes": exact_edge_pure_vliw_lanes,
+                "pure_vliw_lanes_total": pure_vliw_lanes_total,
+                "solo_vs_concurrent_exact_equality_lanes": exact_equality_lanes,
+                "solo_vs_concurrent_exact_equality_groups": exact_equality_groups,
+                "metrics_4": {
+                    "1_lane_pass_total": f"{passed_lanes}/{total_lanes}",
+                    "2_all_4_correct_complete_groups": f"{passed_groups}/{len(group_results)}",
+                    "3_simultaneous_on_wire_overlap": {
+                        "groups_with_overlap": overlap_groups,
+                        "total_groups": len(group_results),
+                        "min_overlap_clks": min_overlap_clks,
+                    },
+                    "4_solo_vs_concurrent_exact_equality": {
+                        "matched_lanes_checked": matched_solo_checked_lanes,
+                        "exact_equality_lanes": exact_equality_lanes,
+                        "exact_equality_groups": exact_equality_groups,
+                        "exact_payload_lanes": exact_payload_lanes,
+                        "exact_oe_lanes": exact_oe_lanes,
+                        "exact_edge_pure_vliw_lanes": exact_edge_pure_vliw_lanes,
+                        "pure_vliw_lanes_total": pure_vliw_lanes_total,
+                    },
+                },
                 "total_host_spi_steady_state": total_host_spi_steady,
                 "total_od_violations": total_od_viols,
                 "total_bus_contention_cycles": total_contention,
@@ -1824,6 +1922,7 @@ if os.environ.get("ISO_4WAY_COCOTB") == "1":
                 "max_dma_arbitration_timing_delta_clks": max_dma_delta,
                 "worst_reply_latency_clks": worst_reply_latency,
                 "max_reply_latency_delta_vs_solo_clks": max_reply_latency_delta,
+                "failing_replay_commands": failing_replay_commands,
                 "groups": group_results,
             },
         }
@@ -1832,7 +1931,12 @@ if os.environ.get("ISO_4WAY_COCOTB") == "1":
         failed_solo = [r for r in solo_results.values() if not r["pass"]]
         failed_groups = [g for g in group_results if not g["pass"]]
         assert not failed_solo, f"Solo failures: {failed_solo[:3]}"
-        assert not failed_groups, f"{len(failed_groups)}/{len(group_results)} 4-way groups failed: {failed_groups[:2]}"
+        assert not failed_groups, (
+            f"{len(failed_groups)}/{len(group_results)} 4-way groups failed.\n"
+            f"Replay failing seed(s):\n  "
+            + "\n  ".join(g["replay_command"] for g in failed_groups[:5])
+            + f"\nFirst failure detail: {failed_groups[0]}"
+        )
 
 
 # =============================================================================
@@ -1845,19 +1949,31 @@ def _cocotb_cfg(*args: str) -> str:
     return subprocess.check_output(["python3", "-m", "cocotb_tools.config", *args], text=True).strip()
 
 
-def _ensure_iso_sim() -> Dict[str, Any]:
-    if "error" in _ISO_CACHE:
-        raise _ISO_CACHE["error"]
-    if "data" in _ISO_CACHE:
-        return _ISO_CACHE["data"]
+def _ensure_iso_sim(
+    *,
+    only_tuple: Optional[str] = None,
+    only_seed: Optional[int] = None,
+) -> Dict[str, Any]:
+    cache_key = (only_tuple or "", "" if only_seed is None else str(only_seed))
+    if ("error", cache_key) in _ISO_CACHE:
+        raise _ISO_CACHE[("error", cache_key)]
+    if ("data", cache_key) in _ISO_CACHE:
+        return _ISO_CACHE[("data", cache_key)]
     try:
-        return _run_iso_sim_uncached()
+        data = _run_iso_sim_uncached(only_tuple=only_tuple, only_seed=only_seed)
+        _ISO_CACHE[("data", cache_key)] = data
+        _ISO_CACHE["last_data"] = data
+        return data
     except Exception as exc:
-        _ISO_CACHE["error"] = exc
+        _ISO_CACHE[("error", cache_key)] = exc
         raise
 
 
-def _run_iso_sim_uncached() -> Dict[str, Any]:
+def _run_iso_sim_uncached(
+    *,
+    only_tuple: Optional[str] = None,
+    only_seed: Optional[int] = None,
+) -> Dict[str, Any]:
     WORK_DIR.mkdir(parents=True, exist_ok=True)
     tb_v = WORK_DIR / "tb_iso_v0312.v"
     tb_v.write_text(TB_ISO_VERILOG, encoding="utf-8")
@@ -1908,6 +2024,14 @@ def _run_iso_sim_uncached() -> Dict[str, Any]:
     env["COCOTB_RESULTS_FILE"] = str(WORK_DIR / "results.xml")
     env["COCOTB_LOG_LEVEL"] = "WARNING"
     env["PYTHONPATH"] = f"{_THIS_DIR}:{_REPO_ROOT}:{_SW_DIR}:{env.get('PYTHONPATH', '')}"
+    if only_tuple:
+        env["ISO_ONLY_TUPLE"] = only_tuple
+    else:
+        env.pop("ISO_ONLY_TUPLE", None)
+    if only_seed is not None:
+        env["ISO_ONLY_SEED"] = str(only_seed)
+    else:
+        env.pop("ISO_ONLY_SEED", None)
 
     p = subprocess.run(
         ["vvp", "-m", vpi_entry, str(vvp_path)],
@@ -1915,7 +2039,7 @@ def _run_iso_sim_uncached() -> Dict[str, Any]:
         env=env,
         capture_output=True,
         text=True,
-        timeout=480,
+        timeout=900,
     )
     res_file = WORK_DIR / "iso_results.json"
     if p.returncode != 0 or not res_file.exists():
@@ -1926,9 +2050,7 @@ def _run_iso_sim_uncached() -> Dict[str, Any]:
     xml_txt = (WORK_DIR / "results.xml").read_text(encoding="utf-8")
     if "<failure" in xml_txt or "<error" in xml_txt:
         raise RuntimeError(f"Cocotb reported failure:\n{xml_txt[-1500:]}")
-    data = json.loads(res_file.read_text(encoding="utf-8"))
-    _ISO_CACHE["data"] = data
-    return data
+    return json.loads(res_file.read_text(encoding="utf-8"))
 
 
 def test_01_all_16_tasks_solo_baseline():
@@ -1939,12 +2061,26 @@ def test_01_all_16_tasks_solo_baseline():
 
 
 def test_02_4way_40_groups_160_lanes_isolation():
-    """Verify all 40 4-way concurrent groups (160 lanes) pass with 0 corruption & 0 steady-state host SPI."""
+    """Verify all 40 4-way concurrent groups (160 matched lanes) pass all 4 isolation metrics."""
     c = _ensure_iso_sim()["concurrent_4way"]
+    replay_hint = (
+        "\nReplay failing seed(s):\n  " + "\n  ".join(c.get("failing_replay_commands", []))
+        if c.get("failing_replay_commands")
+        else ""
+    )
     assert c["total_groups"] >= 40 and c["total_lanes"] >= 160
-    assert c["passed_groups"] == c["total_groups"]
-    assert c["passed_lanes"] == c["total_lanes"]
-    assert c["refusals_or_misses"] == 0
+    assert c["passed_groups"] == c["total_groups"], f"Group failures{replay_hint}"
+    assert c["passed_lanes"] == c["total_lanes"], f"Lane failures{replay_hint}"
+    assert c["refusals_or_misses"] == 0, f"Refusals/misses{replay_hint}"
+    assert c["groups_with_simultaneous_overlap"] == c["total_groups"], f"Overlap failure{replay_hint}"
+    assert c["matched_solo_checked_lanes"] == c["total_lanes"], f"Matched solo check incomplete{replay_hint}"
+    assert c["solo_vs_concurrent_exact_payload_lanes"] == c["total_lanes"], f"Payload equality mismatch{replay_hint}"
+    assert c["solo_vs_concurrent_exact_oe_lanes"] == c["total_lanes"], f"OE equality mismatch{replay_hint}"
+    assert c["solo_vs_concurrent_exact_edge_pure_vliw_lanes"] == c["pure_vliw_lanes_total"], (
+        f"Pure-VLIW edge equality mismatch{replay_hint}"
+    )
+    assert c["solo_vs_concurrent_exact_equality_lanes"] == c["total_lanes"], f"Solo-vs-concurrent equality mismatch{replay_hint}"
+    assert c["solo_vs_concurrent_exact_equality_groups"] == c["total_groups"], f"Solo-vs-concurrent group equality mismatch{replay_hint}"
     assert c["total_host_spi_steady_state"] == 0
     assert c["total_od_violations"] == 0
     assert c["total_bus_contention_cycles"] == 0
@@ -1956,53 +2092,92 @@ def test_02_4way_40_groups_160_lanes_isolation():
     assert c["max_reply_latency_delta_vs_solo_clks"] <= 4
 
 
-def _write_report() -> None:
-    RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
+def _write_report(out_path: Path = RESULTS_JSON, data: Optional[Dict[str, Any]] = None) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "suite": "v0.3.12 Solo-vs-4-Way Concurrent Isolation Proof",
         "rtl_target": "frozen v0.3.3 (5c15dbb) tt_um_lucasew0_braavos_v02 + IHP 512x16 SRAM",
-        **_ISO_CACHE.get("data", {}),
+        **(data if data is not None else _ISO_CACHE.get("last_data", {})),
     }
-    RESULTS_JSON.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
-def main() -> int:
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="BRAAVOS Solo-vs-4-Way Concurrent Isolation Proof (deterministic sha256 seeds, full matched solo equality)"
+    )
+    ap.add_argument("--out", type=Path, default=RESULTS_JSON, help="Output JSON report path")
+    ap.add_argument("--tuple", dest="only_tuple", default=None, help="Replay only one named 4-way tuple")
+    ap.add_argument("--seed", dest="only_seed", type=int, default=None, help="Replay only one seed (0..7)")
+    args = ap.parse_args(argv)
+
     t0 = time.monotonic()
-    tests = [
-        test_01_all_16_tasks_solo_baseline,
-        test_02_4way_40_groups_160_lanes_isolation,
-    ]
     failed = 0
-    for fn in tests:
+    data: Optional[Dict[str, Any]] = None
+
+    if args.only_tuple is not None or args.only_seed is not None:
         ts = time.monotonic()
         try:
-            fn()
-            print(f"[PASS] {fn.__name__:<52s} ({time.monotonic() - ts:.2f}s)")
+            data = _ensure_iso_sim(only_tuple=args.only_tuple, only_seed=args.only_seed)
+            c = data["concurrent_4way"]
+            assert c["passed_groups"] == c["total_groups"], c.get("failing_replay_commands")
+            assert c["passed_lanes"] == c["total_lanes"]
+            assert c["groups_with_simultaneous_overlap"] == c["total_groups"]
+            assert c["solo_vs_concurrent_exact_equality_lanes"] == c["total_lanes"]
+            print(f"[PASS] replay(tuple={args.only_tuple or '*'}, seed={args.only_seed}) ({time.monotonic() - ts:.2f}s)")
         except Exception as exc:
             failed += 1
-            print(f"[FAIL] {fn.__name__:<52s} ({time.monotonic() - ts:.2f}s): {exc}")
-    _write_report()
+            print(f"[FAIL] replay(tuple={args.only_tuple or '*'}, seed={args.only_seed}) ({time.monotonic() - ts:.2f}s): {exc}")
+    else:
+        tests = [
+            test_01_all_16_tasks_solo_baseline,
+            test_02_4way_40_groups_160_lanes_isolation,
+        ]
+        for fn in tests:
+            ts = time.monotonic()
+            try:
+                fn()
+                print(f"[PASS] {fn.__name__:<52s} ({time.monotonic() - ts:.2f}s)")
+            except Exception as exc:
+                failed += 1
+                print(f"[FAIL] {fn.__name__:<52s} ({time.monotonic() - ts:.2f}s): {exc}")
+        data = _ISO_CACHE.get("last_data")
 
-    if "data" in _ISO_CACHE:
-        s = _ISO_CACHE["data"]["solo"]
-        c = _ISO_CACHE["data"]["concurrent_4way"]
+    if data is not None:
+        _write_report(args.out, data)
+        s = data["solo"]
+        c = data["concurrent_4way"]
         print(
-            f"\nSolo Baseline: {s['passed_tasks']}/{s['total_tasks']} PASS\n"
-            f"4-Way Concurrent: {c['passed_groups']}/{c['total_groups']} groups "
-            f"({c['passed_lanes']}/{c['total_lanes']} lanes, refusals/misses={c['refusals_or_misses']})\n"
-            f"Isolation Metrics:\n"
+            f"\nSolo Baseline: {s['passed_tasks']}/{s['total_tasks']} PASS (seed_algorithm={data.get('seed_algorithm')})\n"
+            f"4 Required Isolation Metrics:\n"
+            f"  1. Lane pass total                    : {c['passed_lanes']}/{c['total_lanes']} lanes "
+            f"(refusals/misses={c['refusals_or_misses']})\n"
+            f"  2. All-4-correct complete groups      : {c['passed_groups']}/{c['total_groups']} groups\n"
+            f"  3. Simultaneous on-wire overlap       : {c['groups_with_simultaneous_overlap']}/{c['total_groups']} groups "
+            f"(min overlap = {c['min_temporal_overlap_clks']} clks)\n"
+            f"  4. Solo-vs-concurrent exact equality  : {c['solo_vs_concurrent_exact_equality_lanes']}/{c['matched_solo_checked_lanes']} matched lanes "
+            f"({c['solo_vs_concurrent_exact_equality_groups']}/{c['total_groups']} groups; "
+            f"payload={c['solo_vs_concurrent_exact_payload_lanes']}/{c['total_lanes']}, "
+            f"OE={c['solo_vs_concurrent_exact_oe_lanes']}/{c['total_lanes']}, "
+            f"pure-VLIW edges={c['solo_vs_concurrent_exact_edge_pure_vliw_lanes']}/{c['pure_vliw_lanes_total']})\n"
+            f"Additional Hardware Safety & Timing Metrics:\n"
             f"  - steady-state host SPI txns : {c['total_host_spi_steady_state']}\n"
             f"  - cross-lane byte corruptions: {c['cross_lane_byte_corruptions']}\n"
             f"  - cross-lane OE corruptions  : {c['cross_lane_oe_corruptions']}\n"
             f"  - open-drain violations      : {c['total_od_violations']}\n"
             f"  - bus contention cycles      : {c['total_bus_contention_cycles']}\n"
-            f"  - min 4-way temporal overlap : {c['min_temporal_overlap_clks']} clks\n"
             f"  - max pure-VLIW timing delta : {c['max_pure_vliw_timing_delta_clks']} clks (0 = cycle-exact!)\n"
             f"  - max DMA arb timing delta   : {c['max_dma_arbitration_timing_delta_clks']} clks\n"
             f"  - worst reply latency        : {c['worst_reply_latency_clks']} clks "
-            f"(max delta vs solo = {c['max_reply_latency_delta_vs_solo_clks']} clks)"
+            f"(max delta vs matched solo = {c['max_reply_latency_delta_vs_solo_clks']} clks)"
         )
-    print(f"\nSuite B completed in {time.monotonic() - t0:.2f}s -> {RESULTS_JSON}")
+        if c.get("failing_replay_commands"):
+            print("Failing-seed replay command(s):")
+            for rcmd in c["failing_replay_commands"]:
+                print(f"  {rcmd}")
+        elif c.get("groups"):
+            print(f"Replay command example: {c['groups'][0]['replay_command']}")
+    print(f"\nSuite B completed in {time.monotonic() - t0:.2f}s -> {args.out}")
     return 0 if failed == 0 else 1
 
 

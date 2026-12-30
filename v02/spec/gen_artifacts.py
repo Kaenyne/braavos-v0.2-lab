@@ -19,10 +19,11 @@ import isa_spec as S  # noqa: E402
 
 
 def gen_verilog_header() -> str:
-    top_params = {"CHIP_ID"}
+    top_params = {"CHIP_ID", "HW_REV"}
     top_csrs = {
         "G_CTRL", "G_ID", "MB_DATA", "MB_STAT",
         "HOST_IRQ", "BE_STAT", "TDM_CFG", "TDM_WHEEL1",
+        "FIFO_DROP_STAT", "PIN_OD_MASK", "HW_REV",
     }
     fe_csrs = {
         "PINSEL_BASE", "TMR_LO", "TMR_HI", "TCAP_LO", "TCAP_HI",
@@ -223,16 +224,17 @@ def gen_python_defs() -> str:
         "",
     ]
 
-    def emit_dict(title: str, d: dict, hex_width: int = 0):
+    def emit_dict(title: str, d: dict, hex_width: int = 0, key_map: dict = None):
         lines.append(f"# {title}")
         for k, v in d.items():
+            name = key_map.get(k, k) if key_map else k
             if hex_width:
-                lines.append(f"{k} = 0x{v:0{hex_width}X}")
+                lines.append(f"{name} = 0x{v:0{hex_width}X}")
             else:
-                lines.append(f"{k} = {v}")
+                lines.append(f"{name} = {v}")
         lines.append("")
 
-    emit_dict("Top-level parameters", S.PARAMS, hex_width=0)
+    emit_dict("Top-level parameters", S.PARAMS, hex_width=0, key_map={"HW_REV": "V02_HW_REV"})
     emit_dict("Bus memory regions", S.MEM_MAP, hex_width=4)
     emit_dict("Per-thread CSR offsets", S.THREAD_CSRS, hex_width=2)
     emit_dict("Global / Peripheral CSR offsets (relative to CSR_BASE)", S.GLOBAL_CSRS, hex_width=3)
@@ -252,6 +254,8 @@ def gen_python_defs() -> str:
     emit_dict("Ext 2 v0.4 Transactional DMA flags", S.EXT2_DMA_TXN)
     emit_dict("Ext 3 Fault modes", S.EXT3_FMODE)
     emit_dict("Ext 3 LA trigger modes", S.EXT3_LATRIG)
+    emit_dict("Logic Analyzer CSR_LA_STAT bitmasks", S.LA_STAT_FLAGS, hex_width=4)
+    emit_dict("CSR_FIFO_DROP_STAT (0x0F8) bitmasks", S.FIFO_DROP_FLAGS, hex_width=4)
 
     lines.extend([
         "# Helper address builders",

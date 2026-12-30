@@ -41,8 +41,9 @@ Usage:
       --out-json v02/verif/results/gl_sdf_3corner_v034.json
 
 If local CI `GDS_logs` artifacts, IHP PDK Verilog models, or `iverilog >= 13.0`
-are not present, the script (and pytest test) cleanly skips with setup
-instructions.
+are not present, the script and pytest entry point FAIL CLOSED (exit code 1 /
+`pytest.fail`) unless `--allow-missing` is explicitly passed (or
+`BRAAVOS_ALLOW_MISSING_SDF=1` is set for pytest).
 """
 
 from __future__ import annotations
@@ -1315,6 +1316,7 @@ def run_suite(
     workers: int = 4,
     rtl_only: bool = False,
     jobs_filter: Optional[List[str]] = None,
+    allow_missing: bool = False,
 ) -> Tuple[bool, Dict]:
     work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1333,14 +1335,27 @@ def run_suite(
             missing.append("IHP sg13cmos5l Verilog models (--pdk-dir / BRAAVOS_IHP_PDK_DIR)")
         if ivl_tuple is None:
             missing.append("Icarus Verilog >= 13.0 (--iverilog-bin / BRAAVOS_IVERILOG13_DIR)")
-        return True, {
-            "skipped": True,
-            "reason": "Missing local post-layout SDF simulation prerequisites: " + "; ".join(missing),
-            "instructions": (
-                "Download GDS_logs from the frozen v0.3.3 CI GDS run into /tmp/v034_sdf/gds_logs, "
-                "fetch IHP-Open-PDK sg13cmos5l_stdcell.v + sg13cmos5l_udp.v into /tmp/v034_sdf/pdk, "
-                "and provide Icarus Verilog 13.0 on PATH or /tmp/v034_sdf/ivl13."
-            ),
+        reason = "Missing local post-layout SDF simulation prerequisites: " + "; ".join(missing)
+        instructions = (
+            "Stage CI GDS_logs artifacts via --artifact-dir (or BRAAVOS_GDS_LOGS_DIR), "
+            "IHP-Open-PDK sg13cmos5l_stdcell.v + sg13cmos5l_udp.v via --pdk-dir "
+            "(or BRAAVOS_IHP_PDK_DIR), and Icarus Verilog >= 13.0 via --iverilog-bin "
+            "(or BRAAVOS_IVERILOG13_DIR). Pass --allow-missing only if an explicit skip is intended."
+        )
+        if allow_missing:
+            return True, {
+                "skipped": True,
+                "missing_artifacts": True,
+                "missing": missing,
+                "reason": reason,
+                "instructions": instructions,
+            }
+        return False, {
+            "skipped": False,
+            "missing_artifacts": True,
+            "missing": missing,
+            "reason": reason,
+            "instructions": instructions,
         }
 
     ib, vb, lib = ivl_tuple
@@ -1556,18 +1571,27 @@ def run_suite(
 
 
 # =============================================================================
-# Pytest Entry Point (cleanly skips when local CI GDS_logs are not staged)
+# Pytest Entry Point (FAILS CLOSED when local CI GDS_logs are missing)
 # =============================================================================
 def test_gl_sdf_3corner():
     import pytest
 
+    allow_missing = os.environ.get("BRAAVOS_ALLOW_MISSING_SDF", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
     ok, report = run_suite(
         out_json=None,
         work_dir=Path("/tmp/v034_sdf/pytest_run"),
         workers=4,
+        allow_missing=allow_missing,
     )
-    if report.get("skipped"):
-        pytest.skip(report["reason"] + " | " + report["instructions"])
+    if report.get("missing_artifacts"):
+        msg = report["reason"] + " | " + report["instructions"]
+        if report.get("skipped"):
+            pytest.skip(msg)
+        pytest.fail(f"FAIL-CLOSED: {msg}")
     assert ok, f"3-corner post-layout SDF verification failed: {json.dumps(report.get('verdict'), indent=2)}"
 
 
@@ -1587,6 +1611,11 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=4, help="Parallel simulation workers")
     ap.add_argument("--jobs", default=None, help="Optional comma-separated subset of jobs to run/cache")
     ap.add_argument("--rtl-sanity", action="store_true", help="Run 2-second RTL sanity check of the 6-test TB")
+    ap.add_argument(
+        "--allow-missing",
+        action="store_true",
+        help="Allow clean skip (exit 0) instead of failing closed (exit 1) when GDS/SDF/PDK/iverilog13 are absent",
+    )
     args = ap.parse_args()
 
     jobs_filter = [j.strip() for j in args.jobs.split(",") if j.strip()] if args.jobs else None
@@ -1601,12 +1630,17 @@ def main() -> int:
         workers=args.workers,
         rtl_only=args.rtl_sanity,
         jobs_filter=jobs_filter,
+        allow_missing=args.allow_missing,
     )
 
-    if report.get("skipped"):
-        print(f"[SKIP] {report['reason']}")
-        print(f"       {report['instructions']}")
-        return 0
+    if report.get("missing_artifacts"):
+        if report.get("skipped"):
+            print(f"[SKIP] {report['reason']}")
+            print(f"       {report['instructions']}")
+            return 0
+        print(f"[FAIL] {report['reason']}", file=sys.stderr)
+        print(f"       {report['instructions']}", file=sys.stderr)
+        return 1
 
     if args.rtl_sanity or report.get("partial_jobs"):
         print(json.dumps(report, indent=2))

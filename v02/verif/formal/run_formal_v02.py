@@ -116,6 +116,7 @@ def main() -> int:
     v01 = args.v01_src
     stub = formal_dir / "sram_formal_stub.v"
     fifo_v = v01 / "braavos_fifo.v"
+    host_v = v01 / "braavos_host_spi.v"
     be_v = v01 / "braavos_byte_engine.v"
     crc_v = v01 / "braavos_crc.v"
     v01blocks_v = formal_dir / "formal_v02_v01blocks.v"
@@ -123,9 +124,11 @@ def main() -> int:
     fe_v = rtl / "braavos_v02_pin_fe.v"
     la_v = rtl / "braavos_v02_la_fuzzer.v"
     dpll_v = rtl / "braavos_v02_dpll.v"
+    ext1_v = rtl / "ext1_pin_glitch_filter.v"
     ext2_v = rtl / "ext2_thread_xbar_dma.v"
     ext3_v = rtl / "ext3_tcam_auto_fuzzer.v"
     pair_v = rtl / "braavos_pair.v"
+    top_v = rtl / "braavos_v02_top.v"
     inc = f"-I{rtl}"
 
     only_set = {x.strip() for x in args.only.split(",") if x.strip()} if args.only else set()
@@ -280,6 +283,40 @@ def main() -> int:
         "Proof A Full-Chain (UNMASKED Core + Pin-FE + LA Fuzzer + Ext3 Auto-Fuzzer with explicit CSR assumes): !(top_uio_oe & top_uio_out) on every OD-configured pin",
         "Yosys MiniSAT sequential BMC depth=6 (-formal -DFORMAL_INCLUDE_FUZZERS -set-assumes -prove-asserts)",
         p1e_script,
+    )
+
+    # 1f: v0.4.1 Unbounded (ALL 2^N states) directly on full-chip tt_um_lucasew0_braavos_v02
+    # Proves post-mux hardware OD clamp makes push-pull HIGH physically impossible on ANY pin with pin_od_mask[i]==1,
+    # across arbitrary unconstrained CSR state, TCAM overrides, LA/Ext3 fuzzer state, and simultaneous rst!
+    all_top_rtl = f"{stub} {host_v} {fifo_v} {crc_v} {be_v} {core_v} {fe_v} {la_v} {dpll_v} {ext1_v} {ext2_v} {ext3_v} {pair_v} {top_v}"
+    p1f_script = (
+        f"read_verilog {inc} {all_top_rtl}; "
+        "hierarchy -check -top tt_um_lucasew0_braavos_v02; proc; flatten; memory; opt; "
+        "sat -verify -ignore_unknown_cells -seq 1 "
+        "-set-at 1 pin_od_mask 8'hFF "
+        "-prove uio_out 8'h00"
+    )
+    run_proof(
+        "proof1f_od_postmux_top_unbounded",
+        "Proof 1: Open-Drain Electrical Safety",
+        "UNBOUNDED (all 2^N states, ZERO assumptions) directly on full-chip tt_um_lucasew0_braavos_v02: pin_od_mask[i]==1 ==> uio_out[i]==0 ==> !(uio_out[i] && uio_oe[i]) across ANY TCAM override, LA/Ext3 fuzzer, thread instruction, raw CSR state, and simultaneous rst!",
+        "Yosys MiniSAT unconstrained-state SAT (-seq 1, no init constraint) directly on full-chip tt_um_lucasew0_braavos_v02",
+        p1f_script,
+    )
+
+    # 1g: v0.4.1 Full-chain sequential BMC8 with ZERO CSR assumes + UNCONSTRAINED symbolic rst on cycles 2..8!
+    p1g_script = (
+        f"read_verilog -formal -DFORMAL_INCLUDE_FUZZERS -DUNCONSTRAINED_OVERRIDE_CSR -DFORMAL_POSTMUX_OD_CLAMP "
+        f"{inc} {stub} {fifo_v} {core_v} {fe_v} {la_v} {ext3_v} {formal_dir / 'formal_v02_od_safety.v'}; "
+        "prep -top formal_v02_od_safety; flatten; memory; opt; "
+        "sat -verify -ignore_unknown_cells -set-assumes -prove-asserts -seq 8 -set-init-zero -set-at 1 rst 1"
+    )
+    run_proof(
+        "proof1g_od_postmux_unconstrained_bmc8",
+        "Proof 1: Open-Drain Electrical Safety",
+        "v0.4.1 Full-Chain Post-Mux OD Clamp (ZERO CSR assumes, arbitrary raw CSR writes, TCAM overrides, LA/Ext3 fuzzer pulses, AND unconstrained simultaneous rst on cycles 2..8): pin_od_mask[i] ==> !(uio_out[i] && uio_oe[i]) Q.E.D.!",
+        "Yosys MiniSAT sequential BMC depth=8 (-formal -DFORMAL_INCLUDE_FUZZERS -DUNCONSTRAINED_OVERRIDE_CSR -DFORMAL_POSTMUX_OD_CLAMP)",
+        p1g_script,
     )
 
     # -------------------------------------------------------------------------

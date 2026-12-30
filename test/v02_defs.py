@@ -5,6 +5,7 @@ DO NOT EDIT BY HAND — edit v02/spec/isa_spec.py and re-run gen_artifacts.py.
 
 # Top-level parameters
 CHIP_ID = 50178
+V02_HW_REV = 1025
 NUM_THREADS = 4
 CODE_DEPTH = 512
 THREAD_CODE = 128
@@ -60,6 +61,9 @@ TCAM_BASE = 0x0D0
 TCAM_STRIDE = 0x004
 TCAM_CTRL = 0x0E8
 TCAM_STAT = 0x0E9
+FIFO_DROP_STAT = 0x0F8
+PIN_OD_MASK = 0x0F9
+HW_REV = 0x0FA
 LA_CTRL = 0x100
 LA_STAT = 0x101
 LA_TRIG = 0x102
@@ -256,6 +260,14 @@ EXT2_ACT_START = 1
 EXT2_ACT_TRAP = 2
 EXT2_ACT_WAKE_DMA = 3
 
+# Ext 2 v0.4 Transactional DMA flags
+EXT2_DMA_TXN_HOLD = 256
+EXT2_DMA_TXN_KEEP = 512
+EXT2_DMA_TXN_UNDO = 1024
+EXT2_DMA_TXN_RESUME = 2048
+EXT2_DMA_STAT_TXN_UNDONE = 2048
+EXT2_DMA_STAT_TXN_HELD = 4096
+
 # Ext 3 Fault modes
 EXT3_FMODE_BITFLIP = 0
 EXT3_FMODE_STUCK0 = 1
@@ -269,6 +281,27 @@ EXT3_LATRIG_OFF = 0
 EXT3_LATRIG_ON_COND = 1
 EXT3_LATRIG_ON_FAULT = 2
 EXT3_LATRIG_BOTH = 3
+
+# Logic Analyzer CSR_LA_STAT bitmasks
+LA_STAT_ARMED = 0x0400
+LA_STAT_RUNNING = 0x0800
+LA_STAT_FULL = 0x1000
+LA_STAT_DONE = 0x2000
+LA_STAT_WRAPPED = 0x8000
+
+# CSR_FIFO_DROP_STAT (0x0F8) bitmasks
+DROP_TX0 = 0x0001
+DROP_TX1 = 0x0002
+DROP_TX2 = 0x0004
+DROP_TX3 = 0x0008
+DROP_RX0 = 0x0010
+DROP_RX1 = 0x0020
+DROP_RX2 = 0x0040
+DROP_RX3 = 0x0080
+DROP_H2B = 0x0100
+DROP_B2H = 0x0200
+DMA_CFG_ERR0 = 0x0400
+DMA_CFG_ERR1 = 0x0800
 
 # Helper address builders
 def csr_addr(offset: int) -> int:
@@ -296,6 +329,37 @@ def tcam_csr(rule: int, reg_off: int) -> int:
 def dpll_csr(unit: int, reg_off: int) -> int:
     assert 0 <= unit < 2
     return CSR_BASE + DPLL_BASE + unit * DPLL_STRIDE + reg_off
+
+def dma_ctrl_csr(ch: int) -> int:
+    assert ch in (0, 1)
+    return CSR_BASE + (EXT2_DMA_CTRL if ch == 0 else EXT2_DMA1_CTRL)
+
+def pack_dma_ctrl(
+    start: int = 0,
+    abort: int = 0,
+    direction: int = 0,
+    tid: int = 0,
+    sram_sel: int = 0,
+    wrap: int = 0,
+    xbar_trig_en: int = 0,
+    txn_hold: int = 0,
+    txn_keep: int = 0,
+    txn_undo: int = 0,
+    txn_resume: int = 0,
+) -> int:
+    return (
+        (start & 1)
+        | ((abort & 1) << 1)
+        | ((direction & 1) << 2)
+        | ((tid & 3) << 3)
+        | ((sram_sel & 1) << 5)
+        | ((wrap & 1) << 6)
+        | ((xbar_trig_en & 1) << 7)
+        | ((txn_hold & 1) << 8)
+        | ((txn_keep & 1) << 9)
+        | ((txn_undo & 1) << 10)
+        | ((txn_resume & 1) << 11)
+    )
 
 def pinsel_val(en: int, tid: int, lane: int) -> int:
     return ((en & 1) << 4) | ((tid & 3) << 2) | (lane & 3)

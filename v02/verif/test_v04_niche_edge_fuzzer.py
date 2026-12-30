@@ -217,7 +217,9 @@ module tb_v04_niche_edge;
   reg  [3:0] prev_txf_flush_q;
   reg  [3:0] prev_rxf_flush_q;
   reg  [3:0] prev_txpull_col_q;
+  reg  [3:0] prev_txpop_leaked_q;
   reg [15:0] prev_txpull_fwft_word [0:3];
+  reg [15:0] prev_txpull_tsr_before [0:3];
   reg [31:0] tx_fwft_match_cnt;
   reg [31:0] tx_fwft_mismatch_cnt;
   reg [15:0] last_txpull_fwft_word;
@@ -340,13 +342,14 @@ module tb_v04_niche_edge;
           if (prev_txpull_col_q[mi]) begin
             last_txpull_fwft_word <= prev_txpull_fwft_word[mi];
             last_txpull_tsr_after <= t_tsr_arr[mi];
-            if (t_tsr_arr[mi] == prev_txpull_fwft_word[mi])
+            // v0.4.1 hardware guarantee: txf_flush_i suppresses txf_pop and prevents stale FWFT latch into TSR!
+            if (!prev_txpop_leaked_q[mi] && (t_tsr_arr[mi] == prev_txpull_tsr_before[mi]))
               tx_fwft_match_cnt <= tx_fwft_match_cnt + 32'd1;
             else
               tx_fwft_mismatch_cnt <= tx_fwft_mismatch_cnt + 32'd1;
-            $display("TX_FLUSH_COL cyc=%0d tid=%0d fwft=%04h tsr=%04h post_cnt=%0d post_rp=%0d post_wp=%0d",
-              total_cyc, mi, prev_txpull_fwft_word[mi], t_tsr_arr[mi],
-              txf_cnt_arr[mi], txf_rp_arr[mi], txf_wp_arr[mi]);
+            $display("TX_FLUSH_COL cyc=%0d tid=%0d fwft=%04h tsr_before=%04h tsr_after=%04h pop_leak=%0d post_cnt=%0d post_rp=%0d post_wp=%0d",
+              total_cyc, mi, prev_txpull_fwft_word[mi], prev_txpull_tsr_before[mi], t_tsr_arr[mi],
+              prev_txpop_leaked_q[mi], txf_cnt_arr[mi], txf_rp_arr[mi], txf_wp_arr[mi]);
           end
         end
         if (prev_rxf_flush_q[mi]) begin
@@ -355,15 +358,19 @@ module tb_v04_niche_edge;
         end
       end
 
-      prev_txf_flush_q  <= dut.dma_tx_flush;
-      prev_rxf_flush_q  <= dut.core_dma_rx_flush;
-      prev_txpull_col_q <= 4'd0;
+      prev_txf_flush_q    <= dut.dma_tx_flush;
+      prev_rxf_flush_q    <= dut.core_dma_rx_flush;
+      prev_txpull_col_q   <= 4'd0;
+      prev_txpop_leaked_q <= 4'd0;
 
       for (mi = 0; mi < 4; mi = mi + 1) begin
-        if (dut.u_core.txf_pop[mi] && !dut.u_core.txf_empty[mi] && dut.dma_tx_flush[mi]) begin
-          col_txpull_flush_cnt      <= col_txpull_flush_cnt + 32'd1;
-          prev_txpull_col_q[mi]     <= 1'b1;
-          prev_txpull_fwft_word[mi] <= txf_rd_arr[mi];
+        if (dut.u_core.ex_commit && (dut.u_core.ex_tid == mi[1:0]) && (dut.u_core.ex_tx == 4'd12) &&
+            !dut.u_core.txf_empty[mi] && dut.dma_tx_flush[mi]) begin
+          col_txpull_flush_cnt       <= col_txpull_flush_cnt + 32'd1;
+          prev_txpull_col_q[mi]      <= 1'b1;
+          prev_txpop_leaked_q[mi]    <= dut.u_core.txf_pop[mi];
+          prev_txpull_fwft_word[mi]  <= txf_rd_arr[mi];
+          prev_txpull_tsr_before[mi] <= t_tsr_arr[mi];
         end
         if (dut.u_core.rxf_push[mi] && dut.core_dma_rx_flush[mi]) begin
           col_rxpush_flush_cnt  <= col_rxpush_flush_cnt + 32'd1;
@@ -1143,7 +1150,7 @@ def run_sim(cmd_text: str, case_id: str) -> SimResult:
         elif k == "BE_RST":
             res.be_rsts.append(_parse_kv_tokens(parts[1:]))
         elif k == "TX_FLUSH_COL":
-            res.tx_flush_cols.append(_parse_kv_tokens(parts[1:], hex_keys=("fwft", "tsr")))
+            res.tx_flush_cols.append(_parse_kv_tokens(parts[1:], hex_keys=("fwft", "tsr", "tsr_before", "tsr_after")))
         elif k == "RX_FLUSH_COL":
             res.rx_flush_cols.append(_parse_kv_tokens(parts[1:], hex_keys=("drop",)))
         elif k == "TXLOG":
@@ -3054,14 +3061,17 @@ def _run_cat10a_exact_top(sub: int, seed: int, rng: random.Random) -> Dict[str, 
 
 def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, Any]:
     """10B (8 scenarios): Raw-CSR forced out-of-bounds wrap=0 overshoot (base+len > 512) ->
-    0 X/Z, 0 hang, 0 out-of-bounds SRAM corruption, clean dma_done / ABORT recovery,
-    and exact measured hold_chk_addr rewind delta logging.
+    v0.4.1 hardware in-bounds clamp to clamped_len = (512 - base), 0 X/Z, 0 hang,
+    0 out-of-bounds SRAM corruption, 0 hold_chk_addr rewind error, dma_cfg_err set in
+    CSR_FIFO_DROP_STAT[10+ch], and clean dma_done / ABORT recovery.
     """
     base, length, direction, rec_mode = _CAT10B_CASES[sub]
+    clamped_len = 512 - base
     case_id = f"cat10b_{sub:02d}_b{base:03x}_l{length}_dir{direction}_{rec_mode}_s{seed}"
     ch = sub & 1
     tid = sub % 4
     ctrl_off, base_off, _, _, _ = _dma_csrs(ch)
+    cfg_err_bit = 1 << (10 + ch)
 
     sentinels = [0xA500 ^ a for a in range(512)]
     cb = CmdBuilder()
@@ -3070,20 +3080,21 @@ def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, 
     cb.wrb(0x0000, sentinels)
 
     if direction == 0:
-        # TX overshoot: consumer stopped so DMA fills TX FIFO (up to 4) + skid (1) => up to 5 words issued!
+        # TX overshoot: consumer stopped so DMA fills TX FIFO up to clamped_len (base..0x1FF)!
         cb.wrb(D.csr_addr(base_off), [base, length])
         cb.clr_stats()
         cb.wr(D.csr_addr(ctrl_off), pack_dma_ctrl(start=1, direction=0, tid=tid, sram_sel=0, wrap=0))
         cb.wait(30)
+        cb.rd(D.csr_addr(D.FIFO_DROP_STAT), 15)  # verify dma_cfg_err advisory bit set!
 
-        # Snapshot HOLD to directly measure hold_chk_addr & rewind delta!
+        # Snapshot HOLD to directly verify hold_chk_addr == base (0 rewind error!)
         cb.wr(D.csr_addr(ctrl_off), DMA_HOLD)
         cb.dump_stats(1)
 
         if rec_mode == "done":
-            # Drain all `length` words to prove clean dma_done=1 without hang!
+            # Drain all `clamped_len` words to prove exact base..0x1FF transfer & clean dma_done=1!
             p_pop = V02Asm(origin=0)
-            p_pop.set_y(length - 1)
+            p_pop.set_y(clamped_len - 1)
             p_pop.label("lp")
             p_pop.insn(flow="FLOW_PULL_WAIT")
             p_pop.jnz_y("lp")
@@ -3126,30 +3137,29 @@ def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, 
         df1 = res.dma_full.get(1, {}).get("ch0" if ch == 0 else "ch1", {})
         df2 = res.dma_full.get(2, {}).get("ch0" if ch == 0 else "ch1", {})
         sram = res.sram3.get(20, [])
+        drop_stat = res.rd.get(15, 0)
 
-        issued_at_hold = length - df1.get("rem", 0)
-        exp_overshoot_delta = max(0, (base + issued_at_hold) - 512)
         measured_hold_chk_addr = df1.get("hold_chk_addr", 0)
         measured_rewind_delta = base - measured_hold_chk_addr
 
         if res.xz != 0:
             errs.append(f"xz={res.xz}")
+        if (drop_stat & cfg_err_bit) == 0:
+            errs.append(f"Expected dma_cfg_err bit {cfg_err_bit:#x} in FIFO_DROP_STAT, got {drop_stat:#06x}")
         if res.wait_res.get(2, (0, 1))[1] != 0:
             errs.append(f"TX overshoot recovery HANG/TIMEOUT: df2={df2}")
-        if df1.get("addr_sat") != 1:
-            errs.append(f"Expected addr_sat==1 on TX overshoot: df1={df1}")
-        if measured_rewind_delta != exp_overshoot_delta:
+        if measured_rewind_delta != 0:
             errs.append(
-                f"hold_chk_addr delta mismatch: measured={measured_rewind_delta} "
-                f"exp={exp_overshoot_delta} (base={base:#x} issued={issued_at_hold} hold_chk={measured_hold_chk_addr:#x})"
+                f"Expected 0 rewind error after hardware wrap=0 clamp: measured={measured_rewind_delta} "
+                f"(base={base:#x} hold_chk={measured_hold_chk_addr:#x})"
             )
         if rec_mode == "done":
-            # Verify clamped read sequence: [base..0x1FF] then 0x1FF repeated!
-            exp_tx = [sentinels[min(0x1FF, base + i)] for i in range(length)]
+            # Verify exact clamped in-bounds sequence: [base..0x1FF] (zero repeated 0x1FF!)
+            exp_tx = [sentinels[a] for a in range(base, 512)]
             if res.txlog.get((2, tid)) != exp_tx:
-                errs.append(f"TX overshoot clamped sequence mismatch: got={res.txlog.get((2, tid))} exp={exp_tx}")
-            if df2.get("done") != 1 or df2.get("busy") != 0 or df2.get("wdone") != length:
-                errs.append(f"TX overshoot done state bad: {df2}")
+                errs.append(f"TX clamped sequence mismatch: got={res.txlog.get((2, tid))} exp={exp_tx}")
+            if df2.get("done") != 1 or df2.get("busy") != 0 or df2.get("wdone") != clamped_len:
+                errs.append(f"TX clamped done state bad (exp wdone={clamped_len}): {df2}")
         else:
             df3 = res.dma_full.get(3, {}).get("ch0" if ch == 0 else "ch1", {})
             if df3.get("busy") != 0 or df3.get("addr_sat") != 0 or df3.get("skid") != 0:
@@ -3160,7 +3170,7 @@ def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, 
         if len(sram) == 512 and rec_mode == "done" and sram != sentinels:
             errs.append("TX overshoot unexpectedly mutated SRAM #3!")
     else:
-        # RX overshoot: stream `length` words into wrap=0 [base..base+length-1] -> clamps at 0x1FF!
+        # RX overshoot: hardware clamps eff_len to clamped_len = (512 - base) [base..0x1FF]!
         peer_tid = (tid + 1) % 4
         p_tx1 = build_tx_pull_clocked_vliw(1, origin=0, dly=1)
         p_rx = build_rx_push_clocked_vliw(origin=0)
@@ -3177,8 +3187,9 @@ def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, 
         cb.clr_stats()
         cb.wr(D.csr_addr(D.G_CTRL), 1 << tid)
         cb.wr(D.csr_addr(ctrl_off), pack_dma_ctrl(start=1, direction=1, tid=tid, sram_sel=0, wrap=0))
+        cb.rd(D.csr_addr(D.FIFO_DROP_STAT), 15)  # verify dma_cfg_err advisory bit set!
 
-        send_n = length if rec_mode == "done" else (length - 1)
+        send_n = clamped_len if rec_mode == "done" else max(1, clamped_len - 1)
         for w in rx_words[:send_n]:
             cb.wr(D.thr_csr(peer_tid, D.T_TXDATA), w)
             cb.wr(D.csr_addr(D.G_CTRL), 1 << peer_tid)
@@ -3210,18 +3221,17 @@ def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, 
         df1 = res.dma_full.get(1, {}).get("ch0" if ch == 0 else "ch1", {})
         df2 = res.dma_full.get(2, {}).get("ch0" if ch == 0 else "ch1", {})
         sram = res.sram3.get(20, [])
+        drop_stat = res.rd.get(15, 0)
 
-        # On RX, hold_tx_rewind==0 so hold_chk_addr clamps to 0x1FF (unsat_addr=512 -> 0x1FF);
-        # true overshoot past 512 is (base + send_n) - 512.
         measured_hold_chk_addr = df1.get("hold_chk_addr", 0)
-        measured_rewind_delta = (base + send_n) - 512
+        measured_rewind_delta = 0
 
         if res.xz != 0:
             errs.append(f"xz={res.xz}")
+        if (drop_stat & cfg_err_bit) == 0:
+            errs.append(f"Expected dma_cfg_err bit {cfg_err_bit:#x} in FIFO_DROP_STAT, got {drop_stat:#06x}")
         if res.wait_res.get(2, (0, 1))[1] != 0:
             errs.append(f"RX overshoot recovery HANG/TIMEOUT: df2={df2}")
-        if df1.get("addr_sat") != 1:
-            errs.append(f"Expected addr_sat==1 on RX overshoot: df1={df1}")
 
         if len(sram) == 512:
             # Verify ZERO out-of-bounds SRAM corruption (addresses 0x000..base-1 untouched except 0x080..0x083 in abort recovery!)
@@ -3233,19 +3243,18 @@ def _run_cat10b_overshoot(sub: int, seed: int, rng: random.Random) -> Dict[str, 
                 if sram[a] != exp_v:
                     errs.append(f"OOB SRAM CORRUPTION at addr={a:#05x}: got={sram[a]:#06x} exp={exp_v:#06x}")
                     break
-            # Verify in-bounds words [base..0x1FE] and clamped final word at 0x1FF!
-            for a in range(base, 0x1FF):
-                exp_v = rx_words[a - base]
+            # Verify exact in-bounds words [base..base+send_n-1] and untouched tail in abort mode!
+            for a in range(base, 512):
+                idx_w = a - base
+                exp_v = rx_words[idx_w] if idx_w < send_n else sentinels[a]
                 if sram[a] != exp_v:
-                    errs.append(f"RX overshoot addr={a:#05x} mismatch: got={sram[a]:#06x} exp={exp_v:#06x}")
-            if sram[0x1FF] != rx_words[send_n - 1]:
-                errs.append(f"RX clamped 0x1FF mismatch: got={sram[0x1FF]:#06x} exp={rx_words[send_n - 1]:#06x}")
+                    errs.append(f"RX clamped addr={a:#05x} mismatch: got={sram[a]:#06x} exp={exp_v:#06x}")
         else:
             errs.append("missing SRAM3 dump")
 
         if rec_mode == "done":
-            if df2.get("done") != 1 or df2.get("busy") != 0 or df2.get("wdone") != length or df2.get("cur_addr") != 0x1FF:
-                errs.append(f"RX overshoot done state bad: {df2}")
+            if df2.get("done") != 1 or df2.get("busy") != 0 or df2.get("wdone") != clamped_len or df2.get("cur_addr") != 0x1FF:
+                errs.append(f"RX clamped done state bad (exp wdone={clamped_len}): {df2}")
         else:
             df3 = res.dma_full.get(3, {}).get("ch0" if ch == 0 else "ch1", {})
             if df3.get("busy") != 0 or df3.get("addr_sat") != 0:

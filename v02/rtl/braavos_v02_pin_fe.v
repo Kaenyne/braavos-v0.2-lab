@@ -28,6 +28,7 @@ module braavos_v02_pin_fe (
 
     // CSR bus (9-bit offset from 0x8000)
     input  wire        csr_we,
+    input  wire        csr_re,
     input  wire [8:0]  ca,
     input  wire [15:0] csr_wdata,
     output reg  [15:0] csr_rdata,
@@ -197,6 +198,10 @@ module braavos_v02_pin_fe (
   reg [23:0] timer;
   reg [23:0] tcap;
   reg [7:0]  tcap_src;
+  reg [7:0]  tmr_hi_snap;
+  reg        tmr_snap_valid;
+  reg [15:0] tcap_hi_snap;
+  reg        tcap_snap_valid;
 
   assign timer_o = timer;
 
@@ -229,13 +234,13 @@ module braavos_v02_pin_fe (
       csr_rdata = timer[15:0];
     end else if (ca == CSR_TMR_HI) begin
       csr_hit   = 1'b1;
-      csr_rdata = {8'd0, timer[23:16]};
+      csr_rdata = {8'd0, tmr_snap_valid ? tmr_hi_snap : timer[23:16]};
     end else if (ca == CSR_TCAP_LO) begin
       csr_hit   = 1'b1;
       csr_rdata = tcap[15:0];
     end else if (ca == CSR_TCAP_HI) begin
       csr_hit   = 1'b1;
-      csr_rdata = {tcap_src, tcap[23:16]};
+      csr_rdata = tcap_snap_valid ? tcap_hi_snap : {tcap_src, tcap[23:16]};
     end else if (ca == CSR_PIN_OBS) begin
       csr_hit   = 1'b1;
       csr_rdata = {2'd0, fe_uo_proto, uio_s2};
@@ -314,9 +319,13 @@ module braavos_v02_pin_fe (
       tcam_trap_tid_o  <= 2'd0;
       tcam_hit_pulse_o <= 6'd0;
 
-      timer    <= 24'd0;
-      tcap     <= 24'd0;
-      tcap_src <= 8'd0;
+      timer           <= 24'd0;
+      tcap            <= 24'd0;
+      tcap_src        <= 8'd0;
+      tmr_hi_snap     <= 8'd0;
+      tmr_snap_valid  <= 1'b0;
+      tcap_hi_snap    <= 16'd0;
+      tcap_snap_valid <= 1'b0;
     end else begin
       prev_uio         <= uio_s2[5:0];
       uo_obs_r         <= fe_uo_proto;
@@ -326,10 +335,27 @@ module braavos_v02_pin_fe (
       clc_fire_r       <= 4'd0;
 
       // 24-bit 60 MHz timestamp counter
-      if (tmr_rst)
-        timer <= 24'd0;
-      else
+      if (tmr_rst) begin
+        timer          <= 24'd0;
+        tmr_snap_valid <= 1'b0;
+      end else begin
         timer <= timer + 24'd1;
+      end
+
+      // Atomic read-latching: reading LO snapshots matching HI/SRC before rollover or new event
+      if (csr_re) begin
+        if (ca == CSR_TMR_LO) begin
+          tmr_hi_snap    <= timer[23:16];
+          tmr_snap_valid <= 1'b1;
+        end else if (ca == CSR_TMR_HI) begin
+          tmr_snap_valid <= 1'b0;
+        end else if (ca == CSR_TCAP_LO) begin
+          tcap_hi_snap    <= {tcap_src, tcap[23:16]};
+          tcap_snap_valid <= 1'b1;
+        end else if (ca == CSR_TCAP_HI) begin
+          tcap_snap_valid <= 1'b0;
+        end
+      end
 
       // ---------------------------------------------------------------------
       // 4x Pin-CLC Evaluation
@@ -402,9 +428,11 @@ module braavos_v02_pin_fe (
         if (ca >= CSR_PINSEL_BASE && ca <= 9'h08F) begin
           pinsel[pin_idx] <= csr_wdata[4:0];
         end else if (ca == CSR_TMR_LO) begin
-          timer[15:0] <= csr_wdata;
+          timer[15:0]    <= csr_wdata;
+          tmr_snap_valid <= 1'b0;
         end else if (ca == CSR_TMR_HI) begin
-          timer[23:16] <= csr_wdata[7:0];
+          timer[23:16]   <= csr_wdata[7:0];
+          tmr_snap_valid <= 1'b0;
         end else if (ca >= CSR_CLC_BASE && ca <= 9'h0CE) begin
           case (clc_reg)
             2'd0: clc_lut[clc_idx]    <= csr_wdata;

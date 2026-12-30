@@ -22,7 +22,8 @@ from __future__ import annotations
 # Top-Level Architectural Parameters
 # =============================================================================
 PARAMS = {
-    "CHIP_ID":        0xC402,   # BRAAVOS v0.2 Hybrid
+    "CHIP_ID":        0xC402,   # BRAAVOS v0.2 Hybrid (preserved for backward compatibility)
+    "HW_REV":         0x0401,   # BRAAVOS v0.4.1 hardware revision ID
     "NUM_THREADS":    4,
     "CODE_DEPTH":     512,      # 512 x 32-bit instructions (128 per thread)
     "THREAD_CODE":    128,
@@ -88,11 +89,11 @@ GLOBAL_CSRS = {
     "TDM_WHEEL0":   0x0B5,  # Slots 0..3: 4 bits each = {1'b0, valid, tid[1:0]}
     "TDM_WHEEL1":   0x0B6,  # Slots 4..7: 4 bits each = {1'b0, valid, tid[1:0]}
 
-    # 24-bit 60 MHz Hardware Timestamp & Capture
-    "TMR_LO":       0x0B8,  # timer[15:0]
-    "TMR_HI":       0x0B9,  # {8'd0, timer[23:16]}
-    "TCAP_LO":      0x0BA,  # captured timestamp[15:0]
-    "TCAP_HI":      0x0BB,  # {cap_src[7:0], captured timestamp[23:16]}
+    # 24-bit 60 MHz Hardware Timestamp & Capture (atomic LO-read latches HI snapshot)
+    "TMR_LO":       0x0B8,  # timer[15:0] (read latches timer[23:16] into tmr_hi_snap)
+    "TMR_HI":       0x0B9,  # {8'd0, tmr_hi_snap or live timer[23:16]}
+    "TCAP_LO":      0x0BA,  # captured timestamp[15:0] (read latches {cap_src, tcap[23:16]} into tcap_hi_snap)
+    "TCAP_HI":      0x0BB,  # {cap_src[7:0], captured timestamp[23:16]} (atomic snap after TCAP_LO read)
     "PIN_OBS":      0x0BC,  # {2'd0, uo_proto[5:0], uio_s2[7:0]}
 
     # 4x Pin-CLC LUT4 Bank (0x0C0 + 4*c + r, c=0..3)
@@ -112,9 +113,14 @@ GLOBAL_CSRS = {
     "TCAM_CTRL":    0x0E8,  # [0] global_en, [2:1] state, [3] set_state(W), [4] clr_ovr(W), [5] clr_stat(W), [15:8] ovr_en(RO)
     "TCAM_STAT":    0x0E9,  # [5:0] hit_mask, [13:6] fire_cnt, [15:14] tcam_state
 
+    # v0.4.1 Hardware Safety, Diagnostics & Revision CSRs (0x0F8..0x0FA)
+    "FIFO_DROP_STAT": 0x0F8,  # RO/W1C: [3:0] tx_drop, [7:4] rx_drop, [8] h2b_drop, [9] b2h_drop, [11:10] dma_cfg_err[1:0]
+    "PIN_OD_MASK":    0x0F9,  # RW: [7:0] hard post-mux open-drain clamp mask for uio[7:0] (default 8'h00)
+    "HW_REV":         0x0FA,  # RO: 0x0401 (v0.4.1 hardware revision ID)
+
     # 60 MHz RLE Logic Analyzer & Deterministic Glitch Fuzzer (SRAM #4)
     "LA_CTRL":      0x100,  # [0] arm(W), [1] stop(W), [2] mode_4ch, [3] trig_en, [4] trig_clc, [5] src_uo, [6] wrap
-    "LA_STAT":      0x101,  # [9:0] wptr (0..512), [10] armed, [11] running, [12] full, [13] done
+    "LA_STAT":      0x101,  # [9:0] wptr (0..512), [10] armed, [11] running, [12] full, [13] done, [15] wrapped
     "LA_TRIG":      0x102,  # [7:0] trig_val, [15:8] trig_mask
     "LA_CYC_LO":    0x103,  # total captured cycles[15:0]
     "LA_CYC_HI":    0x104,  # total captured cycles[23:16]
@@ -387,6 +393,31 @@ EXT3_LATRIG = {
     "EXT3_LATRIG_ON_COND":  1,
     "EXT3_LATRIG_ON_FAULT": 2,
     "EXT3_LATRIG_BOTH":     3,
+}
+
+# Logic Analyzer CSR_LA_STAT status bitmasks
+LA_STAT_FLAGS = {
+    "LA_STAT_ARMED":    (1 << 10),
+    "LA_STAT_RUNNING":  (1 << 11),
+    "LA_STAT_FULL":     (1 << 12),
+    "LA_STAT_DONE":     (1 << 13),
+    "LA_STAT_WRAPPED":  (1 << 15),
+}
+
+# CSR_FIFO_DROP_STAT (0x0F8) sticky RO/W1C bitmasks
+FIFO_DROP_FLAGS = {
+    "DROP_TX0":         (1 << 0),
+    "DROP_TX1":         (1 << 1),
+    "DROP_TX2":         (1 << 2),
+    "DROP_TX3":         (1 << 3),
+    "DROP_RX0":         (1 << 4),
+    "DROP_RX1":         (1 << 5),
+    "DROP_RX2":         (1 << 6),
+    "DROP_RX3":         (1 << 7),
+    "DROP_H2B":         (1 << 8),
+    "DROP_B2H":         (1 << 9),
+    "DMA_CFG_ERR0":     (1 << 10),
+    "DMA_CFG_ERR1":     (1 << 11),
 }
 
 

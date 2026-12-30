@@ -114,6 +114,8 @@ jobs:
             v02/sw/test_v02_asm.py \
             v02/sw/test_rp2350_loader.py \
             v02/compiler/test_compiler_unit.py \
+            v02/compiler/test_v04_edge_guards.py \
+            v02/compiler/test_v041_compiler_hardening.py \
             v02/compiler/test_rtc_admission.py \
             v02/compiler/test_superopt.py \
             v02/physical/test_pdn_v02.py \
@@ -130,10 +132,13 @@ jobs:
         shell: bash
         run: yosys -s v02/synth_check.ys
 
-      - name: Run v0.4-exp structural 2-FF CDC & RTL-parity sign-off audits
+      - name: Run structural 2-FF CDC check (--self-test)
+        shell: bash
+        run: python3 v02/verif/cdc_check.py --self-test --out /tmp/ci_cdc_audit.json
+
+      - name: Sign-Off Audit Parser Fixture Regression (archived v0.3 CSV)
         shell: bash
         run: |
-          python3 v02/verif/cdc_check.py --self-test --out /tmp/ci_cdc_audit.json
           python3 v02/verif/signoff_audit.py \
             --frozen-ref HEAD \
             --metrics-csv v02/physical/results/2026-12-27_v033_ci_52161333861/metrics.csv \

@@ -31,6 +31,7 @@
 `ifdef V02_DEFS_TOP
 // Top-level identity & global CSR offsets (9-bit, from CSR_BASE 0x8000)
 localparam [15:0] V02_CHIP_ID = 16'hC402;
+localparam [15:0] V02_HW_REV = 16'h0401;
 localparam [8:0] CSR_G_CTRL = 9'h080;
 localparam [8:0] CSR_G_ID = 9'h081;
 localparam [8:0] CSR_MB_DATA = 9'h0B0;
@@ -39,6 +40,9 @@ localparam [8:0] CSR_HOST_IRQ = 9'h0B2;
 localparam [8:0] CSR_BE_STAT = 9'h0B3;
 localparam [8:0] CSR_TDM_CFG = 9'h0B4;
 localparam [8:0] CSR_TDM_WHEEL1 = 9'h0B6;
+localparam [8:0] CSR_FIFO_DROP_STAT = 9'h0F8;
+localparam [8:0] CSR_PIN_OD_MASK = 9'h0F9;
+localparam [8:0] CSR_HW_REV = 9'h0FA;
 `endif
 
 `ifdef V02_DEFS_CORE

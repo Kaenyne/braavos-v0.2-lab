@@ -3,7 +3,7 @@
   "top_module_rtl": "src/braavos_v02_top.v",
   "top_module": "tt_um_lucasew0_braavos_v02",
   "sram_model": "IHP RM_IHPSG13_1P_512x16_c2_bm_bist behavioral",
-  "elapsed_sec": 456.47,
+  "elapsed_sec": 323.4,
   "totals": {
     "scenarios": 380,
     "passed": 380,

@@ -6,19 +6,23 @@ RTL (+ behavioral IHP 512x16 SRAM macros at 60 MHz) proving 4 autonomous softwar
 demos with ZERO host SPI transactions during autonomous execution AND planted
 negative controls proving zero false passes:
 
-  1. Demo 1 — Signed Device-Supplied Driver ("Plug-and-Play Protocol Boot" w/ Constant-Time Refusal):
+  1. Demo 1 — CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection):
      - Generic UART-8N1 bootstrap loader on Thread 0 + Byte Engine + HW CRC0 (CRC-32 IEEE).
-     - External peripheral streams its own self-contained 32-bit VLIW protocol driver
-       (header + 10 VLIW instructions + CRC-32 tag) over 1 pin (`uio[0]`).
-     - Valid driver: Byte Engine verifies CRC-32 == 0, dynamically writes the verified
+     - Trusted external peripheral streams its own self-contained 32-bit VLIW protocol driver
+       (header + 10 VLIW instructions + CRC-32 integrity tag) over 1 pin (`uio[0]`).
+     - Security/Trust Boundary: Hardware CRC-32 IEEE verifies wire/storage data integrity
+       against corruption from a trusted peripheral; it is NOT a cryptographic signature or
+       MAC and does NOT provide cryptographic authenticity against an active adversary who
+       can recompute CRC-32.
+     - Valid driver: Byte Engine verifies CRC-32 == 0, dynamically writes the integrity-checked
        VLIW microcode into Thread 1's IHP Code SRAM (`0x4100`), configures & launches
        Thread 1 via CSR, and Thread 1 immediately speaks the peripheral's brand-new
        custom 2-wire synchronous challenge-response protocol (`0xA53C` -> `0x5AC3`)
        with 0 host SPI transactions.
-     - Tampered driver (6 distinct 1-bit flips across header, payload, and CRC):
-       Constant-time verification & refusal (`0`-cycle delta across valid & all 6
-       tampered checks, `0`-cycle delta across all 6 refusals), Thread 1 Code SRAM
-       untouched (`0x55AA` sentinel intact), 0 tampered loads, 0 Thread 1 pin edges.
+     - Corrupted driver (6 distinct 1-bit flips across header, payload, and CRC):
+       Constant-time verification & corruption rejection (`0`-cycle delta across valid & all 6
+       corrupted checks, `0`-cycle delta across all 6 refusals), Thread 1 Code SRAM
+       untouched (`0x55AA` sentinel intact), 0 corrupted loads, 0 Thread 1 pin edges.
 
   2. Demo 2 — Two-LED Optical Phone-Screen Programmer ("Optical Boot"):
      - Dual-LED optical channel (`uio[0]` = Clock-LED, `uio[1]` = Data-LED) with
@@ -192,7 +196,7 @@ endmodule
 
 
 # =============================================================================
-# Demo 1: Signed Device-Supplied VLIW Driver + Constant-Time Refusal
+# Demo 1: CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection)
 # =============================================================================
 D1_UART_BIT_CLKS = 32  # 8 TDM slots per bit (1.875 Mbps)
 D1_DRIVER_WORDS = 10   # 10 x 32-bit VLIW instructions = 40 bytes
@@ -206,7 +210,7 @@ D1_SENTINEL_WORD = 0x55AA
 D1_STATUS_OK = 0xB007
 D1_STATUS_REFUSED = 0xE5EC
 
-# 6 distinct tampered 1-bit flip cases: (name, byte_index, bit_index, region)
+# 6 distinct corrupted 1-bit flip cases: (name, byte_index, bit_index, region)
 D1_TAMPER_CASES: List[Tuple[str, int, int, str]] = [
     ("hdr_magic_b0", 0, 0, "header_magic"),
     ("hdr_len_b2", 2, 1, "header_len"),
@@ -218,7 +222,7 @@ D1_TAMPER_CASES: List[Tuple[str, int, int, str]] = [
 
 
 def build_demo1_peripheral_driver() -> Tuple[V02Asm, List[int]]:
-    """Build the self-contained 10-word VLIW driver supplied by the unknown peripheral.
+    """Build the self-contained 10-word VLIW driver supplied by the trusted peripheral.
 
     Implements a custom 16-bit synchronous challenge-response protocol on:
       - uio[1] (T1 lane 0): MOSI (challenge TX, MSB-first)
@@ -235,14 +239,14 @@ def build_demo1_peripheral_driver() -> Tuple[V02Asm, List[int]]:
     drv.insn(tx="C0", rx="PUSH", ss="L1_0")
     drv.halt()
     while len(drv._items) < D1_DRIVER_WORDS:
-        drv.insn()  # NOP pad to fixed 10-word signed driver block
+        drv.insn()  # NOP pad to fixed 10-word CRC-checked driver block
     words32 = drv.assemble()
     assert len(words32) == D1_DRIVER_WORDS
     return drv, words32
 
 
 def build_demo1_driver_packet(flip_byte: Optional[int] = None, flip_bit: Optional[int] = None) -> List[int]:
-    """Assemble the 48-byte signed driver packet (4B hdr + 40B VLIW + 4B CRC-32)."""
+    """Assemble the 48-byte CRC-checked driver packet (4B hdr + 40B VLIW + 4B CRC-32 integrity tag)."""
     _, words32 = build_demo1_peripheral_driver()
     pkt: List[int] = [
         D1_MAGIC_WORD & 0xFF,
@@ -368,10 +372,10 @@ def build_demo1_boot_firmware() -> Tuple[V02Asm, List[int]]:
             addi   r4, r4, -1
             bne    copy_imem
 
-            ; Configure Thread 1 CSRs from signed driver header & route pins uio[1]=MOSI, uio[2]=SCLK, uio[3]=MISO
+            ; Configure Thread 1 CSRs from CRC-checked driver header & route pins uio[1]=MOSI, uio[2]=SCLK, uio[3]=MISO
             li     r5, STAGE_BASE
             ld     r1, [r5 + 1]
-            shri   r1, 8                     ; t1_div from signed header
+            shri   r1, 8                     ; t1_div from CRC-checked header
             out    r1, T1_DIV
             ldi    r1, 0                     ; start PC = 0
             out    r1, T1_PC_CFG
@@ -1849,7 +1853,7 @@ if os.environ.get("CREATIVE_COCOTB") == "1":
 
         resp_task = cocotb.start_soon(peripheral_custom_responder())
 
-        # Stream the 48-byte signed driver packet over uio[0] (UART 8N1, 32 clks/bit)
+        # Stream the 48-byte CRC-checked driver packet over uio[0] (UART 8N1, 32 clks/bit)
         await ClockCycles(dut.clk, 64)
         for byte in pkt:
             # Start bit (0)
@@ -1896,11 +1900,11 @@ if os.environ.get("CREATIVE_COCOTB") == "1":
             assert syndrome == 0
             assert word2 == D1_EXPECTED_REPLY, f"Custom reply mismatch: 0x{word2:04X}"
             assert rx_bits == 16 and rx_challenge == D1_CHALLENGE_TX
-            # Verify loaded T1 IMEM matches signed driver word-for-word!
+            # Verify loaded T1 IMEM matches CRC-checked driver word-for-word!
             exp_u16 = []
             for w in expected_drv_words32:
                 exp_u16.extend([w & 0xFFFF, (w >> 16) & 0xFFFF])
-            assert t1_imem == exp_u16, "Loaded Thread 1 IMEM does not match signed driver!"
+            assert t1_imem == exp_u16, "Loaded Thread 1 IMEM does not match CRC-checked driver!"
             refuse_cycles = None
         else:
             assert status_word == D1_STATUS_REFUSED, f"Expected REFUSED 0x{D1_STATUS_REFUSED:04X}, got 0x{status_word:04X}"
@@ -2634,14 +2638,21 @@ atexit.register(_write_summary_json)
 
 
 # =============================================================================
-# Test 1: Demo 1 — Signed Device-Supplied Driver + Constant-Time Refusal
+# Test 1: Demo 1 — CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection)
 # =============================================================================
-def test_demo1_signed_driver_constant_time_refusal():
-    """Verify plug-and-play signed VLIW driver boot (0 host SPI) + constant-time refusal on 6 tampered bits."""
+def test_demo1_crc_checked_driver_constant_time_refusal():
+    """Verify CRC-Checked Autonomous Driver Boot (0 host SPI) + constant-time corruption rejection on 6 bit-flips.
+
+    Trust / Security Boundary:
+      Hardware CRC-32 IEEE checks framing & payload integrity against wire/storage corruption
+      from a trusted peripheral. CRC-32 is an error-detecting integrity check, NOT a
+      cryptographic signature or MAC, and does not defend against an active adversary who
+      can forge a matching CRC-32.
+    """
     scens = ["sim_demo1_driver_valid"] + [f"sim_demo1_driver_tamper_{i}" for i in range(len(D1_TAMPER_CASES))]
     _run_scenarios(scens)
 
-    # 1. Valid signed driver
+    # 1. Valid CRC-checked driver
     v_samples, v_meta = _get_scenario("sim_demo1_driver_valid")
     v_spi = verify_zero_host_spi_from_vcd(v_samples)
     assert v_spi["host_spi_transactions_during_session"] == 0
@@ -2676,7 +2687,7 @@ def test_demo1_signed_driver_constant_time_refusal():
     assert v_meta["status_hex"] == f"0x{D1_STATUS_OK:04X}"
     assert v_meta["t1_imem_loaded"] is True
 
-    # 2. All 6 tampered 1-bit flip cases — Constant-Time Refusal Proof!
+    # 2. All 6 corrupted 1-bit flip cases — Constant-Time Corruption Rejection Proof!
     tamper_reports: List[Dict[str, Any]] = []
     verify_cycles_all: List[int] = [v_meta["verify_cycles"]]
     refuse_cycles_all: List[int] = []
@@ -2691,9 +2702,9 @@ def test_demo1_signed_driver_constant_time_refusal():
 
         tsess = extract_session_slice(t_samples)
         thirq = next(idx for idx, v in enumerate(tsess["uo_out"]) if (v >> 6) & 1)
-        # Prove Thread 1 NEVER drove uio[1] or uio[2] on any tampered packet!
+        # Prove Thread 1 NEVER drove uio[1] or uio[2] on any corrupted packet!
         t1_pin_oe = sum(1 for e in tsess["uio_oe"] if (e & 0x06) != 0)
-        assert t1_pin_oe == 0, f"Tampered driver {tname} enabled Thread 1 outputs on {t1_pin_oe} cycles!"
+        assert t1_pin_oe == 0, f"Corrupted driver {tname} enabled Thread 1 outputs on {t1_pin_oe} cycles!"
         assert t_meta["status_hex"] == f"0x{D1_STATUS_REFUSED:04X}"
         assert t_meta["t1_imem_loaded"] is False
         assert t_meta["syndrome_hex"] != "0x0000"
@@ -2724,7 +2735,12 @@ def test_demo1_signed_driver_constant_time_refusal():
     assert refuse_delta == 0, f"Timing leak in refusal handler! refuse_cycles={refuse_cycles_all}"
     assert hirq_refuse_delta == 0, f"Timing leak in external HOST_IRQ refusal! hirq={refuse_hirq_cycles_all}"
 
-    _REPORT_RESULTS["demo1_signed_driver_constant_time_refusal"] = {
+    _REPORT_RESULTS["demo1_crc_checked_driver_boot"] = {
+        "title": "CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection)",
+        "trust_boundary": (
+            "Trusted-peripheral integrity check (HW CRC-32 IEEE detects wire/storage corruption "
+            "in constant time; NOT a cryptographic signature/MAC and NOT cryptographic authenticity)."
+        ),
         "pass": True,
         "host_spi_transactions_during_session": total_spi,
         "valid_driver": {
@@ -2741,17 +2757,17 @@ def test_demo1_signed_driver_constant_time_refusal():
             "total_session_us": round(hirq_cyc * CLK_NS / 1000.0, 2),
         },
         "constant_time_proof": {
-            "tampered_cases_tested": len(D1_TAMPER_CASES),
-            "tampered_cases_caught": len(tamper_reports),
-            "tampered_imem_loads": sum(1 for r in tamper_reports if r["t1_imem_loaded"]),
+            "corrupted_cases_tested": len(D1_TAMPER_CASES),
+            "corrupted_cases_caught": len(tamper_reports),
+            "corrupted_imem_loads": sum(1 for r in tamper_reports if r["t1_imem_loaded"]),
             "verify_cycles_exact": verify_cycles_all[0],
-            "verify_cycles_delta_valid_vs_all_tampered": verify_delta,
+            "verify_cycles_delta_valid_vs_all_corrupted": verify_delta,
             "refuse_cycles_exact": refuse_cycles_all[0],
-            "refuse_cycles_delta_across_tampered": refuse_delta,
+            "refuse_cycles_delta_across_corrupted": refuse_delta,
             "external_hirq_refuse_cycle_exact": refuse_hirq_cycles_all[0],
             "external_hirq_refuse_delta": hirq_refuse_delta,
         },
-        "tampered_cases": tamper_reports,
+        "corrupted_cases": tamper_reports,
     }
 
 
@@ -3044,7 +3060,7 @@ def test_demo4_8b10b_serdes_tx_rx():
 # =============================================================================
 def main() -> int:
     tests = [
-        ("test_demo1_signed_driver_constant_time_refusal", test_demo1_signed_driver_constant_time_refusal),
+        ("test_demo1_crc_checked_driver_constant_time_refusal", test_demo1_crc_checked_driver_constant_time_refusal),
         ("test_demo2_two_led_optical_boot", test_demo2_two_led_optical_boot),
         ("test_demo3_acoustic_fsk_and_room_echo", test_demo3_acoustic_fsk_and_room_echo),
         ("test_demo4_8b10b_serdes_tx_rx", test_demo4_8b10b_serdes_tx_rx),

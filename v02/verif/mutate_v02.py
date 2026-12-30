@@ -903,6 +903,111 @@ MUTANTS: List[MutantSpec] = [
         replace="  wire [9:0] unsat_addr        = {1'b0, dma_cur_addr};",
         extra_suite="test_v04_txn_packet_filter",
     ),
+
+    # =========================================================================
+    # v0.4.1 Hardware Safety, Diagnostics & Strict-Decode Mutants (10 mutants)
+    # =========================================================================
+    MutantSpec(
+        id="V041_TOP_PIN_OD_CLAMP_OFF",
+        module="braavos_v02_top.v",
+        category="v041_postmux_od_clamp",
+        description="Remove hard post-mux pin_od_mask output clamp (allows TCAM/LA/Ext3 push-pull HIGH on OD-masked pins)",
+        find="      assign uio_out[god] = pin_od_mask[god] ? 1'b0 : final_uio_out[god];",
+        replace="      assign uio_out[god] = final_uio_out[god];",
+        formal_proof="proof1f_od_postmux_top_unbounded",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_CORE_TX_FLUSH_PRIO_OFF",
+        module="braavos_v02_barrel_core.v",
+        category="v041_tx_flush_prio",
+        description="Remove consumer-side txf_flush_i priority over TX_PULL/FLOW_PULL_WAIT (allows stale head latch on TXN_UNDO)",
+        find="  wire [3:0]  eff_txf_empty = txf_empty | txf_flush_i;",
+        replace="  wire [3:0]  eff_txf_empty = txf_empty;",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_TOP_BE_RST_DRAIN_OFF",
+        module="braavos_v02_top.v",
+        category="v041_be_rst_drain",
+        description="Remove hardware-safe be_rst_req read-pipe drain (allows stale rd_by_be to leak across 1-cycle BE soft-reset)",
+        find=(
+            "      rd1         <= (be_rst_req && b_by_be) ? 1'b0 : (b_req & ~b_we);\n"
+            "      rd2         <= ((be_rst_req || be_rst_now) && rd_by_be1) ? 1'b0 : rd1;\n"
+            "      rd_by_be1   <= be_rst_req ? 1'b0 : b_by_be;\n"
+            "      rd_by_be2   <= (be_rst_req || be_rst_now) ? 1'b0 : rd_by_be1;"
+        ),
+        replace=(
+            "      rd1         <= b_req & ~b_we;\n"
+            "      rd2         <= rd1;\n"
+            "      rd_by_be1   <= b_by_be;\n"
+            "      rd_by_be2   <= rd_by_be1;"
+        ),
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_EXT2_NOWRAP_CLAMP_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v041_dma_nowrap_clamp",
+        description="Disable hardware wrap=0 in-bounds eff_len clamp (allows raw-CSR base+len>512 overshoot)",
+        find="  wire [9:0] eff_len           = nowrap_ovf ? max_nowrap_len : raw_eff_len;",
+        replace="  wire [9:0] eff_len           = raw_eff_len;",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_EXT2_PAIR_RX_REJECT_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v041_dma_pair_reject",
+        description="Disable hardware pair_mode RX-DMA rejection for tid in {0,1}",
+        find="  wire       pair_rx_conflict  = pair_mode_i && req_dir && !req_tid[1];",
+        replace="  wire       pair_rx_conflict  = 1'b0;",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_EXT2_PEER_CONFLICT_OFF",
+        module="ext2_thread_xbar_dma.v",
+        category="v041_dma_peer_reject",
+        description="Disable hardware dual-channel same-(tid, dir) DMA conflict rejection",
+        find="  wire       peer_conflict     = peer_active_i && (req_dir == peer_dir_i) && (req_tid == peer_tid_i);",
+        replace="  wire       peer_conflict     = 1'b0;",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_TOP_DROP_W1C_RACE_OFF",
+        module="braavos_v02_top.v",
+        category="v041_fifo_drop_stat",
+        description="Break race-free W1C on CSR_FIFO_DROP_STAT (loses same-cycle drop events on W1C clear)",
+        find="        fifo_drop_stat <= (fifo_drop_stat & ~b_wdata[11:0]) | fifo_drop_events;",
+        replace="        fifo_drop_stat <= (fifo_drop_stat & ~b_wdata[11:0]);",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_FE_TMR_ATOMIC_SNAP_OFF",
+        module="braavos_v02_pin_fe.v",
+        category="v041_atomic_tmr_snap",
+        description="Disable atomic TMR_HI read-latching snapshot (allows 24-bit timestamp tearing across rollover)",
+        find="      csr_rdata = {8'd0, tmr_snap_valid ? tmr_hi_snap : timer[23:16]};",
+        replace="      csr_rdata = {8'd0, timer[23:16]};",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_LA_WRAPPED_FLAG_OFF",
+        module="braavos_v02_la_fuzzer.v",
+        category="v041_la_wrapped",
+        description="Hide sticky la_wrapped flag in CSR_LA_STAT[15] (prevents chronological wrap rotation)",
+        find="        csr_rdata = {la_wrapped, 1'b0, la_done, la_full, la_running, la_armed, la_wptr};",
+        replace="        csr_rdata = {2'd0, la_done, la_full, la_running, la_armed, la_wptr};",
+        extra_suite="test_v041_rtl_safety",
+    ),
+    MutantSpec(
+        id="V041_TOP_STRICT_DECODE_OFF",
+        module="braavos_v02_top.v",
+        category="v041_strict_bus_decode",
+        description="Relax CSR window decode back to b_addr[15:12]==4'h8 (re-introduces undocumented 0x8200..0x8FFF aliases)",
+        find="  wire sel_csr     = (b_addr[15:9]  == 7'b1000_000);",
+        replace="  wire sel_csr     = (b_addr[15:12] == 4'h8);",
+        extra_suite="test_v041_rtl_safety",
+    ),
 ]
 
 

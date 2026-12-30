@@ -10,12 +10,14 @@ Emits a self-contained `CompiledProtocol` directly compatible with:
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 import json
 import math
 import os
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+import tempfile
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 _COMPILER_DIR = os.path.dirname(os.path.abspath(__file__))
 _V02_DIR = os.path.dirname(_COMPILER_DIR)
@@ -36,9 +38,277 @@ from .scheduler import ScheduledThread, VliwBundle, WheelSolution, schedule_thre
 from .timing_verifier import TimingReportEntry, verify_protocol
 
 
+# Schema identity & strict validation constants
+SCHEMA_FORMAT = "braavos-v0.2-compiled-protocol"
+SCHEMA_VERSION = 2
+RELEASE_PROFILE = "v0.4.1"
+_MAX_CSR_OFFSET = 0x1FF
+
 # Reverse lookup tables for crisp disassembly in the compile report
 _JFLAG_REV = {v: k.replace("JF_", "") for k, v in S.JFLAG_COND.items()}
 _WAIT_REV = {v: k.replace("WM_", "") for k, v in S.WAIT_MODE.items()}
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"non-finite JSON numeric constant {token!r} is not allowed")
+
+
+def _no_dup_json_keys(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
+    obj: Dict[str, Any] = {}
+    for k, v in pairs:
+        if k in obj:
+            raise ValueError(f"duplicate JSON object key {k!r}")
+        obj[k] = v
+    return obj
+
+
+def _validate_finite_json_tree(obj: Any, path: str = "$") -> None:
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise ValueError(f"non-finite float at {path}: {obj!r}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _validate_finite_json_tree(v, f"{path}.{k}")
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _validate_finite_json_tree(v, f"{path}[{i}]")
+
+
+def _strict_int(
+    v: Any,
+    field_name: str,
+    *,
+    allow_hex_str: bool = False,
+    min_val: Optional[int] = None,
+    max_val: Optional[int] = None,
+) -> int:
+    if isinstance(v, bool):
+        raise ValueError(f"{field_name}: expected integer, got bool ({v!r})")
+    if isinstance(v, float):
+        raise ValueError(f"{field_name}: expected integer, got float ({v!r})")
+    if isinstance(v, int):
+        out = v
+    elif allow_hex_str and isinstance(v, str):
+        s = v.strip()
+        if not s:
+            raise ValueError(f"{field_name}: expected integer string, got empty string")
+        try:
+            out = int(s, 0)
+        except ValueError as exc:
+            raise ValueError(f"{field_name}: invalid integer string {v!r}") from exc
+    else:
+        raise ValueError(f"{field_name}: expected integer, got {type(v).__name__} ({v!r})")
+    if min_val is not None and out < min_val:
+        raise ValueError(f"{field_name}: value {out} < minimum {min_val}")
+    if max_val is not None and out > max_val:
+        raise ValueError(f"{field_name}: value {out} > maximum {max_val}")
+    return out
+
+
+def _strict_float(
+    v: Any,
+    field_name: str,
+    *,
+    positive: bool = False,
+    non_negative: bool = False,
+) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError(f"{field_name}: expected finite number, got {type(v).__name__} ({v!r})")
+    out = float(v)
+    if not math.isfinite(out):
+        raise ValueError(f"{field_name}: non-finite number {v!r} is not allowed")
+    if positive and out <= 0.0:
+        raise ValueError(f"{field_name}: must be > 0, got {out!r}")
+    if non_negative and out < 0.0:
+        raise ValueError(f"{field_name}: must be >= 0, got {out!r}")
+    return out
+
+
+def _strict_bool(v: Any, field_name: str) -> bool:
+    if not isinstance(v, bool):
+        raise ValueError(f"{field_name}: expected bool, got {type(v).__name__} ({v!r})")
+    return v
+
+
+def _strict_str(v: Any, field_name: str, *, non_empty: bool = False) -> str:
+    if not isinstance(v, str):
+        raise ValueError(f"{field_name}: expected str, got {type(v).__name__} ({v!r})")
+    if non_empty and not v.strip():
+        raise ValueError(f"{field_name}: must be a non-empty string")
+    return v
+
+
+def _parse_int_key(k: Any, field_name: str, min_val: int, max_val: int) -> int:
+    if isinstance(k, bool):
+        raise ValueError(f"{field_name}: key cannot be bool ({k!r})")
+    if isinstance(k, int):
+        out = k
+    elif isinstance(k, str):
+        if not k or not k.isdigit():
+            raise ValueError(f"{field_name}: expected canonical base-10 integer key, got {k!r}")
+        out = int(k, 10)
+    else:
+        raise ValueError(f"{field_name}: expected integer key, got {type(k).__name__} ({k!r})")
+    if not (min_val <= out <= max_val):
+        raise ValueError(f"{field_name}: key {out} out of range [{min_val}, {max_val}]")
+    return out
+
+
+def _timing_report_to_dict(r: TimingReportEntry) -> Dict[str, Any]:
+    return {
+        "tid": r.tid,
+        "thread": r.thread_name,
+        "region_id": r.region_id,
+        "target": r.target_desc,
+        "target_hz": r.target_hz,
+        "target_ns": r.target_ns,
+        "target_cycles": r.target_cycles,
+        "achieved_cycles": r.achieved_cycles,
+        "achieved_ns": r.achieved_ns,
+        "achieved_hz": r.achieved_hz,
+        "error_ns": r.error_ns,
+        "error_pct": r.error_pct,
+        "status": r.status,
+        "d_min": r.d_min,
+        "d_max": r.d_max,
+        "min_path_cycles": r.min_path_cycles,
+        "worst_case_cycles": r.worst_case_cycles,
+        "edge_max_ns": r.edge_max_ns,
+        "wheel_jitter_ns": r.wheel_jitter_ns,
+        "two_sided_ok": r.two_sided_ok,
+        "warning": r.warning,
+    }
+
+
+def _timing_report_from_dict(raw: Any, idx: int, clock_hz: float) -> TimingReportEntry:
+    pfx = f"timing_reports[{idx}]"
+    if not isinstance(raw, dict):
+        raise ValueError(f"{pfx}: expected object, got {type(raw).__name__}")
+    tid = _strict_int(raw.get("tid"), f"{pfx}.tid", min_val=0, max_val=D.NUM_THREADS - 1)
+    thread_val = raw["thread"] if "thread" in raw else raw.get("thread_name")
+    thread_name = _strict_str(thread_val, f"{pfx}.thread", non_empty=True)
+    region_id = _strict_int(raw.get("region_id", 0), f"{pfx}.region_id", min_val=0)
+    target_val = raw["target"] if "target" in raw else raw.get("target_desc")
+    target_desc = _strict_str(target_val, f"{pfx}.target", non_empty=True)
+    target_hz = _strict_float(raw.get("target_hz"), f"{pfx}.target_hz", positive=True)
+    target_ns = (
+        _strict_float(raw["target_ns"], f"{pfx}.target_ns", positive=True)
+        if "target_ns" in raw
+        else (1e9 / target_hz)
+    )
+    target_cycles = (
+        _strict_float(raw["target_cycles"], f"{pfx}.target_cycles", non_negative=True)
+        if "target_cycles" in raw
+        else (clock_hz / target_hz)
+    )
+    achieved_cycles = _strict_int(raw.get("achieved_cycles"), f"{pfx}.achieved_cycles", min_val=0)
+    achieved_ns = _strict_float(raw.get("achieved_ns"), f"{pfx}.achieved_ns", non_negative=True)
+    achieved_hz = _strict_float(raw.get("achieved_hz"), f"{pfx}.achieved_hz", non_negative=True)
+    error_ns = _strict_float(raw.get("error_ns"), f"{pfx}.error_ns")
+    error_pct = _strict_float(raw.get("error_pct"), f"{pfx}.error_pct")
+    status = _strict_str(raw.get("status", "PASS"), f"{pfx}.status", non_empty=True)
+    d_min = _strict_int(raw.get("d_min", 0), f"{pfx}.d_min", min_val=0)
+    d_max = _strict_int(raw.get("d_max", 0), f"{pfx}.d_max", min_val=0)
+    min_path_cycles = _strict_int(raw.get("min_path_cycles", 0), f"{pfx}.min_path_cycles", min_val=0)
+    worst_case_cycles = _strict_int(raw.get("worst_case_cycles", 0), f"{pfx}.worst_case_cycles", min_val=0)
+    edge_max_ns = _strict_float(raw.get("edge_max_ns", 0.0), f"{pfx}.edge_max_ns", non_negative=True)
+    wheel_jitter_ns = _strict_float(raw.get("wheel_jitter_ns", 0.0), f"{pfx}.wheel_jitter_ns", non_negative=True)
+    two_sided_ok = _strict_bool(raw.get("two_sided_ok", True), f"{pfx}.two_sided_ok")
+    warn_raw = raw.get("warning")
+    warning = None if warn_raw is None else _strict_str(warn_raw, f"{pfx}.warning")
+    return TimingReportEntry(
+        tid=tid,
+        thread_name=thread_name,
+        region_id=region_id,
+        target_desc=target_desc,
+        target_hz=target_hz,
+        target_ns=target_ns,
+        target_cycles=target_cycles,
+        achieved_cycles=achieved_cycles,
+        achieved_ns=achieved_ns,
+        achieved_hz=achieved_hz,
+        error_ns=error_ns,
+        error_pct=error_pct,
+        status=status,
+        d_min=d_min,
+        d_max=d_max,
+        min_path_cycles=min_path_cycles,
+        worst_case_cycles=worst_case_cycles,
+        edge_max_ns=edge_max_ns,
+        wheel_jitter_ns=wheel_jitter_ns,
+        two_sided_ok=two_sided_ok,
+        warning=warning,
+    )
+
+
+def _build_expected_csr_writes(
+    wheel: Sequence[int],
+    threads: Dict[int, "CompiledThread"],
+    pinsel: Sequence[Tuple[int, int, int, int]],
+    crcs: Sequence[Tuple[int, int, int, int]],
+    clcs: Sequence[Tuple[int, int, int, int]],
+    tcam_rules: Sequence[Tuple[int, int, int, int]],
+    tcam_ctrl: Optional[int],
+    ext_csr_writes: Sequence[Tuple[int, int]],
+) -> List[Tuple[int, int]]:
+    """Build deterministic ordered CSR write table matching typed protocol configuration."""
+    csr_writes: List[Tuple[int, int]] = []
+    tdm_cfg, w0, w1 = D.pack_wheel(list(wheel))
+    csr_writes.append((D.TDM_WHEEL0, w0 & 0xFFFF))
+    csr_writes.append((D.TDM_WHEEL1, w1 & 0xFFFF))
+    csr_writes.append((D.TDM_CFG, tdm_cfg & 0xFFFF))
+
+    for tid, tb in sorted(threads.items()):
+        tbase = tid << 5
+        pc_cfg = ((tb.trap_pc & 0x7F) << 8) | (tb.start_pc & 0x7F)
+        csr_writes.append((tbase + D.T_PC_CFG, pc_cfg))
+        csr_writes.append((tbase + D.T_DIV, tb.div & 0xFFFF))
+        csr_writes.append((tbase + D.T_SHIFT, tb.shift & 0xFFFF))
+        csr_writes.append((tbase + D.T_LANECFG, tb.lanecfg & 0xFFFF))
+        csr_writes.append((tbase + D.T_LANEIN0, tb.lanein0 & 0xFFFF))
+        csr_writes.append((tbase + D.T_LANEIN1, tb.lanein1 & 0xFFFF))
+
+    for pin_idx, en, tid, lane in pinsel:
+        csr_writes.append((D.PINSEL_BASE + pin_idx, D.pinsel_val(en, tid, lane)))
+
+    for crc_idx, cfg, poly, init in crcs:
+        cbase = D.CRC0_BASE if crc_idx == 0 else D.CRC1_BASE
+        csr_writes.extend(
+            [
+                (cbase + 0, cfg & 0xFFFF),
+                (cbase + 1, poly & 0xFFFF),
+                (cbase + 2, (poly >> 16) & 0xFFFF),
+                (cbase + 3, init & 0xFFFF),
+                (cbase + 4, (init >> 16) & 0xFFFF),
+                (cbase + 5, init & 0xFFFF),
+                (cbase + 6, (init >> 16) & 0xFFFF),
+            ]
+        )
+
+    for idx, lut, in_cfg, cfg in clcs:
+        cbase = D.CLC_BASE + idx * D.CLC_STRIDE
+        csr_writes.extend(
+            [
+                (cbase + 0, lut & 0xFFFF),
+                (cbase + 1, in_cfg & 0xFFFF),
+                (cbase + 2, cfg & 0xFFFF),
+            ]
+        )
+
+    for rule, val, mask, act in tcam_rules:
+        tbase = D.TCAM_BASE + rule * D.TCAM_STRIDE
+        csr_writes.extend(
+            [
+                (tbase + 0, val & 0xFFFF),
+                (tbase + 1, mask & 0xFFFF),
+                (tbase + 2, act & 0xFFFF),
+            ]
+        )
+    if tcam_ctrl is not None:
+        csr_writes.append((D.TCAM_CTRL, tcam_ctrl & 0xFFFF))
+
+    csr_writes.extend(ext_csr_writes)
+    return csr_writes
 
 
 def _format_bundle_disasm(pc: int, b: VliwBundle, labels_by_pc: Dict[int, List[str]]) -> str:
@@ -151,7 +421,11 @@ class CompiledThread:
             "lanein1": self.lanein1,
             "start_pc": self.start_pc,
             "trap_pc": self.trap_pc,
-            "lane_map": {str(k): v for k, v in self.lane_map.items()},
+            "wheel_period": self.wheel_period,
+            "step_clks": self.step_clks,
+            "dag_edges": self.dag_edges,
+            "lane_map": {str(k): v for k, v in sorted(self.lane_map.items())},
+            "disassembly": list(self.disassembly),
             "stats": {
                 "micro_ops_in": self.micro_ops_in,
                 "vliw_bundles": self.insn_count,
@@ -166,40 +440,99 @@ class CompiledThread:
     def from_dict(cls, data: Dict[str, Any]) -> "CompiledThread":
         if not isinstance(data, dict):
             raise ValueError(f"CompiledThread JSON must be an object, got {type(data).__name__}")
-        raw_words = data.get("words32")
+        for req in ("tid", "role", "words32", "div", "shift", "lanecfg", "lanein0", "lanein1"):
+            if req not in data:
+                raise ValueError(f"CompiledThread JSON missing required field {req!r}")
+
+        tid = _strict_int(data["tid"], "thread.tid", min_val=0, max_val=D.NUM_THREADS - 1)
+        role = _strict_str(data["role"], "thread.role", non_empty=True)
+        raw_words = data["words32"]
         if not isinstance(raw_words, list):
             raise ValueError(f"CompiledThread 'words32' must be a list, got {type(raw_words).__name__}")
-        words32 = [int(w, 0) if isinstance(w, str) else int(w) for w in raw_words]
+        if len(raw_words) > D.THREAD_CODE:
+            raise ValueError(
+                f"CompiledThread 'words32' length {len(raw_words)} exceeds {D.THREAD_CODE}-word SRAM limit"
+            )
+        words32 = [
+            _strict_int(w, f"thread[{tid}].words32[{i}]", allow_hex_str=True, min_val=0, max_val=0xFFFFFFFF)
+            for i, w in enumerate(raw_words)
+        ]
         words_u16: List[int] = []
         for w in words32:
             words_u16.append(w & 0xFFFF)
             words_u16.append((w >> 16) & 0xFFFF)
+
         stats = data.get("stats", {})
         if not isinstance(stats, dict):
             raise ValueError(f"CompiledThread 'stats' must be an object, got {type(stats).__name__}")
         labels_raw = data.get("labels", {})
         if not isinstance(labels_raw, dict):
             raise ValueError(f"CompiledThread 'labels' must be an object, got {type(labels_raw).__name__}")
+        labels: Dict[str, int] = {}
+        for lk, lv in labels_raw.items():
+            lkey = _strict_str(lk, f"thread[{tid}].labels key", non_empty=True)
+            labels[lkey] = _strict_int(lv, f"thread[{tid}].labels[{lkey!r}]", min_val=0, max_val=D.THREAD_CODE)
+
         lane_map_raw = data.get("lane_map", {})
         if not isinstance(lane_map_raw, dict):
             raise ValueError(f"CompiledThread 'lane_map' must be an object, got {type(lane_map_raw).__name__}")
+        lane_map: Dict[int, str] = {}
+        for mk, mv in lane_map_raw.items():
+            ln = _parse_int_key(mk, f"thread[{tid}].lane_map", 0, 3)
+            if ln in lane_map:
+                raise ValueError(f"thread[{tid}].lane_map: duplicate normalized lane key {ln}")
+            lane_map[ln] = _strict_str(mv, f"thread[{tid}].lane_map[{ln}]", non_empty=True)
+
+        disasm_raw = data.get("disassembly", [])
+        if not isinstance(disasm_raw, list):
+            raise ValueError(f"CompiledThread 'disassembly' must be a list, got {type(disasm_raw).__name__}")
+        disassembly = [_strict_str(ln, f"thread[{tid}].disassembly[{i}]") for i, ln in enumerate(disasm_raw)]
+
+        div = _strict_int(data["div"], f"thread[{tid}].div", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        shift = _strict_int(data["shift"], f"thread[{tid}].shift", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        lanecfg = _strict_int(data["lanecfg"], f"thread[{tid}].lanecfg", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        lanein0 = _strict_int(data["lanein0"], f"thread[{tid}].lanein0", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        lanein1 = _strict_int(data["lanein1"], f"thread[{tid}].lanein1", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        start_pc = _strict_int(
+            data.get("start_pc", 0), f"thread[{tid}].start_pc", min_val=0, max_val=D.THREAD_CODE - 1
+        )
+        trap_pc = _strict_int(
+            data.get("trap_pc", 0), f"thread[{tid}].trap_pc", min_val=0, max_val=D.THREAD_CODE - 1
+        )
+        wheel_period = _strict_int(
+            data.get("wheel_period", 4), f"thread[{tid}].wheel_period", min_val=1, max_val=D.WHEEL_MAX
+        )
+        step_clks = _strict_int(
+            data.get("step_clks", wheel_period * (1 + div)), f"thread[{tid}].step_clks", min_val=1
+        )
+        dag_edges = _strict_int(data.get("dag_edges", 0), f"thread[{tid}].dag_edges", min_val=0)
+        micro_ops_in = _strict_int(
+            stats.get("micro_ops_in", len(words32)), f"thread[{tid}].stats.micro_ops_in", min_val=0
+        )
+        rpt_loops_used = _strict_int(stats.get("rpt_loops", 0), f"thread[{tid}].stats.rpt_loops", min_val=0)
+        reg_loops_used = _strict_int(stats.get("reg_loops", 0), f"thread[{tid}].stats.reg_loops", min_val=0)
+
         return cls(
-            tid=int(data["tid"]),
-            role=str(data["role"]),
+            tid=tid,
+            role=role,
             words32=words32,
             words_u16=words_u16,
-            labels={str(k): int(v) for k, v in labels_raw.items()},
-            div=int(data["div"]),
-            shift=int(data["shift"]),
-            lanecfg=int(data["lanecfg"]),
-            lanein0=int(data["lanein0"]),
-            lanein1=int(data["lanein1"]),
-            start_pc=int(data.get("start_pc", 0)),
-            trap_pc=int(data.get("trap_pc", 0)),
-            micro_ops_in=int(stats.get("micro_ops_in", len(words32))),
-            rpt_loops_used=int(stats.get("rpt_loops", 0)),
-            reg_loops_used=int(stats.get("reg_loops", 0)),
-            lane_map={int(k): str(v) for k, v in lane_map_raw.items()},
+            labels=labels,
+            div=div,
+            shift=shift,
+            lanecfg=lanecfg,
+            lanein0=lanein0,
+            lanein1=lanein1,
+            start_pc=start_pc,
+            trap_pc=trap_pc,
+            wheel_period=wheel_period,
+            step_clks=step_clks,
+            micro_ops_in=micro_ops_in,
+            rpt_loops_used=rpt_loops_used,
+            reg_loops_used=reg_loops_used,
+            dag_edges=dag_edges,
+            lane_map=lane_map,
+            disassembly=disassembly,
         )
 
 
@@ -258,9 +591,29 @@ class CompiledProtocol:
         return m
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
-            "format": "braavos-v0.2-compiled-protocol",
-            "version": 2,
+        meta_copy = copy.deepcopy(self.metadata)
+        warnings_list: List[str] = list(meta_copy.get("warnings", []))
+        for r in self.timing_reports:
+            if r.warning and r.warning not in warnings_list:
+                warnings_list.append(r.warning)
+        release_profile = meta_copy.get("release_profile", RELEASE_PROFILE)
+        checked_properties = copy.deepcopy(
+            meta_copy.get(
+                "checked_properties",
+                {
+                    "static_timing_regions_verified": len(self.timing_reports),
+                    "static_timing_all_pass": all(r.status == "PASS" for r in self.timing_reports),
+                    "two_sided_timing_all_ok": all(r.two_sided_ok for r in self.timing_reports),
+                },
+            )
+        )
+        rtc_admission = copy.deepcopy(meta_copy.get("rtc_admission"))
+        source_locations = copy.deepcopy(meta_copy.get("source_locations"))
+
+        out: Dict[str, Any] = {
+            "format": SCHEMA_FORMAT,
+            "version": SCHEMA_VERSION,
+            "release_profile": release_profile,
             "name": self.name,
             "description": self.description,
             "clock_hz": self.clock_hz,
@@ -272,99 +625,488 @@ class CompiledProtocol:
             "tcam_rules": [[r, f"0x{v:04X}", f"0x{m:04X}", f"0x{a:04X}"] for r, v, m, a in self.tcam_rules],
             "tcam_ctrl": f"0x{self.tcam_ctrl:04X}" if self.tcam_ctrl is not None else None,
             "crcs": [[idx, f"0x{cfg:04X}", f"0x{poly:08X}", f"0x{ini:08X}"] for idx, cfg, poly, ini in self.crcs],
-            "dplls": list(self.dplls),
+            "dplls": copy.deepcopy(self.dplls),
             "xbar_events": [f"0x{self.xbar_events[0]:04X}", f"0x{self.xbar_events[1]:04X}"] if self.xbar_events is not None else None,
-            "dmas": list(self.dmas),
-            "glitch_filter": dict(self.glitch_filter) if self.glitch_filter is not None else None,
+            "dmas": copy.deepcopy(self.dmas),
+            "glitch_filter": copy.deepcopy(self.glitch_filter) if self.glitch_filter is not None else None,
             "pair_compare": f"0x{self.pair_compare:04X}" if self.pair_compare is not None else None,
-            "auto_fuzzer": dict(self.auto_fuzzer) if self.auto_fuzzer is not None else None,
+            "auto_fuzzer": copy.deepcopy(self.auto_fuzzer) if self.auto_fuzzer is not None else None,
             "ext_csr_writes": [[f"0x{off:03X}", f"0x{val:04X}"] for off, val in self.ext_csr_writes],
             "csr_writes": [[f"0x{off:03X}", f"0x{val:04X}"] for off, val in self.csr_writes],
             "be_words": list(self.be_words),
-            "timing_reports": [
-                {
-                    "tid": r.tid,
-                    "thread": r.thread_name,
-                    "target": r.target_desc,
-                    "target_hz": r.target_hz,
-                    "achieved_hz": r.achieved_hz,
-                    "achieved_cycles": r.achieved_cycles,
-                    "achieved_ns": round(r.achieved_ns, 3),
-                    "error_ns": round(r.error_ns, 3),
-                    "error_pct": round(r.error_pct, 4),
-                    "status": r.status,
-                }
-                for r in self.timing_reports
-            ],
+            "timing_reports": [_timing_report_to_dict(r) for r in self.timing_reports],
+            "warnings": warnings_list,
+            "checked_properties": checked_properties,
+            "rtc_admission": rtc_admission,
+            "source_locations": source_locations,
+            "clc_summaries": list(self.clc_summaries),
+            "tcam_summaries": list(self.tcam_summaries),
+            "wheel_rationale": self.wheel_rationale,
+            "ext_summaries": list(self.ext_summaries),
             "summary": {
                 "total_micro_ops": self.total_micro_ops,
                 "total_vliw_insns": self.total_vliw_insns,
                 "packing_ratio": round(self.packing_ratio, 3),
             },
-            "metadata": dict(self.metadata),
+            "metadata": meta_copy,
         }
+        return out
+
+    def serialize(self) -> Dict[str, Any]:
+        """Serialize this compiled protocol image to a validated JSON-ready dictionary."""
+        return self.to_dict()
 
     def to_json(self, indent: int = 2) -> str:
-        return json.dumps(self.to_dict(), indent=indent)
+        payload = self.to_dict()
+        _validate_finite_json_tree(payload)
+        return json.dumps(payload, indent=indent, allow_nan=False)
 
     def save_json(self, path: str) -> None:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(self.to_json() + "\n")
+        """Atomically validate and write JSON image (temp file in same dir + os.replace)."""
+        serialized = self.to_json() + "\n"
+        # Validate schema/CSR consistency before modifying or creating any file on disk.
+        self.__class__.from_json(serialized)
+
+        target = os.fspath(path)
+        parent = os.path.dirname(os.path.abspath(target))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        base = os.path.basename(target) or "compiled_protocol.json"
+        tmp_path: Optional[str] = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=parent,
+                prefix=f".{base}.",
+                suffix=".tmp",
+                delete=False,
+            ) as tmp_f:
+                tmp_path = tmp_f.name
+                tmp_f.write(serialized)
+                tmp_f.flush()
+                os.fsync(tmp_f.fileno())
+            os.replace(tmp_path, target)
+            tmp_path = None
+        finally:
+            if tmp_path is not None and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "CompiledProtocol":
         if not isinstance(data, dict):
             raise ValueError(f"CompiledProtocol JSON must be an object, got {type(data).__name__}")
-        raw_threads = data.get("threads")
-        if not isinstance(raw_threads, dict):
-            raise ValueError(f"CompiledProtocol 'threads' must be a JSON object, got {type(raw_threads).__name__}")
+        _validate_finite_json_tree(data)
+
+        # 1. Exact schema format & version check
+        fmt = data.get("format")
+        if not isinstance(fmt, str) or fmt != SCHEMA_FORMAT:
+            raise ValueError(
+                f"CompiledProtocol JSON invalid or missing 'format': expected {SCHEMA_FORMAT!r}, got {fmt!r}"
+            )
+        ver = data.get("version")
+        if isinstance(ver, bool) or not isinstance(ver, int) or ver != SCHEMA_VERSION:
+            raise ValueError(
+                f"CompiledProtocol JSON invalid or missing 'version': expected {SCHEMA_VERSION}, got {ver!r}"
+            )
+
+        # 2. Required top-level fields & numeric types
+        if "name" not in data:
+            raise ValueError("CompiledProtocol JSON missing required field 'name'")
+        name = _strict_str(data["name"], "name", non_empty=True)
+        description = _strict_str(data.get("description", ""), "description")
+        if "clock_hz" not in data:
+            raise ValueError("CompiledProtocol JSON missing required field 'clock_hz'")
+        clock_hz = _strict_float(data["clock_hz"], "clock_hz", positive=True)
+
         raw_wheel = data.get("wheel")
         if not isinstance(raw_wheel, list):
             raise ValueError(f"CompiledProtocol 'wheel' must be a JSON list, got {type(raw_wheel).__name__}")
-        if "name" not in data:
-            raise ValueError("CompiledProtocol JSON missing required field 'name'")
+        if not (1 <= len(raw_wheel) <= D.WHEEL_MAX):
+            raise ValueError(f"CompiledProtocol 'wheel' length {len(raw_wheel)} out of hardware range [1, {D.WHEEL_MAX}]")
+        wheel = [
+            _strict_int(x, f"wheel[{i}]", allow_hex_str=False, min_val=0, max_val=D.NUM_THREADS - 1)
+            for i, x in enumerate(raw_wheel)
+        ]
 
-        def _p(v: Any) -> int:
-            return int(v, 0) if isinstance(v, str) else int(v)
+        raw_threads = data.get("threads")
+        if not isinstance(raw_threads, dict):
+            raise ValueError(f"CompiledProtocol 'threads' must be a JSON object, got {type(raw_threads).__name__}")
+        if not raw_threads:
+            raise ValueError("CompiledProtocol 'threads' must contain at least one thread")
+        threads: Dict[int, CompiledThread] = {}
+        for rk, rv in raw_threads.items():
+            tid = _parse_int_key(rk, "threads", 0, D.NUM_THREADS - 1)
+            if tid in threads:
+                raise ValueError(f"CompiledProtocol 'threads': duplicate normalized thread key {tid} (raw key {rk!r})")
+            tb = CompiledThread.from_dict(rv)
+            if tb.tid != tid:
+                raise ValueError(
+                    f"CompiledProtocol 'threads[{rk!r}]': inner tid {tb.tid} does not match key {tid}"
+                )
+            if tid not in wheel:
+                raise ValueError(f"CompiledProtocol 'threads[{tid}]': thread {tid} is not scheduled in wheel {wheel}")
+            threads[tid] = tb
 
-        threads = {int(k): CompiledThread.from_dict(v) for k, v in raw_threads.items()}
-        pinsel = [tuple(int(x) for x in row) for row in data.get("pinsel", [])]
-        clcs = [tuple(_p(x) for x in row) for row in data.get("clcs", [])]
-        tcam_rules = [tuple(_p(x) for x in row) for row in data.get("tcam_rules", [])]
-        tcam_ctrl = _p(data["tcam_ctrl"]) if data.get("tcam_ctrl") is not None else None
-        crcs = [tuple(_p(x) for x in row) for row in data.get("crcs", [])]
-        be_words = [_p(x) for x in data.get("be_words", [])]
+        computed_mask = 0
+        for tid in threads:
+            computed_mask |= 1 << tid
+        if "thread_mask" in data:
+            tmask = _strict_int(data["thread_mask"], "thread_mask", min_val=0, max_val=0xF)
+            if tmask != computed_mask:
+                raise ValueError(
+                    f"CompiledProtocol 'thread_mask' 0x{tmask:X} mismatches defined threads mask 0x{computed_mask:X}"
+                )
+
+        # 3. Validate typed hardware tables, tuple arities, and hardware bounds
+        def _parse_tuple_list(
+            raw: Any,
+            field_name: str,
+            arity: int,
+            specs: Sequence[Tuple[str, bool, int, int]],
+            max_len: Optional[int] = None,
+        ) -> List[Tuple[int, ...]]:
+            if not isinstance(raw, list):
+                raise ValueError(f"{field_name}: expected list, got {type(raw).__name__}")
+            if max_len is not None and len(raw) > max_len:
+                raise ValueError(f"{field_name}: length {len(raw)} exceeds hardware limit {max_len}")
+            out: List[Tuple[int, ...]] = []
+            for idx, row in enumerate(raw):
+                if not isinstance(row, (list, tuple)) or len(row) != arity:
+                    raise ValueError(
+                        f"{field_name}[{idx}]: expected {arity}-element tuple/list, got {row!r}"
+                    )
+                parsed = tuple(
+                    _strict_int(
+                        row[j],
+                        f"{field_name}[{idx}].{specs[j][0]}",
+                        allow_hex_str=specs[j][1],
+                        min_val=specs[j][2],
+                        max_val=specs[j][3],
+                    )
+                    for j in range(arity)
+                )
+                out.append(parsed)
+            return out
+
+        pinsel = _parse_tuple_list(
+            data.get("pinsel", []),
+            "pinsel",
+            4,
+            [
+                ("pin_idx", False, 0, D.NUM_OUT_PINS - 1),
+                ("en", False, 0, 1),
+                ("tid", False, 0, D.NUM_THREADS - 1),
+                ("lane", False, 0, 3),
+            ],
+            max_len=D.NUM_OUT_PINS,
+        )
+        clcs = _parse_tuple_list(
+            data.get("clcs", []),
+            "clcs",
+            4,
+            [
+                ("idx", False, 0, D.NUM_CLCS - 1),
+                ("lut", True, 0, 0xFFFF),
+                ("in_cfg", True, 0, 0xFFFF),
+                ("cfg", True, 0, 0xFFFF),
+            ],
+            max_len=D.NUM_CLCS,
+        )
+        tcam_rules = _parse_tuple_list(
+            data.get("tcam_rules", []),
+            "tcam_rules",
+            4,
+            [
+                ("rule", False, 0, D.NUM_TCAM_RULES - 1),
+                ("val", True, 0, 0xFFFF),
+                ("mask", True, 0, 0xFFFF),
+                ("act", True, 0, 0xFFFF),
+            ],
+            max_len=D.NUM_TCAM_RULES,
+        )
+        tcam_ctrl_raw = data.get("tcam_ctrl")
+        tcam_ctrl = (
+            _strict_int(tcam_ctrl_raw, "tcam_ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            if tcam_ctrl_raw is not None
+            else None
+        )
+        crcs = _parse_tuple_list(
+            data.get("crcs", []),
+            "crcs",
+            4,
+            [
+                ("idx", False, 0, 1),
+                ("cfg", True, 0, 0xFFFF),
+                ("poly", True, 0, 0xFFFFFFFF),
+                ("init", True, 0, 0xFFFFFFFF),
+            ],
+            max_len=2,
+        )
+
+        be_raw = data.get("be_words", [])
+        if not isinstance(be_raw, list):
+            raise ValueError(f"be_words: expected list, got {type(be_raw).__name__}")
+        if len(be_raw) > 512:
+            raise ValueError(f"be_words: length {len(be_raw)} exceeds 512-word BE SRAM limit")
+        be_words = [
+            _strict_int(x, f"be_words[{i}]", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            for i, x in enumerate(be_raw)
+        ]
+
         xbar_raw = data.get("xbar_events")
-        xbar_events = (_p(xbar_raw[0]), _p(xbar_raw[1])) if xbar_raw is not None else None
-        pair_compare = _p(data["pair_compare"]) if data.get("pair_compare") is not None else None
-        ext_csr_writes = [(_p(row[0]), _p(row[1])) for row in data.get("ext_csr_writes", [])]
-        csr_writes = [(_p(row[0]), _p(row[1])) for row in data.get("csr_writes", [])]
-        return cls(
-            name=str(data["name"]),
-            description=str(data.get("description", "")),
-            clock_hz=float(data.get("clock_hz", 60_000_000.0)),
-            wheel=[int(x) for x in data["wheel"]],
+        if xbar_raw is None:
+            xbar_events = None
+        else:
+            if not isinstance(xbar_raw, (list, tuple)) or len(xbar_raw) != 2:
+                raise ValueError(f"xbar_events: expected 2-element list/tuple, got {xbar_raw!r}")
+            xbar_events = (
+                _strict_int(xbar_raw[0], "xbar_events[0]", allow_hex_str=True, min_val=0, max_val=0xFFFF),
+                _strict_int(xbar_raw[1], "xbar_events[1]", allow_hex_str=True, min_val=0, max_val=0xFFFF),
+            )
+
+        pair_raw = data.get("pair_compare")
+        pair_compare = (
+            _strict_int(pair_raw, "pair_compare", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            if pair_raw is not None
+            else None
+        )
+
+        dplls_raw = data.get("dplls", [])
+        if not isinstance(dplls_raw, list) or len(dplls_raw) > 2:
+            raise ValueError(f"dplls: expected list of <= 2 objects, got {dplls_raw!r}")
+        dplls: List[Dict[str, Any]] = []
+        seen_dpll_units: set[int] = set()
+        for i, dp in enumerate(dplls_raw):
+            if not isinstance(dp, dict):
+                raise ValueError(f"dplls[{i}]: expected object, got {type(dp).__name__}")
+            if "unit" in dp:
+                u = _strict_int(dp["unit"], f"dplls[{i}].unit", min_val=0, max_val=1)
+                if u in seen_dpll_units:
+                    raise ValueError(f"dplls[{i}]: duplicate DPLL unit {u}")
+                seen_dpll_units.add(u)
+            for hex_k in ("ctrl", "step", "pins", "phase"):
+                if hex_k in dp:
+                    _strict_int(dp[hex_k], f"dplls[{i}].{hex_k}", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            dplls.append(copy.deepcopy(dp))
+
+        dmas_raw = data.get("dmas", [])
+        if not isinstance(dmas_raw, list) or len(dmas_raw) > 2:
+            raise ValueError(f"dmas: expected list of <= 2 objects, got {dmas_raw!r}")
+        dmas: List[Dict[str, Any]] = []
+        seen_dma_ch: set[int] = set()
+        for i, dm in enumerate(dmas_raw):
+            if not isinstance(dm, dict):
+                raise ValueError(f"dmas[{i}]: expected object, got {type(dm).__name__}")
+            if "channel" in dm:
+                ch = _strict_int(dm["channel"], f"dmas[{i}].channel", min_val=0, max_val=1)
+                if ch in seen_dma_ch:
+                    raise ValueError(f"dmas[{i}]: duplicate DMA channel {ch}")
+                seen_dma_ch.add(ch)
+            if "base" in dm:
+                _strict_int(dm["base"], f"dmas[{i}].base", min_val=0, max_val=511)
+            if "length" in dm:
+                _strict_int(dm["length"], f"dmas[{i}].length", min_val=0, max_val=512)
+            if "ctrl" in dm:
+                _strict_int(dm["ctrl"], f"dmas[{i}].ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            dmas.append(copy.deepcopy(dm))
+
+        gf_raw = data.get("glitch_filter")
+        if gf_raw is not None and not isinstance(gf_raw, dict):
+            raise ValueError(f"glitch_filter: expected object or null, got {type(gf_raw).__name__}")
+        glitch_filter = copy.deepcopy(gf_raw) if gf_raw is not None else None
+
+        af_raw = data.get("auto_fuzzer")
+        if af_raw is not None and not isinstance(af_raw, dict):
+            raise ValueError(f"auto_fuzzer: expected object or null, got {type(af_raw).__name__}")
+        auto_fuzzer = copy.deepcopy(af_raw) if af_raw is not None else None
+
+        ext_csr_writes = _parse_tuple_list(
+            data.get("ext_csr_writes", []),
+            "ext_csr_writes",
+            2,
+            [
+                ("offset", True, 0, _MAX_CSR_OFFSET),
+                ("value", True, 0, 0xFFFF),
+            ],
+        )
+        raw_csr_present = "csr_writes" in data
+        csr_writes = _parse_tuple_list(
+            data.get("csr_writes", []),
+            "csr_writes",
+            2,
+            [
+                ("offset", True, 0, _MAX_CSR_OFFSET),
+                ("value", True, 0, 0xFFFF),
+            ],
+        )
+
+        # 4. Validate CSR consistency against typed fields
+        expected_csr = _build_expected_csr_writes(
+            wheel=wheel,
             threads=threads,
             pinsel=pinsel,  # type: ignore[arg-type]
+            crcs=crcs,      # type: ignore[arg-type]
             clcs=clcs,      # type: ignore[arg-type]
             tcam_rules=tcam_rules,  # type: ignore[arg-type]
             tcam_ctrl=tcam_ctrl,
-            crcs=crcs,      # type: ignore[arg-type]
+            ext_csr_writes=ext_csr_writes,  # type: ignore[arg-type]
+        )
+        if raw_csr_present:
+            if csr_writes != expected_csr:
+                raise ValueError(
+                    "CompiledProtocol 'csr_writes' is inconsistent with typed hardware fields "
+                    f"(got {len(csr_writes)} entries, expected {len(expected_csr)} matching wheel/threads/pinsel/peripherals)"
+                )
+        else:
+            csr_writes = expected_csr
+
+        if ext_csr_writes:
+            ext_map = dict(ext_csr_writes)
+            if pair_compare is not None and ext_map.get(D.PAIR_CTRL) != pair_compare:
+                raise ValueError(
+                    f"CompiledProtocol 'ext_csr_writes' PAIR_CTRL (0x{ext_map.get(D.PAIR_CTRL, -1):X}) "
+                    f"mismatches pair_compare (0x{pair_compare:04X})"
+                )
+            if xbar_events is not None and (
+                ext_map.get(D.EXT2_XBAR_ROUTE) != xbar_events[0]
+                or ext_map.get(D.EXT2_XBAR_CTRL) != xbar_events[1]
+            ):
+                raise ValueError("CompiledProtocol 'ext_csr_writes' mismatches xbar_events")
+            for dm in dmas:
+                if all(k in dm for k in ("channel", "base", "length", "ctrl")):
+                    ch = int(dm["channel"])
+                    b_off = D.EXT2_DMA_BASE if ch == 0 else D.EXT2_DMA1_BASE
+                    l_off = D.EXT2_DMA_LEN if ch == 0 else D.EXT2_DMA1_LEN
+                    c_off = D.EXT2_DMA_CTRL if ch == 0 else D.EXT2_DMA1_CTRL
+                    ctrl_v = _strict_int(dm["ctrl"], "dma.ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+                    if (
+                        ext_map.get(b_off) != (int(dm["base"]) & 0x1FF)
+                        or ext_map.get(l_off) != (int(dm["length"]) & 0x3FF)
+                        or ext_map.get(c_off) != ctrl_v
+                    ):
+                        raise ValueError(f"CompiledProtocol 'ext_csr_writes' mismatches DMA channel {ch} descriptor")
+            for dp in dplls:
+                if all(k in dp for k in ("unit", "step", "pins", "ctrl")):
+                    u = int(dp["unit"])
+                    dbase = D.DPLL_BASE + u * D.DPLL_STRIDE
+                    step_v = _strict_int(dp["step"], "dpll.step", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+                    pins_v = _strict_int(dp["pins"], "dpll.pins", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+                    ctrl_v = _strict_int(dp["ctrl"], "dpll.ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+                    if (
+                        ext_map.get(dbase + 1) != step_v
+                        or ext_map.get(dbase + 2) != pins_v
+                        or ext_map.get(dbase + 0) != ctrl_v
+                    ):
+                        raise ValueError(f"CompiledProtocol 'ext_csr_writes' mismatches DPLL unit {u} descriptor")
+
+        # 5. Reconstruct timing_reports, summaries, and metadata losslessly
+        tr_raw = data.get("timing_reports", [])
+        if not isinstance(tr_raw, list):
+            raise ValueError(f"timing_reports: expected list, got {type(tr_raw).__name__}")
+        timing_reports = [_timing_report_from_dict(item, i, clock_hz) for i, item in enumerate(tr_raw)]
+
+        def _str_list(key: str) -> List[str]:
+            val = data.get(key, [])
+            if not isinstance(val, list):
+                raise ValueError(f"{key}: expected list, got {type(val).__name__}")
+            return [_strict_str(s, f"{key}[{i}]") for i, s in enumerate(val)]
+
+        clc_summaries = _str_list("clc_summaries")
+        tcam_summaries = _str_list("tcam_summaries")
+        ext_summaries = _str_list("ext_summaries")
+        wheel_rationale = _strict_str(data.get("wheel_rationale", ""), "wheel_rationale")
+
+        meta_raw = data.get("metadata", {})
+        if not isinstance(meta_raw, dict):
+            raise ValueError(f"metadata: expected object, got {type(meta_raw).__name__}")
+        metadata = copy.deepcopy(meta_raw)
+
+        # Preserve top-level audit metadata fields cleanly into metadata if present
+        if "warnings" in data:
+            top_warns = _str_list("warnings")
+            if "warnings" not in metadata:
+                metadata["warnings"] = top_warns
+        if "release_profile" in data and data["release_profile"] is not None:
+            rp_raw = data["release_profile"]
+            if isinstance(rp_raw, dict):
+                metadata.setdefault("release_profile", copy.deepcopy(rp_raw))
+            elif isinstance(rp_raw, str) and rp_raw.strip():
+                metadata.setdefault("release_profile", rp_raw)
+            else:
+                raise ValueError(
+                    f"release_profile: expected object or non-empty str, got {type(rp_raw).__name__} ({rp_raw!r})"
+                )
+        if "checked_properties" in data and data["checked_properties"] is not None:
+            cp_raw = data["checked_properties"]
+            if not isinstance(cp_raw, (dict, list)):
+                raise ValueError(f"checked_properties: expected object or list, got {type(cp_raw).__name__}")
+            metadata.setdefault("checked_properties", copy.deepcopy(cp_raw))
+        if "rtc_admission" in data and data["rtc_admission"] is not None:
+            ra_raw = data["rtc_admission"]
+            if not isinstance(ra_raw, dict):
+                raise ValueError(f"rtc_admission: expected object or null, got {type(ra_raw).__name__}")
+            metadata.setdefault("rtc_admission", copy.deepcopy(ra_raw))
+        if "source_locations" in data and data["source_locations"] is not None:
+            sl_raw = data["source_locations"]
+            if not isinstance(sl_raw, dict):
+                raise ValueError(f"source_locations: expected object or null, got {type(sl_raw).__name__}")
+            metadata.setdefault("source_locations", copy.deepcopy(sl_raw))
+
+        return cls(
+            name=name,
+            description=description,
+            clock_hz=clock_hz,
+            wheel=wheel,
+            threads=threads,
+            pinsel=pinsel,          # type: ignore[arg-type]
+            clcs=clcs,              # type: ignore[arg-type]
+            tcam_rules=tcam_rules,  # type: ignore[arg-type]
+            tcam_ctrl=tcam_ctrl,
+            crcs=crcs,              # type: ignore[arg-type]
             be_words=be_words,
-            metadata=dict(data.get("metadata", {})),
-            dplls=list(data.get("dplls", [])),
+            timing_reports=timing_reports,
+            clc_summaries=clc_summaries,
+            tcam_summaries=tcam_summaries,
+            wheel_rationale=wheel_rationale,
+            metadata=metadata,
+            dplls=dplls,
             xbar_events=xbar_events,
-            dmas=list(data.get("dmas", [])),
-            glitch_filter=dict(data["glitch_filter"]) if data.get("glitch_filter") is not None else None,
+            dmas=dmas,
+            glitch_filter=glitch_filter,
             pair_compare=pair_compare,
-            auto_fuzzer=dict(data["auto_fuzzer"]) if data.get("auto_fuzzer") is not None else None,
-            ext_csr_writes=ext_csr_writes,
-            csr_writes=csr_writes,
+            auto_fuzzer=auto_fuzzer,
+            ext_csr_writes=ext_csr_writes,  # type: ignore[arg-type]
+            csr_writes=csr_writes,          # type: ignore[arg-type]
+            ext_summaries=ext_summaries,
         )
 
     @classmethod
     def from_json(cls, text: str) -> "CompiledProtocol":
-        return cls.from_dict(json.loads(text))
+        if not isinstance(text, str):
+            raise ValueError(f"CompiledProtocol.from_json expected str, got {type(text).__name__}")
+        parsed = json.loads(
+            text,
+            parse_constant=_reject_json_constant,
+            object_pairs_hook=_no_dup_json_keys,
+        )
+        return cls.from_dict(parsed)
+
+    @classmethod
+    def load_json(cls, path: str) -> "CompiledProtocol":
+        """Read and strictly deserialize a compiled protocol JSON image from disk."""
+        with open(path, "r", encoding="utf-8") as f:
+            return cls.from_json(f.read())
+
+    @classmethod
+    def deserialize(cls, data: Union[str, Dict[str, Any]]) -> "CompiledProtocol":
+        """Strictly deserialize a compiled protocol image from a JSON string or dict."""
+        if isinstance(data, str):
+            return cls.from_json(data)
+        return cls.from_dict(data)
 
     def format_report(self) -> str:
         """Render a calm, structured Compile & Static-Timing Schedule Report."""
@@ -580,62 +1322,16 @@ def _assemble_compiled_protocol(
     crc_tuples = [c.as_tuple() for c in pir.crcs]
 
     # Build complete ordered CSR write table (offsets relative to CSR_BASE = 0x8000)
-    csr_writes: List[Tuple[int, int]] = []
-    tdm_cfg, w0, w1 = D.pack_wheel(wheel_sol.wheel)
-    csr_writes.append((D.TDM_WHEEL0, w0 & 0xFFFF))
-    csr_writes.append((D.TDM_WHEEL1, w1 & 0xFFFF))
-    csr_writes.append((D.TDM_CFG, tdm_cfg & 0xFFFF))
-
-    for tid, tb in sorted(compiled_threads.items()):
-        tbase = tid << 5
-        pc_cfg = ((tb.trap_pc & 0x7F) << 8) | (tb.start_pc & 0x7F)
-        csr_writes.append((tbase + D.T_PC_CFG, pc_cfg))
-        csr_writes.append((tbase + D.T_DIV, tb.div & 0xFFFF))
-        csr_writes.append((tbase + D.T_SHIFT, tb.shift & 0xFFFF))
-        csr_writes.append((tbase + D.T_LANECFG, tb.lanecfg & 0xFFFF))
-        csr_writes.append((tbase + D.T_LANEIN0, tb.lanein0 & 0xFFFF))
-        csr_writes.append((tbase + D.T_LANEIN1, tb.lanein1 & 0xFFFF))
-
-    for pin_idx, en, tid, lane in pinsel:
-        csr_writes.append((D.PINSEL_BASE + pin_idx, D.pinsel_val(en, tid, lane)))
-
-    for crc_idx, cfg, poly, init in crc_tuples:
-        cbase = D.CRC0_BASE if crc_idx == 0 else D.CRC1_BASE
-        csr_writes.extend(
-            [
-                (cbase + 0, cfg & 0xFFFF),
-                (cbase + 1, poly & 0xFFFF),
-                (cbase + 2, (poly >> 16) & 0xFFFF),
-                (cbase + 3, init & 0xFFFF),
-                (cbase + 4, (init >> 16) & 0xFFFF),
-                (cbase + 5, init & 0xFFFF),
-                (cbase + 6, (init >> 16) & 0xFFFF),
-            ]
-        )
-
-    for idx, lut, in_cfg, cfg in clc_tuples:
-        cbase = D.CLC_BASE + idx * D.CLC_STRIDE
-        csr_writes.extend(
-            [
-                (cbase + 0, lut & 0xFFFF),
-                (cbase + 1, in_cfg & 0xFFFF),
-                (cbase + 2, cfg & 0xFFFF),
-            ]
-        )
-
-    for rule, val, mask, act in tcam_tuples:
-        tbase = D.TCAM_BASE + rule * D.TCAM_STRIDE
-        csr_writes.extend(
-            [
-                (tbase + 0, val & 0xFFFF),
-                (tbase + 1, mask & 0xFFFF),
-                (tbase + 2, act & 0xFFFF),
-            ]
-        )
-    if frontend_syn.tcam_ctrl is not None:
-        csr_writes.append((D.TCAM_CTRL, frontend_syn.tcam_ctrl & 0xFFFF))
-
-    csr_writes.extend(pir.ext_csr_writes)
+    csr_writes = _build_expected_csr_writes(
+        wheel=wheel_sol.wheel,
+        threads=compiled_threads,
+        pinsel=pinsel,
+        crcs=crc_tuples,
+        clcs=clc_tuples,
+        tcam_rules=tcam_tuples,
+        tcam_ctrl=frontend_syn.tcam_ctrl,
+        ext_csr_writes=pir.ext_csr_writes,
+    )
 
     ext_summaries: List[str] = []
     if pir.glitch_filter is not None:
@@ -654,11 +1350,45 @@ def _assemble_compiled_protocol(
     if pir.pair_compare is not None:
         ext_summaries.append(pir.pair_compare.summary)
 
+    safe_filename = os.path.basename(filename) if filename not in ("<input>", "") else filename
+    source_locations: Dict[str, Any] = {
+        "filename": safe_filename,
+        "protocol": {"line": ast.loc.line, "col": ast.loc.col} if ast.loc is not None else None,
+        "declarations": {
+            k: {"line": v.line, "col": v.col}
+            for k, v in sorted(getattr(ast, "decl_locs", {}).items())
+        },
+        "threads": {
+            td.name: {"line": td.loc.line, "col": td.loc.col}
+            for td in ast.threads
+            if td.loc is not None
+        },
+        "pins": {
+            p.name: {"line": p.loc.line, "col": p.loc.col}
+            for p in ast.pins
+            if p.loc is not None
+        },
+    }
+    warnings_list = [r.warning for r in timing_reports if r.warning]
+    checked_properties: Dict[str, Any] = {
+        "syntax_singleton_decls": True,
+        "pin_electrical_safety": True,
+        "hardware_resource_limits": True,
+        "csr_table_consistent": True,
+        "static_timing_regions_verified": len(timing_reports),
+        "static_timing_all_pass": all(r.status == "PASS" for r in timing_reports),
+        "two_sided_timing_all_ok": all(r.two_sided_ok for r in timing_reports),
+    }
+
     meta: Dict[str, Any] = {
+        "release_profile": RELEASE_PROFILE,
         "clock_hz": ast.clock_hz,
         "bitrate_hz": ast.bitrate_hz,
         "bit_time_ns": ast.bit_time_ns,
         "wheel_score_err_ns": wheel_sol.score_error_ns,
+        "warnings": warnings_list,
+        "checked_properties": checked_properties,
+        "source_locations": source_locations,
     }
     if timing_reports:
         meta["clocks_per_bit"] = timing_reports[0].achieved_cycles
@@ -666,7 +1396,7 @@ def _assemble_compiled_protocol(
 
     return CompiledProtocol(
         name=ast.name,
-        description=f"Compiled from {filename} ({len(compiled_threads)} thread(s), wheel={wheel_sol.wheel})",
+        description=f"Compiled from {safe_filename} ({len(compiled_threads)} thread(s), wheel={wheel_sol.wheel})",
         clock_hz=ast.clock_hz,
         wheel=wheel_sol.wheel,
         threads=compiled_threads,

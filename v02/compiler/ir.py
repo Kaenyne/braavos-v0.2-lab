@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 import sys
-from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 
 _COMPILER_DIR = os.path.dirname(os.path.abspath(__file__))
 _SW_DIR = os.path.join(os.path.dirname(_COMPILER_DIR), "sw")
@@ -24,6 +24,11 @@ if _SW_DIR not in sys.path:
     sys.path.insert(0, _SW_DIR)
 
 import v02_defs as D  # noqa: E402
+
+# v0.4.1 CSR offsets (with getattr fallback for race-free compatibility with v02_defs.py)
+CSR_FIFO_DROP_STAT: int = getattr(D, "CSR_FIFO_DROP_STAT", 0x0F8)
+CSR_PIN_OD_MASK: int = getattr(D, "CSR_PIN_OD_MASK", 0x0F9)
+CSR_HW_REV: int = getattr(D, "CSR_HW_REV", 0x0FA)
 
 from .errors import PinSafetyError, ResourceError, SemanticError, SourceLoc
 from .frontend import (
@@ -553,6 +558,8 @@ class ProtocolIR:
     pair_compare: Optional[CompiledPairCompare] = None
     auto_fuzzer: Optional[CompiledAutoFuzzer] = None
     ext_csr_writes: List[Tuple[int, int]] = field(default_factory=list)
+    hw_od_mask: int = 0
+    unchecked_wait_delay_loops: int = 0
     source: Optional[str] = None
 
     def validate_dmas(self, *, pair_mode: Optional[bool] = None) -> None:
@@ -563,6 +570,145 @@ class ProtocolIR:
             else bool(self.pair_compare is not None and self.pair_compare.enable)
         )
         validate_dma_specs(self.dmas, pair_mode=eff_pair)
+
+
+# =============================================================================
+# v0.4.1 Hardware Open-Drain Clamp & Checked-Properties Manifest Helpers
+# =============================================================================
+def compute_hw_od_mask_from_pins(pins: Dict[str, PinDecl]) -> int:
+    """Compute 8-bit `CSR_PIN_OD_MASK` bitmask for all `uio[0..7]` open-drain pins."""
+    mask = 0
+    for p in pins.values():
+        if p.bank == "uio" and p.mode == "open_drain" and 0 <= p.index <= 7:
+            mask |= 1 << p.index
+    return mask & 0xFF
+
+
+def compute_hw_od_mask_from_csr_writes(csr_writes: Sequence[Tuple[int, int]]) -> int:
+    """Extract configured `CSR_PIN_OD_MASK` (0x0F9) value from a CSR write list, or 0."""
+    mask = 0
+    for off, val in csr_writes:
+        if int(off) == CSR_PIN_OD_MASK:
+            mask = int(val) & 0xFF
+    return mask
+
+
+def _stmts_contain_direct_bare_wait_or_delay(stmts: Sequence[Stmt]) -> bool:
+    """Return True if `stmts` contains a WaitStmt or DelayStmt outside nested `at_rate`/loops."""
+    for s in stmts:
+        if isinstance(s, (WaitStmt, DelayStmt)):
+            return True
+        if isinstance(s, IfStmt):
+            if _stmts_contain_direct_bare_wait_or_delay(s.then_body) or _stmts_contain_direct_bare_wait_or_delay(
+                s.else_body
+            ):
+                return True
+        # Nested AtRateStmt is rate-checked; nested loops are counted separately.
+    return False
+
+
+def _count_unchecked_loops_in_stmts(stmts: Sequence[Stmt], *, in_at_rate: bool = False) -> int:
+    """Recursively count loops outside `at_rate` containing bare `wait`/`delay` statements."""
+    total = 0
+    for s in stmts:
+        if isinstance(s, AtRateStmt):
+            total += _count_unchecked_loops_in_stmts(s.body, in_at_rate=True)
+        elif isinstance(s, (LoopStmt, WhileStmt, DoWhileStmt, RepeatStmt)):
+            if not in_at_rate and _stmts_contain_direct_bare_wait_or_delay(s.body):
+                total += 1
+            total += _count_unchecked_loops_in_stmts(s.body, in_at_rate=in_at_rate)
+        elif isinstance(s, IfStmt):
+            total += _count_unchecked_loops_in_stmts(s.then_body, in_at_rate=in_at_rate)
+            total += _count_unchecked_loops_in_stmts(s.else_body, in_at_rate=in_at_rate)
+    return total
+
+
+def count_unchecked_wait_delay_loops(ast: ProtocolAST) -> int:
+    """Count loop constructs containing bare `wait`/`delay` outside any `at_rate` region."""
+    total = 0
+    for td in ast.threads:
+        total += _count_unchecked_loops_in_stmts(td.body, in_at_rate=False)
+        for tb in td.traps:
+            total += _count_unchecked_loops_in_stmts(tb.body, in_at_rate=False)
+    return total
+
+
+def build_release_profile(
+    compiled: Any,
+    *,
+    hw_rev: str = "v0.4",
+    hw_od_mask: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Build explicit structured `release_profile` manifest for a compiled protocol image."""
+    csr_writes = getattr(compiled, "csr_writes", ()) or ()
+    ext_writes = getattr(compiled, "ext_csr_writes", ()) or ()
+    dmas = getattr(compiled, "dmas", ()) or ()
+    eff_od_mask = (
+        int(hw_od_mask) & 0xFF
+        if hw_od_mask is not None
+        else compute_hw_od_mask_from_csr_writes(csr_writes)
+    )
+    uses_v041_csr = any(
+        int(off) in (CSR_FIFO_DROP_STAT, CSR_PIN_OD_MASK, CSR_HW_REV)
+        for off, _ in list(csr_writes) + list(ext_writes)
+    )
+    uses_v04_dma_txn = False
+    for dm in dmas:
+        ctrl_raw = dm.get("ctrl", 0) if isinstance(dm, dict) else getattr(dm, "ctrl", 0)
+        ctrl_val = int(ctrl_raw, 0) if isinstance(ctrl_raw, str) else int(ctrl_raw)
+        if ctrl_val & 0x0F00:
+            uses_v04_dma_txn = True
+            break
+
+    if hw_rev == "v0.3":
+        min_hw_rev_code = 0x0000
+    else:
+        if eff_od_mask != 0 or uses_v041_csr or uses_v04_dma_txn or bool(dmas):
+            min_hw_rev_code = 0x0401
+        else:
+            min_hw_rev_code = 0x0400
+
+    return {
+        "hw_rev": str(hw_rev),
+        "min_hw_rev_code": min_hw_rev_code,
+        "chip_id": int(getattr(D, "CHIP_ID", 0xC402)),
+        "sys_clk_hz": int(round(float(getattr(compiled, "clock_hz", 60_000_000.0)))),
+    }
+
+
+def build_checked_properties(
+    compiled: Any,
+    *,
+    hw_rev: str = "v0.4",
+    unchecked_wait_delay_loops: int = 0,
+    edge_mode: Optional[str] = None,
+    rtc_admitted: Optional[bool] = None,
+    hw_od_mask: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Build explicit structured `checked_properties` manifest for a compiled protocol image."""
+    csr_writes = getattr(compiled, "csr_writes", ()) or ()
+    eff_od_mask = (
+        int(hw_od_mask) & 0xFF
+        if hw_od_mask is not None
+        else compute_hw_od_mask_from_csr_writes(csr_writes)
+    )
+    if edge_mode is None:
+        meta = getattr(compiled, "metadata", {}) or {}
+        if isinstance(meta.get("superopt"), dict):
+            edge_mode = "superopt"
+        else:
+            edge_mode = "rate_tol"
+    edge_windows_checked = edge_mode in ("abs_edge", "uart_abs_edge", "superopt")
+    timing_reports = getattr(compiled, "timing_reports", ()) or ()
+    return {
+        "rate_checked_regions": len(timing_reports),
+        "unchecked_wait_delay_loops": int(unchecked_wait_delay_loops),
+        "edge_windows_checked": bool(edge_windows_checked),
+        "edge_mode": str(edge_mode),
+        "rtc_admitted": rtc_admitted,
+        "pin_safety_checked": True,
+        "hw_od_mask": eff_od_mask,
+    }
 
 
 # =============================================================================
@@ -2993,8 +3139,12 @@ def lower_protocol(
             all_pins[vname] = PinDecl(name=vname, bank="dpll", index=base_sel + off, mode="input")
 
     # Ordered hardware-safe extension CSR writes:
-    # Ext1 glitch filter -> Ext2 crossbar -> Ext2 DMA -> Ext3 auto fuzzer -> DPLL -> braavos_pair
+    # HW open-drain clamp (v0.4.1 CSR_PIN_OD_MASK) -> Ext1 glitch filter -> Ext2 crossbar ->
+    # Ext2 DMA -> Ext3 auto fuzzer -> DPLL -> braavos_pair
+    hw_od_mask = compute_hw_od_mask_from_pins(pins)
     ext_csr_writes: List[Tuple[int, int]] = []
+    if hw_od_mask != 0:
+        ext_csr_writes.append((CSR_PIN_OD_MASK, hw_od_mask & 0xFF))
     if compiled_gf is not None:
         ext_csr_writes.extend(compiled_gf.csr_writes())
     if compiled_events is not None:
@@ -3145,6 +3295,8 @@ def lower_protocol(
                     source,
                 )
 
+    unchecked_wait_delay_loops = count_unchecked_wait_delay_loops(ast)
+
     return ProtocolIR(
         ast=ast,
         pins_by_name=all_pins,
@@ -3159,5 +3311,7 @@ def lower_protocol(
         pair_compare=compiled_pair,
         auto_fuzzer=compiled_fuzzer,
         ext_csr_writes=ext_csr_writes,
+        hw_od_mask=hw_od_mask,
+        unchecked_wait_delay_loops=unchecked_wait_delay_loops,
         source=source,
     )

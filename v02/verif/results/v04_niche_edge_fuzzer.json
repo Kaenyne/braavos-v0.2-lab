@@ -4,12 +4,12 @@
   "top_module": "tt_um_lucasew0_braavos_v02",
   "sram_model": "IHP RM_IHPSG13_1P_512x16_c2_bm_bist behavioral",
   "seed_offset": 0,
-  "elapsed_sec": 176.22,
+  "elapsed_sec": 140.16,
   "totals": {
     "scenarios": 160,
     "passed": 160,
     "failed": 0,
-    "total_sim_cycles": 4261227,
+    "total_sim_cycles": 4256647,
     "total_xz_violations": 0
   },
   "categories": {
@@ -19,7 +19,7 @@
       "failed": 0,
       "cycles": 2549382,
       "xz_violations": 0,
-      "elapsed_sec": 114.71,
+      "elapsed_sec": 81.86,
       "subcategories": {
         "7A_quiesced_tx_undo_exact": {
           "passed": 20,
@@ -123,7 +123,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb0f4",
-          "sample_tsr_after": "0xb0f4",
+          "sample_tsr_after": "0x61e6",
           "recovered_words": 199
         },
         {
@@ -132,7 +132,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb1a2",
-          "sample_tsr_after": "0xb1a2",
+          "sample_tsr_after": "0x6342",
           "recovered_words": 199
         },
         {
@@ -141,7 +141,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb2f5",
-          "sample_tsr_after": "0xb2f5",
+          "sample_tsr_after": "0x65e8",
           "recovered_words": 198
         },
         {
@@ -150,7 +150,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb3a3",
-          "sample_tsr_after": "0xb3a3",
+          "sample_tsr_after": "0x6744",
           "recovered_words": 198
         },
         {
@@ -159,7 +159,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb4f6",
-          "sample_tsr_after": "0xb4f6",
+          "sample_tsr_after": "0x69ea",
           "recovered_words": 197
         },
         {
@@ -168,7 +168,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb5a4",
-          "sample_tsr_after": "0xb5a4",
+          "sample_tsr_after": "0x6b46",
           "recovered_words": 197
         },
         {
@@ -177,7 +177,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb6f7",
-          "sample_tsr_after": "0xb6f7",
+          "sample_tsr_after": "0x6dec",
           "recovered_words": 196
         },
         {
@@ -186,7 +186,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb7a5",
-          "sample_tsr_after": "0xb7a5",
+          "sample_tsr_after": "0x6f48",
           "recovered_words": 196
         },
         {
@@ -195,7 +195,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb8f8",
-          "sample_tsr_after": "0xb8f8",
+          "sample_tsr_after": "0x71ee",
           "recovered_words": 195
         },
         {
@@ -204,7 +204,7 @@
           "fwft_head_latched_into_tsr": true,
           "post_flush_cnt_rp_wp_zero": true,
           "sample_fwft_word": "0xb9a6",
-          "sample_tsr_after": "0xb9a6",
+          "sample_tsr_after": "0x734a",
           "recovered_words": 195
         }
       ]
@@ -215,7 +215,7 @@
       "failed": 0,
       "cycles": 591669,
       "xz_violations": 0,
-      "elapsed_sec": 21.75,
+      "elapsed_sec": 17.56,
       "subcategories": {
         "8_TXN_HOLD": {
           "passed": 10,
@@ -260,7 +260,7 @@
       "failed": 0,
       "cycles": 316289,
       "xz_violations": 0,
-      "elapsed_sec": 11.3,
+      "elapsed_sec": 10.37,
       "subcategories": {
         "9A_be_soft_reset_ALU_PREFETCH": {
           "passed": 4,
@@ -298,9 +298,9 @@
       "total": 20,
       "passed": 20,
       "failed": 0,
-      "cycles": 803887,
+      "cycles": 799307,
       "xz_violations": 0,
-      "elapsed_sec": 28.2,
+      "elapsed_sec": 30.15,
       "subcategories": {
         "10A_exact_top_dir0": {
           "passed": 6,
@@ -335,8 +335,8 @@
           "dir": 0,
           "recovery": "done",
           "overshoot_words": 2,
-          "measured_hold_chk_addr": "0x1fb",
-          "measured_rewind_delta": 2
+          "measured_hold_chk_addr": "0x1fd",
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_01_b1fe_l6_dir0_abort_s100013",
@@ -345,8 +345,8 @@
           "dir": 0,
           "recovery": "abort",
           "overshoot_words": 4,
-          "measured_hold_chk_addr": "0x1fb",
-          "measured_rewind_delta": 3
+          "measured_hold_chk_addr": "0x1fe",
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_02_b1ff_l4_dir0_done_s100014",
@@ -355,8 +355,8 @@
           "dir": 0,
           "recovery": "done",
           "overshoot_words": 3,
-          "measured_hold_chk_addr": "0x1fc",
-          "measured_rewind_delta": 3
+          "measured_hold_chk_addr": "0x1ff",
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_03_b1fc_l8_dir0_abort_s100015",
@@ -365,8 +365,8 @@
           "dir": 0,
           "recovery": "abort",
           "overshoot_words": 4,
-          "measured_hold_chk_addr": "0x1fb",
-          "measured_rewind_delta": 1
+          "measured_hold_chk_addr": "0x1fc",
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_04_b1fd_l5_dir1_done_s100016",
@@ -376,7 +376,7 @@
           "recovery": "done",
           "overshoot_words": 2,
           "measured_hold_chk_addr": "0x1ff",
-          "measured_rewind_delta": 2
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_05_b1fe_l6_dir1_abort_s100017",
@@ -386,7 +386,7 @@
           "recovery": "abort",
           "overshoot_words": 4,
           "measured_hold_chk_addr": "0x1ff",
-          "measured_rewind_delta": 3
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_06_b1ff_l5_dir1_done_s100018",
@@ -396,7 +396,7 @@
           "recovery": "done",
           "overshoot_words": 4,
           "measured_hold_chk_addr": "0x1ff",
-          "measured_rewind_delta": 4
+          "measured_rewind_delta": 0
         },
         {
           "case_id": "cat10b_07_b1fa_l10_dir1_abort_s100019",
@@ -406,7 +406,7 @@
           "recovery": "abort",
           "overshoot_words": 4,
           "measured_hold_chk_addr": "0x1ff",
-          "measured_rewind_delta": 3
+          "measured_rewind_delta": 0
         }
       ]
     }

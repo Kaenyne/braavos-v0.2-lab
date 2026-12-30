@@ -99,7 +99,11 @@ module braavos_v02_barrel_core (
     output wire [63:0] dma_rx_rdata_flat,
     input  wire [3:0]  rxf_flush_i,
     input  wire [3:0]  txf_flush_i,
-    output wire [11:0] txf_cnt_o
+    output wire [11:0] txf_cnt_o,
+
+    // v0.4.1 FIFO drop diagnostics (push & full per thread)
+    output wire [3:0]  tx_drop_pulse_o,
+    output wire [3:0]  rx_drop_pulse_o
 );
 
 `define V02_DEFS_SCOPED
@@ -232,6 +236,8 @@ module braavos_v02_barrel_core (
       assign txf_cnt_o[gf*3 +: 3]         = txf_lvl[gf];
       assign dma_rx_empty[gf]             = rxf_empty[gf];
       assign dma_rx_rdata_flat[gf*16 +: 16] = rxf_rdata[gf];
+      assign tx_drop_pulse_o[gf]          = eff_tx_push & txf_full[gf];
+      assign rx_drop_pulse_o[gf]          = rxf_push[gf] & rxf_full[gf];
 
       // Hardware open-drain enforcement per lane: ~(oe & out) when od_mask[k]==1
       wire [3:0] od_m = t_lanecfg[gf][3:0];
@@ -355,8 +361,9 @@ module braavos_v02_barrel_core (
   wire [15:0] ex_y_cur     = t_y[ex_tid];
   wire [3:0]  ex_out_cur   = t_out[ex_tid];
   wire [3:0]  ex_oe_cur    = t_oe[ex_tid];
+  wire [3:0]  eff_txf_empty = txf_empty | txf_flush_i;
   wire [15:0] ex_txf_hd    = txf_rdata[ex_tid];
-  wire        ex_txf_emp   = txf_empty[ex_tid];
+  wire        ex_txf_emp   = eff_txf_empty[ex_tid];
   wire [3:0]  ex_erise     = t_edge_rise[ex_tid];
   wire [3:0]  ex_efall     = t_edge_fall[ex_tid];
   wire [3:0]  ex_clc_mask  = t_lanecfg[ex_tid][15:12];
@@ -767,7 +774,7 @@ module braavos_v02_barrel_core (
     dpll_pop      = 2'b00;
     t_evt_pulse_o = 4'b0000;
     if (ex_commit) begin
-      txf_pop[ex_tid]  = do_tx_pop;
+      txf_pop[ex_tid]  = do_tx_pop & ~txf_flush_i[ex_tid];
       rxf_push[ex_tid] = do_rx_push;
       if (ex_flow == FLOW_WAIT_DPLL && ex_dpll_have_bit)
         dpll_pop[ex_dpll_u] = 1'b1;
