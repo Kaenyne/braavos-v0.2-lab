@@ -103,6 +103,7 @@ def buffer_sram_inputs(
     max_local_dist_um: float = 50.0,
     strong_drivers: tuple[str, ...] = DEFAULT_STRONG_DRIVERS,
     core_margin_um: float = 5.0,
+    enable_fanout_guard: bool = True,
 ) -> dict:
     """Insert a local strong buffer before every weak/distant SRAM signal input pin."""
     odb_mod = odb_mod or _default_odb
@@ -231,6 +232,19 @@ def buffer_sram_inputs(
                 }
             )
 
+    fanout_summary = {"split_nets": 0, "inserted_buffers": 0}
+    if enable_fanout_guard:
+        fanout_summary = repair_high_fanout_nets(
+            db,
+            block,
+            odb_mod=odb_mod,
+            buffer_cell=buffer_cell,
+            fanout_limit=8,
+            target_fanout=6,
+            long_net_hpwl_um=250.0,
+            core_margin_um=core_margin_um,
+        )
+
     summary = {
         "sram_macros": sram_count,
         "inserted_count": len(inserted),
@@ -240,13 +254,162 @@ def buffer_sram_inputs(
         "buffer_cell": buffer_cell,
         "max_local_dist_um": max_local_dist_um,
         "inserted": inserted,
+        "fanout_guard": fanout_summary,
     }
     print(
         f"[BRAAVOS SRAM SLEW] Scanned {sram_count} SRAM macros: "
         f"inserted {len(inserted)} {buffer_cell} local input buffers "
-        f"(kept {skipped_strong} nearby strong drivers, skipped {skipped_tie} tie nets)."
+        f"(kept {skipped_strong} nearby strong drivers, skipped {skipped_tie} tie nets); "
+        f"fanout-headroom guard split {fanout_summary['split_nets']} nets "
+        f"(+{fanout_summary['inserted_buffers']} buffers)."
     )
     return summary
+
+
+def repair_high_fanout_nets(
+    db,
+    block,
+    *,
+    odb_mod=None,
+    buffer_cell: str = "sg13cmos5l_buf_4",
+    fanout_limit: int = 8,
+    target_fanout: int = 6,
+    long_net_hpwl_um: float = 250.0,
+    core_margin_um: float = 5.0,
+) -> dict:
+    """Split nets exceeding fanout_limit or long fanout_limit-sink nets for antenna-diode headroom.
+
+    Post-GRT/DRT antenna diode insertion (`sg13cmos5l_antennanp`) adds `.A` pins onto
+    long nets that OpenSTA counts against `set_max_fanout 8`. Splitting any net with
+    `>8` sinks or any long (`HPWL >= 250 um`) 8-sink net keeps every net <= 6 sinks
+    before DRT so subsequent antenna diodes never push fanout above 8.
+    """
+    odb_mod = odb_mod or _default_odb
+    if odb_mod is None:
+        raise RuntimeError("OpenDB module 'odb' is not available")
+    buf_master = db.findMaster(buffer_cell)
+    if buf_master is None:
+        raise RuntimeError(f"Buffer master '{buffer_cell}' not found in OpenDB")
+    if not hasattr(block, "getNets"):
+        return {"split_nets": 0, "inserted_buffers": 0, "nets": []}
+
+    dbu = int(block.getDbUnitsPerMicron())
+    core = block.getCoreArea()
+    margin = int(round(core_margin_um * dbu))
+    cx0 = core.xMin() + margin
+    cy0 = core.yMin() + margin
+    cx1 = core.xMax() - margin
+    cy1 = core.yMax() - margin
+    if cx0 >= cx1:
+        cx0, cx1 = core.xMin(), core.xMax()
+    if cy0 >= cy1:
+        cy0, cy1 = core.yMin(), core.yMax()
+    hpwl_thresh_dbu = int(round(long_net_hpwl_um * dbu))
+
+    split_records = []
+    idx = 0
+    for net in list(block.getNets()):
+        if net.isSpecial():
+            continue
+        sig_type = net.getSigType() if hasattr(net, "getSigType") else "SIGNAL"
+        if sig_type in ("POWER", "GROUND", "CLOCK", "RESET"):
+            continue
+        nname = net.getName()
+        if nname.startswith(("clk", "rst", "sram_slew_net_", "fanout_guard_net_")):
+            continue
+        bterms = list(net.getBTerms()) if hasattr(net, "getBTerms") else []
+        if bterms:
+            continue
+
+        iterms = list(net.getITerms())
+        drivers = [t for t in iterms if t.getMTerm().getIoType() == "OUTPUT"]
+        if len(drivers) != 1:
+            continue
+        drv_master = drivers[0].getInst().getMaster().getName().lower()
+        if "tie" in drv_master:
+            continue
+
+        all_inputs = [t for t in iterms if t.getMTerm().getIoType() == "INPUT"]
+        total_fo = len(all_inputs)
+        if total_fo < fanout_limit:
+            continue
+
+        logic_sinks = [
+            t for t in all_inputs
+            if "antenna" not in t.getInst().getMaster().getName().lower()
+        ]
+        if len(logic_sinks) < 2:
+            continue
+
+        pts = [_get_pin_xy(t, t.getInst()) for t in all_inputs]
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        hpwl_dbu = (max(xs) - min(xs)) + (max(ys) - min(ys))
+
+        if total_fo == fanout_limit and hpwl_dbu < hpwl_thresh_dbu:
+            continue
+
+        # Move enough farthest logic sinks onto a new buffer so original net <= target_fanout
+        # (keeping at least 1 sink on original net and at most target_fanout sinks on new buffer).
+        drv_x, drv_y = _get_pin_xy(drivers[0], drivers[0].getInst())
+        logic_sinks.sort(
+            key=lambda t: (
+                abs(_get_pin_xy(t, t.getInst())[0] - drv_x)
+                + abs(_get_pin_xy(t, t.getInst())[1] - drv_y)
+            ),
+            reverse=True,
+        )
+        need_offload = max(len(logic_sinks) // 2, total_fo - target_fanout + 1)
+        move_cnt = min(len(logic_sinks) - 1, target_fanout, max(2, need_offload))
+        if move_cnt < 2:
+            continue
+        to_move = logic_sinks[:move_cnt]
+
+        mpts = [_get_pin_xy(t, t.getInst()) for t in to_move]
+        bx = max(cx0, min(cx1, sum(p[0] for p in mpts) // len(mpts)))
+        by = max(cy0, min(cy1, sum(p[1] for p in mpts) // len(mpts)))
+
+        buf_name = f"fanout_guard_buf_{idx}"
+        new_net_name = f"fanout_guard_net_{idx}"
+        while (
+            block.findInst(buf_name) is not None
+            or block.findNet(new_net_name) is not None
+        ):
+            idx += 1
+            buf_name = f"fanout_guard_buf_{idx}"
+            new_net_name = f"fanout_guard_net_{idx}"
+        idx += 1
+
+        buf_inst = _create_inst(odb_mod, block, buf_master, buf_name)
+        new_net = _create_net(odb_mod, block, new_net_name)
+        buf_a, buf_x = _find_buf_io_iterms(buf_inst)
+
+        buf_a.connect(net)
+        buf_x.connect(new_net)
+        for t in to_move:
+            t.disconnect()
+            t.connect(new_net)
+
+        buf_inst.setOrient("R0")
+        buf_inst.setLocation(bx, by)
+        buf_inst.setPlacementStatus("PLACED")
+
+        split_records.append(
+            {
+                "net": nname,
+                "orig_fanout": total_fo,
+                "moved_sinks": move_cnt,
+                "remaining_fanout": total_fo - move_cnt + 1,
+                "hpwl_um": round(hpwl_dbu / float(dbu), 1),
+                "buffer": buf_name,
+            }
+        )
+
+    return {
+        "split_nets": len(split_records),
+        "inserted_buffers": len(split_records),
+        "nets": split_records,
+    }
 
 
 if click is not None and click_odb is not None:
