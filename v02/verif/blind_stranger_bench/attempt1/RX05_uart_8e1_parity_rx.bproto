@@ -1,0 +1,36 @@
+protocol RX05_uart_8e1_parity_rx {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        rxd: ui[0] input;
+    }
+
+    thread rx [mode=rx, bits=9, order=lsb, autopush=false] {
+        // Wait for idle HIGH before listening for the first start bit.
+        wait_high rxd;
+        loop {
+            wait_low rxd;
+            // Verify start bit near center (~0.5 us).
+            delay 450 ns;
+            if rxd == 0 {
+                // Advance to center of data bit 0 (~1.5 us from start edge).
+                delay 850 ns;
+                // Sample all 9 bits (8 data bits [7:0] + 1 even parity bit [8]) LSB-first.
+                at_rate bitrate {
+                    repeat 9 {
+                        shift_in rxd;
+                    }
+                }
+                // After the 9th bit's 1.0 us period, we are at STOP bit center (~10.5 us).
+                if rxd == 1 {
+                    push;
+                } else {
+                    // Framing error or truncated frame: discard RSR and wait for idle HIGH.
+                    rx_clear;
+                    wait_high rxd;
+                }
+            }
+        }
+    }
+}

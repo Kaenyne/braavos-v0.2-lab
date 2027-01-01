@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import lru_cache
 import math
-from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 
 from .errors import ResourceError, SourceLoc, TimingError
 from .frontend import Quantity
@@ -3094,3 +3094,1239 @@ def schedule_thread(
         d_max=d_max,
         wheel_gaps=wheel_gaps,
     )
+
+
+# =============================================================================
+# Interference-Aware TDM Wheel Gap Analysis & Solver (v0.4.1)
+# =============================================================================
+def _validate_nonneg_int_strict(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
+    return int(value)
+
+
+def _validate_positive_int_strict(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return int(value)
+
+
+def _validate_positive_finite_float_strict(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a positive finite number, got {value!r}")
+    val = float(value)
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"{name} must be a positive finite number, got {value!r}")
+    return val
+
+
+@dataclass(frozen=True)
+class WheelStealAnalysis:
+    """Exact worst-case circular slot-gap analysis under periodic code-SRAM steals."""
+
+    wheel: Tuple[int, ...]
+    active_threads: Tuple[int, ...]
+    steal_period: Optional[int]
+    joint_period: int
+    starved: bool
+    starved_threads: Tuple[int, ...]
+    starved_phases: Dict[int, Tuple[int, ...]]
+    nominal_min_gap: Dict[int, int]
+    nominal_max_gap: Dict[int, int]
+    nominal_worst_gap: Optional[int]
+    worst_surviving_gap_by_tid: Dict[int, Optional[int]]
+    worst_surviving_gap: Optional[int]
+    worst_surviving_gap_float: float
+    min_surviving_slots_per_period: Dict[int, int]
+    nominal_slots_per_period: Dict[int, int]
+    surviving_rate_ratio: Dict[int, float]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "wheel": list(self.wheel),
+            "active_threads": list(self.active_threads),
+            "steal_period": self.steal_period,
+            "joint_period": self.joint_period,
+            "starved": self.starved,
+            "starved_threads": list(self.starved_threads),
+            "starved_phases": {str(k): list(v) for k, v in sorted(self.starved_phases.items())},
+            "nominal_min_gap": {str(k): v for k, v in sorted(self.nominal_min_gap.items())},
+            "nominal_max_gap": {str(k): v for k, v in sorted(self.nominal_max_gap.items())},
+            "nominal_worst_gap": self.nominal_worst_gap,
+            "worst_surviving_gap_by_tid": {
+                str(k): v for k, v in sorted(self.worst_surviving_gap_by_tid.items())
+            },
+            "worst_surviving_gap": self.worst_surviving_gap,
+            "min_surviving_slots_per_period": {
+                str(k): v for k, v in sorted(self.min_surviving_slots_per_period.items())
+            },
+            "nominal_slots_per_period": {
+                str(k): v for k, v in sorted(self.nominal_slots_per_period.items())
+            },
+            "surviving_rate_ratio": {
+                str(k): round(v, 6) for k, v in sorted(self.surviving_rate_ratio.items())
+            },
+        }
+
+
+def analyze_wheel_under_code_steals(
+    wheel: Sequence[int],
+    steal_period: Optional[int],
+    active_threads: Optional[Sequence[int]] = None,
+) -> WheelStealAnalysis:
+    """Compute exact worst-case circular slot gap across all initial steal phases `0..p-1`.
+
+    Models `braavos_v02_barrel_core.v` where `wheel_idx` advances unconditionally every
+    clock while a periodic Host code-SRAM access (`host_code_en`) occurring every
+    `steal_period = p` clocks (`t % p == phase`) steals the fetch slot at `wheel[t % L]`.
+
+    Uses exact phase-coset equivalence modulo `g = gcd(L, p)`: shifting the timeline by
+    `m * L` preserves `wheel[t % L]` while translating `phase` across its coset mod `g`,
+    producing identical circular gap multisets for all phases congruent modulo `g`.
+
+    Returns `worst_surviving_gap = None` (`worst_surviving_gap_float = math.inf`) and
+    `starved = True` whenever ANY active thread loses all of its slots in ANY phase.
+    """
+    wheel_t = tuple(_validate_nonneg_int_strict(s, "wheel slot") for s in wheel)
+    if not wheel_t:
+        raise ValueError("wheel must be non-empty")
+    L = len(wheel_t)
+
+    if steal_period is not None:
+        p = _validate_positive_int_strict(steal_period, "steal_period")
+    else:
+        p = None
+
+    if active_threads is None:
+        tids = tuple(sorted(set(wheel_t)))
+    else:
+        tids = tuple(sorted({_validate_nonneg_int_strict(t, "active thread id") for t in active_threads}))
+        if not tids:
+            raise ValueError("active_threads must be non-empty")
+
+    tid_positions: Dict[int, List[int]] = {
+        tid: [idx for idx, s in enumerate(wheel_t) if s == tid] for tid in tids
+    }
+
+    nominal_min_gap: Dict[int, int] = {}
+    nominal_max_gap: Dict[int, int] = {}
+    for tid in tids:
+        if tid_positions[tid]:
+            dm, dx, _ = wheel_gap_stats(wheel_t, tid)
+            nominal_min_gap[tid] = dm
+            nominal_max_gap[tid] = dx
+
+    nominal_worst_gap: Optional[int] = (
+        max(nominal_max_gap.values()) if len(nominal_max_gap) == len(tids) else None
+    )
+
+    # No periodic steals: return nominal circular gap bounds
+    if p is None:
+        starved_tids = tuple(tid for tid in tids if not tid_positions[tid])
+        worst_by_tid: Dict[int, Optional[int]] = {
+            tid: (nominal_max_gap[tid] if tid_positions[tid] else None) for tid in tids
+        }
+        nom_slots = {tid: len(tid_positions[tid]) for tid in tids}
+        surv_slots = dict(nom_slots)
+        surv_ratio = {tid: (1.0 if nom_slots[tid] > 0 else 0.0) for tid in tids}
+        starved = bool(starved_tids)
+        worst_gap = None if starved else max(nominal_max_gap.values())
+        return WheelStealAnalysis(
+            wheel=wheel_t,
+            active_threads=tids,
+            steal_period=None,
+            joint_period=L,
+            starved=starved,
+            starved_threads=starved_tids,
+            starved_phases={tid: () for tid in starved_tids},
+            nominal_min_gap=nominal_min_gap,
+            nominal_max_gap=nominal_max_gap,
+            nominal_worst_gap=nominal_worst_gap,
+            worst_surviving_gap_by_tid=worst_by_tid,
+            worst_surviving_gap=worst_gap,
+            worst_surviving_gap_float=math.inf if worst_gap is None else float(worst_gap),
+            min_surviving_slots_per_period=surv_slots,
+            nominal_slots_per_period=nom_slots,
+            surviving_rate_ratio=surv_ratio,
+        )
+
+    M = math.lcm(L, p)
+    g = math.gcd(L, p)
+    reps = M // L
+
+    nominal_slots_per_period = {tid: len(tid_positions[tid]) * reps for tid in tids}
+    min_surviving_slots: Dict[int, int] = {tid: nominal_slots_per_period[tid] for tid in tids}
+    worst_by_tid = {tid: 0 for tid in tids}
+    starved_phases_map: Dict[int, List[int]] = {tid: [] for tid in tids}
+
+    for tid in tids:
+        pos_in_wheel = tid_positions[tid]
+        if not pos_in_wheel:
+            min_surviving_slots[tid] = 0
+            worst_by_tid[tid] = None
+            starved_phases_map[tid] = list(range(p))
+            continue
+
+        tid_worst = 0
+        tid_min_surv = nominal_slots_per_period[tid]
+        tid_starved_cosets: List[int] = []
+
+        for r in range(g):
+            surviving = [
+                q * L + slot_idx
+                for q in range(reps)
+                for slot_idx in pos_in_wheel
+                if (q * L + slot_idx) % p != r
+            ]
+            cnt = len(surviving)
+            if cnt < tid_min_surv:
+                tid_min_surv = cnt
+            if cnt == 0:
+                tid_starved_cosets.append(r)
+            else:
+                if cnt == 1:
+                    phase_max = M
+                else:
+                    phase_max = M - surviving[-1] + surviving[0]
+                    for k in range(cnt - 1):
+                        gap = surviving[k + 1] - surviving[k]
+                        if gap > phase_max:
+                            phase_max = gap
+                if phase_max > tid_worst:
+                    tid_worst = phase_max
+
+        min_surviving_slots[tid] = tid_min_surv
+        if tid_starved_cosets:
+            worst_by_tid[tid] = None
+            phases: List[int] = []
+            for r in tid_starved_cosets:
+                phases.extend(range(r, p, g))
+            phases.sort()
+            starved_phases_map[tid] = phases
+        else:
+            worst_by_tid[tid] = tid_worst
+
+    starved_threads = tuple(tid for tid in tids if worst_by_tid[tid] is None)
+    starved = bool(starved_threads)
+    starved_phases = {tid: tuple(starved_phases_map[tid]) for tid in starved_threads}
+    surviving_rate_ratio = {
+        tid: (
+            (min_surviving_slots[tid] / nominal_slots_per_period[tid])
+            if nominal_slots_per_period[tid] > 0
+            else 0.0
+        )
+        for tid in tids
+    }
+    worst_surviving_gap: Optional[int] = (
+        None if starved else max(v for v in worst_by_tid.values() if v is not None)
+    )
+    return WheelStealAnalysis(
+        wheel=wheel_t,
+        active_threads=tids,
+        steal_period=p,
+        joint_period=M,
+        starved=starved,
+        starved_threads=starved_threads,
+        starved_phases=starved_phases,
+        nominal_min_gap=nominal_min_gap,
+        nominal_max_gap=nominal_max_gap,
+        nominal_worst_gap=nominal_worst_gap,
+        worst_surviving_gap_by_tid=worst_by_tid,
+        worst_surviving_gap=worst_surviving_gap,
+        worst_surviving_gap_float=math.inf if worst_surviving_gap is None else float(worst_surviving_gap),
+        min_surviving_slots_per_period=min_surviving_slots,
+        nominal_slots_per_period=nominal_slots_per_period,
+        surviving_rate_ratio=surviving_rate_ratio,
+    )
+
+
+@dataclass(frozen=True)
+class InterferenceWheelSolution:
+    """Optimal TDM wheel minimizing `(worst_surviving_gap, nominal_max_gap, len)`."""
+
+    wheel: Optional[List[int]]
+    active_threads: Tuple[int, ...]
+    steal_period: Optional[int]
+    max_len: int
+    feasible: bool
+    worst_surviving_gap: Optional[int]
+    worst_surviving_gap_float: float
+    nominal_max_gap: Optional[int]
+    nominal_min_gap: Optional[int]
+    length: Optional[int]
+    objective: Tuple[float, float, int]
+    analysis: Optional[WheelStealAnalysis]
+    candidates_evaluated: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "wheel": list(self.wheel) if self.wheel is not None else None,
+            "active_threads": list(self.active_threads),
+            "steal_period": self.steal_period,
+            "max_len": self.max_len,
+            "feasible": self.feasible,
+            "worst_surviving_gap": self.worst_surviving_gap,
+            "nominal_max_gap": self.nominal_max_gap,
+            "nominal_min_gap": self.nominal_min_gap,
+            "length": self.length,
+            "objective": [
+                self.worst_surviving_gap,
+                self.nominal_max_gap,
+                self.length,
+            ],
+            "candidates_evaluated": self.candidates_evaluated,
+            "analysis": self.analysis.to_dict() if self.analysis is not None else None,
+        }
+
+
+@lru_cache(maxsize=64)
+def _restricted_growth_wheels(num_threads: int, length: int) -> Tuple[Tuple[int, ...], ...]:
+    """Enumerate all canonical surjective wheels of `length` over `0..num_threads-1`."""
+    out: List[Tuple[int, ...]] = []
+    cur = [0] * length
+
+    def _rec(idx: int, nxt: int) -> None:
+        if idx == length:
+            if nxt == num_threads:
+                out.append(tuple(cur))
+            return
+        rem = length - idx
+        need = num_threads - nxt
+        if rem < need:
+            return
+        if rem > need:
+            for val in range(nxt):
+                cur[idx] = val
+                _rec(idx + 1, nxt)
+        if nxt < num_threads:
+            cur[idx] = nxt
+            _rec(idx + 1, nxt + 1)
+
+    _rec(0, 0)
+    return tuple(out)
+
+
+def solve_interference_tolerant_wheel(
+    active_threads: Sequence[int],
+    steal_period: Optional[int] = None,
+    max_len: int = 8,
+) -> InterferenceWheelSolution:
+    """Exhaustively search valid TDM wheels (length `<= max_len`) to minimize:
+        `(worst_surviving_gap, nominal_max_gap, len)`
+
+    Tie-breaks (strictly after the primary 3-tuple objective) prefer larger `nominal_min_gap`
+    (for pipeline hazard-free `d_min >= 3`), canonical leading prefix `active_threads`
+    (selecting `[0,1,2,3,1,0,3,2]` over its cyclic shift `[0,1,2,0,3,2,1,3]`), and
+    lexicographic order.
+
+    Key results:
+      - `active_threads=[0,1,2,3], steal_period=None` -> `[0,1,2,3]` `(worst=4, nominal=4, len=4)`
+      - `active_threads=[0,1,2,3], steal_period=4`    -> `[0,1,2,3,1,0,3,2]` `(worst=8, nominal=5, len=8)`
+        whereas `[0,1,2,3]` starves (`worst=inf`).
+    """
+    tids = tuple(sorted({_validate_nonneg_int_strict(t, "active thread id") for t in active_threads}))
+    if not tids:
+        raise ValueError("active_threads must be non-empty")
+    max_len = _validate_positive_int_strict(max_len, "max_len")
+    if max_len > 8:
+        raise ValueError(f"max_len ({max_len}) exceeds BRAAVOS hardware TDM wheel limit of 8")
+    if len(tids) > max_len:
+        raise ValueError(f"active_threads count ({len(tids)}) exceeds max_len ({max_len})")
+    if steal_period is not None:
+        steal_period = _validate_positive_int_strict(steal_period, "steal_period")
+
+    k = len(tids)
+    best_key: Optional[Tuple[float, int, int, int, int, Tuple[int, ...]]] = None
+    best_analysis: Optional[WheelStealAnalysis] = None
+    evaluated = 0
+
+    for L in range(k, max_len + 1):
+        for rg in _restricted_growth_wheels(k, L):
+            wheel_cand = tuple(tids[idx] for idx in rg)
+            evaluated += 1
+            analysis = analyze_wheel_under_code_steals(
+                wheel_cand,
+                steal_period,
+                active_threads=tids,
+            )
+            if analysis.starved or analysis.worst_surviving_gap is None or analysis.nominal_worst_gap is None:
+                continue
+            nom_min = min(analysis.nominal_min_gap.values())
+            prefix_rank = 0 if wheel_cand[:k] == tids else 1
+            key = (
+                float(analysis.worst_surviving_gap),
+                int(analysis.nominal_worst_gap),
+                L,
+                -nom_min,
+                prefix_rank,
+                wheel_cand,
+            )
+            if best_key is None or key < best_key:
+                best_key = key
+                best_analysis = analysis
+
+    if best_key is None or best_analysis is None:
+        return InterferenceWheelSolution(
+            wheel=None,
+            active_threads=tids,
+            steal_period=steal_period,
+            max_len=max_len,
+            feasible=False,
+            worst_surviving_gap=None,
+            worst_surviving_gap_float=math.inf,
+            nominal_max_gap=None,
+            nominal_min_gap=None,
+            length=None,
+            objective=(math.inf, math.inf, max_len),
+            analysis=None,
+            candidates_evaluated=evaluated,
+        )
+
+    assert best_analysis.worst_surviving_gap is not None
+    assert best_analysis.nominal_worst_gap is not None
+    nom_min = min(best_analysis.nominal_min_gap.values())
+    w_list = list(best_analysis.wheel)
+    return InterferenceWheelSolution(
+        wheel=w_list,
+        active_threads=tids,
+        steal_period=steal_period,
+        max_len=max_len,
+        feasible=True,
+        worst_surviving_gap=best_analysis.worst_surviving_gap,
+        worst_surviving_gap_float=float(best_analysis.worst_surviving_gap),
+        nominal_max_gap=best_analysis.nominal_worst_gap,
+        nominal_min_gap=nom_min,
+        length=len(w_list),
+        objective=(
+            float(best_analysis.worst_surviving_gap),
+            float(best_analysis.nominal_worst_gap),
+            len(w_list),
+        ),
+        analysis=best_analysis,
+        candidates_evaluated=evaluated,
+    )
+
+
+# =============================================================================
+# Cumulative 8-Bit Fractional-Remainder Pulse Scheduler & Prefix Verifier
+# =============================================================================
+@dataclass(frozen=True)
+class PulseEdge:
+    """One scheduled rising or falling edge on the discrete single-edge clock grid."""
+
+    symbol_index: int
+    edge_kind: str              # "rise", "fall", or "frame_end"
+    bit_value: Optional[int]
+    ideal_ns: float
+    actual_clk: int
+    actual_ns: float
+    error_ns: float
+
+
+@dataclass(frozen=True)
+class PulseSegment:
+    """One contiguous logic-level pulse segment quantized in system clocks."""
+
+    symbol_index: int
+    bit_value: int
+    level: int                  # 1 (high) or 0 (low)
+    clks: int
+    ideal_ns: float
+    actual_ns: float
+    remainder_after: int        # 8-bit fractional remainder [0..255] after this segment
+
+
+@dataclass(frozen=True)
+class PulseScheduleResult:
+    """Complete quantized waveform schedule for a concrete binary frame."""
+
+    mode: str                   # "cumulative_q8" or "independent_round"
+    bits: Tuple[int, ...]
+    segments: Tuple[PulseSegment, ...]
+    edges: Tuple[PulseEdge, ...]
+    total_clks: int
+    total_actual_ns: float
+    total_ideal_ns: float
+    strictly_ordered: bool
+    max_abs_edge_err_ns: float
+    max_abs_pulse_err_ns: float
+    final_edge_drift_ns: float
+    final_remainder: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "mode": self.mode,
+            "frame_len": len(self.bits),
+            "total_clks": self.total_clks,
+            "total_actual_ns": round(self.total_actual_ns, 4),
+            "total_ideal_ns": round(self.total_ideal_ns, 4),
+            "strictly_ordered": self.strictly_ordered,
+            "max_abs_edge_err_ns": round(self.max_abs_edge_err_ns, 4),
+            "max_abs_pulse_err_ns": round(self.max_abs_pulse_err_ns, 4),
+            "final_edge_drift_ns": round(self.final_edge_drift_ns, 4),
+            "final_remainder": self.final_remainder,
+        }
+
+
+@dataclass(frozen=True)
+class PulsePrefixCertificate:
+    """Formal O(L^2) prefix-state certificate covering all 2^L binary frames of length L."""
+
+    mode: str                   # "cumulative_q8" or "independent_round"
+    certified: bool
+    frame_len: int
+    states_checked: int         # (L+1)*(L+2)//2 covering all (i, j) prefix 1-bit counts
+    transitions_checked: int    # L*(L+1) covering both b=0 and b=1 from every (i<L, j)
+    strictly_ordered: bool
+    order_violations: int
+    commutativity_verified: bool
+    clock_hz: float
+    grid_ns: float
+    min_feature_ns: float
+    err_ratio_limit: float
+    edge_err_limit_ns: float
+    nominal_max_edge_err_ns: float
+    duty_margins: Tuple[float, ...]
+    max_edge_err_by_duty: Dict[str, float]
+    max_clk_duty_edge_err_ns: float
+    max_feature_duty_edge_err_ns: float
+    global_worst_edge_err_ns: float
+    global_worst_err_ratio: float
+    worst_state_info: Dict[str, Any]
+    reason: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "mode": self.mode,
+            "certified": self.certified,
+            "frame_len": self.frame_len,
+            "states_checked": self.states_checked,
+            "transitions_checked": self.transitions_checked,
+            "strictly_ordered": self.strictly_ordered,
+            "order_violations": self.order_violations,
+            "commutativity_verified": self.commutativity_verified,
+            "clock_hz": self.clock_hz,
+            "grid_ns": round(self.grid_ns, 6),
+            "min_feature_ns": round(self.min_feature_ns, 4),
+            "err_ratio_limit": self.err_ratio_limit,
+            "edge_err_limit_ns": round(self.edge_err_limit_ns, 4),
+            "nominal_max_edge_err_ns": round(self.nominal_max_edge_err_ns, 4),
+            "duty_margins": list(self.duty_margins),
+            "max_edge_err_by_duty": {
+                k: round(v, 4) for k, v in self.max_edge_err_by_duty.items()
+            },
+            "max_clk_duty_edge_err_ns": round(self.max_clk_duty_edge_err_ns, 4),
+            "max_feature_duty_edge_err_ns": round(self.max_feature_duty_edge_err_ns, 4),
+            "global_worst_edge_err_ns": round(self.global_worst_edge_err_ns, 4),
+            "global_worst_err_ratio": round(self.global_worst_err_ratio, 6),
+            "worst_state_info": dict(self.worst_state_info),
+            "reason": self.reason,
+        }
+
+
+class CumulativePulseScheduler:
+    """Cumulative 8-bit fractional-remainder pulse scheduler for PWM & PPM protocols.
+
+    Schedules arbitrary unlike duration pairs `(t0_hi_ns, t0_lo_ns)` and
+    `(t1_hi_ns, t1_lo_ns)` on the BRAAVOS 60 MHz (`16.667 ns`) single-edge grid by
+    quantizing durations in unsigned Q.8 fixed point (`1 clk = 256 sub-ticks`,
+    `0.0651 ns/LSB`) and carrying the 8-bit fractional remainder across both
+    intra-symbol edges and inter-symbol boundaries.
+
+    Because Q.8 cumulative addition is commutative across symbol order, the entire
+    exponential `2^L` bitstring space collapses to `(L+1)(L+2)/2` prefix states
+    `(i, j)` (`i` total bits emitted, `j` of which are `1`-bits), enabling an exact
+    formal certificate via `certify_cumulative_pulse_schedule()`.
+    """
+
+    def __init__(
+        self,
+        t0_hi_ns: float,
+        t0_lo_ns: float,
+        t1_hi_ns: float,
+        t1_lo_ns: float,
+        *,
+        clock_hz: float = 60_000_000.0,
+        grid_clks: int = 1,
+        frac_bits: int = 8,
+        init_rem: Optional[int] = None,
+    ) -> None:
+        self.t0_hi_ns = _validate_positive_finite_float_strict(t0_hi_ns, "t0_hi_ns")
+        self.t0_lo_ns = _validate_positive_finite_float_strict(t0_lo_ns, "t0_lo_ns")
+        self.t1_hi_ns = _validate_positive_finite_float_strict(t1_hi_ns, "t1_hi_ns")
+        self.t1_lo_ns = _validate_positive_finite_float_strict(t1_lo_ns, "t1_lo_ns")
+        self.clock_hz = _validate_positive_finite_float_strict(clock_hz, "clock_hz")
+        self.grid_clks = _validate_positive_int_strict(grid_clks, "grid_clks")
+        self.frac_bits = _validate_positive_int_strict(frac_bits, "frac_bits")
+        if self.frac_bits > 16:
+            raise ValueError(f"frac_bits must be in [1, 16], got {self.frac_bits}")
+
+        self.scale = 1 << self.frac_bits
+        self.mask = self.scale - 1
+        if init_rem is None:
+            self.init_rem = self.scale >> 1
+        else:
+            rem_i = _validate_nonneg_int_strict(init_rem, "init_rem")
+            if rem_i >= self.scale:
+                raise ValueError(f"init_rem ({rem_i}) must be < {self.scale}")
+            self.init_rem = rem_i
+
+        self.dt_ns = (float(self.grid_clks) * 1e9) / self.clock_hz
+        self.t0_tot_ns = self.t0_hi_ns + self.t0_lo_ns
+        self.t1_tot_ns = self.t1_hi_ns + self.t1_lo_ns
+        self.min_feature_ns = min(self.t0_hi_ns, self.t0_lo_ns, self.t1_hi_ns, self.t1_lo_ns)
+
+        # Period-preserving Q.8 quantization: guarantees symbol period error <= 0.5/256 clks
+        fp0_tot = max(2, int(round((self.t0_tot_ns / self.dt_ns) * self.scale)))
+        fp0_hi = max(1, int(round((self.t0_hi_ns / self.dt_ns) * self.scale)))
+        fp0_lo = fp0_tot - fp0_hi
+        if fp0_lo < 1:
+            fp0_lo = max(1, int(round((self.t0_lo_ns / self.dt_ns) * self.scale)))
+            fp0_tot = fp0_hi + fp0_lo
+
+        fp1_tot = max(2, int(round((self.t1_tot_ns / self.dt_ns) * self.scale)))
+        fp1_hi = max(1, int(round((self.t1_hi_ns / self.dt_ns) * self.scale)))
+        fp1_lo = fp1_tot - fp1_hi
+        if fp1_lo < 1:
+            fp1_lo = max(1, int(round((self.t1_lo_ns / self.dt_ns) * self.scale)))
+            fp1_tot = fp1_hi + fp1_lo
+
+        self.fp0_hi = fp0_hi
+        self.fp0_lo = fp0_lo
+        self.fp0_tot = fp0_tot
+        self.fp1_hi = fp1_hi
+        self.fp1_lo = fp1_lo
+        self.fp1_tot = fp1_tot
+
+        # Independent interval rounding baseline ticks (minimum 1 grid step per phase)
+        self.ind0_hi = max(1, int(round(self.t0_hi_ns / self.dt_ns)))
+        self.ind0_lo = max(1, int(round(self.t0_lo_ns / self.dt_ns)))
+        self.ind1_hi = max(1, int(round(self.t1_hi_ns / self.dt_ns)))
+        self.ind1_lo = max(1, int(round(self.t1_lo_ns / self.dt_ns)))
+
+    @property
+    def coding_kind(self) -> str:
+        if abs(self.t0_tot_ns - self.t1_tot_ns) <= 1e-6:
+            return "pwm"
+        if abs(self.t0_hi_ns - self.t1_hi_ns) <= 1e-6 or abs(self.t0_lo_ns - self.t1_lo_ns) <= 1e-6:
+            return "ppm"
+        return "asymmetric_pulse"
+
+    def _validate_bits(self, bits: Sequence[int]) -> Tuple[int, ...]:
+        out: List[int] = []
+        for idx, b in enumerate(bits):
+            if isinstance(b, bool):
+                out.append(1 if b else 0)
+            elif isinstance(b, int) and b in (0, 1):
+                out.append(b)
+            else:
+                raise ValueError(f"bits[{idx}] must be 0 or 1, got {b!r}")
+        return tuple(out)
+
+    def schedule_bits(self, bits: Sequence[int]) -> PulseScheduleResult:
+        """Schedule `bits` using cumulative 8-bit fractional-remainder carry."""
+        bit_t = self._validate_bits(bits)
+        rem = self.init_rem
+        cur_tick = 0
+        ideal_ns = 0.0
+        segments: List[PulseSegment] = []
+        edges: List[PulseEdge] = []
+        strictly_ordered = True
+        max_edge_err = 0.0
+        max_pulse_err = 0.0
+
+        for idx, b in enumerate(bit_t):
+            rise_ns = cur_tick * self.dt_ns
+            rise_err = rise_ns - ideal_ns
+            if abs(rise_err) > max_edge_err:
+                max_edge_err = abs(rise_err)
+            edges.append(
+                PulseEdge(
+                    symbol_index=idx,
+                    edge_kind="rise",
+                    bit_value=b,
+                    ideal_ns=ideal_ns,
+                    actual_clk=cur_tick * self.grid_clks,
+                    actual_ns=rise_ns,
+                    error_ns=rise_err,
+                )
+            )
+
+            fp_hi, fp_lo, t_hi, t_lo = (
+                (self.fp1_hi, self.fp1_lo, self.t1_hi_ns, self.t1_lo_ns)
+                if b == 1
+                else (self.fp0_hi, self.fp0_lo, self.t0_hi_ns, self.t0_lo_ns)
+            )
+
+            acc_hi = rem + fp_hi
+            q_hi = acc_hi >> self.frac_bits
+            rem = acc_hi & self.mask
+            if q_hi < 1:
+                strictly_ordered = False
+            hi_actual_ns = q_hi * self.dt_ns
+            if abs(hi_actual_ns - t_hi) > max_pulse_err:
+                max_pulse_err = abs(hi_actual_ns - t_hi)
+            segments.append(
+                PulseSegment(
+                    symbol_index=idx,
+                    bit_value=b,
+                    level=1,
+                    clks=q_hi * self.grid_clks,
+                    ideal_ns=t_hi,
+                    actual_ns=hi_actual_ns,
+                    remainder_after=rem,
+                )
+            )
+
+            cur_tick += q_hi
+            ideal_ns += t_hi
+            fall_ns = cur_tick * self.dt_ns
+            fall_err = fall_ns - ideal_ns
+            if abs(fall_err) > max_edge_err:
+                max_edge_err = abs(fall_err)
+            edges.append(
+                PulseEdge(
+                    symbol_index=idx,
+                    edge_kind="fall",
+                    bit_value=b,
+                    ideal_ns=ideal_ns,
+                    actual_clk=cur_tick * self.grid_clks,
+                    actual_ns=fall_ns,
+                    error_ns=fall_err,
+                )
+            )
+
+            acc_lo = rem + fp_lo
+            q_lo = acc_lo >> self.frac_bits
+            rem = acc_lo & self.mask
+            if q_lo < 1:
+                strictly_ordered = False
+            lo_actual_ns = q_lo * self.dt_ns
+            if abs(lo_actual_ns - t_lo) > max_pulse_err:
+                max_pulse_err = abs(lo_actual_ns - t_lo)
+            segments.append(
+                PulseSegment(
+                    symbol_index=idx,
+                    bit_value=b,
+                    level=0,
+                    clks=q_lo * self.grid_clks,
+                    ideal_ns=t_lo,
+                    actual_ns=lo_actual_ns,
+                    remainder_after=rem,
+                )
+            )
+
+            cur_tick += q_lo
+            ideal_ns += t_lo
+
+        end_ns = cur_tick * self.dt_ns
+        end_err = end_ns - ideal_ns
+        if abs(end_err) > max_edge_err:
+            max_edge_err = abs(end_err)
+        edges.append(
+            PulseEdge(
+                symbol_index=len(bit_t),
+                edge_kind="frame_end",
+                bit_value=None,
+                ideal_ns=ideal_ns,
+                actual_clk=cur_tick * self.grid_clks,
+                actual_ns=end_ns,
+                error_ns=end_err,
+            )
+        )
+
+        return PulseScheduleResult(
+            mode="cumulative_q8",
+            bits=bit_t,
+            segments=tuple(segments),
+            edges=tuple(edges),
+            total_clks=cur_tick * self.grid_clks,
+            total_actual_ns=end_ns,
+            total_ideal_ns=ideal_ns,
+            strictly_ordered=strictly_ordered,
+            max_abs_edge_err_ns=max_edge_err,
+            max_abs_pulse_err_ns=max_pulse_err,
+            final_edge_drift_ns=end_err,
+            final_remainder=rem,
+        )
+
+    def schedule_bits_independent(self, bits: Sequence[int]) -> PulseScheduleResult:
+        """Schedule `bits` using naive independent interval rounding (comparison baseline)."""
+        bit_t = self._validate_bits(bits)
+        cur_tick = 0
+        ideal_ns = 0.0
+        segments: List[PulseSegment] = []
+        edges: List[PulseEdge] = []
+        strictly_ordered = True
+        max_edge_err = 0.0
+        max_pulse_err = 0.0
+
+        for idx, b in enumerate(bit_t):
+            rise_ns = cur_tick * self.dt_ns
+            rise_err = rise_ns - ideal_ns
+            if abs(rise_err) > max_edge_err:
+                max_edge_err = abs(rise_err)
+            edges.append(
+                PulseEdge(
+                    symbol_index=idx,
+                    edge_kind="rise",
+                    bit_value=b,
+                    ideal_ns=ideal_ns,
+                    actual_clk=cur_tick * self.grid_clks,
+                    actual_ns=rise_ns,
+                    error_ns=rise_err,
+                )
+            )
+
+            q_hi, q_lo, t_hi, t_lo = (
+                (self.ind1_hi, self.ind1_lo, self.t1_hi_ns, self.t1_lo_ns)
+                if b == 1
+                else (self.ind0_hi, self.ind0_lo, self.t0_hi_ns, self.t0_lo_ns)
+            )
+            if q_hi < 1 or q_lo < 1:
+                strictly_ordered = False
+
+            hi_actual_ns = q_hi * self.dt_ns
+            if abs(hi_actual_ns - t_hi) > max_pulse_err:
+                max_pulse_err = abs(hi_actual_ns - t_hi)
+            segments.append(
+                PulseSegment(
+                    symbol_index=idx,
+                    bit_value=b,
+                    level=1,
+                    clks=q_hi * self.grid_clks,
+                    ideal_ns=t_hi,
+                    actual_ns=hi_actual_ns,
+                    remainder_after=0,
+                )
+            )
+
+            cur_tick += q_hi
+            ideal_ns += t_hi
+            fall_ns = cur_tick * self.dt_ns
+            fall_err = fall_ns - ideal_ns
+            if abs(fall_err) > max_edge_err:
+                max_edge_err = abs(fall_err)
+            edges.append(
+                PulseEdge(
+                    symbol_index=idx,
+                    edge_kind="fall",
+                    bit_value=b,
+                    ideal_ns=ideal_ns,
+                    actual_clk=cur_tick * self.grid_clks,
+                    actual_ns=fall_ns,
+                    error_ns=fall_err,
+                )
+            )
+
+            lo_actual_ns = q_lo * self.dt_ns
+            if abs(lo_actual_ns - t_lo) > max_pulse_err:
+                max_pulse_err = abs(lo_actual_ns - t_lo)
+            segments.append(
+                PulseSegment(
+                    symbol_index=idx,
+                    bit_value=b,
+                    level=0,
+                    clks=q_lo * self.grid_clks,
+                    ideal_ns=t_lo,
+                    actual_ns=lo_actual_ns,
+                    remainder_after=0,
+                )
+            )
+
+            cur_tick += q_lo
+            ideal_ns += t_lo
+
+        end_ns = cur_tick * self.dt_ns
+        end_err = end_ns - ideal_ns
+        if abs(end_err) > max_edge_err:
+            max_edge_err = abs(end_err)
+        edges.append(
+            PulseEdge(
+                symbol_index=len(bit_t),
+                edge_kind="frame_end",
+                bit_value=None,
+                ideal_ns=ideal_ns,
+                actual_clk=cur_tick * self.grid_clks,
+                actual_ns=end_ns,
+                error_ns=end_err,
+            )
+        )
+
+        return PulseScheduleResult(
+            mode="independent_round",
+            bits=bit_t,
+            segments=tuple(segments),
+            edges=tuple(edges),
+            total_clks=cur_tick * self.grid_clks,
+            total_actual_ns=end_ns,
+            total_ideal_ns=ideal_ns,
+            strictly_ordered=strictly_ordered,
+            max_abs_edge_err_ns=max_edge_err,
+            max_abs_pulse_err_ns=max_pulse_err,
+            final_edge_drift_ns=end_err,
+            final_remainder=0,
+        )
+
+    def certify(
+        self,
+        frame_len: int,
+        *,
+        err_ratio_limit: float = 0.4,
+        duty_margins: Sequence[float] = (0.45, 0.50, 0.55),
+    ) -> PulsePrefixCertificate:
+        """Formally certify all `(i, j)` prefix states up to `frame_len`."""
+        return certify_cumulative_pulse_schedule(
+            self,
+            frame_len,
+            err_ratio_limit=err_ratio_limit,
+            duty_margins=duty_margins,
+        )
+
+    def emit_bproto(
+        self,
+        bits: Sequence[int],
+        *,
+        protocol_name: str = "CUMULATIVE_PULSE",
+        pin_name: str = "sig",
+        uio_idx: int = 0,
+        trailing_mark_clks: int = 1,
+        use_independent: bool = False,
+    ) -> str:
+        """Emit a compilable `.bproto` program on the 60 MHz single-edge grid (`wheel = [0]`).
+
+        When `trailing_mark_clks > 0`, appends a final rising marker pulse after the last
+        symbol's low interval so the final frame-end rising edge is directly observable on
+        a hardware wire pin trace.
+        """
+        sched = (
+            self.schedule_bits_independent(bits)
+            if use_independent
+            else self.schedule_bits(bits)
+        )
+        if not sched.strictly_ordered:
+            raise TimingError(
+                f"cannot emit .bproto for non-strictly-ordered pulse schedule (min segment < 1 clk)"
+            )
+        clock_mhz = self.clock_hz / 1e6
+        lines = [
+            f"protocol {protocol_name} {{",
+            f"    clock {clock_mhz:g} MHz;",
+            "    wheel = [0];",
+            "    pins {",
+            f"        {pin_name}: uio[{uio_idx}] push_pull init=0;",
+            "    }",
+            "    thread pulse_tx [mode=tx] {",
+        ]
+        for seg in sched.segments:
+            lines.append(f"        pulse {pin_name}={seg.level} for {seg.clks} clks;")
+        if trailing_mark_clks > 0:
+            lines.append(f"        pulse {pin_name}=1 for {trailing_mark_clks} clks;")
+        lines.extend(
+            [
+                f"        drive {pin_name}=0;",
+                "        halt;",
+                "    }",
+                "}",
+            ]
+        )
+        return "\n".join(lines) + "\n"
+
+
+def certify_cumulative_pulse_schedule(
+    scheduler: CumulativePulseScheduler,
+    frame_len: int,
+    *,
+    err_ratio_limit: float = 0.4,
+    duty_margins: Sequence[float] = (0.45, 0.50, 0.55),
+) -> PulsePrefixCertificate:
+    """Formal prefix-state certificate verifier for `CumulativePulseScheduler`.
+
+    Exploits commutativity of Q.8 cumulative remainder addition to exhaustively check
+    ALL `(i, j)` prefix counts (`0 <= j <= i <= L`, where `j` is the count of `1`-bits
+    in the first `i` symbols), certifying all `2^L` possible frames in `O(L^2)` time:
+      1. Exact commutativity of `(C_rise, rem_rise)` across both `b=0` and `b=1` transitions.
+      2. Strict edge ordering (`q_hi >= 1` and `q_lo >= 1`, so `t_rise < t_fall < t_next`).
+      3. Global worst-case edge error `<= err_ratio_limit * min_feature_ns` (`0.4 * min_feature`)
+         across BOTH nominal (`50%`) AND `45%–55%` duty/jitter margins (evaluating both
+         clock-duty edge skew `(duty - 0.5) * T_clk` and pulse-edge duty/jitter shift
+         `(duty - 0.5) * min_feature`).
+    """
+    L = _validate_positive_int_strict(frame_len, "frame_len")
+    err_ratio_limit = _validate_positive_finite_float_strict(err_ratio_limit, "err_ratio_limit")
+    duty_t = tuple(float(d) for d in duty_margins)
+    if not duty_t:
+        raise ValueError("duty_margins must be non-empty")
+    for d in duty_t:
+        if not math.isfinite(d) or not (0.0 < d < 1.0):
+            raise ValueError(f"duty margin must be in (0, 1), got {d!r}")
+
+    dt_ns = scheduler.dt_ns
+    min_feat = scheduler.min_feature_ns
+    err_limit_ns = err_ratio_limit * min_feat
+    fb = scheduler.frac_bits
+    mask = scheduler.mask
+    init_rem = scheduler.init_rem
+
+    states_checked = 0
+    transitions_checked = 0
+    order_violations = 0
+    commutativity_ok = True
+
+    nominal_max_err = 0.0
+    max_clk_duty_err = 0.0
+    max_feat_duty_err = 0.0
+    max_by_duty: Dict[str, float] = {f"{d:.2f}": 0.0 for d in duty_t}
+    worst_state_info: Dict[str, Any] = {}
+    global_worst_err = 0.0
+
+    def _record_edge(err_ns: float, edge_kind: str, i_cnt: int, j_cnt: int, bit_val: Optional[int]) -> None:
+        nonlocal nominal_max_err, max_clk_duty_err, max_feat_duty_err, global_worst_err, worst_state_info
+        abs_nom = abs(err_ns)
+        if abs_nom > nominal_max_err:
+            nominal_max_err = abs_nom
+        for d in duty_t:
+            delta = d - 0.50
+            clk_err = abs(err_ns + (delta * dt_ns if edge_kind == "fall" else 0.0))
+            feat_err = abs(err_ns + delta * min_feat)
+            d_worst = max(abs_nom, clk_err, feat_err)
+            d_key = f"{d:.2f}"
+            if d_worst > max_by_duty[d_key]:
+                max_by_duty[d_key] = d_worst
+            if clk_err > max_clk_duty_err:
+                max_clk_duty_err = clk_err
+            if feat_err > max_feat_duty_err:
+                max_feat_duty_err = feat_err
+            if d_worst > global_worst_err:
+                global_worst_err = d_worst
+                worst_state_info = {
+                    "i": i_cnt,
+                    "j": j_cnt,
+                    "bit": bit_val,
+                    "edge_kind": edge_kind,
+                    "duty": d,
+                    "nominal_err_ns": round(err_ns, 4),
+                    "worst_margin_err_ns": round(d_worst, 4),
+                }
+
+    for i in range(L + 1):
+        for j in range(i + 1):
+            states_checked += 1
+            n0 = i - j
+            n1 = j
+            s_rise = n0 * scheduler.fp0_tot + n1 * scheduler.fp1_tot + init_rem
+            c_rise = s_rise >> fb
+            rem_rise = s_rise & mask
+            t_rise_ideal = n0 * scheduler.t0_tot_ns + n1 * scheduler.t1_tot_ns
+            rise_err = c_rise * dt_ns - t_rise_ideal
+            _record_edge(rise_err, "frame_end" if i == L else "rise", i, j, None)
+
+            if i == L:
+                continue
+
+            for b in (0, 1):
+                transitions_checked += 1
+                fp_hi, fp_lo, t_hi = (
+                    (scheduler.fp1_hi, scheduler.fp1_lo, scheduler.t1_hi_ns)
+                    if b == 1
+                    else (scheduler.fp0_hi, scheduler.fp0_lo, scheduler.t0_hi_ns)
+                )
+                acc_hi = rem_rise + fp_hi
+                q_hi = acc_hi >> fb
+                rem_fall = acc_hi & mask
+                c_fall = c_rise + q_hi
+
+                acc_lo = rem_fall + fp_lo
+                q_lo = acc_lo >> fb
+                rem_next = acc_lo & mask
+                c_next = c_fall + q_lo
+
+                if q_hi < 1 or q_lo < 1 or not (c_rise < c_fall < c_next):
+                    order_violations += 1
+
+                # Verify exact commutativity against closed-form state (i+1, j+b)
+                n0_nxt = (i + 1) - (j + b)
+                n1_nxt = j + b
+                s_next_ref = n0_nxt * scheduler.fp0_tot + n1_nxt * scheduler.fp1_tot + init_rem
+                if c_next != (s_next_ref >> fb) or rem_next != (s_next_ref & mask):
+                    commutativity_ok = False
+
+                fall_err = c_fall * dt_ns - (t_rise_ideal + t_hi)
+                _record_edge(fall_err, "fall", i, j, b)
+
+    strictly_ordered = order_violations == 0
+    global_ratio = global_worst_err / min_feat if min_feat > 0 else math.inf
+    certified = (
+        strictly_ordered
+        and commutativity_ok
+        and (global_worst_err <= err_limit_ns + 1e-9)
+    )
+    if certified:
+        reason = (
+            f"CERTIFIED: {states_checked} prefix states ({transitions_checked} transitions) "
+            f"covering 2^{L} frames; strictly ordered, worst edge error "
+            f"{global_worst_err:.3f} ns <= {err_limit_ns:.3f} ns "
+            f"({global_ratio:.4f} <= {err_ratio_limit:.2f} * min_feature)"
+        )
+    else:
+        reasons: List[str] = []
+        if not strictly_ordered:
+            reasons.append(f"{order_violations} edge-order violation(s)")
+        if not commutativity_ok:
+            reasons.append("prefix-state commutativity mismatch")
+        if global_worst_err > err_limit_ns + 1e-9:
+            reasons.append(
+                f"worst edge error {global_worst_err:.3f} ns > limit {err_limit_ns:.3f} ns "
+                f"({global_ratio:.4f} > {err_ratio_limit:.2f} * min_feature)"
+            )
+        reason = "REJECTED: " + "; ".join(reasons)
+
+    return PulsePrefixCertificate(
+        mode="cumulative_q8",
+        certified=certified,
+        frame_len=L,
+        states_checked=states_checked,
+        transitions_checked=transitions_checked,
+        strictly_ordered=strictly_ordered,
+        order_violations=order_violations,
+        commutativity_verified=commutativity_ok,
+        clock_hz=scheduler.clock_hz,
+        grid_ns=dt_ns,
+        min_feature_ns=min_feat,
+        err_ratio_limit=err_ratio_limit,
+        edge_err_limit_ns=err_limit_ns,
+        nominal_max_edge_err_ns=nominal_max_err,
+        duty_margins=duty_t,
+        max_edge_err_by_duty=max_by_duty,
+        max_clk_duty_edge_err_ns=max_clk_duty_err,
+        max_feature_duty_edge_err_ns=max_feat_duty_err,
+        global_worst_edge_err_ns=global_worst_err,
+        global_worst_err_ratio=global_ratio,
+        worst_state_info=worst_state_info,
+        reason=reason,
+    )
+
+
+def certify_independent_pulse_schedule(
+    scheduler: CumulativePulseScheduler,
+    frame_len: int,
+    *,
+    err_ratio_limit: float = 0.4,
+    duty_margins: Sequence[float] = (0.45, 0.50, 0.55),
+) -> PulsePrefixCertificate:
+    """Exact O(L^2) prefix-state evaluator for naive independent interval rounding.
+
+    Provides an exact apples-to-apples formal baseline against
+    `certify_cumulative_pulse_schedule()` across all `(i, j)` prefix states and
+    nominal + `45%–55%` duty/jitter margins.
+    """
+    L = _validate_positive_int_strict(frame_len, "frame_len")
+    err_ratio_limit = _validate_positive_finite_float_strict(err_ratio_limit, "err_ratio_limit")
+    duty_t = tuple(float(d) for d in duty_margins)
+    if not duty_t:
+        raise ValueError("duty_margins must be non-empty")
+
+    dt_ns = scheduler.dt_ns
+    min_feat = scheduler.min_feature_ns
+    err_limit_ns = err_ratio_limit * min_feat
+    q0_tot = scheduler.ind0_hi + scheduler.ind0_lo
+    q1_tot = scheduler.ind1_hi + scheduler.ind1_lo
+
+    states_checked = 0
+    transitions_checked = 0
+    order_violations = 0
+    nominal_max_err = 0.0
+    max_clk_duty_err = 0.0
+    max_feat_duty_err = 0.0
+    max_by_duty: Dict[str, float] = {f"{d:.2f}": 0.0 for d in duty_t}
+    worst_state_info: Dict[str, Any] = {}
+    global_worst_err = 0.0
+
+    def _record_edge(err_ns: float, edge_kind: str, i_cnt: int, j_cnt: int, bit_val: Optional[int]) -> None:
+        nonlocal nominal_max_err, max_clk_duty_err, max_feat_duty_err, global_worst_err, worst_state_info
+        abs_nom = abs(err_ns)
+        if abs_nom > nominal_max_err:
+            nominal_max_err = abs_nom
+        for d in duty_t:
+            delta = d - 0.50
+            clk_err = abs(err_ns + (delta * dt_ns if edge_kind == "fall" else 0.0))
+            feat_err = abs(err_ns + delta * min_feat)
+            d_worst = max(abs_nom, clk_err, feat_err)
+            d_key = f"{d:.2f}"
+            if d_worst > max_by_duty[d_key]:
+                max_by_duty[d_key] = d_worst
+            if clk_err > max_clk_duty_err:
+                max_clk_duty_err = clk_err
+            if feat_err > max_feat_duty_err:
+                max_feat_duty_err = feat_err
+            if d_worst > global_worst_err:
+                global_worst_err = d_worst
+                worst_state_info = {
+                    "i": i_cnt,
+                    "j": j_cnt,
+                    "bit": bit_val,
+                    "edge_kind": edge_kind,
+                    "duty": d,
+                    "nominal_err_ns": round(err_ns, 4),
+                    "worst_margin_err_ns": round(d_worst, 4),
+                }
+
+    for i in range(L + 1):
+        for j in range(i + 1):
+            states_checked += 1
+            n0 = i - j
+            n1 = j
+            c_rise = n0 * q0_tot + n1 * q1_tot
+            t_rise_ideal = n0 * scheduler.t0_tot_ns + n1 * scheduler.t1_tot_ns
+            rise_err = c_rise * dt_ns - t_rise_ideal
+            _record_edge(rise_err, "frame_end" if i == L else "rise", i, j, None)
+
+            if i == L:
+                continue
+
+            for b in (0, 1):
+                transitions_checked += 1
+                q_hi, q_lo, t_hi = (
+                    (scheduler.ind1_hi, scheduler.ind1_lo, scheduler.t1_hi_ns)
+                    if b == 1
+                    else (scheduler.ind0_hi, scheduler.ind0_lo, scheduler.t0_hi_ns)
+                )
+                if q_hi < 1 or q_lo < 1:
+                    order_violations += 1
+                c_fall = c_rise + q_hi
+                fall_err = c_fall * dt_ns - (t_rise_ideal + t_hi)
+                _record_edge(fall_err, "fall", i, j, b)
+
+    strictly_ordered = order_violations == 0
+    global_ratio = global_worst_err / min_feat if min_feat > 0 else math.inf
+    certified = strictly_ordered and (global_worst_err <= err_limit_ns + 1e-9)
+    reason = (
+        f"CERTIFIED: worst edge error {global_worst_err:.3f} ns <= {err_limit_ns:.3f} ns"
+        if certified
+        else f"REJECTED: independent rounding drifted to {global_worst_err:.3f} ns > {err_limit_ns:.3f} ns ({global_ratio:.4f} * min_feature)"
+    )
+    return PulsePrefixCertificate(
+        mode="independent_round",
+        certified=certified,
+        frame_len=L,
+        states_checked=states_checked,
+        transitions_checked=transitions_checked,
+        strictly_ordered=strictly_ordered,
+        order_violations=order_violations,
+        commutativity_verified=True,
+        clock_hz=scheduler.clock_hz,
+        grid_ns=dt_ns,
+        min_feature_ns=min_feat,
+        err_ratio_limit=err_ratio_limit,
+        edge_err_limit_ns=err_limit_ns,
+        nominal_max_edge_err_ns=nominal_max_err,
+        duty_margins=duty_t,
+        max_edge_err_by_duty=max_by_duty,
+        max_clk_duty_edge_err_ns=max_clk_duty_err,
+        max_feature_duty_edge_err_ns=max_feat_duty_err,
+        global_worst_edge_err_ns=global_worst_err,
+        global_worst_err_ratio=global_ratio,
+        worst_state_info=worst_state_info,
+        reason=reason,
+    )
+

@@ -440,6 +440,131 @@ def scale_service_to_words(
     return DiscreteCurve(tuple(vals), asymptotic_rate=asymp, label=label)
 
 
+def _import_analyze_wheel_under_code_steals():
+    """Import `analyze_wheel_under_code_steals` cleanly under both package & script imports."""
+    try:
+        from .scheduler import analyze_wheel_under_code_steals
+        return analyze_wheel_under_code_steals
+    except ImportError:
+        import os
+        import sys
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from v02.compiler.scheduler import analyze_wheel_under_code_steals
+        return analyze_wheel_under_code_steals
+
+
+def thread_slot_service_curve(
+    wheel: Sequence[int],
+    tid: int,
+    imem_steal_period: Optional[int],
+    horizon: int,
+    *,
+    label: str = "",
+) -> DiscreteCurve:
+    """Exact discrete lower service curve `beta_slot^l(dt)` for thread `tid` fetch slots.
+
+    Computes the guaranteed minimum number of surviving instruction fetch slots delivered
+    to thread `tid` over ANY contiguous window of `dt` clocks (`0 <= dt <= horizon`),
+    minimized over all starting clock offsets and all periodic code-SRAM steal phases
+    `phase in 0..imem_steal_period-1`.
+
+    If `tid` is starved in ANY phase, returns `zero_curve(horizon)` (asymptotic rate 0.0).
+    """
+    horizon = _validate_positive_int(horizon, "horizon")
+    tid = _validate_nonneg_int(tid, "tid")
+    wheel_t = tuple(_validate_nonneg_int(s, "wheel slot") for s in wheel)
+    if not wheel_t:
+        raise ValueError("wheel must be non-empty")
+    L = len(wheel_t)
+    lbl = label or (f"beta_slots_T{tid}_p{imem_steal_period}" if imem_steal_period is not None else f"beta_slots_T{tid}")
+
+    if imem_steal_period is not None:
+        p = _validate_positive_int(imem_steal_period, "imem_steal_period")
+    else:
+        p = None
+
+    pos_in_wheel = [idx for idx, s in enumerate(wheel_t) if s == tid]
+    if not pos_in_wheel:
+        return zero_curve(horizon, label=lbl)
+
+    if p is None:
+        M = L
+        g = 1
+    else:
+        M = math.lcm(L, p)
+        g = math.gcd(L, p)
+
+    # Exact periodic window minimization across all phase cosets r in 0..g-1
+    if M <= 256:
+        min_curve_vals: Optional[List[int]] = None
+        min_slots_per_M = M + 1
+        for r in range(g):
+            ind = [
+                1 if (wheel_t[t % L] == tid and (p is None or (t % p != r))) else 0
+                for t in range(M)
+            ]
+            s_phase = sum(ind)
+            if s_phase < min_slots_per_M:
+                min_slots_per_M = s_phase
+            if s_phase == 0:
+                return zero_curve(horizon, label=lbl)
+            # Prefix sums over 2*M to cover wrap-around windows of length 0..M
+            pref = [0] * (2 * M + 1)
+            acc = 0
+            for t in range(2 * M):
+                acc += ind[t % M]
+                pref[t + 1] = acc
+            min_rem = [0] * (M + 1)
+            for dt in range(1, M + 1):
+                best_dt = M + 1
+                for t0 in range(M):
+                    c = pref[t0 + dt] - pref[t0]
+                    if c < best_dt:
+                        best_dt = c
+                        if best_dt == 0:
+                            break
+                min_rem[dt] = best_dt
+            phase_vals = [0] * (horizon + 1)
+            for dt in range(1, horizon + 1):
+                q, rem = divmod(dt, M)
+                phase_vals[dt] = q * s_phase + min_rem[rem]
+            if min_curve_vals is None:
+                min_curve_vals = phase_vals
+            else:
+                for dt in range(1, horizon + 1):
+                    if phase_vals[dt] < min_curve_vals[dt]:
+                        min_curve_vals[dt] = phase_vals[dt]
+        assert min_curve_vals is not None
+        return DiscreteCurve(
+            tuple(min_curve_vals),
+            asymptotic_rate=float(min_slots_per_M) / float(M),
+            label=lbl,
+        )
+
+    # Large joint period M > 256: sound exact-rate / worst-gap lower envelope
+    analyzer = _import_analyze_wheel_under_code_steals()
+    analysis = analyzer(wheel_t, p, active_threads=(tid,))
+    if analysis.starved or analysis.worst_surviving_gap is None:
+        return zero_curve(horizon, label=lbl)
+    w_gap = int(analysis.worst_surviving_gap)
+    s_min = int(analysis.min_surviving_slots_per_period[tid])
+    rate = float(s_min) / float(M)
+    vals = [0] * (horizon + 1)
+    for dt in range(1, horizon + 1):
+        # Conservative latency-rate lower bound: 0 for dt < w_gap, then floor((dt - w_gap) * rate) + 1
+        if dt < w_gap:
+            vals[dt] = 0
+        else:
+            vals[dt] = max(dt // w_gap, int(math.floor((dt - w_gap) * rate + 1e-12)) + 1)
+    # Enforce monotonicity
+    for dt in range(1, horizon + 1):
+        if vals[dt] < vals[dt - 1]:
+            vals[dt] = vals[dt - 1]
+    return DiscreteCurve(tuple(vals), asymptotic_rate=rate, label=lbl)
+
+
 def backlog_bound(alpha: DiscreteCurve, beta: DiscreteCurve) -> Tuple[int, int]:
     """Exact RTC worst-case backlog bound: `B_max = sup_{0 <= t <= T_H} [alpha^u(t) - beta^l(t)]`.
 
@@ -818,6 +943,9 @@ class Sram3WorkloadProfile:
     dma_arb_mode: str = "rtl_rr"            # "rtl_rr" (exact RTL RR) or "strict_priority" (DMA0>DMA1)
     hw_rev: str = "v0.3"                    # "v0.3" (static CH0>CH1 TX push) or "v0.4" (fair RR TX push)
     pair_mode: bool = False                 # True when braavos_pair lockstep comparator owns T0/T1 RX FIFOs
+    wheel: Optional[Tuple[int, ...]] = None # Optional TDM wheel for code-SRAM steal interference analysis
+    imem_steal_period: Optional[int] = None # Optional periodic code-SRAM access period p (clocks)
+    active_threads: Optional[Tuple[int, ...]] = None  # Optional explicit active thread IDs for wheel check
 
     def __post_init__(self) -> None:
         _validate_dma_arb_mode(self.dma_arb_mode)
@@ -832,6 +960,18 @@ class Sram3WorkloadProfile:
                     f"la_sram4_period_clks ({self.la_sram4_period_clks}) must be >= "
                     f"la_sram4_burst_clks ({self.la_sram4_burst_clks})"
                 )
+        if self.imem_steal_period is not None:
+            _validate_positive_int(self.imem_steal_period, "imem_steal_period")
+        if self.wheel is not None:
+            if len(self.wheel) == 0:
+                raise ValueError("wheel must be non-empty when specified")
+            for s in self.wheel:
+                _validate_nonneg_int(s, "wheel slot")
+        if self.active_threads is not None:
+            if len(self.active_threads) == 0:
+                raise ValueError("active_threads must be non-empty when specified")
+            for t in self.active_threads:
+                _validate_nonneg_int(t, "active thread id")
 
 
 # =============================================================================
@@ -942,6 +1082,36 @@ class CrcMutexReport:
 
 
 @dataclass(frozen=True)
+class ImemStealReport:
+    """Periodic code-SRAM steal interference & thread slot service-curve report."""
+
+    wheel: Tuple[int, ...]
+    imem_steal_period: int
+    active_threads: Tuple[int, ...]
+    starved: bool
+    starved_threads: Tuple[int, ...]
+    worst_surviving_gap: Optional[int]
+    nominal_worst_gap: Optional[int]
+    per_thread: Tuple[Dict[str, Any], ...]
+    admitted: bool
+    reason: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "wheel": list(self.wheel),
+            "imem_steal_period": self.imem_steal_period,
+            "active_threads": list(self.active_threads),
+            "starved": self.starved,
+            "starved_threads": list(self.starved_threads),
+            "worst_surviving_gap": self.worst_surviving_gap,
+            "nominal_worst_gap": self.nominal_worst_gap,
+            "per_thread": list(self.per_thread),
+            "admitted": self.admitted,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
 class Sram3BusSummary:
     """4-Master SRAM #3 utilization & residual service-rate summary."""
 
@@ -989,6 +1159,7 @@ class RtcAdmissionReport:
     crc_mutex: CrcMutexReport
     violations: Tuple[str, ...]
     hw_rev: str = "v0.3"
+    imem_steal: Optional[ImemStealReport] = None
 
     @property
     def max_b_max(self) -> int:
@@ -1003,7 +1174,7 @@ class RtcAdmissionReport:
         return max(f.d_max_clks for f in self.flows if f.d_max_clks is not None)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        d: Dict[str, Any] = {
             "name": self.name,
             "hw_rev": self.hw_rev,
             "clock_hz": self.clock_hz,
@@ -1018,6 +1189,9 @@ class RtcAdmissionReport:
             "flows": [f.to_dict() for f in self.flows],
             "violations": list(self.violations),
         }
+        if self.imem_steal is not None:
+            d["imem_steal"] = self.imem_steal.to_dict()
+        return d
 
     def format_report(self) -> str:
         status = "ADMITTED" if self.admitted else "REJECTED"
@@ -1044,8 +1218,18 @@ class RtcAdmissionReport:
             ),
             f"CRC Mutex: {self.crc_mutex.units_used}/{self.crc_mutex.units_available} units "
             f"[{'PASS' if self.crc_mutex.admitted else 'FAIL'}]",
-            "Flows:",
         ]
+        if self.imem_steal is not None:
+            gap_str = (
+                "STARVED(inf)"
+                if self.imem_steal.starved
+                else f"worst_gap={self.imem_steal.worst_surviving_gap} clks"
+            )
+            lines.append(
+                f"Code-SRAM Steal (p={self.imem_steal.imem_steal_period}, wheel={list(self.imem_steal.wheel)}): "
+                f"{gap_str} [{'PASS' if self.imem_steal.admitted else 'FAIL'}]"
+            )
+        lines.append("Flows:")
         for fl in self.flows:
             st = "PASS" if fl.admitted else "FAIL"
             d_str = f"{fl.d_max_clks} clks ({fl.d_max_ns:.1f} ns)" if fl.d_max_clks is not None else "UNBOUNDED"
@@ -1358,16 +1542,21 @@ def evaluate_rtc_admission(
     profile: Sram3WorkloadProfile,
     *,
     hw_rev: Optional[str] = None,
+    imem_steal_period: Optional[int] = None,
+    wheel: Optional[Sequence[int]] = None,
 ) -> RtcAdmissionReport:
     """Run exact discrete-time Real-Time Calculus whole-chip resource admission analysis.
 
     Computes:
       1. Exact 4-master strict-priority (or RTL round-robin DMA) residual service curves
          on SRAM #3 (`Host SPI > Byte-Engine > DMA CH0 > DMA CH1`) and SRAM #4 (`LA > DMA`).
-      2. Per-flow exact worst-case backlog `B_max = sup_{t >= 0} [alpha^u(t) - beta^l(t)]`
+      2. Optional periodic code-SRAM steal interference (`imem_steal_period`) pricing
+         exact surviving thread slot service curves `beta_slot^l(dt)` and rejecting
+         starved TDM wheels.
+      3. Per-flow exact worst-case backlog `B_max = sup_{t >= 0} [alpha^u(t) - beta^l(t)]`
          enforcing `braavos_fifo.v` `full && pop` rejection (`B_max <= 3`).
-      3. Per-flow exact worst-case delay `D_max = sup_{t >= 0} inf{tau : alpha^u(t) <= beta^l(t+tau)}`.
-      4. CRC0/CRC1 2-unit resource mutex verification.
+      4. Per-flow exact worst-case delay `D_max = sup_{t >= 0} inf{tau : alpha^u(t) <= beta^l(t+tau)}`.
+      5. CRC0/CRC1 2-unit resource mutex verification.
 
     Parameters
     ----------
@@ -1377,6 +1566,14 @@ def evaluate_rtc_admission(
         When `"v0.4"` and `dma_arb_mode == "rtl_rr"`, models the fair round-robin
         CH0/CH1 TX FIFO push arbiter (`tx_rr_last`, `<= 1` ready-cycle wait) instead
         of v0.3's static CH0-over-CH1 TX push priority.
+    imem_steal_period : Optional[int]
+        Optional periodic code-SRAM access period `p` (clocks). Defaults to
+        `profile.imem_steal_period`. When provided, prices periodic code-SRAM steals
+        into thread fetch-slot service curves, wheel jitter, and Host/BE bus residual
+        curves, and rejects starved TDM wheels (`worst_surviving_gap = inf`).
+    wheel : Optional[Sequence[int]]
+        Optional TDM wheel override when `imem_steal_period` is active. Defaults to
+        `profile.wheel` or hardware default `(0, 1, 2, 3)`.
     """
     _validate_dma_arb_mode(profile.dma_arb_mode)
     eff_hw_rev = _validate_hw_rev(getattr(profile, "hw_rev", "v0.3") if hw_rev is None else hw_rev)
@@ -1391,8 +1588,90 @@ def evaluate_rtc_admission(
             )
     else:
         la_period = None
+    eff_imem_steal_period = (
+        profile.imem_steal_period
+        if imem_steal_period is None
+        else _validate_positive_int(imem_steal_period, "imem_steal_period")
+    )
     clk_ns = 1e9 / f_clk
     mcps = f_clk / 1e6
+
+    # Optional periodic code-SRAM steal analysis & per-thread fetch-slot service curves
+    imem_steal_report: Optional[ImemStealReport] = None
+    imem_steal_analysis: Any = None
+    thread_slot_curves: Dict[int, DiscreteCurve] = {}
+    imem_steal_ok = True
+    if eff_imem_steal_period is not None:
+        eff_wheel = (
+            tuple(_validate_nonneg_int(s, "wheel slot") for s in wheel)
+            if wheel is not None
+            else (tuple(profile.wheel) if profile.wheel is not None else (0, 1, 2, 3))
+        )
+        if not eff_wheel:
+            raise ValueError("wheel must be non-empty when imem_steal_period is specified")
+        if profile.active_threads is not None:
+            active_tids = tuple(sorted(set(profile.active_threads)))
+        elif profile.flows:
+            active_tids = tuple(sorted({fl.tid for fl in profile.flows}))
+        else:
+            active_tids = tuple(sorted(set(eff_wheel)))
+        analyzer = _import_analyze_wheel_under_code_steals()
+        imem_steal_analysis = analyzer(eff_wheel, eff_imem_steal_period, active_threads=active_tids)
+        per_thr_rows: List[Dict[str, Any]] = []
+        for tid in active_tids:
+            slot_curve = thread_slot_service_curve(
+                eff_wheel,
+                tid,
+                eff_imem_steal_period,
+                H,
+                label=f"beta_slots_T{tid}_p{eff_imem_steal_period}",
+            )
+            thread_slot_curves[tid] = slot_curve
+            nom_slots = imem_steal_analysis.nominal_slots_per_period.get(tid, 0)
+            nom_rate_mcps = (
+                (float(nom_slots) / float(imem_steal_analysis.joint_period)) * mcps
+                if imem_steal_analysis.joint_period > 0
+                else 0.0
+            )
+            per_thr_rows.append(
+                {
+                    "tid": tid,
+                    "nominal_d_min": imem_steal_analysis.nominal_min_gap.get(tid),
+                    "nominal_d_max": imem_steal_analysis.nominal_max_gap.get(tid),
+                    "worst_surviving_gap": imem_steal_analysis.worst_surviving_gap_by_tid.get(tid),
+                    "nominal_slot_rate_mcps": round(nom_rate_mcps, 6),
+                    "surviving_slot_rate_mcps": round(slot_curve.asymptotic_rate * mcps, 6),
+                    "surviving_rate_ratio": round(imem_steal_analysis.surviving_rate_ratio.get(tid, 0.0), 6),
+                    "beta_slots_at_horizon": slot_curve[H],
+                    "starved": tid in imem_steal_analysis.starved_threads,
+                }
+            )
+        if imem_steal_analysis.starved:
+            imem_steal_ok = False
+            starved_str = ", ".join(f"T{t}" for t in imem_steal_analysis.starved_threads)
+            steal_reason = (
+                f"REJECT: code-SRAM steal period p={eff_imem_steal_period} starves thread(s) "
+                f"[{starved_str}] on wheel {list(eff_wheel)} (worst_surviving_gap=inf)"
+            )
+        else:
+            steal_reason = (
+                f"PASS: wheel {list(eff_wheel)} survives code-SRAM steal period "
+                f"p={eff_imem_steal_period} (worst_surviving_gap="
+                f"{imem_steal_analysis.worst_surviving_gap} clks, nominal="
+                f"{imem_steal_analysis.nominal_worst_gap} clks)"
+            )
+        imem_steal_report = ImemStealReport(
+            wheel=eff_wheel,
+            imem_steal_period=eff_imem_steal_period,
+            active_threads=active_tids,
+            starved=imem_steal_analysis.starved,
+            starved_threads=imem_steal_analysis.starved_threads,
+            worst_surviving_gap=imem_steal_analysis.worst_surviving_gap,
+            nominal_worst_gap=imem_steal_analysis.nominal_worst_gap,
+            per_thread=tuple(per_thr_rows),
+            admitted=not imem_steal_analysis.starved,
+            reason=steal_reason,
+        )
 
     # 1. Raw resource curves
     beta_host_sram3 = linear_curve(H, rate=1, label="beta_Host")
@@ -1438,6 +1717,16 @@ def evaluate_rtc_admission(
 
     alpha_host_sram3 = profile.host.sram3_arrival_curve(H)
     alpha_host_bus = profile.host.bus_arrival_curve(H)
+    if eff_imem_steal_period is not None:
+        # Periodic Host code-SRAM accesses occupy 1 cycle every `p` clocks on the shared Host/BE bus
+        alpha_imem_bus = pjd_arrival_curve(
+            H,
+            float(eff_imem_steal_period),
+            burst_words=1,
+            min_spacing_clks=float(eff_imem_steal_period),
+            label=f"alpha_imem_bus_p{eff_imem_steal_period}",
+        )
+        alpha_host_bus = add_curves(alpha_host_bus, alpha_imem_bus, label="alpha_Host_plus_imem_bus")
 
     # Exact left-over service curve for Byte-Engine on shared 16-bit bus / SRAM #3
     beta_be_cyc = leftover_service_curve(beta_host_sram3, alpha_host_bus, label="beta_BE")
@@ -1474,7 +1763,29 @@ def evaluate_rtc_admission(
     dma1_tx_active = False
 
     for idx, fl in enumerate(profile.flows):
-        ac = fl.arrival_curve(H, f_clk)
+        if imem_steal_analysis is not None:
+            w_gap = imem_steal_analysis.worst_surviving_gap_by_tid.get(fl.tid)
+            if w_gap is not None and w_gap > fl.wheel_d_max:
+                period_eff = fl.effective_word_period_clks(f_clk)
+                min_sp_eff = (
+                    float(fl.min_word_spacing_clks)
+                    if fl.min_word_spacing_clks is not None
+                    else float(max(1, fl.wheel_d_min))
+                )
+                min_sp_eff = min(min_sp_eff, period_eff)
+                ac = pjd_arrival_curve(
+                    H,
+                    period_eff,
+                    jitter_clks=float(max(0, w_gap - fl.wheel_d_min)),
+                    burst_words=fl.burst_words,
+                    min_spacing_clks=min_sp_eff,
+                    max_words=fl.total_words,
+                    label=f"alpha_T{fl.tid}_{fl.direction}_imem_p{eff_imem_steal_period}",
+                )
+            else:
+                ac = fl.arrival_curve(H, f_clk)
+        else:
+            ac = fl.arrival_curve(H, f_clk)
         flow_alphas[idx] = ac
         if fl.service_agent in ("dma0", "dma1"):
             if fl.direction == "tx":
@@ -1695,6 +2006,26 @@ def evaluate_rtc_admission(
         else:
             raise ValueError(f"Unknown service_agent '{fl.service_agent}' on flow '{fl.name}'")
 
+        # Price periodic code-SRAM steals directly into each thread's effective word service curve
+        flow_imem_starved = False
+        flow_imem_reason = ""
+        if imem_steal_analysis is not None:
+            if fl.tid in imem_steal_analysis.starved_threads:
+                flow_imem_starved = True
+                beta_words = zero_curve(H, label=f"beta_T{fl.tid}_imem_starved")
+                starved_ph = list(imem_steal_analysis.starved_phases.get(fl.tid, ()))
+                flow_imem_reason = (
+                    f"REJECT: code-SRAM steal period p={eff_imem_steal_period} starves T{fl.tid} "
+                    f"on wheel {list(imem_steal_analysis.wheel)} (worst_surviving_gap=inf, "
+                    f"starved_phases={starved_ph})"
+                )
+            elif fl.service_agent not in ("prefill_only", "none") and fl.tid in thread_slot_curves:
+                beta_words = min_curves(
+                    beta_words,
+                    thread_slot_curves[fl.tid],
+                    label=f"{beta_words.label}_imem_p{eff_imem_steal_period}",
+                )
+
         # Capture uncapped service curve & rate before optional one-shot descriptor length cap
         beta_words_uncapped = beta_words
         uncapped_srv_rate = beta_words.asymptotic_rate
@@ -1707,7 +2038,9 @@ def evaluate_rtc_admission(
             )
 
         b_max, b_t_star = backlog_bound(alpha, beta_words)
-        if fl.service_agent in ("prefill_only", "none"):
+        if flow_imem_starved:
+            d_max, d_t_star = None, 0
+        elif fl.service_agent in ("prefill_only", "none"):
             d_max, d_t_star = 0, 0
         else:
             d_max, d_t_star = delay_bound(alpha, beta_words)
@@ -1721,7 +2054,7 @@ def evaluate_rtc_admission(
             fl.total_words is None or fl.total_words > fl.max_service_words
         )
         # Finite transfers are always asymptotically stable; infinite streams need arr <= srv
-        stable = (fl.total_words is not None) or (arr_rate <= srv_rate + 1e-12)
+        stable = (not flow_imem_starved) and ((fl.total_words is not None) or (arr_rate <= srv_rate + 1e-12))
         # Fail-closed horizon truncation guard: never admit an accumulating finite transfer
         # whose arrival curve was cut off before `total_words` arrived within horizon `H`.
         horizon_truncated = (
@@ -1818,6 +2151,7 @@ def evaluate_rtc_admission(
         admitted_flow = (
             (b_max <= safe_thresh)
             and stable
+            and (not flow_imem_starved)
             and (not horizon_truncated)
             and (not descriptor_short)
             and (not dma_oob)
@@ -1827,6 +2161,7 @@ def evaluate_rtc_admission(
         naive_false_admit = (
             (not admitted_flow)
             and stable
+            and (not flow_imem_starved)
             and (not horizon_truncated)
             and (not descriptor_short)
             and (not dma_oob)
@@ -1843,6 +2178,9 @@ def evaluate_rtc_admission(
         if admitted_flow:
             hd_tag = ", hard-deadline pre-edge supply verified" if fl.hard_deadline_tx else ""
             reason = f"PASS: B_max={b_max} <= {safe_thresh} (stable, margin={safe_thresh - b_max} words{hd_tag})"
+        elif flow_imem_starved:
+            reason = flow_imem_reason
+            violations.append(f"T{fl.tid} ({fl.name}): {reason}")
         elif dma_oob:
             reason = dma_oob_reason
         elif pair_mode_illegal:
@@ -1914,6 +2252,10 @@ def evaluate_rtc_admission(
             )
         )
 
+    # 5b. Whole-wheel code-SRAM steal starvation check (catches starved active threads even with 0 FIFO flows)
+    if imem_steal_report is not None and not imem_steal_report.admitted:
+        violations.append(imem_steal_report.reason)
+
     # 6. CRC0/CRC1 2-unit hardware mutex verification
     crc_report = verify_crc_mutex(profile.crc_claims)
     if not crc_report.admitted:
@@ -1982,6 +2324,7 @@ def evaluate_rtc_admission(
         crc_report.admitted
         and fifo_ownership_ok
         and dma_static_guards_ok
+        and imem_steal_ok
         and all((f.stable and f.b_max <= f.naive_threshold) for f in flow_results)
     )
 
@@ -1997,6 +2340,7 @@ def evaluate_rtc_admission(
         crc_mutex=crc_report,
         violations=tuple(violations),
         hw_rev=eff_hw_rev,
+        imem_steal=imem_steal_report,
     )
 
 
@@ -2326,6 +2670,7 @@ def analyze_compiled_protocol(
     extra_flows: Sequence[ThreadFlowSpec] = (),
     rx_burst_words: Optional[int] = None,
     tx_burst_words: Optional[int] = None,
+    imem_steal_period: Optional[int] = None,
 ) -> RtcAdmissionReport:
     """Drop-in RTC admission verifier for any `CompiledProtocol` from `v02/compiler/`.
 
@@ -2600,6 +2945,16 @@ def analyze_compiled_protocol(
         if pair_mode is not None
         else bool(comp_pair_mode or (sram3_profile.pair_mode if sram3_profile is not None else False))
     )
+    eff_imem_steal_period = (
+        imem_steal_period
+        if imem_steal_period is not None
+        else (sram3_profile.imem_steal_period if sram3_profile is not None else None)
+    )
+    eff_active_threads = (
+        tuple(sorted(int(t) for t in threads.keys()))
+        if threads
+        else (sram3_profile.active_threads if sram3_profile is not None else None)
+    )
     merged_profile = Sram3WorkloadProfile(
         name=name,
         clock_hz=clock_hz,
@@ -2613,6 +2968,9 @@ def analyze_compiled_protocol(
         dma_arb_mode=eff_arb,
         hw_rev=eff_hw_rev,
         pair_mode=eff_pair_mode,
+        wheel=tuple(wheel) if wheel else None,
+        imem_steal_period=eff_imem_steal_period,
+        active_threads=eff_active_threads,
     )
     return evaluate_rtc_admission(merged_profile)
 

@@ -1,0 +1,57 @@
+protocol RX03_diff_nrz_eof_rx {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        dp: ui[0] input;
+        dm: ui[1] input;
+    }
+
+    thread rx [mode=rx, bits=8, order=msb, autopush=false] {
+        // Ensure differential bus is in idle SE0 (dp == dm) before listening.
+        wait_diff_idle dp, dm;
+        loop {
+            wait_diff_active dp, dm;
+            // Sample sync bit 0 at center (~0.5 us): must be logic 1 (dp=1, dm=0).
+            delay 400 ns;
+            if dp == 1 {
+                // Sample sync bit 1 at center (~1.5 us): must be logic 0 (dp=0, dm=1).
+                delay 950 ns;
+                if dm == 1 {
+                    // Advance to payload bit 0 center (~2.5 us).
+                    delay 900 ns;
+                    repeat 8 {
+                        at_rate bitrate {
+                            shift_in_diff dp, dm;
+                            delay 1 slot;
+                            if eof {
+                                break;
+                            }
+                        }
+                    }
+
+                    // Reject mid-frame differential fault (dp == dm during any payload bit).
+                    if eof {
+                        rx_clear;
+                        wait_diff_idle dp, dm;
+                    } else if diff_idle {
+                        // Immediately after bit 7 (~10.5 us), line is SE0 (diff_idle): valid frame!
+                        push;
+                    } else {
+                        // Overlong frame (extra active bits after bit 7): discard and wait for SE0.
+                        rx_clear;
+                        wait_diff_idle dp, dm;
+                    }
+                } else {
+                    // Bad sync bit 1: discard and wait for frame end (SE0).
+                    rx_clear;
+                    wait_diff_idle dp, dm;
+                }
+            } else {
+                // Bad sync bit 0: discard and wait for frame end (SE0).
+                rx_clear;
+                wait_diff_idle dp, dm;
+            }
+        }
+    }
+}

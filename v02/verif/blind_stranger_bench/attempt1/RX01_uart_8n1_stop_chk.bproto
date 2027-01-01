@@ -1,0 +1,36 @@
+protocol RX01_uart_8n1_stop_chk {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        rxd: ui[0] input;
+    }
+
+    thread rx [mode=rx, bits=8, order=lsb, autopush=false] {
+        // Wait for idle HIGH before listening for the first start bit.
+        wait_high rxd;
+        loop {
+            // Wait for start bit falling edge (level-sensitive, avoids stale sticky edge latches).
+            wait_low rxd;
+            // Sample near start-bit center (~0.5 us) to reject short glitches.
+            delay 450 ns;
+            if rxd == 0 {
+                // Advance to center of data bit 0 (~1.5 us from start edge).
+                delay 850 ns;
+                at_rate bitrate {
+                    repeat 8 {
+                        shift_in rxd;
+                    }
+                }
+                // After the 8th bit's 1.0 us bit period, we are at STOP bit center (~9.5 us).
+                if rxd == 1 {
+                    push;
+                } else {
+                    // Framing error or break: discard RSR and wait for line to return idle HIGH.
+                    rx_clear;
+                    wait_high rxd;
+                }
+            }
+        }
+    }
+}

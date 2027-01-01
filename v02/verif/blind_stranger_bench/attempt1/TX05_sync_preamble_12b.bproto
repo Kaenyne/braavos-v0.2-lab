@@ -1,0 +1,44 @@
+// TX05_sync_preamble_12b: 1.0 Mbps 3-Wire Synchronous Serial Frame (4-Bit Preamble + 12-Bit Words)
+// Idle: clk_out=0, data_out=0, fsync=0.
+// Bit period: 1.0 us (500 ns clk_out=0 setup + 500 ns clk_out=1 hold; rising edge sample).
+
+protocol TX05_sync_preamble_12b {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        clk_out  : uio[0] push_pull init=0;
+        data_out : uio[1] push_pull init=0;
+        fsync    : uio[2] push_pull init=0;
+    }
+
+    thread tx [mode=tx, bits=12, order=msb, autopull] {
+        loop {
+            pull_wait;
+            // Preamble: 4 alternating bits [1, 0, 1, 0] with fsync=0 (data_out starts at 0)
+            at_rate bitrate {
+                repeat 4 {
+                    drive clk_out = 0;
+                    toggle data_out;
+                    drive clk_out = 1;
+                }
+            }
+            // Drop clk_out=0 and assert fsync=1 for payload phase
+            drive clk_out = 0;
+            drive fsync = 1;
+            // Payload: stream all 12-bit words MSB-first with fsync=1 at 1.0 Mbps
+            at_rate bitrate {
+                do {
+                    drive clk_out = 0;
+                    shift_out data_out;
+                    drive clk_out = 1;
+                } while tsr_has;
+            }
+            // Trailer: return clk_out=0, fsync=0, data_out=0 and hold idle quiet >= 2.0 us
+            drive clk_out = 0;
+            drive fsync = 0;
+            drive data_out = 0;
+            delay 2500 ns;
+        }
+    }
+}

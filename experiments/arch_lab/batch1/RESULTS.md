@@ -5,7 +5,7 @@
 
 Reproduce all results:
 ```bash
-cd /home/antigravity/ttihp-js-asic/experiments/arch_lab/batch1
+cd experiments/arch_lab/batch1
 python3 run_batch1.py
 ```
 

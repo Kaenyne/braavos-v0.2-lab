@@ -1,0 +1,65 @@
+// BI03_spi_slave_req_reply.bproto
+// 500 kHz 4-Wire SPI Mode 0 Slave Two-Phase Stateful Request-Reply
+
+protocol BI03_spi_slave_req_reply {
+    clock 60 MHz;
+
+    pins {
+        sclk : ui[0] input;
+        mosi : ui[1] input;
+        cs_n : ui[2] input;
+        miso : uo[0] push_pull init=0;
+    }
+
+    thread trx [mode=txrx, bits=8, order=msb] {
+        loop {
+            // Phase 1: Request RX (exact 8 rising sclk edges while cs_n == 0)
+            drive miso = 0;
+            rx_clear;
+            wait_low cs_n;
+
+            repeat 8 {
+                while sclk == 0 {
+                    if cs_n == 1 {
+                        rx_clear;
+                        restart;
+                    }
+                }
+                shift_in mosi;
+                while sclk == 1 {
+                    if cs_n == 1 {
+                        rx_clear;
+                        restart;
+                    }
+                }
+            }
+
+            // Reject overlong (>8 clocks) frames before cs_n deasserts
+            while cs_n == 0 {
+                if sclk == 1 {
+                    rx_clear;
+                    wait_high cs_n;
+                    restart;
+                }
+            }
+
+            // Valid 8-bit request: push first, separate from pull_wait so RX_PUSH commits before stall
+            push;
+            delay 1 slot;
+            pull_wait;
+
+            // Phase 2: Reply TX on next cs_n == 0 assertion (Mode 0, MSB-first)
+            wait_low cs_n;
+            shift_out miso;
+            repeat 7 {
+                wait_high sclk;
+                wait_low sclk;
+                shift_out miso;
+            }
+            wait_high sclk;
+            wait_low sclk;
+            wait_high cs_n;
+            drive miso = 0;
+        }
+    }
+}

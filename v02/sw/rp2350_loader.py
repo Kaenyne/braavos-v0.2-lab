@@ -2,16 +2,20 @@
 BRAAVOS v0.2/v0.4.1 Hybrid — RP2350 MicroPython Host SPI Loader & Control Driver.
 
 Dependency-free driver compatible with BOTH:
-  - Raspberry Pi Pico 2 / RP2350 MicroPython (`machine.SPI`, `machine.Pin`)
-  - Desktop CPython (automatic `MockSPI` / `MockPin` fallback or custom transport
+  - Raspberry Pi Pico 2 / RP2350 MicroPython (`machine.SoftSPI`, `machine.SPI`, `machine.Pin`)
+  - Desktop CPython (automatic `SoftSPI` / `SPI` / `Pin` fallback or custom transport
     hook for unit tests and cocotb RTL bit-exact verification)
 
-Physical Host SPI Wiring (Tiny Tapeout `tt_um_lucasew0_braavos_v02`):
-  - `ui[7]` : SCK  (SPI Mode 0: CPOL=0, CPHA=0; default 5 MHz, 4–6 MHz recommended,
-                    <= 7.5 MHz CMOS5L pad + 2-FF sync budget @ 60 MHz; see docs/PHYSICAL_TIMING_AND_PMODS.md)
-  - `ui[6]` : CSN  (active-low chip select)
-  - `ui[5]` : MOSI
-  - `uo[7]` : MISO
+Physical Host SPI Wiring (Tiny Tapeout Demo Board v3 `tt-demo-pcb` / `tt_um_lucasew0_braavos_v02`):
+  - `ui[7]` : SCK  = RP2350 GPIO 24 (SPI Mode 0: CPOL=0, CPHA=0; GPIO 24 cannot be RP2350 HW SPI SCK,
+                    so defaults use `SoftSPI` — lower effective SCLK than nominal baudrate; a PIO SPI
+                    program can be passed via `spi=` for full 5 MHz; <= 7.5 MHz CMOS5L pad + 2-FF sync
+                    budget @ 60 MHz; see docs/PHYSICAL_TIMING_AND_PMODS.md)
+  - `ui[6]` : CSN  = RP2350 GPIO 23 (active-low chip select)
+  - `ui[5]` : MOSI = RP2350 GPIO 22
+  - `uo[7]` : MISO = RP2350 GPIO 40
+  - `rst_n` :        RP2350 GPIO 14 (controlled via `ttboard.demoboard.DemoBoard.reset_project()`)
+  - WARNING: GPIO 0/1/2 are the TT shuttle project selector — NEVER drive them for SPI/reset!
 
 Host SPI Wire Protocol (`src/braavos_host_spi.v`):
   - Write 16-bit words: `0x02, addr_hi, addr_lo, d0_hi, d0_lo, [d1_hi, d1_lo, ...]`
@@ -20,8 +24,16 @@ Host SPI Wire Protocol (`src/braavos_host_spi.v`):
      burst words are speculative prefetches. Always pop FIFOs 1 word at a time!)
 """
 
+# Real Tiny Tapeout Demo Board v3 (tt-demo-pcb / RP2350) Host SPI & Reset GPIO Map
+TT_DBV3_SCK_PIN = 24    # ui[7] -> Host SPI SCK (requires SoftSPI or PIO SPI)
+TT_DBV3_MOSI_PIN = 22   # ui[5] -> Host SPI MOSI
+TT_DBV3_MISO_PIN = 40   # uo[7] -> Host SPI MISO
+TT_DBV3_CS_PIN = 23     # ui[6] -> Host SPI CS_n (active-low)
+TT_DBV3_RST_PIN = 14    # rst_n (driven via ttboard DemoBoard.reset_project())
+TT_DBV3_PROJECT_SEL_PINS = (0, 1, 2)  # Shuttle project selector pins — NEVER drive for SPI/reset!
+
 try:
-    from machine import Pin, SPI
+    from machine import Pin, SPI, SoftSPI
     MICROPYTHON = True
 except ImportError:
     MICROPYTHON = False
@@ -54,6 +66,9 @@ except ImportError:
     class SPI:
         """Minimal CPython fallback matching MicroPython `machine.SPI`."""
 
+        MSB = 0
+        LSB = 1
+
         def __init__(self, spi_id=0, baudrate=5_000_000, polarity=0, phase=0,
                      bits=8, firstbit=0, sck=None, mosi=None, miso=None, handler=None):
             self.spi_id = spi_id
@@ -83,6 +98,27 @@ except ImportError:
                 for i in range(len(read_buf)):
                     read_buf[i] = 0
             self.transactions.append((tx, bytes(read_buf)))
+
+    class SoftSPI(SPI):
+        """Minimal CPython fallback matching MicroPython `machine.SoftSPI`."""
+
+        MSB = 0
+        LSB = 1
+
+        def __init__(self, baudrate=5_000_000, polarity=0, phase=0, bits=8,
+                     firstbit=0, sck=None, mosi=None, miso=None, handler=None):
+            super().__init__(
+                spi_id=-1,
+                baudrate=baudrate,
+                polarity=polarity,
+                phase=phase,
+                bits=bits,
+                firstbit=firstbit,
+                sck=sck,
+                mosi=mosi,
+                miso=miso,
+                handler=handler,
+            )
 
 
 try:
@@ -554,22 +590,32 @@ class BraavosV02Loader:
     """RP2350 MicroPython & CPython host controller for BRAAVOS v0.2/v0.4.1 Hybrid."""
 
     def __init__(self, spi=None, csn=None, spi_id=0, baudrate=5_000_000,
-                 sck_pin=2, mosi_pin=3, miso_pin=4, csn_pin=5):
+                 sck_pin=TT_DBV3_SCK_PIN, mosi_pin=TT_DBV3_MOSI_PIN,
+                 miso_pin=TT_DBV3_MISO_PIN, cs_pin=TT_DBV3_CS_PIN, csn_pin=None):
+        eff_cs_pin = csn_pin if csn_pin is not None else cs_pin
         if csn is None:
-            csn = Pin(csn_pin, Pin.OUT, value=1)
+            csn = Pin(eff_cs_pin, Pin.OUT, value=1)
         if spi is None:
-            spi = SPI(
-                spi_id,
+            # Tiny Tapeout Demo Board v3 routes ui[7]=SCK to GPIO 24, which cannot be
+            # RP2350 hardware SPI SCK. Use SoftSPI by default (achieves lower effective
+            # SCLK than nominal baudrate; pass a PIO SPI adapter via `spi=` for full 5 MHz).
+            spi = SoftSPI(
                 baudrate=baudrate,
                 polarity=0,
                 phase=0,
                 bits=8,
+                firstbit=SoftSPI.MSB,
                 sck=Pin(sck_pin),
                 mosi=Pin(mosi_pin),
                 miso=Pin(miso_pin),
             )
         self.spi = spi
         self.csn = csn
+        self.sck_pin = sck_pin
+        self.mosi_pin = mosi_pin
+        self.miso_pin = miso_pin
+        self.cs_pin = eff_cs_pin
+        self.csn_pin = eff_cs_pin
         self._last_la_mode_4ch = False
         self._dma_cfg = {}
         self._staged_commit_writes = []

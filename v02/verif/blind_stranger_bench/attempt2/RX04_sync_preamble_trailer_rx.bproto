@@ -1,0 +1,63 @@
+protocol RX04_sync_preamble_trailer_rx {
+    clock 60 MHz;
+    bitrate 750 kbps;
+
+    pins {
+        rxd: ui[0] input;
+    }
+
+    thread rx [mode=rx, bits=8, order=lsb, autopush=false] {
+        // Wait for idle HIGH before listening for the first start bit.
+        wait_high rxd;
+        loop {
+            wait_low rxd;
+            // Bit 0: START (must be 0) at center (~0.67 us).
+            delay 533 ns;
+            if rxd == 0 {
+                // Bit 1: SYNC0 (must be 1) at center (~2.00 us).
+                delay 1267 ns;
+                if rxd == 1 {
+                    // Bit 2: SYNC1 (must be 0) at center (~3.33 us).
+                    delay 1267 ns;
+                    if rxd == 0 {
+                        // Advance to payload bit 0 center (~4.67 us).
+                        delay 1200 ns;
+                        // Bits 3..10: 8-bit payload shifted LSB-first at 750 kbps (1.333 us/bit).
+                        repeat 8 {
+                            at_rate bitrate {
+                                shift_in rxd;
+                            }
+                        }
+                        // Bit 11: TRAILER0 (must be 0) at center (~15.33 us).
+                        if rxd == 0 {
+                            // Bit 12: STOP/TRAILER1 (must be 1) at center (~16.67 us).
+                            delay 1267 ns;
+                            if rxd == 1 {
+                                push;
+                            } else {
+                                // Bad stop bit: discard and wait for line to return idle HIGH.
+                                rx_clear;
+                                wait_high rxd;
+                            }
+                        } else {
+                            // Bad trailer0: discard, skip to bit 12, and wait idle HIGH.
+                            rx_clear;
+                            delay 1333 ns;
+                            wait_high rxd;
+                        }
+                    } else {
+                        // Bad sync1: discard, skip remaining frame bits (~10 bits), wait idle HIGH.
+                        rx_clear;
+                        delay 13500 ns;
+                        wait_high rxd;
+                    }
+                } else {
+                    // Bad sync0: discard, skip remaining frame bits (~11 bits), wait idle HIGH.
+                    rx_clear;
+                    delay 15000 ns;
+                    wait_high rxd;
+                }
+            }
+        }
+    }
+}

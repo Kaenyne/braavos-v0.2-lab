@@ -2,7 +2,7 @@
 
 **Target Silicon**: Tiny Tapeout `ttihp27a` (IHP `sg13cmos5l`, 8×4 tiles ≈ 1.0 mm², ~32K standard cells max, 60 MHz clock, 24 digital pins, 1.2V, 1–3× `RM_IHPSG13_1P_512x16` SRAM macros @ ~4.5% die area each).  
 **Baseline Reference**: BRAAVOS v0.1 achieved 53% P&R utilization @ 60 MHz with 1× 512×16 SRAM (byte-engine) + 4× 32×16 latch bit-engine stores (~17–20K cells total).  
-**Reproducibility**: Run `python3 /home/antigravity/ttihp-js-asic/experiments/arch_lab/batch2/run_batch2.py` (completes all 3 cycle-accurate simulators × 8 closed-loop protocols + stress probes in ~1.5s; raw data saved to `metrics.json`).
+**Reproducibility**: Run `python3 experiments/arch_lab/batch2/run_batch2.py` (completes all 3 cycle-accurate simulators × 8 closed-loop protocols + stress probes in ~1.5s; raw data saved to `metrics.json`).
 
 ---
 

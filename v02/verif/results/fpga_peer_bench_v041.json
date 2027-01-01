@@ -1,0 +1,66 @@
+{
+  "environment": "FPGA_BENCH",
+  "label_policy": "Distinct from ROUTED_ASIC_SDF and MEASURED_SILICON",
+  "mode": "sim_iverilog_top_fpga_bench",
+  "host_spi_hz": 5000000,
+  "stage0_cold_boot": {
+    "chip_id": "0xC402",
+    "csr_hw_rev_addr": "0x80FA",
+    "csr_hw_rev": "0x0401",
+    "v04_dma_txn_hold_probe": true,
+    "fpga_bram_smoke_ok": true,
+    "rst_led_verified": true,
+    "heartbeat_led_toggled": true
+  },
+  "stage1_spi_mode0": {
+    "tx_frame": [
+      "0xA5",
+      "0x3C",
+      "0x7E",
+      "0xF0"
+    ],
+    "peer_mosi_rx": [
+      "0xA5",
+      "0x3C",
+      "0x7E",
+      "0xF0"
+    ],
+    "rx_ok": [
+      "0x5A",
+      "0xC3",
+      "0x19",
+      "0x3E"
+    ],
+    "neg_ctrl_corrupted_crc_rx": [
+      "0x5A",
+      "0xC3",
+      "0x19",
+      "0x3F"
+    ],
+    "neg_ctrl_corrupted_crc_rejected": true,
+    "la_rle_words": 216,
+    "la_samples": 13953,
+    "csv_path": "/tmp/braavos_fpga_bench/fpga_bench_spi_mode0.csv"
+  },
+  "stage2_hot_reload_i2c_recovery": {
+    "power_cycle_or_hard_reset": false,
+    "be_run_led_asserted": true,
+    "host_irq_asserted": true,
+    "autonomous_irq_cycles": 11076,
+    "autonomous_irq_us": 184.6,
+    "attempts": 2,
+    "recoveries": 1,
+    "recovery_scl_clocks_seen": 9,
+    "status_magic": "0xCAFE",
+    "peer_retry_frame": [
+      "0xA0",
+      "0x42",
+      "0x99"
+    ],
+    "la_rle_words": 134,
+    "la_samples": 12075,
+    "csv_path": "/tmp/braavos_fpga_bench/fpga_bench_i2c_recovery.csv"
+  },
+  "bus_contention_cycles": 0,
+  "overall_pass": true
+}

@@ -1,0 +1,68 @@
+protocol RX06_pulse_width_rx {
+    clock 60 MHz;
+    bitrate 500 kbps;
+
+    pins {
+        rxp: ui[0] input;
+    }
+
+    thread rx [mode=rx, bits=8, order=msb, autopush=false] {
+        counter quiet_cnt [X];
+        counter drain_cnt [Y];
+
+        // Wait for idle HIGH before listening for SOF.
+        wait_high rxp;
+        loop {
+            // 1. Start-of-Frame (SOF): 3.0 us LOW followed by 1.0 us HIGH.
+            // Verify rxp stays continuously LOW across ~1.15 us, ~1.65 us, and ~2.15 us
+            // to reject short glitches (<= 1.5 us) and bogus 0.5 us / 1.5 us pulses.
+            wait_low rxp;
+            delay 1100 ns;
+            if rxp == 0 {
+                delay 450 ns;
+                if rxp == 0 {
+                    delay 450 ns;
+                    if rxp == 0 {
+                        // Valid 3.0 us SOF confirmed; wait for SOF to finish (rxp == 1).
+                        wait_high rxp;
+                        rx_clear;
+
+                        // 2. Receive 8 MSB-first PWM payload bits (2.0 us cells):
+                        //    bit 0 = 0.5 us LOW + 1.5 us HIGH -> at ~1.0 us rxp == 1 -> inv = 0
+                        //    bit 1 = 1.5 us LOW + 0.5 us HIGH -> at ~1.0 us rxp == 0 -> inv = 1
+                        repeat 8 {
+                            wait_low rxp;
+                            delay 900 ns;
+                            shift_in rxp inv;
+                            wait_high rxp;
+                        }
+
+                        // 3. End-of-Frame quiet check:
+                        //    Poll rxp across ~2.1-3.0 us (9 checks spaced ~200 ns + loop overhead)
+                        //    to detect any 9th pulse (>= 500 ns LOW) starting within 1.5 us.
+                        set quiet_cnt = 9;
+                        while dec_nz quiet_cnt {
+                            delay 200 ns;
+                            if rxp == 0 {
+                                // Overlong frame: discard RSR and wait until line stays quiet HIGH.
+                                rx_clear;
+                                set drain_cnt = 8;
+                                while dec_nz drain_cnt {
+                                    wait_high rxp;
+                                    delay 200 ns;
+                                    if rxp == 0 {
+                                        set drain_cnt = 8;
+                                    }
+                                }
+                                restart;
+                            }
+                        }
+
+                        // SOF, 8 payload bits, and post-frame quiet check all passed.
+                        push;
+                    }
+                }
+            }
+        }
+    }
+}

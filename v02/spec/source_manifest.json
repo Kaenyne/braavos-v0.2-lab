@@ -1,0 +1,86 @@
+{
+  "schema": "braavos.source_manifest.v1",
+  "release": "v0.4.1",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "clock_hz": 60000000,
+  "tiles": "8x4",
+  "tapeout_verilog_sources": [
+    "braavos_v02_top.v",
+    "braavos_v02_barrel_core.v",
+    "braavos_v02_pin_fe.v",
+    "braavos_v02_la_fuzzer.v",
+    "braavos_v02_dpll.v",
+    "ext1_pin_glitch_filter.v",
+    "ext2_thread_xbar_dma.v",
+    "ext3_tcam_auto_fuzzer.v",
+    "braavos_pair.v",
+    "braavos_host_spi.v",
+    "braavos_byte_engine.v",
+    "braavos_crc.v",
+    "braavos_fifo.v",
+    "sram_bb.v"
+  ],
+  "tapeout_headers": [
+    "braavos_v02_defs.vh"
+  ],
+  "mirrored_rtl_pairs": [
+    [
+      "v02/rtl/braavos_v02_top.v",
+      "src/braavos_v02_top.v"
+    ],
+    [
+      "v02/rtl/braavos_v02_barrel_core.v",
+      "src/braavos_v02_barrel_core.v"
+    ],
+    [
+      "v02/rtl/braavos_v02_pin_fe.v",
+      "src/braavos_v02_pin_fe.v"
+    ],
+    [
+      "v02/rtl/braavos_v02_la_fuzzer.v",
+      "src/braavos_v02_la_fuzzer.v"
+    ],
+    [
+      "v02/rtl/braavos_v02_dpll.v",
+      "src/braavos_v02_dpll.v"
+    ],
+    [
+      "v02/rtl/ext1_pin_glitch_filter.v",
+      "src/ext1_pin_glitch_filter.v"
+    ],
+    [
+      "v02/rtl/ext2_thread_xbar_dma.v",
+      "src/ext2_thread_xbar_dma.v"
+    ],
+    [
+      "v02/rtl/ext3_tcam_auto_fuzzer.v",
+      "src/ext3_tcam_auto_fuzzer.v"
+    ],
+    [
+      "v02/rtl/braavos_pair.v",
+      "src/braavos_pair.v"
+    ],
+    [
+      "v02/rtl/braavos_v02_defs.vh",
+      "src/braavos_v02_defs.vh"
+    ],
+    [
+      "src/config.json",
+      "v02/physical/config_4sram.json"
+    ]
+  ],
+  "librelane_plugins_and_helpers": [
+    "librelane_plugin_sram_pdn.py",
+    "odb_stripes.py",
+    "odb_buffer_sram_inputs.py",
+    "repair_sram_slew_postgrt.tcl",
+    "irdrop_lef.py",
+    "irdrop_db.tcl",
+    "src/pdn_cfg.tcl"
+  ],
+  "excluded_legacy_v01_in_src": [
+    "braavos_bit_engine.v",
+    "braavos_store.v",
+    "project.v"
+  ]
+}

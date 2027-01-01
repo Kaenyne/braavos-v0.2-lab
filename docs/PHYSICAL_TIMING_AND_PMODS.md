@@ -28,7 +28,7 @@ post-route EDA sign-off forensics for **BRAAVOS `v0.4.1` (`tt_um_lucasew0_braavo
 
 | Physical Parameter | Value | Provenance | Engineering Implication |
 |---|---|---|---|
-| System clock period (`clk = 60 MHz`) | `16.667 ns` | `EXTRACTED (OpenSTA/RCX)` | `v0.4.0` (`bfd2169`) slow Fmax **`66.44 MHz`** (`+1.615 ns` setup WS, `+0.109 ns` fast hold WS); `v0.4.1` (`a073155`) pending CI `52718527689`. |
+| System clock period (`clk = 60 MHz`) | `16.667 ns` | `EXTRACTED (OpenSTA/RCX)` | `v0.4.0` (`bfd2169`) slow Fmax **`66.44 MHz`** (`+1.615 ns` setup WS, `+0.109 ns` fast hold WS); `v0.4.1` (`734b7c4`, CI `53101752250`) slow Fmax **`64.52 MHz`** (`+1.167 ns` setup WS, `+0.109 ns` fast hold WS, `0/0/0` SRAM `.lib` slew, `0/0/0` max-fanout, `0.272 mV` IR drop, `53/53` strict sign-off PASS). |
 | TT mux + CMOS5L pad round-trip delay | `~10 ns` (`~5 ns` in + `~5 ns` out) | `MODELED (board/pad budget)` | Adds directly to Host SPI MISO setup and external SPI Target turnaround. |
 | TT mux + pad maximum toggle rate | `~66 MHz` | `MODELED (board/pad budget)` | Comfortably above BRAAVOS's `30 MHz` max synchronous pin toggle (`20 MHz` for 10BASE-T). |
 | TT mux + pad output jitter | `2–4 ns` pk-pk (`"a few ns"`) | `MODELED (board/pad budget)` | Must be budgeted on top of `±1` clk (`16.67 ns`) 2-FF input synchronizer quantization. |
@@ -119,10 +119,17 @@ end
   [`v02/examples/rp2350_bringup_minimal.py`](../v02/examples/rp2350_bringup_minimal.py)).
 
 ### 4.3 RP2350 Host Reload Sequence (`v02/sw/rp2350_loader.py`)
-1. Select the BRAAVOS slot on the Tiny Tapeout mux, enable `60 MHz` `clk`, hold `rst_n = 0` for
-   **`≥ 16` clock cycles** (min `2`), then release `rst_n = 1` for **`≥ 16` clock cycles**.
-2. Initialize Host SPI Mode 0 (`ui[7]=SCK`, `ui[6]=CS_n`, `ui[5]=MOSI`, `uo[7]=MISO`) at a
-   conservative **`4–6 MHz` (`5 MHz` default; `≤ 7.5 MHz` max)**.
+1. On the Tiny Tapeout Demo Board v3 (`tt-demo-pcb` / RP2350), select the BRAAVOS slot and start
+   the `60 MHz` PWM clock via `ttboard.demoboard.DemoBoard` (`RPMode.ASIC_RP_CONTROL`,
+   `shuttle.tt_um_lucasew0_braavos_v02.enable()`, `clock_project_PWM(60000000)`), then hold
+   `rst_n = 0` via `_tt.reset_project(True)` (`GPIO 14`) for **`≥ 16` clock cycles** (min `2`) and
+   release `_tt.reset_project(False)` for **`≥ 16` clock cycles**. Never drive `GPIO 0/1/2`
+   directly (those are the Tiny Tapeout shuttle project selector pins).
+2. Initialize Host SPI Mode 0 (`ui[7]=SCK=GPIO 24`, `ui[6]=CS_n=GPIO 23`, `ui[5]=MOSI=GPIO 22`,
+   `uo[7]=MISO=GPIO 40`) at a conservative **`4–6 MHz` (`5 MHz` default; `≤ 7.5 MHz` max)**.
+   Because `GPIO 24` cannot be assigned to RP2350 hardware SPI SCK, default MicroPython drivers use
+   `SoftSPI` (which achieves a lower effective SCLK than the nominal `baudrate` argument; a PIO SPI
+   program can be substituted for full `5 MHz` throughput).
 3. Verify chip identity and revision:
    - Read `G_ID` (`0x8081`) → expect **`0xC402`**.
    - Read `CSR_HW_REV` (`0x80FA`) → expect **`0x0401`** (`0x0000` indicates pre-`v0.4.1` hardware;
@@ -137,6 +144,52 @@ end
 5. Read back every loaded VLIW word via `read_vliw_program()` to confirm bit-exact SRAM integrity,
    clear `CSR_FIFO_DROP_STAT` (`0x80F8`), call `commit_staged_protocol()`, and monitor
    `CSR_FIFO_DROP_STAT` for zero FIFO drops or DMA configuration errors (`0x0000`).
+
+### 4.4 `v0.4.1` Hardware Contracts & Formal Verification Scope
+1. **`TMR_LO` / `TMR_HI` (and `TCAP_LO` / `TCAP_HI`) Atomic Snapshot Rule** (`v02/rtl/braavos_v02_pin_fe.v`, `v02/rtl/braavos_v02_top.v`):
+   - A non-speculative CSR read (`csr_re == 1`) of `TMR_LO` (`0x80B8`) snapshots `timer[23:16]`
+     into `tmr_hi_snap` and sets `tmr_snap_valid <= 1`; a subsequent non-speculative read of
+     `TMR_HI` (`0x80B9`) returns `tmr_hi_snap` and clears `tmr_snap_valid <= 0` (the same rule
+     applies to `TCAP_LO` `0x80BA` / `TCAP_HI` `0x80BB`).
+   - **Host SPI burst read-ahead caveat:** Because `csr_re = b_req & ~b_we & sel_csr & ~(h_req & h_spec)`,
+     Host SPI speculative read-ahead words (`h_spec == 1`) do **not** assert `csr_re`. Therefore, a
+     multi-word Host SPI burst starting at `TMR_LO` latches `tmr_hi_snap` on word 0 and returns it
+     on word 1, **but does not clear `tmr_snap_valid`**.
+   - **Required software discipline:** Always use `BraavosV02Loader.read_timer24()` (and
+     `read_tcap24()`), which executes single-word High–Low–High (`TMR_HI` → `TMR_LO` → `TMR_HI`)
+     reads with `csr_re == 1` on every word. If software ever reads `TMR_HI` standalone after a
+     burst read of `TMR_LO` (or an unpaired `TMR_LO` read), **read `TMR_HI` twice** (the first
+     single-word read clears `tmr_snap_valid`, and the second returns live `timer[23:16]`). Because
+     there is a single shared snapshot register, only **one reader at a time** (either Host SPI or
+     the on-chip Byte-Engine, never interleaved concurrently) may read `TMR_LO`/`TMR_HI`.
+2. **Strict CSR Decode Window (`0x8000..0x81FF`)** (`v02/rtl/braavos_v02_top.v`):
+   - `v0.4.1` strictly decodes `sel_csr = (b_addr[15:9] == 7'b1000_000)` (`0x8000..0x81FF`),
+     alongside `BE_SRAM` (`0x0000..0x01FF`), `CODE_SRAM` (`0x4000..0x43FF`), and `LA_SRAM`
+     (`0x6000..0x61FF`).
+   - Former upper CSR mirrors in **`0x8200..0x8FFF`** (and all other unmapped regions) decode
+     unmapped: reads deterministically return `0x0000` and writes are silently dropped with zero
+     side effects. Both `rp2350_loader.py` and the assemblers (`v02/sw/v02_asm.py`,
+     `sw/braavos/byteasm.py` with optional `strict_csr=True`) guard against `0x8200..0x8FFF`.
+3. **Ext 2 DMA Single-Active-or-Armed-Channel-per-`(tid, dir)` Guard** (`v02/rtl/ext2_thread_xbar_dma.v`):
+   - Hardware rejects a fresh DMA start (`fresh_start`) or XBAR trigger kick (`kick_reject`) when
+     the peer channel is active or XBAR-armed (`ch_active = dma_busy || dma_armed_xbar`) on the
+     same `(tid, dir)` pair, latching `CSR_FIFO_DROP_STAT[11:10]` (`dma_cfg_err`).
+   - **Transactional checkpoint caveat:** A channel parked in a rolled-back checkpoint state
+     (`txn_held == 1`, `dma_busy == 0`, `dma_armed_xbar == 0`) is neither active nor XBAR-armed,
+     and `TXN_RESUME` bypasses `fresh_start`. Consequently, **software must NOT combine
+     `HOLD → UNDO → arm/start other channel on same (tid, dir) → RESUME` on the same `(tid, dir)`
+     pair**. Always release (`TXN_KEEP`) or `ABORT` a checkpointed channel before assigning the
+     other DMA channel to that `(tid, dir)`.
+4. **Formal Verification Scope Note (`v02/formal/ext2_dma_v033_props.sv`)**:
+   - The `sby` BMC + `k`-induction proofs in `v02/formal/ext2_dma_v033_props.sv` (mutual exclusion,
+     bounded-wait fairness, zero-HoL-blocking, and lossless burst conservation across `wrap=0/1`)
+     explicitly constrain `csr_wdata[11:8] == 4'd0` (`HOLD = KEEP = UNDO = RESUME = 0`) so the
+     burst-conservation ghost model tracks uninterrupted bursts.
+   - Transactional rollback (`HOLD`/`KEEP`/`UNDO`/`RESUME`), checkpoint rewind arithmetic, FIFO
+     flush handshakes, and same-`(tid, dir)` guard enforcement are verified by dedicated RTL/cocotb
+     and hostile fuzzer suites (`v02/test/test_v041_rtl_safety.py`,
+     `v02/test/test_v04_txn_packet_filter.py`, `v02/test/test_v04_bulletproof.py`,
+     `v02/verif/test_v04_niche_edge_fuzzer.py`, and `v02/verif/fuzz_v04_wholechip_hostile.py`).
 
 ---
 

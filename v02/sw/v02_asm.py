@@ -23,6 +23,7 @@ import os
 import re
 import sys
 from typing import Dict, List, Optional, Tuple, Union
+import warnings
 
 _SW_DIR = os.path.dirname(os.path.abspath(__file__))
 _SPEC_DIR = os.path.join(os.path.dirname(_SW_DIR), "spec")
@@ -34,9 +35,40 @@ if _SW_DIR not in sys.path:
 import isa_spec as S  # noqa: E402
 import v02_defs as D  # noqa: E402
 
+# BRAAVOS v0.4.1 strict CSR decode window (0x8000..0x81FF).
+# Addresses in 0x8200..0x8FFF formerly mirrored 0x8000..0x81FF on pre-v0.4.1 RTL
+# and now decode unmapped (reads return 0x0000; writes are ignored).
+CSR_WINDOW_START = 0x8000
+CSR_WINDOW_END = 0x81FF
+CSR_UNMAPPED_ALIAS_START = 0x8200
+CSR_UNMAPPED_ALIAS_END = 0x8FFF
+
 
 class AsmError(ValueError):
     """Raised on syntax, label, mnemonic, or range errors during VLIW assembly."""
+
+
+def validate_csr_addr(addr: int, *, strict_csr: bool = False, context: str = "") -> int:
+    """Guard against CSR addresses in unmapped alias range `0x8200..0x8FFF`.
+
+    On BRAAVOS v0.4.1 silicon, CSRs decode strictly within `0x8000..0x81FF`
+    (`b_addr[15:9] == 7'b1000_000`). Addresses in `0x8200..0x8FFF` decode unmapped
+    (reads return `0x0000`, writes have zero effect).
+
+    By default emits a `UserWarning`; when `strict_csr=True`, raises `AsmError`.
+    """
+    a = int(addr)
+    if CSR_UNMAPPED_ALIAS_START <= a <= CSR_UNMAPPED_ALIAS_END:
+        prefix = f"{context}: " if context else ""
+        msg = (
+            f"{prefix}CSR address 0x{a:04X} is in unmapped mirror range 0x8200..0x8FFF "
+            f"(outside BRAAVOS v0.4.1 strict CSR decode window 0x8000..0x81FF; "
+            f"reads return 0x0000 and writes are ignored)"
+        )
+        if strict_csr:
+            raise AsmError(msg)
+        warnings.warn(msg, UserWarning, stacklevel=2)
+    return a
 
 
 @dataclass
@@ -78,10 +110,15 @@ def _resolve_enum(val: Union[int, str], table: Dict[str, int], prefix: str = "")
 class V02Asm:
     """Two-pass assembler for BRAAVOS v0.2 32-bit VLIW programs."""
 
-    def __init__(self, origin: int = 0):
+    def __init__(self, origin: int = 0, strict_csr: bool = False):
         self.origin = origin
+        self.strict_csr = bool(strict_csr)
         self.labels: Dict[str, int] = {}
         self._items: List[dict] = []
+
+    def check_csr_addr(self, addr: int, context: str = "") -> int:
+        """Validate a CSR address against BRAAVOS v0.4.1's strict 0x8000..0x81FF window."""
+        return validate_csr_addr(addr, strict_csr=self.strict_csr, context=context)
 
     @property
     def pc(self) -> int:
@@ -334,6 +371,7 @@ def assemble(
     text: str,
     origin: int = 0,
     consts: Optional[Dict[str, int]] = None,
+    strict_csr: bool = False,
 ) -> V02Program:
     """Assemble plain-text BRAAVOS v0.2 VLIW source into a `V02Program`.
 
@@ -346,11 +384,18 @@ def assemble(
         Starting PC offset within a thread's 128-word code store (default 0).
     consts : dict[str, int], optional
         Predefined integer constants usable anywhere an integer is accepted.
+    strict_csr : bool, optional
+        If True, raise `AsmError` (instead of emitting a `UserWarning`) when any
+        CSR constant/address targets the unmapped mirror range `0x8200..0x8FFF`
+        outside BRAAVOS v0.4.1's strict `0x8000..0x81FF` CSR decode window.
     """
     if not (0 <= origin < D.THREAD_CODE):
         raise AsmError(f"origin {origin} out of range [0, {D.THREAD_CODE - 1}]")
 
     sym_consts: Dict[str, int] = dict(consts or {})
+    for cname, cval in sym_consts.items():
+        validate_csr_addr(cval, strict_csr=strict_csr, context=f"const {cname!r}")
+
     labels: Dict[str, int] = {}
     items: List[Tuple[int, int, str]] = []
     pc = origin
@@ -364,7 +409,9 @@ def assemble(
         # Constant definition (only when LHS is not a VLIW slot key)
         cm = _CONST_RE.match(line)
         if cm and cm.group(1).lower() not in _SLOT_KEYS:
-            sym_consts[cm.group(1)] = int(cm.group(2), 0)
+            cval = int(cm.group(2), 0)
+            validate_csr_addr(cval, strict_csr=strict_csr, context=f"line {lineno}: const {cm.group(1)!r}")
+            sym_consts[cm.group(1)] = cval
             continue
 
         # One or more leading labels on the line

@@ -227,6 +227,7 @@ def test_buffers_weak_and_distant_sram_inputs_only():
     buf4_m = _Master("sg13cmos5l_buf_4", [_MTerm("A", "INPUT"), _MTerm("X", "OUTPUT")])
     mux1_m = _Master("sg13cmos5l_mux2_1", [_MTerm("A0", "INPUT"), _MTerm("X", "OUTPUT")])
     tie_m = _Master("sg13cmos5l_tiehi", [_MTerm("L_HI", "OUTPUT")])
+    buf2_m = _Master("sg13cmos5l_buf_2", [_MTerm("A", "INPUT"), _MTerm("X", "OUTPUT")])
     inv_m = _Master("sg13cmos5l_inv_1", [_MTerm("A", "INPUT"), _MTerm("Y", "OUTPUT")])
     sram_m = _Master(
         "RM_IHPSG13_1P_512x16_c2_bm_bist",
@@ -243,7 +244,7 @@ def test_buffers_weak_and_distant_sram_inputs_only():
         ],
     )
 
-    db = _DB([buf4_m, mux1_m, tie_m, inv_m, sram_m])
+    db = _DB([buf4_m, buf2_m, mux1_m, tie_m, inv_m, sram_m])
     block = _Block(dbu=1000, core=(0, 0, 1600_000, 800_000))
     odb = _mock_odb()
 

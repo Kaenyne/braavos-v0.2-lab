@@ -1,188 +1,247 @@
-# BRAAVOS v0.4 — Reprogrammable 60 MHz Protocol Emulator ASIC
+# BRAAVOS v0.4.1 — Reprogrammable 60 MHz Protocol Emulator ASIC
 
 [![GDS / Precheck / GL Sim](https://github.com/Kaenyne/braavos-v0.2-lab/actions/workflows/gds.yaml/badge.svg)](https://github.com/Kaenyne/braavos-v0.2-lab/actions/workflows/gds.yaml)
 [![RTL / Compiler / Formal Verify](https://github.com/Kaenyne/braavos-v0.2-lab/actions/workflows/v02_verify.yaml/badge.svg)](https://github.com/Kaenyne/braavos-v0.2-lab/actions/workflows/v02_verify.yaml)
 
-**BRAAVOS v0.4 (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`)** is a 100% single-edge, latch-free, runtime-reprogrammable protocol emulator ASIC targeting Tiny Tapeout `ttihp27a` (**IHP `sg13cmos5l`, 8×4 tiles, `1.225 mm²`, `60 MHz`**) for the [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/). It combines a **4-context 32-bit VLIW barrel core**, a **pipelined 16-bit Byte Engine (2× ALU speed with DMA-aware prefetch throttle)**, **4×1 KiB IHP SRAMs**, a **60 MHz pin crossbar with TCAM/CLC/PI-DPLL**, and **dual-channel fair-RR transactional burst DMA (`TXN_HOLD/KEEP/UNDO/RESUME`)**, all programmed over RP2350 SPI from a high-level `.bproto` DSL with static timing and Real-Time Calculus (RTC) admission.
+**BRAAVOS v0.4.1 (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`, `CSR_HW_REV = 0x0401`)** is a 100% single-edge, latch-free, runtime-reprogrammable protocol emulator ASIC targeting Tiny Tapeout `ttihp27a` (**IHP `sg13cmos5l`, 8×4 tiles, `1.225 mm²`, `60 MHz`**) for the [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/). It combines a **4-context 32-bit VLIW barrel core**, a **pipelined 16-bit Byte Engine (2-cycle ALU via speculative prefetch with DMA-aware holdoff)**, **4×1 KiB IHP SRAMs**, a **60 MHz pin crossbar with TCAM/CLC/PI-DPLL and post-mux hardware open-drain clamp (`CSR_PIN_OD_MASK`)**, and **dual-channel fair-RR transactional burst DMA (`TXN_HOLD/KEEP/UNDO/RESUME`)**, all programmed over RP2350 Host SPI from a high-level `.bproto` DSL with static timing and Real-Time Calculus (RTC) admission.
 
-> **Frozen Silicon Release (`bfd2169`, `v0.4.0`):** Every RTL file under `src/` and `v02/rtl/`, `src/config.json`, and `info.yaml` is byte-identical to frozen commit `bfd2169` (`git diff bfd2169 -- src/ v02/rtl/ src/config.json info.yaml` is empty). Official Tiny Tapeout Cloud CI Run [`52624177553`](https://github.com/Kaenyne/braavos-v0.2-lab/actions/workflows/gds.yaml) passed **`gds`**, **`precheck` (`10/10`)**, **`gl_test` (`8/8`)**, and **`viewer`** at **`+1.615 ns` slow setup (`66.44 MHz` Fmax)**, **`0` DRC / `0` LVS / `0` Antenna / `0` latches**, plus **`42/42` 3-corner SDF GL** and **`16/16` routed GL 2-FF CDC** (`v02/verif/results/v04_bfd2169_sdf_signoff.json`). The prior frozen `v0.3` baseline (`5c15dbb`) is preserved unchanged on branch `v0.3-frozen` / tag `v0.3.14`.
+> **Single Pinned `v0.4.1` Release ([`docs/RELEASE_MANIFEST.md`](docs/RELEASE_MANIFEST.md)):** Frozen commit **`734b7c4`** · Official Tiny Tapeout Cloud CI Run **[`53101752250`](https://github.com/Kaenyne/braavos-v0.2-lab/actions/runs/53101752250)** · 60 MHz 3-corner STA: **`+1.167 ns`** slow setup (**`64.52 MHz`** Fmax), **`+0.109 ns`** fast hold, **`0` SRAM-pin library slew violations across all 3 corners**, **`69.92%`** utilization (**`46,294`** stdcells, **`4,334`** FFs, `0` latches, `0` `negedge clk`), **`0.272 mV`** static IR drop, **`0` DRC / `0` LVS / `0` Antenna**, **`100%` full-interconnect + per-bit SRAM 3-corner SDF**, and **routed `RTL === GL` equivalence**. *(All ASIC metrics are post-layout EDA/simulation — no fabricated silicon exists yet; a synthesizable physical-peer FPGA bench is provided in [`v02/fpga/`](v02/fpga/).)*
 
 ---
 
-## 1. Architecture & Silicon at a Glance
+## 1. Three Reproducible Engineering Claims
 
-![BRAAVOS v0.4 Real Silicon GDS Layout (IHP sg13cmos5l, 8×4 tiles, 1.225 mm², 66.44 MHz slow Fmax)](docs/figures/die_gds_v04_annotated.png)
+### Claim 1 — Runtime-Programmable Flexibility + Blind Stateful Protocol Ablation
+On unmodified RTL with **zero host SPI traffic after startup**, BRAAVOS executes an unseen full-duplex stateful protocol (**`AETHER-16`**: `1.500 Mbps` 8N1 async serial, `CTS_N` egress backpressure, CRC-16/USB `0xA001`, 4 opcodes, `FAULT_IN`/`KILL_OUT` emergency reflex, 16 hidden events: 10 valid, 2 bad-CRC, 1 truncated, 3 mid-frame faults, 2 backpressure stalls, final state `0x8EFE`) **concurrently with 2 bit-exact background protocols** (Thread 2: `1.875 MHz` SPI Mode 0 telemetry [`298/298` bit-exact]; Thread 3: `1.000 Mbps` UART 8N1 beacon [`69/69` bit-exact]). Matched hardware-accelerator ablation ([`test_blind_stateful_ablation_v041.py`](v02/verif/test_blind_stateful_ablation_v041.py) · [`blind_stateful_ablation_v041.json`](v02/verif/results/blind_stateful_ablation_v041.json)):
+
+| Ablation Config (Unmodified RTL, `0` Host SPI, `0` Bg Errors) | Pin-to-Action Reflex (`FAULT_IN → KILL_OUT`) | Byte-Engine Turnaround (No BP, Mean) | Complete E2E Txn (No BP, Mean) | BE Processing Throughput |
+|---|---|---|---|---|
+| **Config A — Full Hardware Accel** (`TCAM + HW CRC + DMA`) | **`50.0 ns`** (`3` clks, **`0 ns` jitter**) | **`6.20 µs`** (`372.25` clks) | **`86.85 µs`** (`5,211.25` clks) | **`161,182` frames/s** |
+| **Config B — No TCAM** (SW polling; `HW CRC + DMA` ON) | `816.7 ns` mean / **`1,667 ns` max** (`18–100` clks) | `6.50 µs` (`390.00` clks) | `87.15 µs` (`5,229.00` clks) | `153,846` frames/s |
+| **Config C — No HW CRC + No DMA** (`TCAM` ON, SW CRC+FIFO)* | `50.0 ns` (`3` clks, `0 ns` jitter) | **`28.64 µs`** (`1,718.25` clks) | `109.29 µs` (`6,557.25` clks) | `34,919` frames/s |
+| **Measured Hardware Accelerator Gain** | **`16.3×` mean / `33.3×` worst-case speedup** | **`4.62×` faster turnaround** | **`1.26×` faster E2E** | **`4.62×` BE throughput** |
+
+*\*Disclosure (`blind_stateful_ablation_v041.json`): On frozen RTL, Byte-Engine speculative prefetch remains enabled when DMA is idle, so Config C isolates pure HW CRC + DMA removal; disabling prefetch as well would roughly double Config C's SW CRC loop (`~3,400` clks).*
+
+Beyond `AETHER-16`, the same frozen RTL passes **`59/59` `.bproto` protocols + `59/59` `--spoil` negative controls + `249/249` single-bit payload flips** across `56` unmodified external decoders (`sigrok-cli 0.7.2` + `tshark 4.2.2`), plus **`12/12` genuinely invented unseen protocols** (`+ 12/12` malformed controls caught) against independently written wire peers with injected jitter ([`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json)).
+
+### Claim 2 — Deterministic Wire-to-Action Latency & Autonomous Framing (`0` Host SPI)
+Every latency figure below is measured directly on external pins at `60 MHz` (`16.667 ns`/clk) with **`0` host SPI transactions** during active execution and explicit start/stop boundaries:
+
+| Autonomous Benchmark | Latency (`v0.4.1`) | Exact Start Boundary (External Pin) | Exact Stop Boundary (External Pin) | Scope & Artifact |
+|---|---|---|---|---|
+| **Staged Symbol-Edge-to-Kill** (HFT Risk Gate) | **`50.0 ns`** (`3` clks, `0 ns` jitter) | Rising edge of restricted symbol bit-2 clock on `SYM_CLK` (`uio[5]`) | Falling edge of open-drain `KILL_ALERT_N` (`uio[6]`) | `10/10` `sigrok-cli` PASS · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **Unstaged Pin-to-Action Reflex** (`AETHER-16`) | **`50.0 ns`** (`3` clks, `0 ns` jitter) | Rising edge of external `FAULT_IN` (`uio[0]`) | Rising edge of external `KILL_OUT` (`uio[1]`) | `3/3` mid-frame faults · [`blind_stateful_ablation_v041.json`](v02/verif/results/blind_stateful_ablation_v041.json) |
+| **HFT Risk Bridge Turnaround** (UART → SPI)* | **`9.53 µs`** (`572` clks, `-33.5%` vs `v0.3`, `0 ns` jitter) | End of final `1.5 Mbps` UART RX payload data bit (`ui[0]`) | Falling edge of egress `2.5 MHz` SPI `CS_n` (`uio[2]`) | Also `8.87 µs` (`532` clks) stop-bit → `CS_n`; `10.13 µs` (`608` clks) data → first `SCLK` |
+| **`AETHER-16` Byte-Engine Turnaround** (No BP) | **`6.20 µs`** mean (`372.25` clks; `6.00–6.33 µs`) | End of last ingress `1.5 Mbps` UART frame bit (`ui[0]`) | Start of first egress reply start bit (`uo[0]`) | Complete E2E (first RX bit → last TX stop bit): `86.85 µs` mean |
+| **Autonomous 10BASE-T ARP Reply** | **`45.83 µs`** (`2,750` clks, `-29.6%` vs `v0.3`) | First `60 MHz` cycle after RX differential carrier ends on `uio_in[5:4]` (end of RX `TP_IDL`) | First `60 MHz` cycle where TX differential driver asserts `uio_oe[1:0]` (TX preamble bit 0) | `tshark 4.2.2` verified FCS & ARP · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **Autonomous 10BASE-T ICMP Echo Reply** | **`61.75 µs`** (`3,705` clks, `-30.8%` vs `v0.3`) | First `60 MHz` cycle after RX differential carrier ends on `uio_in[5:4]` (end of RX `TP_IDL`) | First `60 MHz` cycle where TX differential driver asserts `uio_oe[1:0]` (TX preamble bit 0) | `tshark 4.2.2` verified FCS + RFC 1071 IPv4/ICMP checksums |
+
+*\*Scope note: The HFT Risk Gate & Bridge is a framed digital-pin UART-to-SPI risk filter with HW CRC-32, 12-bit idle-HIGH framing resync, and TCAM kill-switch — not an exchange TCP/IP NIC.*
+
+### Claim 3 — Formal, Physical & Release Integrity
+- **Single Pinned Release (`v0.4.1`):** All RTL, config, GDS, STA, equivalence, and sign-off digests are pinned in [`docs/RELEASE_MANIFEST.md`](docs/RELEASE_MANIFEST.md) (commit `734b7c4`, CI Run `53101752250`).
+- **Physical Sign-Off (`0` SRAM-Pin Library Slew Across All 3 Corners):** `+1.167 ns` slow setup (`64.52 MHz` Fmax), `+0.109 ns` fast hold, `0` max-cap / `0` max-fanout / `0` SRAM-pin library slew violations across slow, typ, and fast corners, `0.272 mV` static IR drop, `0` KLayout DRC, `0` Netgen LVS, `0` Antenna, `0` latches, `0` `negedge clk`.
+- **`100%` Full-Interconnect + Per-Bit SRAM 3-Corner SDF:** Post-layout timing simulation annotates `100.0%` of extracted interconnect arcs (`94,355/94,355` arcs on the bucketed hierarchical netlist, `138,815` IOPATHs, `64` distinct per-bit SRAM arcs across all 4 macros) across slow/typ/fast corners (`0` X/Z, strictly monotonic `slow > typ > fast`, plus `125 MHz` slow overclock failure negative control proven; [`gl_sdf_full_interconnect_v04.json`](v02/verif/results/gl_sdf_full_interconnect_v04.json)).
+- **Formal Proofs, Equivalence, Mutation & Whole-Chip Fuzzing:** **`41/41`** ([`formal_v041_results.json`](v02/verif/formal/formal_v041_results.json)) + **`9/9`** ([`formal_v03_isolation_results.json`](v02/verif/formal/formal_v03_isolation_results.json)) Yosys MiniSAT Q.E.D. (including unbounded zero-assumption proof `proof1f_od_postmux_top_unbounded` & BMC8 `proof1g_od_postmux_unconstrained_bmc8` of post-mux hardware open-drain clamp `CSR_PIN_OD_MASK`, plus `ext2_dma_v033_fairness.sby` k-induction/BMC/COVER and `10/10` formal non-vacuity checks), **routed `RTL === GL` equivalence** (`13/13` targets, `0` unproven `$equiv` cells with explicit 4-macro SRAM cut-points; [`run_equiv_gl.py`](v02/verif/formal/run_equiv_gl.py)), **`108/108` RTL + `30/30` compiler mutants killed (`100%`)**, and **`540/540` hostile + niche whole-chip fuzz scenarios** (`12.45M` cycles, `0` X/Z, `0` OD violations).
+
+---
+
+## How BRAAVOS Programs a Wire (30-Second Worked Example)
+
+Before diving into architecture and verification tables, here is the entire `.bproto` → 32-bit VLIW → wire flow in one concrete bidirectional exchange (**8b TX → Hi-Z turnaround → 8b RX at `7.5 Mbps` on `60 MHz`**, full walkthrough in **[`docs/TUTORIAL_WORKED_EXAMPLE.md`](docs/TUTORIAL_WORKED_EXAMPLE.md)**):
+
+```text
+protocol BIDIR_SYNC8 {
+    clock 60 MHz;
+    pins { sdio: uio[0] push_pull init=hiz; sclk: uio[1] push_pull init=0; cs_n: uio[3] push_pull init=1; }
+    thread host [mode=txrx, tx_bits=8, rx_bits=8, order=msb] {
+        pull; drive cs_n=0; enable_oe sdio;
+        repeat 8 { at_rate 7.5 Mbps { drive sclk=0; shift_out sdio; drive sclk=1; } }
+        tristate sdio; drive sclk=0;                               // 1-slot Hi-Z bus turnaround
+        repeat 8 { at_rate 7.5 Mbps { drive sclk=0; drive sclk=1; shift_in sdio; } }
+        drive sclk=0; drive cs_n=1; push; halt;
+    }
+}
+```
+
+- **15 micro-ops → `8` 32-bit VLIW words (`1.88×` packing, `+0.00 ns` skew, `--rtc` `[ADMITTED]`):** Per [`v02/spec/isa_spec.py`](v02/spec/isa_spec.py) (`[31:28] TX | [27:25] RX | [24:22] OE | [21:19] SS | [18:17] CRC | [16:13] FLOW | [12:10] DLY | [9:0] IMM`), **`PC 0 = 0xC060C088`** executes **4 operations in one slot** (`TX_PULL` + `OE_L0_DRV` + `SS_L3_0` + `FLOW_RPT(len=2, cnt=8)`), and **`PC 3 = 0x0088C088`** releases `sdio` Hi-Z (`OE_L0_HIZ`), drops `sclk=0`, and arms the 8× RX loop (`PC 4..5`).
+- **Deterministic TDM Wheel & Live Wire Timing (`0` Host SPI):** On `[0, 1, 2, 3]` (`4` clks = `66.7 ns`/slot, `d_min = 4`, `0` hazards; or interference-safe `[0, 1, 2, 3, 1, 0, 3, 2]` with `d_min = 3`, `0` flushes), live RTL executes `t = 0` (`cs_n` fall) → `t = 4..64` (`0xA5` TX) → `t = 68` (`sdio_oe 1→0`, `0` contention) → `t = 72..132` (`0x5C` RX) → `t = 140` (`cs_n` rise, `2,333.3 ns`, `0` Host SPI clocks).
+- **Fail-Closed Static Refusal & Zero-Shift Concurrency:** Tightening TX by 1 clock (`at_rate 8.571 Mbps` = `7` clks vs `8` clks) fails at compile time (`overshoot of +1.00 cycles (+16.7 ns, +14.3%)`, exit `1`, no JSON emitted), and adding a concurrent `1.5 Mbps` UART TX thread on Thread 1 leaves Thread 0's `8/8` words and every single wire edge **bit-identical (`0` mismatches over `602` RTL cycles)**. See **[`docs/TUTORIAL_WORKED_EXAMPLE.md`](docs/TUTORIAL_WORKED_EXAMPLE.md)** for the full bit-by-bit decode, RTC refusal, and cycle table.
+
+---
+
+## 2. Architecture & Post-Layout Profile at a Glance
+
+![BRAAVOS Post-Layout GDS View (IHP sg13cmos5l, 8×4 tiles, 1.225 mm²)](docs/figures/die_gds_v04_annotated.png)
 
 ![BRAAVOS Architecture Overview](docs/figures/architecture_overview.png)
 
-*Additional visual plates: [32-bit VLIW ISA & Asymmetric TDM Wheel](docs/figures/vliw_isa_and_tdm_wheel.png) · [Live Silicon Waveforms (10BASE-T, HFT TCAM Kill-Switch, 8b/10b SerDes, 8-FSK Acoustic)](docs/figures/live_waveforms_showcase.png) · [Verification & 3-Corner SDF Sign-Off Dashboard](docs/figures/verification_and_sdf_dashboard.png) · [Archived `v0.3` GDS Render](docs/figures/die_gds_v03_annotated.png) (all regenerated from real GDS & JSON logs via [`v02/docs/gen_figures.py`](v02/docs/gen_figures.py)).*
+*Additional visual plates: [32-bit VLIW ISA & Asymmetric TDM Wheel](docs/figures/vliw_isa_and_tdm_wheel.png) · [RTL Simulation Waveforms Showcase (10BASE-T, HFT Kill-Switch, 8b/10b SerDes, 8-FSK Acoustic)](docs/figures/live_waveforms_showcase.png) · [Verification & 3-Corner SDF Sign-Off Dashboard](docs/figures/verification_and_sdf_dashboard.png) · [Archived `v0.3` GDS Render](docs/figures/die_gds_v03_annotated.png) (regenerated from GDS & JSON artifacts via [`v02/docs/gen_figures.py`](v02/docs/gen_figures.py)). Full architecture & CSR specification in [`docs/architecture.md`](docs/architecture.md).*
 
-| Subsystem | Frozen `v0.4` (`bfd2169`) Hardware Specification |
+| Subsystem | BRAAVOS `v0.4.1` (`734b7c4`) Hardware Specification |
 |---|---|
-| **Silicon & Timing** | IHP `sg13cmos5l`, 8×4 tiles (`1724.16 × 710.64 µm` = `1.225 mm²`), `60 MHz` (`16.67 ns`), **`+1.615 ns` slow slack (`66.44 MHz` Fmax)**, `48,186` stdcells (`4,283` FFs, `0` latches, `0` `negedge clk`), `72.81%` total util (`68.01%` stdcell), `22.75 mW` typ |
-| **VLIW Barrel Core** | 4 hardware threads sharing a `512×32` dual-SRAM code store (`128` words/thread) on a programmable `L ≤ 8` TDM wheel (`[0,1,2,3]` balanced, `[0,1,2]` 10BASE-T FD, `[0,0,0,0]` 60 MHz single-thread); zero-overhead `FLOW_RPT` loops |
-| **Pin Front-End & Reflex** | Full pin crossbar (`uio[7:0]`, `uo[5:0]`, `ui[4:0]`), per-cycle push-pull/open-drain OE, 4× LUT4 Pin-CLCs with sustain filters, 6-rule wildcard TCAM (`16.7 ns` / 1-clk reflex), Majority-3 EMI filter, race-free W1C sticky status (`C12`), 24-bit timestamp |
+| **Physical & 3-Corner STA** | IHP `sg13cmos5l`, 8×4 tiles (`1724.16 × 710.64 µm` = `1.225 mm²`), `60 MHz` (`16.667 ns`), **`+1.167 ns`** slow setup (**`64.52 MHz`** Fmax), **`+0.109 ns`** fast hold, **`0` SRAM-pin slew violations (all 3 corners)**, **`46,294`** stdcells (**`4,334`** FFs, `0` latches, `0` `negedge clk`), **`69.92%`** util, **`0.272 mV`** IR drop |
+| **VLIW Barrel Core** | 4 hardware threads sharing a `512×32` dual-SRAM code store (`128` words/thread) on a programmable `L ≤ 8` TDM wheel (`[0,1,2,3]`, `[0,1,2]`, `[0,0,0,0]` single-thread `60 MHz`); zero-overhead `FLOW_RPT` loops |
+| **Pin Front-End & Safety** | Full pin crossbar (`uio[7:0]`, `uo[5:0]`, `ui[4:0]`), per-cycle push-pull/OD OE, **post-mux HW open-drain clamp `CSR_PIN_OD_MASK` (`0x80F9`)**, 4× LUT4 Pin-CLCs with sustain filters, 6-rule wildcard TCAM (`50 ns` pin-to-pin reflex), Majority-3 EMI filter, W1C sticky status, atomic 24-bit timestamp/TCAP |
 | **Clock Recovery & Lockstep** | 2× 60 MHz fractional PI-DPLLs (verified `[-4.0%, +4.25%]` frequency drift on 10BASE-T, 400× IEEE ±100 ppm) + on-chip dual-stream lockstep comparator (`braavos_pair`) |
-| **Byte Engine & Transactional DMA** | Pipelined 16-bit protocol processor on `512×16` SRAM #3 (**2-cycle ALU via speculative prefetch + DMA-aware holdoff throttle**, `30–40%` faster end-to-end), 2× HW CRC-1..32, 10× `4×16` FWFT FIFOs with 1-cycle synchronous `flush_i`, 1-cycle 4×4 event crossbar, **dual-channel fair-RR transactional burst DMA (`TXN_HOLD/KEEP/UNDO/RESUME`, 1-FF/ch `addr_sat`)** |
-| **On-Chip Debug & Trace** | Dedicated `512×16` SRAM #4 lossless 60 MHz RLE logic analyzer + TCAM-triggered Ext3 wire-glitch injector; runtime-loaded via RP2350 SPI Mode 0 |
+| **Byte Engine & Transactional DMA** | Pipelined 16-bit protocol processor on `512×16` SRAM #3 (2-cycle ALU via speculative prefetch + DMA-aware holdoff, clean `be_rst_req` pipe drain), 2× HW CRC-1..32, 10× `4×16` FWFT FIFOs with consumer-side `flush_i` priority + sticky `CSR_FIFO_DROP_STAT` (`0x80F8`), 1-cycle 4×4 event crossbar, dual-channel fair-RR transactional burst DMA (`TXN_HOLD/KEEP/UNDO/RESUME`, HW `wrap=0` clamp & conflict guard) |
+| **On-Chip Debug & Host Bring-Up** | Dedicated `512×16` SRAM #4 lossless 60 MHz RLE logic analyzer with sticky wrap flag (`LA_STAT[15]`) + TCAM-triggered Ext3 wire-glitch injector; `CSR_HW_REV = 0x0401` (`0x80FA`); RP2350 SPI Mode 0 loader ([`rp2350_bringup_minimal.py`](v02/examples/rp2350_bringup_minimal.py)) |
 
 ---
 
-## 2. 2-Minute Copyable Quickstart
+## 3. 2-Minute Copyable Quickstart
 
-Run a real non-catalog protocol flow end-to-end on the frozen `bfd2169` RTL (`python3`, `iverilog`, and unmodified `sigrok-cli` required — completes in **~3 seconds**):
+Run an end-to-end compile → SHA-256 JSON round-trip → live RTL simulation → unmodified `sigrok-cli` positive & `--spoil` negative control flow in **~3 seconds** (`python3`, `iverilog`, and `sigrok-cli` required):
 
 ```bash
-# Option A: Run the self-contained quickstart script (verifies frozen bfd2169 RTL + compiles w/ v0.4 RTC + simulates + decodes)
+# Option A: Self-contained quickstart (verifies v02/rtl/ == src/, compiles arm_swd.bproto w/ v0.4 RTC,
+# hashes & round-trips JSON, loads THAT EXACT image into live RTL, and verifies sigrok-cli + --spoil)
 bash v02/examples/quickstart_unfamiliar_proto.sh
 
-# Option B: Run the two core commands directly
-# 1) Compile a bidirectional ARM SWD .bproto specification with v0.4 Real-Time Calculus admission
-python3 -m v02.compiler.cli v02/compiler/examples/arm_swd.bproto --hw-rev v0.4 --rtc --report
+# Option B: Reproduce the AETHER-16 blind stateful protocol ablation (Config A vs B vs C, ~1.2 s)
+python3 v02/verif/test_blind_stateful_ablation_v041.py --out /tmp/aether16_ablation.json
 
-# 2) Compile -> load over Host SPI into live frozen RTL -> decode with unmodified sigrok-cli + --spoil controls
-python3 v02/verif/sigrok_50_pack/test_sigrok_50_pack.py \
-    --only arm_swd_dpidr dmx512a_lighting --spoil --workers 2 --out /tmp/braavos_quickstart.json
+# Option C: Run the 5-stage RP2350 hardware bring-up & recovery sequence against the v0.4.1 behavioral mock
+python3 v02/examples/rp2350_bringup_minimal.py --mock
 ```
 
-**Actual verbatim output** (executed live on frozen `bfd2169` RTL with Icarus Verilog `12.0` and `sigrok-cli 0.7.2`):
+**Representative verbatim output of `bash v02/examples/quickstart_unfamiliar_proto.sh`** (Icarus Verilog `12.0` + `sigrok-cli 0.7.2`):
 
 ```text
-==> [1/3] Verify frozen v0.4 silicon RTL identity (commit bfd2169)
-OK: src/, v02/rtl/, src/config.json, and info.yaml are byte-identical to frozen v0.4 commit bfd2169.
+==> [1/3] Verify RTL tree parity (v02/rtl/ == src/) and compute RTL fingerprint
+OK: 10 shared RTL files byte-identical between v02/rtl/ and src/ (HEAD=734b7c4, rtl_sha256=e5bd2a314fcce5f3...)
 
-==> [2/3] Compile bidirectional ARM SWD .bproto specification (--hw-rev v0.4 --rtc)
+==> [2/3] Compile v02/compiler/examples/arm_swd.bproto (--hw-rev v0.4 --rtc --json)
 BRAAVOS v0.2 Protocol Compile Report: ARM_SWD
-========================================================================
-System Clock : 60.000 MHz (16.667 ns/cycle)
-Hardware Rev : v0.4
-TDM Wheel    : [0, 1, 2, 3] (len=4, mask=0b0001)
-Wheel Solver : wheel=[0, 1, 2, 3] selected (infeasible=0, total_timing_err=0.00 ns, divs={0: 0}, d_min={0: 4}, d_max={0: 4})
-Code Size    : 37 micro-ops -> 21 VLIW words (packing ratio 1.76x, 21/512 total SRAM)
-...
+  System Clock : 60.000 MHz (16.667 ns/cycle) | Hardware Rev : v0.4 | TDM Wheel : [0, 1, 2, 3]
+  Code Size    : 37 micro-ops -> 21 VLIW words (packing ratio 1.76x, 21/512 total SRAM)
+  Checked Props: edge_mode=rate_tol, rtc_admitted=true, pin_safety_checked=true, hw_od_mask=0x00
 BRAAVOS v0.4 Real-Time Calculus Admission Report: ARM_SWD [ADMITTED]
-==============================================================================
-Hardware Rev : v0.4
-Clock: 60.000 MHz | Horizon: 2048 clks | FIFO Safe Limit: B_max <= 3 (braavos_fifo.v full&&pop drop at 4)
-...
+OK: Compiled image SHA-256 : 58841169479d951878e7663f08038cbf79b93a985b8fb66704358cc15998c48b
+OK: JSON round-trip        : deserialize(serialize()) and from_json(to_json()) exact match
 
-==> [3/3] Compile -> Live Frozen-RTL Sim -> Unmodified sigrok-cli + --spoil
-    Protocols: arm_swd_dpidr (bidirectional 2.5 MHz SWD) & dmx512a_lighting (250 kbaud DMX512-A)
-================================================================================================================
-BRAAVOS 59-PROTOCOL STRICT EVERY-BYTE .bproto + UNMODIFIED EXTERNAL DECODER SUITE (2 protocols)
-================================================================================================================
-  1. [PASS] dmx512a_lighting       | dmx512           | 1x  | 18w | aud=6/6  |  2.58s | DMX512 slots=['0x0', '0xff', '
-  2. [PASS] arm_swd_dpidr          | swd              | 1x  |  7w | aud=5/5  |  1.21s | swd-1: IDCODE | swd-1: OK | sw
-----------------------------------------------------------------------------------------------------------------
-TOTAL: 2/2 POS | 2/2 SPOIL | AUDIT: 11/11 (100.0%) | Decoders: 2 | 1x RT: 2/2 | OD=0(0) Cont=0(0) | Time: 2.64s
-================================================================================================================
-
-Decoded External Traces & Negative Controls:
-  * dmx512a_lighting (ANSI E1.11 DMX512-A Stage Lighting (250 kbaud), 1x_rt=True, 18 VLIW words, 27675 clks)
-      sigrok-cli (dmx512): DMX512 slots=['0x0', '0xff', '0x80', '0x40', '0x1', '0xaa']
-      --spoil control : PASS (corrupt DMX512 BREAK pulse (col=0, samples=368..656))
-      bit-flip audit  : 6/6 single-bit payload flips caught
-  * arm_swd_dpidr (ARM Serial Wire Debug SWD (DPIDR 0x2BA01477), 1x_rt=True, 7 VLIW words, 1710 clks)
-      sigrok-cli (swd): swd-1: IDCODE | swd-1: OK | swd-1: 0x2ba01477
-      --spoil control : PASS (flip SWD DPIDR data bit)
-      bit-flip audit  : 5/5 single-bit payload flips caught
+==> [3/3] Load EXACT Step-2 Image (SHA-256 verified) -> Live RTL Sim -> Unmodified sigrok-cli + --spoil
+Exact-Image End-to-End Verification Summary:
+  * Source / Image  : v02/compiler/examples/arm_swd.bproto (sha256=58841169479d9518...)
+  * Compiled Stats  : 21 VLIW words, wheel=[0, 1, 2, 3], 1122 RTL clks
+  * Safety Checks   : halted=1, od_violations=0, contention=0
+  * Positive Control: PASS — sigrok-cli (swd): swd-1: IDCODE | swd-1: OK | swd-1: 0x2ba01477
+  * Negative Control: PASS — --spoil (flip SWD DPIDR data bit -> parity mismatch) rejected (spoiled_accepted=False)
 ```
 
 ---
 
-## 3. Headline Results & Direct Evidence Map
+## 4. Protocol Coverage, 4-Way Concurrency & Verification Evidence
 
-Every metric below is reproduced directly on the frozen `v0.4` (`bfd2169`) RTL and backed by committed JSON artifacts and runnable scripts:
+### 4.1 Protocol Coverage Breakdown (Real-Time 1× vs Scaled · Bidirectional vs TX-Only)
 
-| Area | Verified Result (`v0.4` `bfd2169`) | Direct Script & Artifact |
+| Protocol Suite | Total | Real-Time (`1×`) | Scaled Sim | Bidirectional | TX-Only | Negative Controls / Payload Audit | Script & Artifact |
+|---|---:|---:|---:|---:|---:|---|---|
+| **59-Protocol External Decoder Suite** (`56` unmodified decoders: `55` `sigrok-cli` + `tshark`) | **`59/59`** | **`55/59`** (`93.2%`) | **`4/59`** *(DALI 25×, IR-NEC 75×, IR-RC5 50×, Wiegand 25×; all 4 compile 1× OK)* | **`30/59`** (`19` multi-byte peer data RX + `11` peer ACK/handshake) | **`29/59`** (`0` RX-only) | **`59/59` `--spoil` PASS + `249/249` (`100%`) single-bit flips caught**; `0` OD/contention | [`test_sigrok_50_pack.py`](v02/verif/sigrok_50_pack/test_sigrok_50_pack.py) · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **`AETHER-16` Blind Stateful Ablation** (with 2 concurrent bg threads) | **`3/3`** configs | **`3/3`** (`1×`) | `0` | **`3/3`** full-duplex + CTS + reflex | `0` | `2` bad-CRC + `1` truncated + `3` fault + `2` CTS stalls; `0` host SPI | [`test_blind_stateful_ablation_v041.py`](v02/verif/test_blind_stateful_ablation_v041.py) · [`blind_stateful_ablation_v041.json`](v02/verif/results/blind_stateful_ablation_v041.json) |
+| **Invented Unseen Protocols** (independent wire peers + jitter) | **`12/12`** | **`12/12`** (`1×`) | `0` | Mixed bidir / framed peers | — | **`12/12` malformed/corrupted controls caught**; `0` OD/contention | [`test_invented_protocols_peers_v0312.py`](v02/verif/test_invented_protocols_peers_v0312.py) · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **Real-World Protocol Catalog** | **`16/16`** | **`16/16`** (`1×`) | `0` | **`10/16`** (SMBus PEC, 1-Wire, PS/2, JTAG, SWD, QSPI, I2S, Modbus, MIDI, DHT22) | **`6/16`** | `0` OD/contention | [`test_real_protocol_catalog.py`](v02/verif/real_protocol_catalog/test_real_protocol_catalog.py) |
+| **`drand` Round `6766518` Blind Draw** | **`5/5`** | **`5/5`** (`1×`) | `0` | **`1/5`** (`unio_microchip`) | **`4/5`** | **`4/4` negative checks**; plus `802/804` (`99.75%`) blinded 7D space | [`test_drand_blind.py`](v02/verif/drand_blind_pack/test_drand_blind.py) |
+
+### 4.2 4-Way Concurrency Isolation & Fast Mixed-Rate Saturation Envelopes
+
+Measured on `v0.4.1` RTL (`16/16` solo baselines + `5` tuples × `8` deterministic `sha256` seeds = `40` concurrent 4-way groups, `0` host SPI, `0` OD/contention; [`test_solo_vs_4way_isolation_v0312.py`](v02/verif/test_solo_vs_4way_isolation_v0312.py) · [`solo_vs_4way_isolation_v0312.json`](v02/verif/results/solo_vs_4way_isolation_v0312.json)):
+
+| Suite | Lane Pass | All-4-Correct Groups | Simultaneous On-Wire Overlap | Exact `solo == concurrent` Equality | Determinism & Envelopes |
+|---|---|---|---|---|---|
+| **4-Way Isolation Proof** (`T01..T16`, dual-DMA + CRC + OD + bidir replies) | **`160/160`** | **`40/40`** (`0` refusals/misses) | **`40/40` groups (`min 400 clks`)** | **`40/40` groups / `160/160` lanes** (`160/160` payload, `160/160` OE, `104/104` pure-VLIW edge-exact, `0`-clk pure-VLIW & DMA delta) | Deterministic `sha256` seeds (`sha256_le32_mod997_deterministic`) |
+
+For explicit **fast mixed-rate saturation envelopes, observability floors, and host-contention service curves**, see [`concurrency_admission_curves_v041.json`](v02/verif/results/concurrency_admission_curves_v041.json) ([`test_concurrency_admission_curves_v041.py`](v02/verif/test_concurrency_admission_curves_v041.py)):
+- **Single-pulse observability floor:** `16.67 ns` (`1` clk) edge-latched vs `16.67 × N ns` (`16.67 / 33.33 / 50.0 / 66.67 ns` for `1–4` lanes) TDM level-polled.
+- **Framed 8-bit 100%-all-N admission floor:** `66.67 ns` (1/2/4 lanes) and `50.0 ns` (3 lanes); symmetric drift `±2.0%` (1/2/4 lanes) / `±1.0%` (3 lanes) at `5 Mbps` (`16` bits).
+- **Host-SPI / DMA / IMEM service curves:** BE ALU CPI `2.06` (prefetch ON) vs `4.64` (DMA holdoff, `2.25×`); live 16-bit Host IMEM write steals exactly `1` clk on `[0]` (`2` clks per 32-bit VLIW word) or `4` clks on `1/4` phases (`mean 1` clk) on `[0,1,2,3]`.
+
+### 4.3 Full Verification & Autonomous Showcase Evidence Map
+
+| Area | Verified Result (`v0.4.1`) | Direct Script & Artifact |
 |---|---|---|
-| **59-Protocol External Decoder Suite** | **`59/59` `.bproto` PASS + `59/59` `--spoil` PASS + `249/249` (`100%`) single-bit payload flips caught** across **`56` unmodified external decoders** (`55` `sigrok-cli 0.7.2` + `tshark 4.2.2`; `55/59` unscaled 1× real-time; `0` OD/contention) | [`test_sigrok_50_pack.py`](v02/verif/sigrok_50_pack/test_sigrok_50_pack.py) · [`v04_bfd2169_suite_parity.json`](v02/verif/results/v04_bfd2169_suite_parity.json) |
-| **Bidirectional & Blind Protocols** | **`16/16` real-world catalog PASS** (`10/16` bidirectional TX+RX: SMBus PEC, 1-Wire DS18B20, PS/2, JTAG, SWD, QSPI 4-thread, I2S, Modbus, MIDI, DHT22); **`5/5` `drand` round `6766518` blind draw PASS** (`+4/4` neg checks; `1/5` bidir `unio_microchip`, `4/5` TX); **`802/804` (`99.75%`) blinded 7D space** | [`test_real_protocol_catalog.py`](v02/verif/real_protocol_catalog/test_real_protocol_catalog.py) · [`test_drand_blind.py`](v02/verif/drand_blind_pack/test_drand_blind.py) |
-| **Autonomous 10BASE-T ARP + ICMP** | **`5/5` `tshark 4.2.2` PASS (`0` host SPI)**: `244`-word on-chip Byte-Engine stack verifies HW `CRC0` RX FCS, computes RFC 1071 IPv4/ICMP checksums + TX FCS-32, emits **`45.83 µs` ARP Reply (`-29.6%` vs `v0.3`)** & **`61.75 µs` ICMP Reply (`-30.8%` vs `v0.3`)**, drops bad-FCS & wrong-IP ARPs | [`test_eth10_onchip_responder.py`](v02/verif/test_eth10_onchip_responder.py) · [`v04_bfd2169_suite_parity.json`](v02/verif/results/v04_bfd2169_suite_parity.json) |
-| **Autonomous Hardware Recovery** | **`4/4` `sigrok-cli` PASS (`0` host SPI)**: Hung-I2C 9-SCL UM10204 auto-recovery, NACK TX-FIFO flush & clean retry, stuck-low `SCL` watchdog abort (`0xFA11` + `HOST_IRQ`), and Hardware Pin-Crossbar scrambled-cable auto-discovery | [`test_autonomous_demos_v037.py`](v02/verif/test_autonomous_demos_v037.py) · [`autonomous_demos_v037.json`](v02/verif/results/autonomous_demos_v037.json) |
-| **Model-Based Fault Diagnosis** | **`12/12` (`100%`) fault states localized** (incl. `+15%`/`-13%` baud drift) in **`2.42` mean adaptive probes** vs `6` exhaustive (`59.7%` reduction) + **`3/3` single-fault & `2/2` iterative 2-fault closed-loop self-heal** verified via `sigrok-cli` | [`test_fault_diagnosis_v038.py`](v02/verif/test_fault_diagnosis_v038.py) · [`fault_diagnosis_v038.json`](v02/verif/results/fault_diagnosis_v038.json) |
-| **Zero-Host HFT Risk Gate & Bridge** | **`10/10` `sigrok-cli` PASS (`0` host SPI)**: `1.5 Mbps` UART binary orders with **12-bit idle-HIGH framing resync** & HW `CRC0`, deterministic **`50.0 ns` (3-clk) TCAM kill-switch**, **`9.53 µs` wire-to-wire bridge latency (`-33.5%` vs `v0.3`)**, `0.0 ns`-jitter `2.5 Mbps` SPI Mode 0 output, `3/3` fault-recovery proofs *(framed digital-pin demo, not exchange TCP/IP)* | [`test_hft_risk_bridge_v039.py`](v02/verif/test_hft_risk_bridge_v039.py) · [`v04_bfd2169_suite_parity.json`](v02/verif/results/v04_bfd2169_suite_parity.json) |
-| **Creative Zero-RTL Showcase Demos** | **`4/4` PASS (`16/16` live scenarios on `bfd2169`, `0` host SPI)**: (1) **Signed Device-Supplied Driver Boot** (48B driver + HW `CRC0` verify -> Thread 1 IMEM load -> `0xA53C`/`0x5AC3` handshake; **`831` clks [`-32.3%` vs `v0.3`] with exact `0`-clk constant-time refusal across valid & `6/6` tampered drivers**, `0` tampered loads), (2) **2-LED Optical Boot** (`Ext1 Maj-3` filters 7 spikes, live `CRC_RX` tap, **`±2%` drift / `±8%` jitter** -> `0xA55A` ACK, rejects glitched/missed flash), (3) **Single-Pin `8-FSK` Acoustic Telemetry** (`uio[0]` only, Goertzel FFT decodes **`"BRAAVOS-OK"`** clean [`21.65 dB`] & through `0.6 s` 64-tap room echo [`3.89 dB`], catches corrupted tone), (4) **8b/10b Running-Disparity SerDes TX+RX** (`251.1 µs` [`-40.1%` vs `v0.3`], 40-word SRAM #3 LUT, `DPLL0` + K28.5 alignment, `max_run=5`, catches invalid-10b code & pure RD violation) | [`test_creative_demos_v0314.py`](v02/verif/test_creative_demos_v0314.py) · [`v04_bfd2169_suite_parity.json`](v02/verif/results/v04_bfd2169_suite_parity.json) |
-| **VLIW Superoptimizer, UART & Startup Align** | Blinded 120-bundle sweep (`seed=20261228`, strict `2%`): **`63.3% → 99.2%` (`119/120`, `4-port: 45% → 97.5%`)**; **`248/248` Manchester audit**; **`49/49` native 8N1 UART duplex** (`--uart-abs-edge`, `<=1` clk auto / `<=2` clks `0123`, incl. 4B bursts); **`317/320` (`77/80` @45% jitter)** unseen 4-way UART RX on `20–60 clk/bit` generator groups (`295–307/320` on wider `12–60 clk/bit` + sub-clock phase sets) via 2× HW DPLL (`--uart-4rx-dpll`); generalized **`--abs-edge` Bresenham unroller**: **`297/320` (`92.8%`, `59/80` 4/4 groups, `0` early replies, `8/8` families 100% TX-FIFO message-independent)** on 80 slow (`≥150 ns`) & **`40/160`** on 40 fast (`20–150 ns`) mixed groups; **`--adv-superopt` (`1,544`-wheel catalog + 2×-DPLL synthesizer)**: `12.0`-clk 2 Mbaud UART Z3 UNSAT boundary, **`24/24` (`96/96`)** 4-port 45%-jitter UART, **`80/80`** SPI Modes 0–3 Target RX at `5` clks/half-period, **`49/160`** fast mixed; **`488/500`** (`7/7` historical, `173/173` RTL phases) startup alignment | [`superopt.py`](v02/compiler/superopt.py) · [`abs_edge_opt.py`](v02/compiler/abs_edge_opt.py) · [`adv_superopt.py`](v02/compiler/adv_superopt.py) · [`uart_8n1_opt.py`](v02/compiler/uart_8n1_opt.py) · [`startup_align.py`](v02/compiler/startup_align.py) · [`adv_superopt_v0313.json`](v02/verif/results/adv_superopt_v0313.json) |
-| **Invented Unseen Protocols & Isolation** | **`12/12` genuinely invented non-standard protocols** compiled & passed against separately written wire peers with injected jitter + **`12/12` malformed/corrupted controls caught** (`0` contention/OD); **`16/16` solo + `40/40` 4-way concurrent groups (`160/160` lanes)** isolation proof (`0` host SPI, `0` cross-lane corruption, `0`-clk pure-VLIW/DMA delta) | [`test_invented_protocols_peers_v0312.py`](v02/verif/test_invented_protocols_peers_v0312.py) · [`test_solo_vs_4way_isolation_v0312.py`](v02/verif/test_solo_vs_4way_isolation_v0312.py) · [`v04_bfd2169_suite_parity.json`](v02/verif/results/v04_bfd2169_suite_parity.json) |
-| **v0.4 Whole-Chip & Niche-Edge Hostile Fuzzing** | **`540/540` PASS (`12.46M` cycles, `0` X/Z, `0` OD)**: `380/380` `Cat1–Cat6` whole-chip stress (`8.20M` cycles, dual-DMA + BE + Host SPI SRAM #3 storms, `80/80` mid-burst `dma_base` overwrite + back-to-back Transfer B, `C12` W1C & `FINDING-2` IRQ collisions) + **`160/160` `Cat7–Cat10` niche-edge fuzzer** (`4.26M` cycles: live VLIW `TX_PULL`/`RX_PUSH` vs. `TXN_UNDO`, `60/60` `xbar_dma_kick_i` × TXN CSR races at `Δ=-2..+2`, BE soft-reset/SMC/wrap, `wrap=0` boundaries); **`11,051/11,051` TX RESUME** + **`1,800/1,800` quiescent HOLD** (`0/87,440` lost); `228/228` compiler/RTC/edge-guard/loader pytest | [`fuzz_v04_wholechip_hostile.py`](v02/verif/fuzz_v04_wholechip_hostile.py) · [`test_v04_niche_edge_fuzzer.py`](v02/verif/test_v04_niche_edge_fuzzer.py) · [`test_v04_edge_guards.py`](v02/compiler/test_v04_edge_guards.py) · [`v04_wholechip_hostile_results.json`](v02/verif/results/v04_wholechip_hostile_results.json) · [`v04_niche_edge_fuzzer.json`](v02/verif/results/v04_niche_edge_fuzzer.json) |
-| **Formal, RTC, Domain Predictor & Mutation** | `39/39` Yosys MiniSAT Q.E.D. + `ext2_dma_v033_fairness.sby` k-induction/BMC/COVER PASS; **`13/13` full-chip `RTL === GL` `equiv_induct` (`9,556/9,556` `$equiv`, `0` unproven)**; `1,821` Z3 QF_BV timed TV UNSAT; RTC admission (`hw_rev=v0.4` fair-RR + BE prefetch throttle) `100%` sound; **zero-shared-code domain predictor `12,160/12,160` exact** (`+56/56` live RTL); **`3,415` + `3,070`-case clean-room compiler fuzzers (`120/120` live RTL `0`-clk match, `0` fails)**; **`30/30` compiler + `98/98` RTL mutants killed (`100%`)**; `5/5` 3rd-party MIT IP (RTL & GL) | [`run_formal_v02.py`](v02/verif/formal/run_formal_v02.py) · [`run_equiv_gl.py`](v02/verif/formal/run_equiv_gl.py) · [`mutate_compiler.py`](v02/verif/mutate_compiler.py) · [`mutate_v02.py`](v02/verif/mutate_v02.py) · [`fuzz_compiler_hostile_cleanroom_v0313.py`](v02/verif/fuzz_compiler_hostile_cleanroom_v0313.py) |
-| **Physical Sign-Off & 3-Corner SDF (`bfd2169`, CI `52624177553`)** | **60 MHz 3-corner STA**: slow **`+1.615 ns` (`66.44 MHz` Fmax)**, typ **`+7.184 ns`** (`105.45 MHz`), fast hold **`+0.109 ns`**, `0.000 ns` TNS; **`0/0/0` KLayout DRC / `0` Netgen LVS / `0` Antenna / `0` max-cap / `0` max-fanout**; `0.318 mV` VPWR / `0.329 mV` VGND IR drop; **`10/10` TT Precheck**, **`8/8` CI GL**, **`49/49` `signoff_audit.py`**, **`16/16` routed GL 2-FF CDC**; **`14/14` (`10` families + `4` planted neg) × 3-corner SDF GL (`42/42` PASS**, `4,283` FFs, `0` X/Z, strictly monotonic `slow > typ > fast`) + **`6/6` + overclock controls PROVEN** | [`signoff_audit.py`](v02/verif/signoff_audit.py) · [`test_gl_sdf_family_matrix_v0312.py`](v02/verif/test_gl_sdf_family_matrix_v0312.py) · [`v04_bfd2169_sdf_signoff.json`](v02/verif/results/v04_bfd2169_sdf_signoff.json) |
+| **Autonomous 10BASE-T ARP + ICMP** | **`5/5` `tshark 4.2.2` PASS (`0` host SPI)**: `244`-word on-chip Byte-Engine stack verifies HW `CRC0` RX FCS, computes RFC 1071 IPv4/ICMP checksums + TX FCS-32, emits **`45.83 µs` ARP Reply** & **`61.75 µs` ICMP Reply**, drops bad-FCS & wrong-IP ARPs | [`test_eth10_onchip_responder.py`](v02/verif/test_eth10_onchip_responder.py) · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **Zero-Host HFT Risk Gate & Bridge** | **`10/10` `sigrok-cli` PASS (`0` host SPI)**: `1.5 Mbps` UART binary orders with **12-bit idle-HIGH resync** & HW `CRC0`, deterministic **`50.0 ns` (3-clk) TCAM kill-switch**, **`9.53 µs` wire-to-wire turnaround**, `0.0 ns`-jitter `2.5 MHz` SPI Mode 0 egress, `3/3` fault-recovery proofs *(framed digital-pin demo, not exchange TCP/IP)* | [`test_hft_risk_bridge_v039.py`](v02/verif/test_hft_risk_bridge_v039.py) · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **Autonomous Recovery & Fault Diagnosis** | **`4/4` `sigrok-cli` PASS (`0` host SPI)** (hung-I2C 9-SCL UM10204 recovery, NACK TX-FIFO flush & retry, stuck-SCL watchdog abort, scrambled-cable crossbar discovery); **`12/12` fault states localized** in `2.42` mean adaptive probes vs `6` exhaustive (`59.7%` reduction) + `3/3` single-fault & `2/2` 2-fault closed-loop self-heal | [`test_autonomous_demos_v037.py`](v02/verif/test_autonomous_demos_v037.py) · [`test_fault_diagnosis_v038.py`](v02/verif/test_fault_diagnosis_v038.py) · [`autonomous_demos_v037.json`](v02/verif/results/autonomous_demos_v037.json) · [`fault_diagnosis_v038.json`](v02/verif/results/fault_diagnosis_v038.json) |
+| **Creative Zero-RTL Showcase Demos** | **`4/4` PASS (`16/16` live scenarios, `0` host SPI)**: (1) **CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection)** (48B driver + HW `CRC0` verify → Thread 1 IMEM load → `0xA53C`/`0x5AC3` handshake; **`831` clks [`-32.3%` vs `v0.3`] with exact `0`-clk constant-time delta across valid & `6/6` corrupted drivers**, `0` corrupted loads; *trusted-peripheral integrity check, NOT a cryptographic signature/MAC*), (2) **2-LED Optical Boot** (`Ext1 Maj-3` filters 7 spikes, `±2%` drift / `±8%` jitter → `0xA55A` ACK, rejects glitched/missed flash), (3) **Single-Pin `8-FSK` Acoustic Telemetry** (`uio[0]` only, Goertzel FFT decodes `"BRAAVOS-OK"` clean `21.65 dB` & `0.6 s` room echo `3.89 dB`, catches corrupted tone), (4) **8b/10b Running-Disparity SerDes TX+RX** (`251.1 µs` [`-40.1%` vs `v0.3`], 40-word SRAM #3 LUT, `DPLL0` + K28.5, `max_run=5`, catches invalid-10b & pure RD violations) | [`test_creative_demos_v0314.py`](v02/verif/test_creative_demos_v0314.py) · [`v041_a073155_suite_parity.json`](v02/verif/results/v041_a073155_suite_parity.json) |
+| **18-Protocol Zero-Context External Programmer Trial** | **3 isolated zero-context programmers** (`specs.sha256` frozen pre-coding, zero examples/RTL access): **Attempt 1 (zero-shot, 0 compiler runs):** `12/18` compiled (`6` static `TimingError` refusals), **`5/18` (`27.8%`)** live RTL pass; **Final (1 assisted retry using raw judge + `--report` only):** **`18/18` (`100.0%`) live `v0.4.1` RTL pass**, `15/18` RTC admitted, **`0` silent wrong accepts**, `0` OD/contention (`28.1` avg VLIW words) | [`blind_stranger_bench/REPORT.md`](v02/verif/blind_stranger_bench/REPORT.md) · [`judge.py`](v02/verif/blind_stranger_bench/judge.py) · [`results.json`](v02/verif/blind_stranger_bench/results.json) |
+| **Host-Disconnected 4-Port Stateful & Overload Trial** | **`5/5` PASS (`0` Host SPI clks across `41,704` clks / `695.1 µs`)**: `100.0%` 4-port simultaneous overlap (`39,763` clks) with pre-peer frozen SHA-256 images; Port A stateful tagged WRITE→`10.65 µs` ACK→bad-CRC/truncated/extra-byte silent rejects→READ integrity; Ports B/C/D **`0`-clk exact `solo == concurrent` edge/OE/payload equality across `2,979` wire edges**; Stage 2 proves live RX FIFO overflow (`CSR_FIFO_DROP_STAT = 0x0040`), **exact same-cycle `set-wins-over-clear` (`cycle 16108`)**, and clean recovery | [`test_host_disconnected_4port_v041.py`](v02/verif/test_host_disconnected_4port_v041.py) · [`host_disconnected_4port_v041.json`](v02/verif/results/host_disconnected_4port_v041.json) |
+| **Cumulative Fractional PWM/PPM & Wheel-Steal Proofs** | **`40/40` (`100%`)** certified cumulative fractional schedules across all `(i,j)` prefix states & `45–55%` duty margins (`max 9.33 ns` vs `4/40` naive = **`33.6×` median / `59.1×` max drift reduction**; live RTL `8.00 ns` vs `160 ns` drift); interference-tolerant wheel solver (`[0,1,2,3]` starved under `steal_period=4` → solves `[0,1,2,3,1,0,3,2]` across 2,127 candidates); `13`-clk ADMITTED (`0` RTL misses) vs `12`-clk REJECTED (`4` RTL misses) boundary pair | [`scheduler.py`](v02/compiler/scheduler.py) · [`test_v041_top4_compiler.py`](v02/compiler/test_v041_top4_compiler.py) · [`v041_compiler_wheel_and_pwm_proof.json`](v02/verif/results/v041_compiler_wheel_and_pwm_proof.json) |
+| **Sparse-Sampling Waveform Classifier & Ambiguity Witness** | **256-alphabet exact sweep**: `155/256` minimal Hamming-`≥3` sample masks + `101/256` concrete `AmbiguityWitness` fail-closed guards (`256/256` symbolic VLIW verified); live `v0.4.1` RTL (`6` ROBDD classifiers): **`25/25` clean, `423/423` shifted+1-bit-flipped corrected, `66/66` ambiguous/invalid erased, `0` silent wrong replies** | [`waveform_classifier.py`](v02/compiler/waveform_classifier.py) · [`test_waveform_classifier_v041.py`](v02/verif/test_waveform_classifier_v041.py) · [`waveform_classifier_v041.json`](v02/verif/results/waveform_classifier_v041.json) |
+| **VLIW Superoptimizer, UART & Align** | Blinded 120-bundle sweep (`2%` tol): **`63.3% → 99.2%` (`119/120`, `4-port: 45% → 97.5%`)**; **`248/248` Manchester audit**; **`49/49` native 8N1 UART duplex** (`--uart-abs-edge`); **`317/320` (`77/80` @45% jitter)** unseen 4-way UART RX (`20–60 clk/bit`) via 2× HW DPLL; **`297/320`** slow mixed (`≥150 ns`) & **`49/160`** fast mixed (`20–150 ns`) via `--adv-superopt` (`1,544`-wheel catalog); **`488/500`** startup alignment | [`superopt.py`](v02/compiler/superopt.py) · [`abs_edge_opt.py`](v02/compiler/abs_edge_opt.py) · [`adv_superopt.py`](v02/compiler/adv_superopt.py) · [`adv_superopt_v0313.json`](v02/verif/results/adv_superopt_v0313.json) |
+| **Whole-Chip & Niche-Edge Hostile Fuzzing** | **`540/540` PASS (`12.45M` cycles, `0` X/Z, `0` OD)**: `380/380` `Cat1–Cat6` whole-chip stress (`8.20M` clks: dual-DMA + BE + Host SPI SRAM #3 storms, mid-burst `dma_base` overwrite, IRQ/W1C races) + **`160/160` `Cat7–Cat10` niche-edge fuzzer** (`4.26M` clks: live VLIW `TX_PULL`/`RX_PUSH` vs `TXN_UNDO`, `xbar_dma_kick_i` races, BE soft-reset/SMC, `wrap=0` boundaries); `11,051/11,051` TX RESUME + `1,800/1,800` quiescent HOLD; `303` compiler/SW/RTC/loader/safety pytest | [`fuzz_v04_wholechip_hostile.py`](v02/verif/fuzz_v04_wholechip_hostile.py) · [`test_v04_niche_edge_fuzzer.py`](v02/verif/test_v04_niche_edge_fuzzer.py) · [`v04_wholechip_hostile_results.json`](v02/verif/results/v04_wholechip_hostile_results.json) · [`v04_niche_edge_fuzzer.json`](v02/verif/results/v04_niche_edge_fuzzer.json) |
+| **Formal, Equivalence, Mutation & Domain** | **`41/41`** + **`9/9`** Yosys MiniSAT Q.E.D. (incl. unbounded `CSR_PIN_OD_MASK` clamp) + `ext2_dma_v033_fairness.sby` k-induction/BMC/COVER + `10/10` formal non-vacuity; **routed `RTL === GL` `equiv_induct` (`13/13` targets, `0` unproven)**; `1,821` Z3 QF_BV timed TV UNSAT; RTC admission `100%` sound; **`108/108` RTL + `30/30` real-sandbox compiler mutants killed (`100%`, incl. live RTL diff kills)**; `12,160/12,160` zero-shared-code domain predictor; `5/5` 3rd-party MIT IP | [`run_formal_v02.py`](v02/verif/formal/run_formal_v02.py) · [`run_formal_v03_isolation.py`](v02/verif/formal/run_formal_v03_isolation.py) · [`run_equiv_gl.py`](v02/verif/formal/run_equiv_gl.py) · [`mutate_v02.py`](v02/verif/mutate_v02.py) · [`mutate_compiler.py`](v02/verif/mutate_compiler.py) · [`mutation_compiler_v041.json`](v02/verif/results/mutation_compiler_v041.json) · [`formal_nonvacuity.json`](v02/verif/results/formal_nonvacuity.json) |
+| **Physical Sign-Off & Full-Interconnect SDF** | **CI Run `53101752250` (`734b7c4`)**: `+1.167 ns` slow setup (`64.52 MHz` Fmax), `+0.109 ns` fast hold, **`0` SRAM-pin library slew across all 3 corners**, `0.272 mV` IR drop, `0` KLayout DRC / `0` Netgen LVS / `0` Antenna, `10/10` TT Precheck, `16/16` routed GL 2-FF CDC, **`100%` full-interconnect (`93,446/93,446`) + `64` per-bit SRAM 3-corner SDF** + `125 MHz` overclock negative control PROVEN | [`docs/RELEASE_MANIFEST.md`](docs/RELEASE_MANIFEST.md) · [`signoff_audit.py`](v02/verif/signoff_audit.py) · [`test_gl_sdf_full_interconnect.py`](v02/verif/test_gl_sdf_full_interconnect.py) · [`gl_sdf_full_interconnect_v041.json`](v02/verif/results/gl_sdf_full_interconnect_v041.json) |
 
-![Live Frozen-Silicon Waveforms (10BASE-T, HFT Kill-Switch, 8b/10b SerDes, 8-FSK Acoustic)](docs/figures/live_waveforms_showcase.png)
+![RTL Simulation Waveforms Showcase (10BASE-T, HFT Kill-Switch, 8b/10b SerDes, 8-FSK Acoustic)](docs/figures/live_waveforms_showcase.png)
 
 ![Verification & 3-Corner SDF Sign-Off Dashboard](docs/figures/verification_and_sdf_dashboard.png)
 
 ---
 
-## 4. Explicit Limitations & Engineering Contracts
+## 5. Explicit Limitations & Engineering Contracts
 
-We disclose BRAAVOS v0.4's architectural, compiler, and physical boundaries upfront rather than burying them in appendices:
+We disclose architectural, compiler, and physical boundaries upfront:
 
-1. **Shared 4-Context VLIW Barrel (`60 M bundles/s` shared vs. independent bit engines):**
-   - All 4 threads share one 60 MHz issue pipeline via an `L ≤ 8` TDM wheel. Under extreme 4-way simultaneous high-jitter traffic (`45%` jitter, where pure uniform `[0,1,2,3]` drops to `26–32/80` before `--uart-4rx-dpll` recovers `73–77/80` on `20–60 clk/bit` sets and `295–307/320` lanes on wider `12–60 clk/bit` + sub-clock phase sets) or four concurrent ultra-fast (`20–150 ns`) mixed-rate streams (`25–27/160` default rising to `40/160` with `--abs-edge` / `49/160` with `--adv-superopt`, and `297/320` on `≥150 ns` slow mixed suites), slots contend. Fail-closed static timing refusal applies specifically to `at_rate`-checked regions (`11/11` sound on `at_rate` admissions) and RTC-checked FIFO/DMA flows, whereas bare unchecked `wait`/`delay` loops are not rate-checked by the static verifier.
-   - Single-edge `60 MHz` (`16.67 ns`) sampling caps USB at `1.5 Mbps` Low-Speed (no `12 Mbps` Full-Speed) and drifting Manchester links at `~15–20 Mbps` (empirical cliff sweeps are preserved verbatim in [`v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`](v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md)).
-2. **Compiler Rate Tolerance (`±2%` default) vs. Strict Per-Edge External Oracles:**
-   - The compiler's general `±2%` rate tolerance guarantees frame-level receiver correctness rather than zero cycle displacement on every individual edge (e.g., general `--superopt` UART duplex passes `39/49` RX-correct vs `37/49` strict zero-displacement TX edges; opt-in `--uart-abs-edge` reaches `49/49` `<=1` clk auto / `<=2` clks `0123` under an explicit 8N1 wire contract). Use `--strict-rate-tol`, `--superopt`, `--abs-edge`, and `--uart-abs-edge` when tighter edge budgets are required.
-3. **Physical Slew Advisories on Frozen `v0.4` (`bfd2169`, CI `52624177553`):**
-   - CI Run `52624177553` reports **`61` slow / `3` typ / `2` fast** transition advisories against the `0.75 ns` stdcell / `0.595 ns` SRAM constraints — specifically **`2` slow SRAM input pins** (`u_be_sram/A_DIN[11]` at `0.789 ns` slow / `0.513 ns` typ, `u_be_sram/A_DIN[10]` at `0.617 ns` slow; down from `v0.3`'s `5` SRAM pins up to `0.936 ns`) and worst stdcell slew `1.140 ns` (`_36663_/C`; down from `v0.3`'s `1.582 ns`). All three corners close with **`+1.615 ns` slow setup (`66.44 MHz`)**, `0` setup/hold/max-cap/max-fanout/DRC/LVS/antenna violations, `8/8` CI GL, `42/42` 3-corner SDF GL, and `6/6` + overclock controls PROVEN (`v04_bfd2169_sdf_signoff.json`).
-   - *Other sign-off disclosures:* `100/100` Magic `obsm4-metal4` overlap markers are coordinate-audited strictly inside the 4 IHP SRAM macro bboxes (`0` outside, `0/0/0` KLayout SG13CMOS5L DRC on merged GDS, `0` Netgen LVS); Step-21's PDN warning occurs prior to Step-22's `Project.ExtendPowerStripes` SRAM bridge (Step-60 IR-drop confirms 100% VPWR/VGND connectivity).
-4. **Digital/SDF Simulation Scope & Explicit Hardware Contracts:**
-   - No physical silicon or board-level pull-up/analog probe measurement exists yet; all hardware evidence is from RTL sim, post-layout GL & 3-corner SDF GL sim, OpenSTA, formal proofs, and KLayout/Netgen sign-off.
-   - Explicit `v0.4` software/compiler contracts (enforced statically in [`ir.py`](v02/compiler/ir.py), [`rtc_admission.py`](v02/compiler/rtc_admission.py), and [`rp2350_loader.py`](v02/sw/rp2350_loader.py) and live-verified in [`test_v04_niche_edge_fuzzer.py`](v02/verif/test_v04_niche_edge_fuzzer.py)):
-     - Non-wrapping (`wrap=0`) DMA bursts must stay in-bounds (`base + eff_len <= 512`) so 1-bit `addr_sat` remains exact on `TXN_HOLD` rewind.
-     - Pause/quiesce the target VLIW thread before TX-direction `TXN_UNDO` (`quiesce_thread=True` default in `rp2350_loader.py`) so FWFT `TX_PULL` cannot launch one head word on the exact `flush_i` cycle.
-     - Clear `be_run=0` for `>=2` cycles before pulsing `G_CTRL[10]` (`be_rst_req`) (`soft_reset_byte_engine()` in `rp2350_loader.py`) to drain any in-flight `rd1/rd2` bus read.
-     - Do not assign RX DMA to `tid ∈ {0,1}` while `pair_mode=1` or assign both CH0 and CH1 to the same `(tid, direction)`.
-   - Synchronous `rst_n` (`≥ 2` clocks), live IMEM write steal, and raw TCAM override CSR OD guard remain documented in [`docs/EVIDENCE_LEDGER.md`](docs/EVIDENCE_LEDGER.md) and [`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md). Three unused legacy v0.1 files in `src/` (`project.v`, `braavos_bit_engine.v`, `braavos_store.v`, excluded by `info.yaml`) remain untouched.
+1. **Shared 4-Context VLIW Barrel (`60 M bundles/s` aggregate) & Fast Mixed-Rate Ceiling:**
+   - All 4 threads share one 60 MHz issue pipeline via an `L ≤ 8` TDM wheel. Four concurrent ultra-fast (`20–150 ns`) mixed-rate streams saturate the barrel (`25–27/160` default, rising to `40/160` with `--abs-edge` / `49/160` with `--adv-superopt`, vs `297/320` on `≥150 ns` slow mixed suites; see [`concurrency_admission_curves_v041.json`](v02/verif/results/concurrency_admission_curves_v041.json)).
+   - Single-edge `60 MHz` (`16.667 ns`) sampling caps USB at `1.5 Mbps` Low-Speed (no `12 Mbps` Full-Speed) and drifting Manchester links at `~15–20 Mbps` (empirical cliff sweeps in [`v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`](v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md)). Fail-closed static timing refusal applies specifically to `at_rate`-checked regions and RTC-checked FIFO/DMA flows; bare unchecked `wait`/`delay` loops are explicitly reported in `checked_properties`.
+2. **Compiler Rate Tolerance (`±2%` Default) vs. Per-Edge Contracts:**
+   - The compiler's general `±2%` rate tolerance guarantees frame-level receiver correctness rather than zero cycle displacement on every individual edge; use `--strict-rate-tol`, `--superopt`, `--abs-edge`, and `--uart-abs-edge` when tighter per-edge budgets are required.
+3. **Simulation/EDA Provenance (No Fabricated Silicon Yet) & FPGA Physical-Peer Kit:**
+   - No fabricated `ttihp27a` dies or PCB oscilloscope measurements exist yet. All ASIC timing, area, power, IR-drop, DRC/LVS, and SDF results are **`EXTRACTED (OpenSTA/RCX)`** post-layout EDA/simulation; pad/mux, pull-up, and crystal budgets in [`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md) are **`MODELED`**, and true wafer measurements remain **`UNMEASURED`** until chips return.
+   - To bridge pre-silicon verification with real hardware peers (RP2350 + Pmod peripherals), [`v02/fpga/`](v02/fpga/) provides a synthesizable FPGA bench kit (`ECP5` / `Arty A7`, `4× BRAM`, `0` latches) whose captures are strictly stamped `ENVIRONMENT = FPGA_BENCH`.
+4. **Explicit `v0.4.1` Hardware/Software Contracts & Sign-Off Footnotes:**
+   - `v0.4.1` promotes key safety invariants into hardware (`CSR_PIN_OD_MASK` post-mux OD clamp, `wrap=0` DMA clamp, consumer-side `txf_flush_i` priority, `be_rst_req` read-pipe drain, sticky `CSR_FIFO_DROP_STAT` & `LA_STAT[15]`, strict CSR decode, atomic timer/TCAP latching). Software contracts remaining in [`rp2350_loader.py`](v02/sw/rp2350_loader.py) and [`rtc_admission.py`](v02/compiler/rtc_admission.py): hold synchronous `rst_n` low `≥ 2` clocks (`≥ 16` recommended) and high `≥ 2` clocks before `CS_n` falls; keep Host SPI at `4–6 MHz` (`5 MHz` default, `≤ 7.5 MHz` max); keep non-wrapping DMA bursts in-bounds (`base + eff_len <= 512`) and do not assign RX DMA to `tid ∈ {0,1}` while `pair_mode=1` or assign both DMA channels to the same `(tid, dir)`.
+   - *Sign-off footnotes ([`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md)):* Magic `obsm4-metal4` overlap markers are audited strictly inside the 4 IHP SRAM macro bboxes (`0` outside; merged-GDS KLayout DRC = `0/0/0`, Netgen LVS = `0`); Step-21's pre-extension PDN count occurs prior to Step-22's `Project.ExtendPowerStripes` bridge (Step-60 IR-drop confirms 100% VPWR/VGND connectivity). Three unused legacy v0.1 files in `src/` (excluded by `info.yaml`) remain untouched.
 
 ---
 
-## 5. Repository Map & Deep-Dive Documentation
+## 6. Repository Map & Full Reproduction Commands
 
 | Path | Contents & Purpose |
 |---|---|
-| [`v02/rtl/`](v02/rtl/) & [`src/`](src/) | Frozen `v0.4` (`bfd2169`) Verilog RTL (10 promoted modules, byte-identical between `v02/rtl/` and `src/`) |
-| [`v02/compiler/`](v02/compiler/) | 5-pass `.bproto` v2 compiler, Dual-Bound timing verifier, `v0.4` RTC admission engine (`--hw-rev v0.4 --rtc`), `--superopt` V2, `--abs-edge`, & `--adv-superopt` |
-| [`v02/examples/`](v02/examples/) | Copyable [`quickstart_unfamiliar_proto.sh`](v02/examples/quickstart_unfamiliar_proto.sh) plus Python protocol & novel protocol builders |
-| [`v02/verif/`](v02/verif/) | 59-protocol `sigrok-cli`/`tshark` pack, creative zero-RTL demos, `540`-scenario `v0.4` hostile+niche fuzzers, autonomous demos, fault diagnosis, HFT risk bridge, formal SAT/GL equiv, mutants, and raw JSON logs |
-| [`docs/figures/`](docs/figures/) | Publication-grade annotated GDS renders, vector architecture & ISA/TDM diagrams, live silicon waveforms, and verification dashboard (reproducible via [`v02/docs/gen_figures.py`](v02/docs/gen_figures.py)) |
-| [`docs/EVIDENCE_LEDGER.md`](docs/EVIDENCE_LEDGER.md) | Claim-by-claim provenance ledger (SHA-256 digests, CI run IDs, exact commands, and caveats) |
-| [`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md) | CMOS5L pad/mux timing budgets, RP2350 clock ppm, `rst_n` behavior, Pmod BOM, and sign-off forensics |
-| [`docs/JANE_STREET_RUBRIC.md`](docs/JANE_STREET_RUBRIC.md) · [`docs/AI_USAGE.md`](docs/AI_USAGE.md) | Competition rubric mapping & transparent AI-usage disclosure |
-| [`v02/docs/architecture.md`](v02/docs/architecture.md) · [`v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`](v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md) | Complete VLIW ISA, TDM wheel & CSR reference; transparent guide to boundary/cliff sweeps (`37/59`, `46/55`, etc.) |
-
-### Full Reproduction Commands
+| [`docs/TUTORIAL_WORKED_EXAMPLE.md`](docs/TUTORIAL_WORKED_EXAMPLE.md) | 1-page worked tutorial from `.bproto` source → 32-bit VLIW bitfields → TDM wheel & live pin/OE timeline → static timing/RTC refusal → zero-shift 2nd thread |
+| [`docs/RELEASE_MANIFEST.md`](docs/RELEASE_MANIFEST.md) | Single pinned `v0.4.1` release manifest (frozen SHA, CI run ID, GDS/netlist/SDF digests, 3-corner STA, routed `RTL === GL` & sign-off checklist) |
+| [`docs/PHYSICAL_TIMING_AND_PMODS.md`](docs/PHYSICAL_TIMING_AND_PMODS.md) | Provenance-tagged CMOS5L pad/mux budgets, RP2350 clock ppm, `rst_n` & reload sequence, external Pmod BOM, and sign-off forensics |
+| [`docs/architecture.md`](docs/architecture.md) | Complete BRAAVOS `v0.4.1` architecture, 32-bit VLIW ISA, TDM wheel, Byte-Engine ISA, and CSR register reference |
+| [`v02/fpga/`](v02/fpga/) | Turnkey synthesizable FPGA physical-peer bench kit (`fpga_sram_512x16.v`, `top_fpga_bench.v`, `run_fpga_peer_bench.py`, ULX3S/Arty A7 Pmod pinouts) |
+| [`v02/examples/quickstart_unfamiliar_proto.sh`](v02/examples/quickstart_unfamiliar_proto.sh) | 2-minute copyable end-to-end compile → SHA-256 JSON → live RTL → unmodified `sigrok-cli` + `--spoil` script |
+| [`v02/examples/rp2350_bringup_minimal.py`](v02/examples/rp2350_bringup_minimal.py) | Minimal 5-stage RP2350 hardware bring-up, `CSR_HW_REV` / `CSR_PIN_OD_MASK` check, VLIW readback & SPI-fault recovery script (`--mock` or `--port`) |
+| [`v02/rtl/`](v02/rtl/) & [`src/`](src/) | Frozen `v0.4.1` Verilog RTL (`10` promoted modules, byte-identical between `v02/rtl/` and `src/`) |
+| [`v02/compiler/`](v02/compiler/) | 5-pass `.bproto` v2 compiler, Dual-Bound timing verifier, `v0.4` RTC admission (`--hw-rev v0.4 --rtc`), `--superopt`, `--abs-edge`, & `--adv-superopt` |
+| [`v02/verif/`](v02/verif/) | `AETHER-16` ablation, 59-proto `--spoil` pack, 4-way isolation & admission curves, creative demos, `540`-scenario hostile+niche fuzzers, formal SAT/equiv, `108` RTL / `30` compiler mutants, full-interconnect 3-corner SDF, and committed JSON artifacts |
+| [`docs/EVIDENCE_LEDGER.md`](docs/EVIDENCE_LEDGER.md) · [`docs/JANE_STREET_RUBRIC.md`](docs/JANE_STREET_RUBRIC.md) · [`docs/AI_USAGE.md`](docs/AI_USAGE.md) | Claim-by-claim provenance ledger, competition rubric mapping, and AI-usage disclosure |
+| [`v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`](v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md) · [`CHANGELOG.md`](CHANGELOG.md) | Empirical cliff/boundary sweeps and full release history |
 
 ```bash
-# 1. Verify frozen v0.4 silicon RTL & config identity (empty diff required)
-git diff bfd2169 -- src/ v02/rtl/ src/config.json info.yaml
+# 1. 2-minute unfamiliar-protocol quickstart + AETHER-16 ablation + RP2350 mock bring-up + FPGA bench sim
+bash v02/examples/quickstart_unfamiliar_proto.sh
+python3 v02/verif/test_blind_stateful_ablation_v041.py
+python3 v02/examples/rp2350_bringup_minimal.py --mock
+python3 v02/fpga/run_fpga_peer_bench.py --sim
 
-# 2. Core + protocol + third-party MIT IP + v0.4 DMA/BE + compiled .bproto cocotb RTL suites
+# 2. Core, protocol, 3rd-party MIT IP, Byte-Engine/DMA & compiled .bproto cocotb RTL suites
 make -C v02/test WAVES=0
 make -C v02/test protocols novel dpll_ext chaos paired_dpll hft_real ouch_itch interop WAVES=0
 make -C v02/compiler WAVES=0
 
-# 3. Compiler, v0.4 edge guards, RTC admission, superoptimizer V2, RP2350 loader & physical checks (228+ pytest)
-pytest -v v02/sw/ v02/compiler/test_v04_edge_guards.py v02/compiler/test_compiler_unit.py \
-          v02/compiler/test_rtc_admission.py v02/compiler/test_superopt.py \
-          v02/physical/test_pdn_v02.py v02/physical/test_parse_librelane_summary.py
-
-# 4. External decoders (59-proto --spoil), creative demos, v0.4 hostile+niche fuzzers, autonomous/HFT demos
-pytest -v v02/verif/sigrok_50_pack/test_sigrok_50_pack.py \
-          v02/verif/test_creative_demos_v0314.py \
-          v02/verif/test_v04_niche_edge_fuzzer.py \
-          v02/verif/test_eth10_onchip_responder.py \
-          v02/verif/test_hft_risk_bridge_v039.py \
-          v02/verif/test_autonomous_demos_v037.py \
-          v02/verif/test_fault_diagnosis_v038.py \
-          v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
+# 3. 59-proto --spoil, invented peers, 4-way isolation, admission curves, autonomous/HFT/creative demos & 540-case fuzzers
+python3 v02/verif/sigrok_50_pack/test_sigrok_50_pack.py --spoil --workers 4
+python3 v02/verif/test_invented_protocols_peers_v0312.py --workers 4
+python3 v02/verif/test_solo_vs_4way_isolation_v0312.py
+python3 v02/verif/test_concurrency_admission_curves_v041.py
+pytest -v v02/verif/test_creative_demos_v0314.py v02/verif/test_eth10_onchip_responder.py \
+          v02/verif/test_hft_risk_bridge_v039.py v02/verif/test_autonomous_demos_v037.py \
+          v02/verif/test_fault_diagnosis_v038.py v02/verif/test_v04_niche_edge_fuzzer.py
 python3 v02/verif/fuzz_v04_wholechip_hostile.py --recompile
 
-# 5. Formal SAT, RTL===GL equiv, mutation suites (30 compiler / 98 RTL), CDC, sign-off & 3-corner SDF GL
-python3 v02/verif/formal/run_formal_v02.py && python3 v02/verif/formal/run_equiv_gl.py
+# 4. Formal SAT (41+9), RTL===GL equivalence, mutants (108 RTL / 30 compiler), CDC & full-interconnect 3-corner SDF
+python3 v02/verif/formal/run_formal_v02.py && python3 v02/verif/formal/run_formal_v03_isolation.py
+python3 v02/verif/formal/run_equiv_gl.py --workers 4
 python3 v02/verif/mutate_compiler.py && python3 v02/verif/mutate_v02.py --workers 4
-python3 v02/verif/cdc_check.py --self-test && python3 v02/verif/test_gl_sdf_3corner.py
+python3 v02/verif/cdc_check.py --self-test && python3 v02/verif/test_gl_sdf_full_interconnect.py
 ```
 
-See [`CHANGELOG.md`](CHANGELOG.md) for full release history, [`docs/info.md`](docs/info.md) for the Tiny Tapeout datasheet summary, and branch `v0.3-frozen` (tag `v0.3.14`) for the archived `5c15dbb` baseline.
+See [`docs/info.md`](docs/info.md) for the Tiny Tapeout datasheet summary and branch `v0.3-frozen` (tag `v0.3.14`) for the archived `v0.3` baseline.

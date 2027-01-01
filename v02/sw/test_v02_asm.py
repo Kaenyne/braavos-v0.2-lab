@@ -362,3 +362,111 @@ def test_bit_exact_parity_i2c_controller():
 def test_error_handling(bad_src, kw, match):
     with pytest.raises(AsmError, match=match):
         assemble(bad_src, **kw)
+
+
+def test_strict_csr_window_guard_v02_asm():
+    """Guard against CSR addresses in unmapped 0x8200..0x8FFF (outside v0.4.1 0x8000..0x81FF)."""
+    import warnings
+    from v02_asm import (
+        CSR_UNMAPPED_ALIAS_END,
+        CSR_UNMAPPED_ALIAS_START,
+        CSR_WINDOW_END,
+        CSR_WINDOW_START,
+        validate_csr_addr,
+    )
+
+    assert (CSR_WINDOW_START, CSR_WINDOW_END) == (0x8000, 0x81FF)
+    assert (CSR_UNMAPPED_ALIAS_START, CSR_UNMAPPED_ALIAS_END) == (0x8200, 0x8FFF)
+
+    # Valid v0.4.1 CSR window (0x8000..0x81FF) and non-CSR ranges emit zero warnings even with strict_csr=True
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        for addr in (0x0000, 0x4000, 0x6000, 0x8000, 0x8081, 0x80F9, 0x80FA, 0x81FF, 0x9000):
+            assert validate_csr_addr(addr, strict_csr=True) == addr
+        prog_ok = assemble(
+            "GOOD_CSR = 0x81FF\n"
+            "nop\n",
+            consts={"G_ID_ADDR": 0x8081},
+            strict_csr=True,
+        )
+        assert len(prog_ok.words) == 1
+    assert rec == []
+
+    # Unmapped mirror addresses (0x8200..0x8FFF): default emits UserWarning, strict_csr=True raises AsmError
+    for bad_addr in (0x8200, 0x8281, 0x82FA, 0x8FFF):
+        with pytest.warns(UserWarning, match="0x8200..0x8FFF"):
+            assert validate_csr_addr(bad_addr, strict_csr=False) == bad_addr
+        with pytest.raises(AsmError, match="0x8000..0x81FF"):
+            validate_csr_addr(bad_addr, strict_csr=True)
+
+    # Inline constant & consts={} in assemble()
+    with pytest.warns(UserWarning, match="0x8281"):
+        assemble("BAD_CSR = 0x8281\nnop\n")
+    with pytest.raises(AsmError, match="0x8281"):
+        assemble("BAD_CSR = 0x8281\nnop\n", strict_csr=True)
+    with pytest.warns(UserWarning, match="0x8200"):
+        assemble("nop\n", consts={"BAD_EXT": 0x8200})
+    with pytest.raises(AsmError, match="0x8200"):
+        assemble("nop\n", consts={"BAD_EXT": 0x8200}, strict_csr=True)
+
+    # Programmatic V02Asm.check_csr_addr()
+    asm_warn = V02Asm(strict_csr=False)
+    with pytest.warns(UserWarning, match="0x82F9"):
+        asm_warn.check_csr_addr(0x82F9)
+    asm_strict = V02Asm(strict_csr=True)
+    assert asm_strict.check_csr_addr(0x80F9) == 0x80F9
+    with pytest.raises(AsmError, match="0x82F9"):
+        asm_strict.check_csr_addr(0x82F9)
+
+
+def test_strict_csr_window_guard_byteasm():
+    """Byte-Engine assembler warns/errors on CSR in/out/ld/st targeting 0x8200..0x8FFF."""
+    import warnings
+
+    repo_root = os.path.dirname(_V02_DIR)
+    sw_root = os.path.join(repo_root, "sw")
+    if sw_root not in sys.path:
+        sys.path.insert(0, sw_root)
+    from braavos import byteasm
+
+    # Valid CSR accesses in 0x8000..0x81FF & non-memory 0x88F7 data literal -> zero warnings
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        byteasm.assemble(
+            """
+            in r1, 0x81
+            out r1, 0xF9
+            li r2, 0x8123
+            ld r3, [r2+0]
+            st r3, [r2+4]
+            li r4, 0x88F7
+            cmpi r4, 0xF7
+            halt
+            """,
+            strict_csr=True,
+        )
+    assert rec == []
+
+    # Direct in/out targeting unmapped CSR mirror 0x8200..0x8FFF
+    with pytest.warns(UserWarning, match="0x8281"):
+        byteasm.assemble("in r1, 0x8281\nhalt\n")
+    with pytest.raises(byteasm.AsmError, match="0x8281"):
+        byteasm.assemble("in r1, 0x8281\nhalt\n", strict_csr=True)
+    with pytest.warns(UserWarning, match="0x8200"):
+        byteasm.assemble("out r1, 0x200\nhalt\n")
+    with pytest.raises(byteasm.AsmError, match="0x8200"):
+        byteasm.assemble("out r1, 0x200\nhalt\n", strict_csr=True)
+
+    # Indirect ld/st whose base + offset lands in 0x8200..0x8FFF
+    bad_ld = "li r1, 0x8281\nld r2, [r1+0]\nhalt\n"
+    with pytest.warns(UserWarning, match="0x8281"):
+        byteasm.assemble(bad_ld)
+    with pytest.raises(byteasm.AsmError, match="0x8281"):
+        byteasm.assemble(bad_ld, strict_csr=True)
+
+    bad_st = "li r1, 0x81F0\nst r2, [r1+0x10]\nhalt\n"
+    with pytest.warns(UserWarning, match="0x8200"):
+        byteasm.assemble(bad_st)
+    with pytest.raises(byteasm.AsmError, match="0x8200"):
+        byteasm.assemble(bad_st, strict_csr=True)
+

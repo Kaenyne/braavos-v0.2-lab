@@ -1,0 +1,67 @@
+// BI02_fd_dual_uart_echo_acc.bproto
+// Full-Duplex 2-Thread 1.0 Mbps Sync-Tagged Stateful Request-Reply
+
+protocol BI02_fd_dual_uart_echo_acc {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        rxd : ui[0] input;
+        txd : uo[0] push_pull init=1;
+    }
+
+    thread rx [mode=rx, bits=8, order=lsb] {
+        loop {
+            rx_clear;
+
+            // Wait for START bit (0) and verify at center (~0.5 us)
+            wait_low rxd;
+            delay 450 ns;
+            if rxd == 1 {
+                restart;
+            }
+
+            // Sample 1-bit REQUEST TAG at ~1.5 us (MUST be 1)
+            delay 950 ns;
+            if rxd == 0 {
+                rx_clear;
+                delay 9 us;
+                wait_high rxd;
+                restart;
+            }
+
+            // Advance to center of bit 0 (~2.5 us) and shift 8 LSB data bits
+            delay 900 ns;
+            repeat 8 {
+                at_rate 1 Mbps {
+                    shift_in rxd;
+                }
+            }
+
+            // Sample STOP bit at ~10.5 us (MUST be 1)
+            if rxd == 0 {
+                rx_clear;
+                wait_high rxd;
+                restart;
+            }
+
+            push;
+        }
+    }
+
+    thread tx [mode=tx, bits=8, order=lsb] {
+        drive txd = 1;
+        loop {
+            pull_wait;
+            // START (0) + REPLY TAG (0) = 1950 ns pulse + 50 ns rpt setup = exact 2000.0 ns LOW
+            pulse txd = 0 for 1950 ns;
+            repeat 8 {
+                at_rate 1 Mbps {
+                    shift_out txd;
+                }
+            }
+            // 2 STOP bits (1, 1) = 2.0 us HIGH
+            pulse txd = 1 for 2 us;
+        }
+    }
+}

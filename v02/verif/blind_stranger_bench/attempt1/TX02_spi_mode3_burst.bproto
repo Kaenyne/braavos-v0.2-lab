@@ -1,0 +1,35 @@
+// TX02_spi_mode3_burst: 1.5 Mbps SPI Mode 3 (CPOL=1, CPHA=1) Burst with CS Guards
+// Idle: cs_n=1, sclk=1, mosi=0.
+// Bit period: 666.67 ns (40 clocks at 60 MHz; 333.33 ns LOW setup + 333.33 ns HIGH sample).
+
+protocol TX02_spi_mode3_burst {
+    clock 60 MHz;
+    bitrate 1500 kbps;
+
+    pins {
+        sclk : uio[0] push_pull init=1;
+        mosi : uio[1] push_pull init=0;
+        cs_n : uio[2] push_pull init=1;
+    }
+
+    thread tx [mode=tx, bits=8, order=msb, autopull] {
+        loop {
+            pull_wait;
+            // Assert cs_n=0 and hold CS setup guard >= 400 ns (500 ns) with sclk=1
+            pulse cs_n = 0 for 500 ns;
+            // Continuously stream all TX FIFO words MSB-first at 1.5 Mbps
+            at_rate bitrate {
+                do {
+                    drive sclk = 0;
+                    shift_out mosi;
+                    drive sclk = 1;
+                } while tsr_has;
+            }
+            // CS hold guard >= 400 ns (500 ns) with sclk=1, then deassert cs_n=1 and idle
+            delay 500 ns;
+            drive cs_n = 1;
+            drive mosi = 0;
+            delay 2500 ns;
+        }
+    }
+}

@@ -92,7 +92,7 @@ class BehavioralBraavosV02SPI:
 
 def _make_loader():
     model = BehavioralBraavosV02SPI()
-    csn = L.Pin(5, L.Pin.OUT, value=1)
+    csn = L.Pin(23, L.Pin.OUT, value=1)
     spi = L.SPI(0, baudrate=5_000_000, handler=model.handle_spi)
     loader = L.BraavosV02Loader(spi=spi, csn=csn)
     return loader, model, spi, csn
@@ -100,7 +100,17 @@ def _make_loader():
 
 def test_chip_id_and_spi_wire_format():
     default_loader = L.BraavosV02Loader()
+    assert isinstance(default_loader.spi, L.SoftSPI)
     assert default_loader.spi.baudrate == 5_000_000
+    assert default_loader.spi.sck.pin_id == 24
+    assert default_loader.spi.mosi.pin_id == 22
+    assert default_loader.spi.miso.pin_id == 40
+    assert default_loader.csn.pin_id == 23
+    assert default_loader.sck_pin == 24
+    assert default_loader.mosi_pin == 22
+    assert default_loader.miso_pin == 40
+    assert default_loader.cs_pin == 23
+    assert {default_loader.sck_pin, default_loader.mosi_pin, default_loader.miso_pin, default_loader.cs_pin}.isdisjoint({0, 1, 2})
     assert L.SPI().baudrate == 5_000_000
 
     loader, model, spi, csn = _make_loader()

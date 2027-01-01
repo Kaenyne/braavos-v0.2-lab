@@ -1,0 +1,1247 @@
+{
+  "schema_version": "1.0",
+  "benchmark_name": "BRAAVOS v0.4.1 Unaided Zero-Context External Programmer Blind Benchmark",
+  "rtl_target": "src/braavos_v02_*.v (CSR_HW_REV=0x0401) + IHP 512x16 behavioral SRAM macros (iverilog + cocotb)",
+  "specs_sha256": "217c6611ea764af0366ea0c7b1686753a28398afa09df6c306ab2058e143194c",
+  "isolation_protocol": {
+    "programmer_agents": 3,
+    "specs_per_agent": 6,
+    "allowed_references": [
+      "docs/architecture.md",
+      "v02/compiler/frontend.py",
+      "python3 -m v02.compiler.cli --help",
+      "v02/verif/blind_stranger_bench/specs.json"
+    ],
+    "forbidden_paths": [
+      "v02/compiler/examples/",
+      "v02/verif/ (except blind_stranger_bench/specs.json)",
+      "v02/rtl/",
+      "src/",
+      "v02/sw/",
+      "compiler pass internals"
+    ],
+    "attempt1_compiler_access": false,
+    "attempt2_feedback": "Raw compiler refusal / judge failure diagnostic + cli.py --report on own attempt2 files only"
+  },
+  "summary": {
+    "total_protocols": 18,
+    "attempt1_compile_pass": 12,
+    "attempt1_compiler_refusals": 6,
+    "attempt1_rtl_pass": 5,
+    "attempt1_rtl_pass_rate_pct": 27.78,
+    "assisted_retries_total": 13,
+    "final_compile_pass": 18,
+    "final_rtc_admitted": 15,
+    "final_rtl_pass": 18,
+    "final_rtl_pass_rate_pct": 100.0,
+    "judge_silent_wrong_accepts": 0,
+    "final_silent_wrong_accepts": 0,
+    "final_od_violations": 0,
+    "final_contention_cycles": 0,
+    "final_total_vliw_words": 505,
+    "final_avg_vliw_words": 28.06,
+    "by_category": {
+      "tx_only": {
+        "total": 6,
+        "attempt1_compile_pass": 6,
+        "attempt1_compiler_refusals": 0,
+        "attempt1_rtl_pass": 3,
+        "assisted_retries": 3,
+        "final_compile_pass": 6,
+        "final_rtc_admitted": 5,
+        "final_rtl_pass": 6,
+        "final_silent_wrong_accepts": 0,
+        "final_vliw_words_min": 9,
+        "final_vliw_words_max": 33,
+        "final_vliw_words_avg": 18.83
+      },
+      "rx_only": {
+        "total": 6,
+        "attempt1_compile_pass": 5,
+        "attempt1_compiler_refusals": 1,
+        "attempt1_rtl_pass": 2,
+        "assisted_retries": 4,
+        "final_compile_pass": 6,
+        "final_rtc_admitted": 5,
+        "final_rtl_pass": 6,
+        "final_silent_wrong_accepts": 0,
+        "final_vliw_words_min": 15,
+        "final_vliw_words_max": 45,
+        "final_vliw_words_avg": 27.33
+      },
+      "bidirectional": {
+        "total": 6,
+        "attempt1_compile_pass": 1,
+        "attempt1_compiler_refusals": 5,
+        "attempt1_rtl_pass": 0,
+        "assisted_retries": 6,
+        "final_compile_pass": 6,
+        "final_rtc_admitted": 5,
+        "final_rtl_pass": 6,
+        "final_silent_wrong_accepts": 0,
+        "final_vliw_words_min": 29,
+        "final_vliw_words_max": 48,
+        "final_vliw_words_avg": 38.0
+      }
+    }
+  },
+  "protocols": [
+    {
+      "id": "TX01_uart_7o2_500k",
+      "category": "tx_only",
+      "title": "500 kbps Asynchronous 7O2 UART Variant (7 Data + Odd Parity + 2 Stop)",
+      "requested_rate_bps": 500000,
+      "rate_tolerance_pct": 2.0,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/TX01_uart_7o2_500k.bproto",
+        "program_sha256": "b114433a4de1cbcc689f3cc2a3c89b217e7c5c975698e977cfb3ed1122eac553",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 13,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: TX01 premature edge during 2-stop window at 18334.8 ns"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/TX01_uart_7o2_500k.bproto",
+        "program_sha256": "b2e26c7625baf4e989afeccc3550cc57c9fd9e3d0c12db51346c624dd0e48365",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 13,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 499960.0,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.61,
+        "details": {
+          "decoded": [
+            43,
+            84,
+            113
+          ],
+          "achieved_rate_bps": 499960.0,
+          "rate_error_pct": 0.008
+        }
+      }
+    },
+    {
+      "id": "TX02_spi_mode3_burst",
+      "category": "tx_only",
+      "title": "1.5 Mbps Inverted-Polarity SPI Mode 3 (CPOL=1, CPHA=1) Burst with CS Guards",
+      "requested_rate_bps": 1500000,
+      "rate_tolerance_pct": 3.0,
+      "attempts_needed": 1,
+      "assisted_retry": false,
+      "attempt1": {
+        "source_file": "attempt1/TX02_spi_mode3_burst.bproto",
+        "program_sha256": "c886d702e9ea73973b1221aed645f387fd2b59b5b1846dc1b7318a44c269487a",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 11,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": 1499880.01,
+        "rate_error_pct": 0.008,
+        "failure_reason": null
+      },
+      "final": {
+        "source_origin": "attempt1",
+        "source_file": "final/TX02_spi_mode3_burst.bproto",
+        "program_sha256": "c886d702e9ea73973b1221aed645f387fd2b59b5b1846dc1b7318a44c269487a",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 11,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 1499880.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.06,
+        "details": {
+          "decoded": [
+            211,
+            74,
+            158
+          ],
+          "setup_ns": 533.4,
+          "hold_ns": 1133.4,
+          "achieved_rate_bps": 1499880.01,
+          "rate_error_pct": 0.008
+        }
+      }
+    },
+    {
+      "id": "TX03_manch_ieee_1m",
+      "category": "tx_only",
+      "title": "1.0 Mbps IEEE 802.3 (G.E. Thomas) Single-Ended Manchester Telemetry Frame",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/TX03_manch_ieee_1m.bproto",
+        "program_sha256": "ce2db22f2cec8c9d4cf23332842e5a05a95a1158eb4f95de4dce8d76436ab670",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 14,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: TX03 Manchester coding violation at bit#1: (1,1)"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/TX03_manch_ieee_1m.bproto",
+        "program_sha256": "68ad3bde32735c3cf183902209a8dc5ad6d58fcad89a5b84639ae4737f1e60f4",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 9,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 999920.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.18,
+        "details": {
+          "decoded": [
+            2652,
+            919
+          ],
+          "achieved_rate_bps": 999920.01,
+          "rate_error_pct": 0.008
+        }
+      }
+    },
+    {
+      "id": "TX04_od_pwm_beacon",
+      "category": "tx_only",
+      "title": "500 kbps Open-Drain Asymmetric Pulse-Width Modulated (PWM) Sensor Beacon",
+      "requested_rate_bps": 500000,
+      "rate_tolerance_pct": 3.0,
+      "attempts_needed": 1,
+      "assisted_retry": false,
+      "attempt1": {
+        "source_file": "attempt1/TX04_od_pwm_beacon.bproto",
+        "program_sha256": "b9c37f1e5708f18fac4395936cfbbf6dc22eebb6d2865eaab3d293bda4e0ee15",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": false,
+        "vliw_words": 21,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": 487765.86,
+        "rate_error_pct": 2.5082,
+        "failure_reason": null
+      },
+      "final": {
+        "source_origin": "attempt1",
+        "source_file": "final/TX04_od_pwm_beacon.bproto",
+        "program_sha256": "b9c37f1e5708f18fac4395936cfbbf6dc22eebb6d2865eaab3d293bda4e0ee15",
+        "compile_pass": true,
+        "rtc_admitted": false,
+        "vliw_words": 21,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 487765.86,
+        "rate_error_pct": 2.5082,
+        "sim_elapsed_s": 1.75,
+        "details": {
+          "decoded": [
+            108,
+            181
+          ],
+          "sof_low_ns": 3000.2,
+          "sof_high_ns": 1000.1,
+          "achieved_rate_bps": 487765.86,
+          "rate_error_pct": 2.5082
+        }
+      }
+    },
+    {
+      "id": "TX05_sync_preamble_12b",
+      "category": "tx_only",
+      "title": "1.0 Mbps 3-Wire Synchronous Serial Frame with 4-Bit Preamble and 12-Bit Payload Words",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/TX05_sync_preamble_12b.bproto",
+        "program_sha256": "015593bfb0f94e9087ca53088969bd02a6c7c2e6b062ade1501791643a4c922f",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 19,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: TX05 rate error 7.557% > 2.5% (avg=924.43 ns)"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/TX05_sync_preamble_12b.bproto",
+        "program_sha256": "05d4c46f12d68fb21bdebd6540bbae90534bbdeeb1f71ed91844a44a2ee6421a",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 33,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 999920.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.35,
+        "details": {
+          "decoded": [
+            3137,
+            1961,
+            757
+          ],
+          "achieved_rate_bps": 999920.01,
+          "rate_error_pct": 0.008
+        }
+      }
+    },
+    {
+      "id": "TX06_nrzi_frame_750k",
+      "category": "tx_only",
+      "title": "750 kbps NRZI-Space Framed Telemetry Packet (SOP + Payload + EOP)",
+      "requested_rate_bps": 750000,
+      "rate_tolerance_pct": 2.0,
+      "attempts_needed": 1,
+      "assisted_retry": false,
+      "attempt1": {
+        "source_file": "attempt1/TX06_nrzi_frame_750k.bproto",
+        "program_sha256": "e6c5ad3643acfe486e722014b36d4a2bb041cf871a6d058f35200a81d3db70fe",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 26,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": 749940.0,
+        "rate_error_pct": 0.008,
+        "failure_reason": null
+      },
+      "final": {
+        "source_origin": "attempt1",
+        "source_file": "final/TX06_nrzi_frame_750k.bproto",
+        "program_sha256": "e6c5ad3643acfe486e722014b36d4a2bb041cf871a6d058f35200a81d3db70fe",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 26,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 749940.0,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.19,
+        "details": {
+          "decoded": [
+            77,
+            150
+          ],
+          "achieved_rate_bps": 749940.0,
+          "rate_error_pct": 0.008
+        }
+      }
+    },
+    {
+      "id": "RX01_uart_8n1_stop_chk",
+      "category": "rx_only",
+      "title": "1.0 Mbps Async 8N1 UART RX with On-Chip Stop-Bit & Break Rejection",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/RX01_uart_8n1_stop_chk.bproto",
+        "program_sha256": "72926b53a5231b1c81e07694180f29063812b2b00144847c1b3aa8f44b46fb2b",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 16,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 2,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: RX01 accepted 2 malformed frames: [{'kind': 'valid', 'sent': '0x5a', 'got': ['0x0', '0xff']}, {'kind': 'bad_stop', 'sent': '0xee', 'got': ['0x0', '0xff']}, {'kind': 'valid', 'sent': '0xc3', 'got': ['0xff']}, {'kind': 'break', 'sent': '0x0', 'got': []}, {'kind': 'valid', 'sent': '0x19', 'got': []}]"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/RX01_uart_8n1_stop_chk.bproto",
+        "program_sha256": "a757e76b3b00210bf7eff3301b9d78ebaa17ef36e62c664a02cc84fceafa60d2",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 15,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 1000000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 2.16,
+        "details": {
+          "events": [
+            {
+              "kind": "valid",
+              "sent": "0x5a",
+              "got": [
+                "0x5a"
+              ]
+            },
+            {
+              "kind": "bad_stop",
+              "sent": "0xee",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "sent": "0xc3",
+              "got": [
+                "0xc3"
+              ]
+            },
+            {
+              "kind": "break",
+              "sent": "0x0",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "sent": "0x19",
+              "got": [
+                "0x19"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "RX02_spi_cs_exact16_rx",
+      "category": "rx_only",
+      "title": "500 kHz SPI Mode 0 Slave 16-Bit RX with Truncation & Overlong/Extra-Byte Rejection",
+      "requested_rate_bps": 500000,
+      "rate_tolerance_pct": 5.0,
+      "attempts_needed": 1,
+      "assisted_retry": false,
+      "attempt1": {
+        "source_file": "attempt1/RX02_spi_cs_exact16_rx.bproto",
+        "program_sha256": "b236165cd89ebe838477e1b98c0272ae4f7aeac8aeacd76af4e30e59024002b2",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 22,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": 500000.0,
+        "rate_error_pct": 0.0,
+        "failure_reason": null
+      },
+      "final": {
+        "source_origin": "attempt1",
+        "source_file": "final/RX02_spi_cs_exact16_rx.bproto",
+        "program_sha256": "b236165cd89ebe838477e1b98c0272ae4f7aeac8aeacd76af4e30e59024002b2",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 22,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 500000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 2.9,
+        "details": {
+          "events": [
+            {
+              "kind": "valid_16",
+              "nbits": 16,
+              "got": [
+                "0xa4f1"
+              ]
+            },
+            {
+              "kind": "truncated_10",
+              "nbits": 10,
+              "got": []
+            },
+            {
+              "kind": "valid_16",
+              "nbits": 16,
+              "got": [
+                "0x38c7"
+              ]
+            },
+            {
+              "kind": "overlong_24",
+              "nbits": 24,
+              "got": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "RX03_diff_nrz_eof_rx",
+      "category": "rx_only",
+      "title": "1.0 Mbps Differential NRZ RX with Sync, Mid-Frame Fault & Extra-Bit Rejection",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/RX03_diff_nrz_eof_rx.bproto",
+        "program_sha256": "42418b60af88ccbea81b528378c4e18adf5923e9f254ade549dae8ed7b2533e5",
+        "compile_pass": false,
+        "compiler_refusal_type": "TimingError",
+        "compiler_refusal_msg": "RX03_diff_nrz_eof_rx.bproto:23:21: [timing] thread 'rx': at_rate bitrate budget is 60.00 cycles (1000.0 ns), but scheduled path requires 123 cycles (2050.0 ns) \u2014 overshoot of +63.00 cycles (+1050.0 ns, +105.0%)\n                      at_rate bitrate {\n                      ^",
+        "rtc_admitted": false,
+        "vliw_words": null,
+        "wheel": null,
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "Compiler refusal (TimingError): RX03_diff_nrz_eof_rx.bproto:23:21: [timing] thread 'rx': at_rate bitrate budget is 60.00 cycles (1000.0 ns), but scheduled path requires 123 cycles (2050.0 ns) \u2014 overshoot of +63.00 cycles (+1050.0 ns, +105.0%)\n                      at_rate bitrate {\n                      ^"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/RX03_diff_nrz_eof_rx.bproto",
+        "program_sha256": "6b18d97c24c77c6bc72d8fc12b9fcfda48c14bcc06f69ea59313e07e61e50072",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 30,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 1000000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 2.65,
+        "details": {
+          "events": [
+            {
+              "kind": "valid",
+              "got": [
+                "0x6d"
+              ]
+            },
+            {
+              "kind": "bad_sync",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0xb2"
+              ]
+            },
+            {
+              "kind": "mid_fault",
+              "got": []
+            },
+            {
+              "kind": "overlong",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0x4e"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "RX04_sync_preamble_trailer_rx",
+      "category": "rx_only",
+      "title": "750 kbps Async 13-Bit Framed Telemetry RX (Sync Header + Payload + Trailer Check)",
+      "requested_rate_bps": 750000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/RX04_sync_preamble_trailer_rx.bproto",
+        "program_sha256": "9007cbf1a64f731284c2ce8503961b0472e2f42082795af2c783f5f38da0b176",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 46,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: RX04 capture mismatch: got ['0x0', '0xff'], expected ['0x3c','0x95','0xe1']"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/RX04_sync_preamble_trailer_rx.bproto",
+        "program_sha256": "f21ad1ef88522e787ff791aa0b8cbd5bbfc8a0016f1953ffa9302b7bac12a7c6",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 45,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 750000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 3.27,
+        "details": {
+          "events": [
+            {
+              "kind": "valid",
+              "got": [
+                "0x3c"
+              ]
+            },
+            {
+              "kind": "bad_sync",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0x95"
+              ]
+            },
+            {
+              "kind": "bad_trailer",
+              "got": []
+            },
+            {
+              "kind": "bad_stop",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0xe1"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "RX05_uart_8e1_parity_rx",
+      "category": "rx_only",
+      "title": "1.0 Mbps Async 9-Bit 8E1 Parity-Preserving UART RX with Framing Rejection",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/RX05_uart_8e1_parity_rx.bproto",
+        "program_sha256": "8476318834c4fd72cd9853c67687bc6e4daaeae092b6163811119c06a144808b",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": true,
+        "vliw_words": 16,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: RX05 valid#1 mismatch: got ['0x1ff', '0x0'], expected [0x47]"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/RX05_uart_8e1_parity_rx.bproto",
+        "program_sha256": "a0729bd0862b8d6d5d077ee79759092835dc84555294f1fc84cde8d4c12f32af",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 15,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 1000000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 2.38,
+        "details": {
+          "events": [
+            {
+              "kind": "valid",
+              "got": [
+                "0x47"
+              ]
+            },
+            {
+              "kind": "bad_stop",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0xb8"
+              ]
+            },
+            {
+              "kind": "bad_parity",
+              "sent": "0x153",
+              "got": [
+                "0x153"
+              ]
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0x2d"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "RX06_pulse_width_rx",
+      "category": "rx_only",
+      "title": "500 kbps Pulse-Width Coded RX with SOF Glitch & Overlong Frame Rejection",
+      "requested_rate_bps": 500000,
+      "rate_tolerance_pct": 5.0,
+      "attempts_needed": 1,
+      "assisted_retry": false,
+      "attempt1": {
+        "source_file": "attempt1/RX06_pulse_width_rx.bproto",
+        "program_sha256": "12e06f617aeeaa12b5440af779bc5fb42b8ee67077659949e3809dfd97c1f481",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": false,
+        "vliw_words": 37,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": 500000.0,
+        "rate_error_pct": 0.0,
+        "failure_reason": null
+      },
+      "final": {
+        "source_origin": "attempt1",
+        "source_file": "final/RX06_pulse_width_rx.bproto",
+        "program_sha256": "12e06f617aeeaa12b5440af779bc5fb42b8ee67077659949e3809dfd97c1f481",
+        "compile_pass": true,
+        "rtc_admitted": false,
+        "vliw_words": 37,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 500000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 2.83,
+        "details": {
+          "events": [
+            {
+              "kind": "valid",
+              "got": [
+                "0xa6"
+              ]
+            },
+            {
+              "kind": "short_sof_glitch",
+              "got": []
+            },
+            {
+              "kind": "overlong_9bit",
+              "got": []
+            },
+            {
+              "kind": "valid",
+              "got": [
+                "0x59"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "BI01_hd_uart_req_reply",
+      "category": "bidirectional",
+      "title": "Single-Wire Half-Duplex 1.0 Mbps 8N1 Stateful Request-Reply with OE Turnaround",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/BI01_hd_uart_req_reply.bproto",
+        "program_sha256": "8339b80aa17f332abd41a2bf0e627b0a20a3687aa19e4305db4640def201b530",
+        "compile_pass": false,
+        "compiler_refusal_type": "TimingError",
+        "compiler_refusal_msg": "BI01_hd_uart_req_reply.bproto:47:13: [timing] thread 'trx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 147 cycles (2450.0 ns) \u2014 overshoot of +87.00 cycles (+1450.0 ns, +145.0%)\n              at_rate 1 Mbps {\n              ^",
+        "rtc_admitted": false,
+        "vliw_words": null,
+        "wheel": null,
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "Compiler refusal (TimingError): BI01_hd_uart_req_reply.bproto:47:13: [timing] thread 'trx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 147 cycles (2450.0 ns) \u2014 overshoot of +87.00 cycles (+1450.0 ns, +145.0%)\n              at_rate 1 Mbps {\n              ^"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/BI01_hd_uart_req_reply.bproto",
+        "program_sha256": "d05cc251a75eaa7ad655a0eba2fcd6505aa00c12e997f52eb11831386b43429c",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 33,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 999920.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.83,
+        "details": {
+          "q1": "0x82",
+          "r1": "0x6a",
+          "q2": "0x53",
+          "r2": "0xee",
+          "final_state": "0xe5"
+        }
+      }
+    },
+    {
+      "id": "BI02_fd_dual_uart_echo_acc",
+      "category": "bidirectional",
+      "title": "Full-Duplex 2-Thread 1.0 Mbps Sync-Tagged Stateful Request-Reply",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/BI02_fd_dual_uart_echo_acc.bproto",
+        "program_sha256": "efb3329377062e7b36919d3bb796b74a62280f0f5cb2ad4a0380473812da66a4",
+        "compile_pass": false,
+        "compiler_refusal_type": "TimingError",
+        "compiler_refusal_msg": "BI02_fd_dual_uart_echo_acc.bproto:56:13: [timing] thread 'tx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 267 cycles (4450.0 ns) \u2014 overshoot of +207.00 cycles (+3450.0 ns, +345.0%)\n              at_rate 1 Mbps {\n              ^",
+        "rtc_admitted": false,
+        "vliw_words": null,
+        "wheel": null,
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "Compiler refusal (TimingError): BI02_fd_dual_uart_echo_acc.bproto:56:13: [timing] thread 'tx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 267 cycles (4450.0 ns) \u2014 overshoot of +207.00 cycles (+3450.0 ns, +345.0%)\n              at_rate 1 Mbps {\n              ^"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/BI02_fd_dual_uart_echo_acc.bproto",
+        "program_sha256": "be81f06e38e62d23c1bad9b500cea34fc618062f49e57e1dd347ca2761a4de54",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 38,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 999920.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.84,
+        "details": {
+          "q1": "0xe3",
+          "r1": "0x80",
+          "q2": "0xc4",
+          "r2": "0x9",
+          "final_state": "0x84"
+        }
+      }
+    },
+    {
+      "id": "BI03_spi_slave_req_reply",
+      "category": "bidirectional",
+      "title": "500 kHz 4-Wire SPI Mode 0 Slave Two-Phase Stateful Request-Reply",
+      "requested_rate_bps": 500000,
+      "rate_tolerance_pct": 5.0,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/BI03_spi_slave_req_reply.bproto",
+        "program_sha256": "109279f4e46b1245557197c390f413d6d103b07157da45f9707267d51f51acb9",
+        "compile_pass": true,
+        "compiler_refusal_type": null,
+        "compiler_refusal_msg": null,
+        "rtc_admitted": false,
+        "vliw_words": 30,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "ValueError: BI03 reply#1 mismatch: got 0x00, expected 0x65"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/BI03_spi_slave_req_reply.bproto",
+        "program_sha256": "cbbaf392dd3d8d16228dd48a39b6bcc7121338871c4c01b80ff303d0841d34fe",
+        "compile_pass": true,
+        "rtc_admitted": false,
+        "vliw_words": 29,
+        "wheel": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 500000.0,
+        "rate_error_pct": 0.0,
+        "sim_elapsed_s": 2.73,
+        "details": {
+          "q1": "0x45",
+          "r1": "0x65",
+          "q2": "0x31",
+          "r2": "0x50",
+          "final_state": "0x6c"
+        }
+      }
+    },
+    {
+      "id": "BI04_od_ack_command",
+      "category": "bidirectional",
+      "title": "500 kbps Open-Drain Single-Wire Command + Hardware Wire-ACK + Stateful Reply",
+      "requested_rate_bps": 500000,
+      "rate_tolerance_pct": 3.0,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/BI04_od_ack_command.bproto",
+        "program_sha256": "74644bc35dbf2ce492937242a643858d588ce382e3126929c10ae9e99af557cc",
+        "compile_pass": false,
+        "compiler_refusal_type": "TimingError",
+        "compiler_refusal_msg": "BI04_od_ack_command.bproto:60:13: [timing] thread 'trx': at_rate 500 kbps budget is 120.00 cycles (2000.0 ns), but scheduled path requires 147 cycles (2450.0 ns) \u2014 overshoot of +27.00 cycles (+450.0 ns, +22.5%)\n              at_rate 500 kbps {\n              ^",
+        "rtc_admitted": false,
+        "vliw_words": null,
+        "wheel": null,
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "Compiler refusal (TimingError): BI04_od_ack_command.bproto:60:13: [timing] thread 'trx': at_rate 500 kbps budget is 120.00 cycles (2000.0 ns), but scheduled path requires 147 cycles (2450.0 ns) \u2014 overshoot of +27.00 cycles (+450.0 ns, +22.5%)\n              at_rate 500 kbps {\n              ^"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/BI04_od_ack_command.bproto",
+        "program_sha256": "72c4f04fcf8a99335cb71ce9a94906d0275aa7928bb2441ef0fa1f15741c7c7c",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 48,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 499960.0,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 3.18,
+        "details": {
+          "q1": "0x17",
+          "r1": "0xbd",
+          "ack1_ns": 2000.2,
+          "q2": "0x53",
+          "r2": "0x2",
+          "ack2_ns": 2000.2,
+          "final_state": "0x51"
+        }
+      }
+    },
+    {
+      "id": "BI05_diff_token_req_reply",
+      "category": "bidirectional",
+      "title": "1.0 Mbps Differential RX / Single-Ended Framed TX Stateful Token Responder",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/BI05_diff_token_req_reply.bproto",
+        "program_sha256": "a3f80fad58ec5e40d453395555efb6f549c3d2a56ae9fd40ad52eaaef0213af8",
+        "compile_pass": false,
+        "compiler_refusal_type": "TimingError",
+        "compiler_refusal_msg": "BI05_diff_token_req_reply.bproto:32:13: [timing] thread 'rx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 123 cycles (2050.0 ns) \u2014 overshoot of +63.00 cycles (+1050.0 ns, +105.0%)\n              at_rate 1 Mbps {\n              ^",
+        "rtc_admitted": false,
+        "vliw_words": null,
+        "wheel": null,
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "Compiler refusal (TimingError): BI05_diff_token_req_reply.bproto:32:13: [timing] thread 'rx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 123 cycles (2050.0 ns) \u2014 overshoot of +63.00 cycles (+1050.0 ns, +105.0%)\n              at_rate 1 Mbps {\n              ^"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/BI05_diff_token_req_reply.bproto",
+        "program_sha256": "19e9a14cfe0f35905610cd11f182a589fd63cfeb8d21644053e936ce23160bcb",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 42,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 999920.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.85,
+        "details": {
+          "q1": "0x34",
+          "r1": "0xbc",
+          "q2": "0x5c",
+          "r2": "0x18",
+          "final_state": "0xe7"
+        }
+      }
+    },
+    {
+      "id": "BI06_2byte_framed_req_reply",
+      "category": "bidirectional",
+      "title": "1.0 Mbps 16-Bit (2-Byte) Atomic Framed Stateful Request-Reply",
+      "requested_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "attempts_needed": 2,
+      "assisted_retry": true,
+      "attempt1": {
+        "source_file": "attempt1/BI06_2byte_framed_req_reply.bproto",
+        "program_sha256": "c699912c955c4c853c965cd7a353aa25b4cc00ebc71cb6a318f945d252d66104",
+        "compile_pass": false,
+        "compiler_refusal_type": "TimingError",
+        "compiler_refusal_msg": "BI06_2byte_framed_req_reply.bproto:57:13: [timing] thread 'tx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 231 cycles (3850.0 ns) \u2014 overshoot of +171.00 cycles (+2850.0 ns, +285.0%)\n              at_rate 1 Mbps {\n              ^",
+        "rtc_admitted": false,
+        "vliw_words": null,
+        "wheel": null,
+        "rtl_pass": false,
+        "malformed_frames_leaked_by_buggy_prog": 0,
+        "judge_silent_wrong_accepts": 0,
+        "achieved_rate_bps": null,
+        "rate_error_pct": null,
+        "failure_reason": "Compiler refusal (TimingError): BI06_2byte_framed_req_reply.bproto:57:13: [timing] thread 'tx': at_rate 1 Mbps budget is 60.00 cycles (1000.0 ns), but scheduled path requires 231 cycles (3850.0 ns) \u2014 overshoot of +171.00 cycles (+2850.0 ns, +285.0%)\n              at_rate 1 Mbps {\n              ^"
+      },
+      "final": {
+        "source_origin": "attempt2",
+        "source_file": "final/BI06_2byte_framed_req_reply.bproto",
+        "program_sha256": "67ceb3aaa162bf057c9d0f25563f839785cea844ea6b479a26f6c2059abcf7d3",
+        "compile_pass": true,
+        "rtc_admitted": true,
+        "vliw_words": 38,
+        "wheel": [
+          0,
+          1,
+          2
+        ],
+        "rtl_pass": true,
+        "silent_wrong_accepts": 0,
+        "od_violations": 0,
+        "contention_cycles": 0,
+        "achieved_rate_bps": 999920.01,
+        "rate_error_pct": 0.008,
+        "sim_elapsed_s": 2.71,
+        "details": {
+          "w1": "0x4210",
+          "r1": "0x7602",
+          "w2": "0x3705",
+          "r2": "0x7320",
+          "final_state": "0x2573"
+        }
+      }
+    }
+  ]
+}

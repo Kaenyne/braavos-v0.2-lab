@@ -412,18 +412,6 @@ def prepare_full_interconnect_netlist(
     active_cells = [c for c in cells if not c[0].startswith(skip_pfx)]
     antenna_count = sum(1 for c in active_cells if c[0] == "sg13cmos5l_antennanp")
 
-    top_cells = [
-        c for c in active_cells
-        if (c[1] in top_port_insts or c[0] == "RM_IHPSG13_1P_512x16_c2_bm_bist")
-    ]
-    top_inst_set = {c[1] for c in top_cells}
-    bucket_cells = [c for c in active_cells if c[1] not in top_inst_set]
-
-    submod_defs: List[str] = []
-    submod_insts: List[str] = []
-    inst_to_bucket: Dict[str, str] = {}
-    flop_paths: List[str] = []
-
     def extract_nets(block_str: str) -> List[str]:
         nets: List[str] = []
         for m in re.finditer(r"\.\w+\s*\(([^)]+)\)", block_str):
@@ -433,6 +421,31 @@ def prepare_full_interconnect_netlist(
                     continue
                 nets.append(tok)
         return nets
+
+    top_port_bases = {"clk", "rst_n", "ena", "ui_in", "uo_out", "uio_in", "uio_out", "uio_oe"}
+
+    def _touches_top_port(block: List[str]) -> bool:
+        for net in extract_nets("\n".join(block)):
+            base = net.split("[", 1)[0]
+            if base in top_port_bases:
+                return True
+        return False
+
+    top_cells = [
+        c for c in active_cells
+        if (
+            c[1] in top_port_insts
+            or c[0] == "RM_IHPSG13_1P_512x16_c2_bm_bist"
+            or _touches_top_port(c[2])
+        )
+    ]
+    top_inst_set = {c[1] for c in top_cells}
+    bucket_cells = [c for c in active_cells if c[1] not in top_inst_set]
+
+    submod_defs: List[str] = []
+    submod_insts: List[str] = []
+    inst_to_bucket: Dict[str, str] = {}
+    flop_paths: List[str] = []
 
     for ct, inst, _ in top_cells:
         if "_dfrb" in ct or "_dfbb" in ct or "_dfq" in ct:

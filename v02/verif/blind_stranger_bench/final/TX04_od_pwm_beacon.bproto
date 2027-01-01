@@ -1,0 +1,36 @@
+// TX04_od_pwm_beacon: 500 kbps Open-Drain Asymmetric PWM Sensor Beacon
+// Idle: bus released Hi-Z (HIGH via external pull-up). Zero push-pull HIGH.
+// SOF: LOW 3.0 us, released HIGH 1.0 us.
+// Payload (2.0 us/bit): bit 0 = LOW 0.5 us + HIGH 1.5 us; bit 1 = LOW 1.5 us + HIGH 0.5 us.
+// EOF: released HIGH quiet >= 5.0 us.
+
+protocol TX04_od_pwm_beacon {
+    clock 60 MHz;
+    bitrate 500 kbps;
+
+    pins {
+        bus : uio[0] open_drain init=hiz;
+    }
+
+    thread tx [mode=tx, bits=8, order=msb, autopull] {
+        loop {
+            pull_wait;
+            // Start-of-Frame: pull LOW 3.0 us, release HIGH ~1.0 us
+            pulse bus = 0 for 3 us;
+            release bus;
+            delay 967 ns;
+            // Payload: stream all 8-bit words continuously MSB-first at 500 kbps
+            // Phase 1 (0.5 us): always LOW
+            // Phase 2 (1.0 us): inverted data bit (bit 0 -> Hi-Z HIGH, bit 1 -> LOW)
+            // Phase 3 (0.5 us): always released Hi-Z HIGH
+            do {
+                pulse bus = 0 for 500 ns;
+                shift_out bus inv for 1 us;
+                release bus;
+                delay 450 ns;
+            } while tsr_has;
+            // End-of-Frame: bus already released Hi-Z HIGH, hold quiet >= 5.0 us
+            delay 5 us;
+        }
+    }
+}

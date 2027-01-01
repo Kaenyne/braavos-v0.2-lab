@@ -1,0 +1,67 @@
+// BI06_2byte_framed_req_reply.bproto
+// 1.0 Mbps 16-Bit (2-Byte) Atomic Framed Stateful Request-Reply
+
+protocol BI06_2byte_framed_req_reply {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        rxd : ui[0] input;
+        txd : uo[0] push_pull init=1;
+    }
+
+    thread rx [mode=rx, bits=16, order=lsb] {
+        loop {
+            rx_clear;
+
+            // Wait for START bit (0) and verify at center (~0.5 us)
+            wait_low rxd;
+            delay 450 ns;
+            if rxd == 1 {
+                restart;
+            }
+
+            // Advance to center of bit 0 (~1.5 us) and shift 16 LSB data bits
+            delay 900 ns;
+            repeat 16 {
+                at_rate 1 Mbps {
+                    shift_in rxd;
+                }
+            }
+
+            // Sample GUARD bit at ~17.5 us (MUST be 0)
+            if rxd == 1 {
+                rx_clear;
+                delay 1 us;
+                wait_high rxd;
+                restart;
+            }
+
+            // Sample STOP bit at ~18.5 us (MUST be 1)
+            delay 950 ns;
+            if rxd == 0 {
+                rx_clear;
+                wait_high rxd;
+                restart;
+            }
+
+            // Atomically push validated 16-bit word
+            push;
+        }
+    }
+
+    thread tx [mode=tx, bits=16, order=lsb] {
+        drive txd = 1;
+        loop {
+            pull_wait;
+            // 950 ns pulse + 50 ns rpt setup = exact 1000.0 ns START bit
+            pulse txd = 0 for 950 ns;
+            repeat 16 {
+                at_rate 1 Mbps {
+                    shift_out txd;
+                }
+            }
+            pulse txd = 1 for 2 us;
+        }
+    }
+}

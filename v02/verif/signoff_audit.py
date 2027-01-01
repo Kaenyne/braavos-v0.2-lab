@@ -114,13 +114,47 @@ def run_git(repo_root: Path, args: List[str]) -> Tuple[int, str, str]:
 def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
     rc_head, head_sha, _ = run_git(repo_root, ["rev-parse", "HEAD"])
     rc_ref, ref_sha, ref_err = run_git(repo_root, ["rev-parse", f"{frozen_ref}^{{commit}}"])
-    rc_diff, diff_out, diff_err = run_git(repo_root, ["diff", "--stat", frozen_ref, "--", "src/", "v02/rtl/"])
+
+    # Full tapeout-identity path set: RTL, headers, source lists, config, and LibreLane plugins.
+    identity_paths = [
+        "src/",
+        "v02/rtl/",
+        "info.yaml",
+        "test/Makefile",
+        "v02/spec/isa_spec.py",
+        "v02/sw/v02_defs.py",
+        "librelane_plugin_sram_pdn.py",
+        "odb_stripes.py",
+        "odb_buffer_sram_inputs.py",
+        "repair_sram_slew_postgrt.tcl",
+        "irdrop_lef.py",
+        "irdrop_db.tcl",
+    ]
+    existing_identity_paths = [p for p in identity_paths if (repo_root / p).exists()]
+    rc_diff, diff_out, diff_err = run_git(
+        repo_root, ["diff", "--stat", frozen_ref, "--", *existing_identity_paths]
+    )
 
     rtl_diff_empty = (rc_ref == 0 and rc_diff == 0 and diff_out == "")
 
+    config_files = [
+        "info.yaml",
+        "src/config.json",
+        "src/pdn_cfg.tcl",
+        "test/Makefile",
+        "v02/spec/isa_spec.py",
+        "v02/sw/v02_defs.py",
+        "librelane_plugin_sram_pdn.py",
+        "odb_stripes.py",
+        "odb_buffer_sram_inputs.py",
+        "repair_sram_slew_postgrt.tcl",
+        "irdrop_lef.py",
+        "irdrop_db.tcl",
+    ]
     config_hashes = {
-        "info.yaml": sha256_file(repo_root / "info.yaml"),
-        "src/config.json": sha256_file(repo_root / "src/config.json"),
+        rel: sha256_file(repo_root / rel)
+        for rel in config_files
+        if (repo_root / rel).exists()
     }
 
     v02_rtl_files = sorted(
@@ -147,6 +181,7 @@ def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
         "git_head_sha": head_sha if rc_head == 0 else "unknown",
         "frozen_ref_requested": frozen_ref,
         "frozen_ref_sha": ref_sha if rc_ref == 0 else f"ERROR: {ref_err}",
+        "identity_paths_checked": existing_identity_paths,
         "git_diff_src_and_v02_rtl_empty": rtl_diff_empty,
         "git_diff_output": diff_out if diff_out else (diff_err if rc_diff != 0 else ""),
         "v02_rtl_vs_src_parity_clean": len(parity_mismatches) == 0,
@@ -254,11 +289,20 @@ def parse_checks_rpt_slew(chk_path: Path) -> Dict[str, Any]:
     }
 
 
+def _find_step_dir(run_dir: Path, suffix: str) -> Optional[Path]:
+    """Find a numbered LibreLane step directory by its trailing name (e.g. 'openroad-stapostpnr')."""
+    matches = sorted(p for p in run_dir.glob(f"*-{suffix}") if p.is_dir())
+    return matches[-1] if matches else None
+
+
 def parse_sta_slew_breakdown_from_dir(run_dir: Path) -> Dict[str, Any]:
     """Parse post-PnR `checks.rpt` slew breakdown across all 3 STA corners."""
     slew_breakdown: Dict[str, Any] = {}
+    sta_dir = _find_step_dir(run_dir, "openroad-stapostpnr")
+    if sta_dir is None:
+        return slew_breakdown
     for short_name, corner in STA_CORNERS:
-        chk = run_dir / f"59-openroad-stapostpnr/{corner}/checks.rpt"
+        chk = sta_dir / f"{corner}/checks.rpt"
         if chk.exists():
             slew_breakdown[short_name] = parse_checks_rpt_slew(chk)
     return slew_breakdown
@@ -620,9 +664,10 @@ def inspect_gds_logs_forensics(gds_logs_dir: Path) -> Optional[Dict[str, Any]]:
 
     forensics: Dict[str, Any] = {}
 
-    # 1. Magic illegal overlap classification from 66-magic-spiceextraction/feedback.txt
-    fb_path = run_dir / "66-magic-spiceextraction/feedback.txt"
-    if fb_path.exists():
+    # 1. Magic illegal overlap classification from *-magic-spiceextraction/feedback.txt
+    magic_dir = _find_step_dir(run_dir, "magic-spiceextraction")
+    fb_path = (magic_dir / "feedback.txt") if magic_dir else None
+    if fb_path and fb_path.exists():
         lines = [l.strip() for l in fb_path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
         msg_counts = Counter(l for l in lines if l.startswith("feedback add"))
         forensics["magic_illegal_overlap"] = {
@@ -643,8 +688,9 @@ def inspect_gds_logs_forensics(gds_logs_dir: Path) -> Optional[Dict[str, Any]]:
         forensics["slew_violator_breakdown"] = slew_breakdown
 
     # 3. Disconnected pin table
-    disc_path = run_dir / "52-odb-reportdisconnectedpins/full_disconnected_pins_table.txt"
-    if disc_path.exists():
+    disc_dir = _find_step_dir(run_dir, "odb-reportdisconnectedpins")
+    disc_path = (disc_dir / "full_disconnected_pins_table.txt") if disc_dir else None
+    if disc_path and disc_path.exists():
         txt = disc_path.read_text(encoding="utf-8", errors="replace")
         has_ena = "ena" in txt
         forensics["disconnected_pins"] = {
@@ -653,8 +699,12 @@ def inspect_gds_logs_forensics(gds_logs_dir: Path) -> Optional[Dict[str, Any]]:
         }
 
     # 4. Final IR drop log confirmation (check project-irdropreport.log and irdrop.rpt, not arbitrary glob[0])
-    ir_dir = run_dir / "60-project-irdropreport"
-    ir_files = sorted(ir_dir.glob("*.log")) + ([ir_dir / "irdrop.rpt"] if (ir_dir / "irdrop.rpt").exists() else [])
+    ir_dir = _find_step_dir(run_dir, "project-irdropreport")
+    ir_files = (
+        sorted(ir_dir.glob("*.log")) + ([ir_dir / "irdrop.rpt"] if (ir_dir / "irdrop.rpt").exists() else [])
+        if ir_dir is not None
+        else []
+    )
     if ir_files:
         ir_txt = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in ir_files)
         forensics["final_ir_drop_connectivity"] = {

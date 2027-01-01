@@ -2096,7 +2096,7 @@ def _write_report(out_path: Path = RESULTS_JSON, data: Optional[Dict[str, Any]] 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "suite": "v0.3.12 Solo-vs-4-Way Concurrent Isolation Proof",
-        "rtl_target": "frozen v0.3.3 (5c15dbb) tt_um_lucasew0_braavos_v02 + IHP 512x16 SRAM",
+        "rtl_target": "v0.4.1 tt_um_lucasew0_braavos_v02 + IHP 512x16 SRAM",
         **(data if data is not None else _ISO_CACHE.get("last_data", {})),
     }
     out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

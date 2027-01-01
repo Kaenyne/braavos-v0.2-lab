@@ -1,7 +1,7 @@
 # BRAAVOS RTL Mutation-Testing Report
 
-- **Target RTL:** `/home/antigravity/worktrees/track3-verif-factory/src`
-- **Test Suite:** `/home/antigravity/worktrees/track3-verif-factory/test/test.py` (baseline: all 8/8 baseline tests passed)
+- **Target RTL:** `src`
+- **Test Suite:** `test/test.py` (baseline: all 8/8 baseline tests passed)
 - **Total Mutants:** **36**
 - **Killed:** **20** (18 assertion fail, 2 timeout)
 - **Survived:** **16**

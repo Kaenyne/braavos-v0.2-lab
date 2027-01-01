@@ -1,0 +1,30 @@
+// TX03_manch_ieee_1m: 1.0 Mbps IEEE 802.3 (G.E. Thomas) Single-Ended Manchester Telemetry Frame
+// Idle: txd=0. Bit period: 1.0 us (500 ns/half-bit = 30 clocks at 60 MHz).
+// Encoding: 0 -> HIGH (500 ns) then LOW (500 ns); 1 -> LOW (500 ns) then HIGH (500 ns).
+
+protocol TX03_manch_ieee_1m {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        txd : uio[0] push_pull init=0;
+    }
+
+    thread tx [mode=tx, bits=12, order=msb, autopull] {
+        loop {
+            pull_wait;
+            // 1-bit sync header = logic 0 (HIGH 500 ns then LOW 500 ns)
+            pulse txd = 1 for 500 ns;
+            pulse txd = 0 for 500 ns;
+            // Stream all 12-bit TX FIFO words MSB-first with zero gap
+            at_rate bitrate {
+                do {
+                    shift_out_manchester txd;
+                } while tsr_has;
+            }
+            // End-of-Frame: drive LOW steady for >= 3.0 us quiet window
+            drive txd = 0;
+            delay 4 us;
+        }
+    }
+}

@@ -1,0 +1,71 @@
+// BI04_od_ack_command.bproto
+// 500 kbps Open-Drain Single-Wire Command + Hardware Wire-ACK + Stateful Reply
+
+protocol BI04_od_ack_command {
+    clock 60 MHz;
+    bitrate 500 kbps;
+
+    pins {
+        bus : uio[0] open_drain init=hiz;
+    }
+
+    thread trx [mode=txrx, bits=8, order=lsb] {
+        loop {
+            release bus;
+            rx_clear;
+
+            // Wait for START bit (0) and verify at center (~1.0 us)
+            wait_low bus;
+            delay 950 ns;
+            if bus == 1 {
+                restart;
+            }
+
+            // Advance to center of bit 0 (~3.0 us) and shift 8 LSB command bits
+            delay 1900 ns;
+            repeat 8 {
+                at_rate 500 kbps {
+                    shift_in bus;
+                }
+            }
+
+            // Sample CONTROL bit at ~19.0 us (MUST be 0)
+            if bus == 1 {
+                rx_clear;
+                delay 2 us;
+                wait_high bus;
+                restart;
+            }
+
+            // Sample STOP bit at ~21.0 us (MUST be 1)
+            delay 1950 ns;
+            if bus == 0 {
+                rx_clear;
+                wait_high bus;
+                restart;
+            }
+
+            // Valid command: wait remaining 1.0 us of STOP + 2.0 us turnaround guard = 3.0 us
+            delay 3 us;
+
+            // Emit Hardware Wire-ACK LOW pulse (2.0 us) then release Hi-Z
+            pulse bus = 0 for 2 us;
+            release bus;
+
+            // Push validated command byte, separate from pull_wait so RX_PUSH commits before stall
+            push;
+            delay 2 slots;
+            pull_wait;
+
+            // Transmit 8N1 reply on open-drain bus at 500 kbps (START + 8 LSB + Hi-Z STOP)
+            pulse bus = 0 for 1950 ns;
+            repeat 8 {
+                at_rate 500 kbps {
+                    shift_out bus;
+                }
+            }
+            release bus;
+            delay 2 us;
+        }
+    }
+}

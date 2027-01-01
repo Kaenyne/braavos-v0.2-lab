@@ -1,6 +1,16 @@
-# BRAAVOS v0.2 / v0.3 verification report
+# BRAAVOS v0.2 / v0.3 / v0.4.1 Verification Report
 
-Status: RTL simulation (`69` CI cocotb tests covering core protocols, 10 non-list/HFT real
+> **Active Release (`v0.4.1`, commit `2f78f67`, `CSR_HW_REV = 0x0401`):** See **Section 13** below
+> and [`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) Section 3.6 for the freshly
+> generated, artifact-bound `v0.4.1` receipts (`41/41` formal SAT Q.E.D. incl. unbounded `proof1f`
+> & unconstrained BMC-8 `proof1g` for post-mux `CSR_PIN_OD_MASK = 0x80F9`, `9/9` isolation Q.E.D.,
+> `10/10` formal non-vacuity + `1,059` illegal opcodes, AETHER-16 blind stateful ablation,
+> `N=1..4` concurrency/contention curves, `40/40` 4-way solo-vs-concurrent isolation,
+> `380/380` + `160/160` whole-chip hostile stress, `5/5` headline end-to-end suite parity,
+> `v02/fpga/run_fpga_peer_bench.py --sim`, and `v02/spec/source_manifest.json`). Sections 1–12
+> preserve the historical `v0.2`/`v0.3` verification baseline.
+
+Historical `v0.2`/`v0.3` baseline status: RTL simulation (`69` CI cocotb tests covering core protocols, 10 non-list/HFT real
 protocols, 4-thread concurrency, 5 third-party MIT Verilog IP interop tests, and 15 compiled
 `.bproto` v2 programs), strict lint (`0` warnings), `37/37` formal SAT proofs across all 11
 v0.2/v0.3 + reused v0.1 RTL blocks, formal RTL-to-Gate-Level equivalence (`13/13` targets,
@@ -14,10 +24,9 @@ adversarial sweep + `28/28` exact `+/-1`-cycle boundary probes), DPLL Shmoo char
 full-chip `86/86` RTL mutation testing, post-synthesis gate-level randomized flop-init
 simulation (`4,309` FFs across 6 power-up modes + `8/8` pin/CSR-only `test_v02.py`), and
 **5/5 third-party MIT Verilog IP interop directly on the flattened gate-level netlist**
-(`4,309/4,309` flops randomized), and **stock 4-SRAM LibreLane Run 4 (`9f7c47a`: 60 MHz closed
+(`4,309/4,309` flops randomized), and **historical pre-v0.4 stock 4-SRAM LibreLane Run 4 (`9f7c47a`: 60 MHz closed
 in all 3 corners, 0 SRAM slew, 10/10 Tiny Tapeout precheck, 0 KLayout DRC/IHP antenna/LVS,
-8/8 post-layout PDK `GATES=yes` PASS)** are complete on `v02/rtl/` and `v02/compiler/`. See
-Section 12 for optional polish items.
+8/8 post-layout PDK `GATES=yes` PASS)**. See Section 12 for physical status and Section 13 for `v0.4.1` receipts.
 
 Toolchain: Icarus Verilog 12.0 (RTL and Yosys GL; Tiny Tapeout iverilog 13 for PDK `GATES=yes`),
 Verilator 5.020, cocotb 2.1.0, Yosys 0.33 (MiniSAT `sat -verify`, `read_verilog -formal`, and
@@ -140,7 +149,7 @@ on every clock cycle: zero power-on pin glitches on idle-high signals, zero open
      turnaround, Write + Readback + BMSR Read against live PHY BFM with 0 bus contention cycles.
   9. *IRIG-B ternary 2:5:8 PWM:* Exact `20%/50%/80%` duty ratios (600x time-scaled to `1,000`
      clks/symbol for simulation) with an 11-symbol unaligned mid-frame prefix containing an
-     isolated decoy `'P'` before `P0 -> Pr`; Thread 1 hunts on-silicon for the double-marker
+     isolated decoy `'P'` before `P0 -> Pr`; Thread 1 hunts on-chip (in RTL simulation) for the double-marker
      `P0 -> Pr` frame boundary, rejects the isolated decoy `'P'`, and decodes BCD `14:37:52`.
   10. *8b/10b running-disparity line coding + dual-polarity K28.5 comma:* 5.00 Mbps 10-bit
       framing; Pin-CLC0 (`5 ones`) and Pin-CLC1 (`5 zeros`) lock on **both** `K28.5(RD-)` (3-bit
@@ -322,7 +331,7 @@ compiler mutation suite:
   `v2_counters` 2/2, `v2_dpll` 2/2, `v2_xbar_dma` 2/2, `v2_tdm_synth` 2/2, `v2_peephole` 2/2) ->
   **30/30 killed (100.0%)**, 0 survivors (`27` Stage-1 + `3` Stage-2 live RTL kills).
 
-## 7. Silicon-style DPLL Shmoo characterization (`v02/verif/dpll_shmoo.py`)
+## 7. Cycle-accurate RTL DPLL Shmoo characterization (`v02/verif/dpll_shmoo.py`)
 
 255 live 32-byte frame simulations directly on `braavos_v02_dpll.v` mapped empirical bit-error-free
 lock envelopes against the closed-form 2nd-order PI tracking/jitter model (`dpll_shmoo_results.json`):
@@ -427,25 +436,39 @@ RTL and synthesized gate-level netlists across all 12 submodules plus the full f
 `run_equiv_gl.py` also accepts `--gl-netlist <path> [--cell-lib <pdk.v>]` so the same formal
 equivalence proof can be executed directly on LibreLane Run 4's routed PDK netlist.
 
-## 12. Physical sign-off status & remaining optional items
+## 12. Physical sign-off status & remaining hardware boundaries
 
-1. **Stock 4-SRAM physical hardening & post-layout PDK gate-level simulation (COMPLETE — Run 4):**
-   - Run 4 (`v02/physical/results/2026-12-26_4sram_v03_run4/`, commit `9f7c47a`) exited `0` cleanly
-     with `0` `YosysSynthChecks` problems, closed **60 MHz in all 3 corners** (`+0.893 ns` slow
-     setup, `+6.749 ns` typ setup, `+9.995 ns` fast setup, `+0.035 ns` fast hold, `0.000 ns` TNS),
-     **`0` SRAM pin slew violations**, `0/0` typ/fast slew, `0` max-cap, **10/10 official Tiny
-     Tapeout precheck PASS**, **`0` KLayout SG13CMOS5L DRC**, **`0` IHP KLayout antenna deck
-     violations**, `0` router DRC/LVS, `0` PDN errors (`0.28 mV` VPWR / `0.24 mV` VGND), and
-     **8/8 post-layout PDK `GATES=yes` PASS** (`4,211` real IHP PDK flops randomized across seeds
-     1 & 42 on `.nl.v` and seed 1 on `.pnl.v` under Tiny Tapeout's `iverilog 13`).
-   - Staging bug fixed post-Run 4: `stage_tapeout.py` now defaults `USE_POWER_PINS ?= 0` so
-     Tiny Tapeout's official `.nl.v` `gl_test` compiles out-of-the-box, and `tb_v02.v` / staged
-     `tb.v` tie `VPWR`/`VGND` via wires when `USE_POWER_PINS=1`.
-   - Optional polish before final freeze: raise `GRT_RESIZER_HOLD_SLACK_MARGIN` above `0.05` if
-     more fast-corner hold margin (`+35 ps` -> `>= +100 ps`) is desired, run `test_v02_interop.py`
-     + `run_equiv_gl.py --gl-netlist` directly on the routed `.nl.v` netlist, and optionally run
-     SDF-annotated timing simulation.
-2. **FPGA hardware-in-the-loop testing:** No physical FPGA/RP2350 bench test against external
-   hardware transceivers has been run yet (simulated third-party Verilog IP interop against
-   independent MIT UART, I2C, SPI, and Ethernet cores is complete on both RTL and flattened GL
-   in `test_v02_interop.py`).
+1. **Historical pre-v0.4 4-SRAM physical bring-up (Run 4, `9f7c47a`) vs `v0.4.1` (`2f78f67`):**
+   - Historical Run 4 (`v02/physical/results/2026-12-26_4sram_v03_run4/`, commit `9f7c47a`) established
+     the initial 4-SRAM floorplan (`60 MHz` 3-corner closure, `+0.893 ns` slow setup, `+0.035 ns`
+     fast hold, `0` KLayout SG13CMOS5L DRC, `0` IHP antenna, `0` router DRC/LVS, `0.28 mV` VPWR /
+     `0.24 mV` VGND IR drop, `10/10` Tiny Tapeout precheck, `8/8` post-layout PDK `GATES=yes` PASS).
+   - **Active `v0.4.1` (`2f78f67`) physical recipe:** `src/config.json` + surgical post-resizer
+     SRAM-input slew repair plugin (`Project.RepairSramSlewPostGRT`, audited by
+     `v02/spec/source_manifest.json`). Authoritative `v0.4.1` physical sign-off, 3-corner STA, and
+     board-level timing receipts live in [`v02/docs/physical.md`](physical.md) and
+     [`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md).
+2. **FPGA bench kit & no fabricated silicon measurement yet:** `v02/fpga/run_fpga_peer_bench.py --sim`
+   verifies the FPGA bench wrapper (`v02/fpga/top_fpga_bench.v` + `v02/fpga/fpga_sram_512x16.v`)
+   in simulation (`ENVIRONMENT = FPGA_BENCH`, explicitly distinct from `ROUTED_ASIC_SDF` and
+   `MEASURED_SILICON`). No physical FPGA bitstream bring-up or fabricated `ttihp27a` ASIC silicon
+   measurement has been run yet.
+
+## 13. `v0.4.1` (`2f78f67`) Artifact-Bound Verification, Formal, Performance, & Isolation Receipts
+
+All receipts below are generated directly against `v0.4.1` RTL (`CSR_HW_REV = 0x0401`,
+`tt_um_lucasew0_braavos_v02` at `60 MHz`):
+
+| Area (`v0.4.1` / `2f78f67`) | Exact Result | Artifact | Reproducible Command |
+|---|---|---|---|
+| Source & LibreLane plugin manifest | **`verdict: PASS`**, `0` errors (`14` tapeout Verilog + `1` header, `11/11` `v02/rtl/` ↔ `src/` pairs, `7` plugin/helper SHA-256 digests, `3` excluded legacy `v0.1` files) | `v02/spec/source_manifest.json`, `v02/verif/check_source_manifest.py` | `python3 v02/verif/check_source_manifest.py` |
+| Formal SAT proofs (incl. post-mux OD clamp `CSR_PIN_OD_MASK = 0x80F9`) | **`41/41` Q.E.D.** (`13/13` harnesses, `11,247,303` SAT vars, `30,418,053` clauses, `all_qed: true`), adding unbounded zero-assumption **`proof1f_od_postmux_top_unbounded`** (`245,638` vars) & unconstrained raw-CSR BMC-8 **`proof1g_od_postmux_unconstrained_bmc8`** (`863,497` vars) | `v02/verif/formal/formal_v041_results.json` | `python3 v02/verif/formal/run_formal_v02.py --out v02/verif/formal/formal_v041_results.json` |
+| Thread, crossbar, TCAM/Ext3, & `braavos_pair` isolation proofs | **`9/9` Q.E.D.** (`11,695,932` SAT vars, `31,274,691` clauses, `0` counterexamples, `165.51 s`; **`50/50`** combined formal SAT checks) | `v02/verif/formal/formal_v03_isolation_results.json` | `python3 v02/verif/formal/run_formal_v03_isolation.py` |
+| Formal non-vacuity & illegal opcode sweep | **`10/10` baselines PASS, `10/10` planted bugs (`M01`–`M10`) CAUGHT** (`31.15 s`) + **`1,059` reserved/illegal opcodes** (`658` VLIW + `401` BE, `0` X-prop/OD/hang) | `v02/verif/results/formal_nonvacuity.json` | `python3 v02/verif/test_formal_nonvacuity.py --out v02/verif/results/formal_nonvacuity.json` |
+| AETHER-16 blind stateful bidirectional ablation | **`overall_pass: true`** (`0` steady-state host SPI, concurrent SPI+UART peers): **TCAM reflex `50.0 ns` (`0 ns` jitter)** vs `816.67 ns` mean / **`1,666.67 ns` (`1,667 ns`)** max = **`16.33×` mean / `33.33×` (`33.3×`) worst-case**; **HW CRC-16 + DMA `6.204 µs` vs `28.638 µs` = `4.62×` faster** BE turnaround (`1.26×` E2E) | `v02/verif/results/blind_stateful_ablation_v041.json` | `python3 v02/verif/test_blind_stateful_ablation_v041.py` |
+| Structural ceiling, `N=1..4` admission, BE prefetch, & Host-SPI/IMEM curves | **`overall_pass: true`**: TDM level-polled floor `16.67/33.33/50.0/66.67 ns` (`N=1..4`); framed pulse-width 100% floor `66.67/66.67/50.0/66.67 ns`; drift ceiling `±2.0/±2.0/±1.0/±2.0%`; **BE prefetch `2.253×` (`2.25×`)** (`2.0578` vs `4.6357` CPI); Host SPI `0%..100%` ALU `2.0578→2.0917` CPI; live IMEM stall exact **`1.000` clk/16-bit write** on `[0]` (`1.0` mean / `4`-clk hit on `[0,1,2,3]`) | `v02/verif/results/concurrency_admission_curves_v041.json` | `python3 v02/verif/test_concurrency_admission_curves_v041.py` |
+| Solo-vs-4-way concurrent isolation (`sha256_le32_mod997_deterministic` seeds) | **`16/16` solo + `40/40` groups (`160/160` lanes) PASS**: `40/40` groups simultaneous overlap (`>= 400` clks); **exact `solo == concurrent` equality across all `40/40` groups & `160/160` lanes** (`104/104` pure-VLIW `0`-clk delta, `0` DMA delta, `0` OD/contention/host-SPI) | `v02/verif/results/solo_vs_4way_isolation_v0312.json` | `python3 v02/verif/test_solo_vs_4way_isolation_v0312.py` |
+| Whole-chip hostile concurrent + niche edge-case stress fuzzers | **`540/540` PASS (`12,452,258` cycles, `0` X/Z, `0` OD violations)**: Whole-chip `Cat1`–`Cat6` **`380/380`** (`8,195,611` cycles) + Niche `Cat7`–`Cat10` **`160/160`** (`4,256,647` cycles: live `TX_PULL/RX_PUSH` vs `TXN_UNDO`, xbar vs TXN CSR, BE prefetch SMC/wrap/holdoff, `wrap=0` top-of-SRAM clamp) | `v02/verif/results/v04_wholechip_hostile_results.json`, `v02/verif/results/v04_niche_edge_fuzzer.json` | `python3 v02/verif/fuzz_v04_wholechip_hostile.py` & `python3 v02/verif/test_v04_niche_edge_fuzzer.py` |
+| `v0.4.1` 5-suite headline end-to-end parity | **`5/5` headline suites PASS (`all_pass: true`, `0` contention/OD/steady-state host SPI)**: (1) Creative demos `4/4` (`16/16` scenarios) incl. **CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection)** (`831` clks, `1.478×` vs `v0.3`, `0`-clk constant-time delta; *integrity check, NOT cryptographic authenticity*) & 8b/10b SerDes (`1.67×`); (2) `sigrok-cli`/`tshark` `59/59` pos + `59/59` `--spoil` + `249/249` single-bit flips (`56` decoders); (3) Invented unseen protocols `12/12` pos + `12/12` neg; (4) HFT risk bridge `10/10` (`50.0 ns` kill, `1.503×` W2W); (5) Autonomous 10BASE-T responder `5/5` (`1.42×` ARP, `1.445×` ICMP) | `v02/verif/results/v041_a073155_suite_parity.json` | `python3 v02/verif/test_creative_demos_v0314.py` (and suites 2–5 in receipt) |
+| FPGA physical-peer bench kit (`--sim`) | **`overall_pass: true`** (`ENVIRONMENT = FPGA_BENCH`, distinct from `ROUTED_ASIC_SDF` & `MEASURED_SILICON`): Stage 0 Boot (`G_ID=0xC402`, `CSR_HW_REV=0x0401`, `v0.4_DMA_probe=True`, `BRAM_smoke=True`), Stage 1 SPI Mode 0 (`bad_CRC_rejected=True`, `216` LA words), Stage 2 Hot-Reload (`rst_n=1`) Hung-I2C 9-SCL Recovery (`status=0xCAFE`, `HOST_IRQ=True` in `184.6 µs`, `134` LA words), `0` contention | `v02/fpga/run_fpga_peer_bench.py`, `v02/fpga/top_fpga_bench.v` | `python3 v02/fpga/run_fpga_peer_bench.py --sim` |
+

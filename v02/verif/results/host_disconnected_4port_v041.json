@@ -1,0 +1,742 @@
+{
+  "suite": "v0.4.1 Host-Disconnected Stateful 4-Port Concurrent Live Challenge + Deliberate Overload/Recovery",
+  "rtl_target": "tt_um_lucasew0_braavos_v02 (v0.4.1) + IHP 512x16 SRAM behavioral macros",
+  "simulator": "iverilog + cocotb",
+  "sys_clk_hz": 60000000,
+  "chip_id": "0xC402",
+  "hw_rev": "0x0401",
+  "frozen_firmware": {
+    "compiled_before_peer_choice": true,
+    "thread0_porta": {
+      "instructions": 28,
+      "u16_words": 56,
+      "sha256": "073c08f53b8f4ca3b05593c7aa0a7718d727e57c6fc4a52ef007239793689f8f"
+    },
+    "thread1_portb": {
+      "instructions": 15,
+      "u16_words": 30,
+      "sha256": "2672faac68cc929386a857dbcfef4b70587ab6558decf328487296f8e04b67ba"
+    },
+    "thread2_portc": {
+      "instructions": 70,
+      "u16_words": 140,
+      "sha256": "f066f5a7e35a8d6603668f6c108a99413b33b5a1b4f84039ce0ca1aaa6b22755"
+    },
+    "thread3_portd": {
+      "instructions": 20,
+      "u16_words": 40,
+      "sha256": "e25c398e88b3787f27f00057aae7a3f7921754d0ebd2044f589357d66223a84a"
+    },
+    "byte_engine_porta": {
+      "u16_words": 183,
+      "sha256": "e6711f5feabb6fef2f156e904ee34432b52069e0b9c8162f17d61b6cfa903898"
+    },
+    "frozen_bundle_sha256": "841f5a67bdcac7267d18213797fe6c91f0b55c440ad39e37957b7bdaedb3e86f",
+    "peer_chosen_after_firmware_freeze": true,
+    "peer_values_absent_from_be_binary": true,
+    "hashes_verified_immutable_post_run": true
+  },
+  "stage1_autonomous_4port": {
+    "pass": true,
+    "wheel_phase_at_start": {
+      "concurrent": 3,
+      "solo_b": 3,
+      "solo_c": 3,
+      "solo_d": 3
+    },
+    "autonomous_window_clks": 41704,
+    "autonomous_window_us": 695.067,
+    "host_spi_clocks_during_run": 0,
+    "host_spi_sck_high_cycles_during_run": 0,
+    "host_spi_csn_low_cycles_during_run": 0,
+    "host_spi_bus_reqs_during_run": 0,
+    "od_violations": 0,
+    "bus_contention_cycles": 0,
+    "fifo_drop_stat_post_run": "0x0000",
+    "simultaneous_4port_overlap": {
+      "port_spans_clks": {
+        "port_a": [
+          240,
+          40003
+        ],
+        "port_b": [
+          120,
+          41320
+        ],
+        "port_c": [
+          70,
+          41302
+        ],
+        "port_d": [
+          66,
+          41698
+        ]
+      },
+      "overlap_start_cyc": 240,
+      "overlap_end_cyc": 40003,
+      "overlap_clks": 39763,
+      "overlap_us": 662.717,
+      "porta_covered_by_all_4_pct": 100.0
+    },
+    "port_a_stateful_tagged_reg": {
+      "first_wire_cyc": 240,
+      "last_wire_cyc": 40003,
+      "transactions": [
+        {
+          "name": "s1_a_valid_write_1",
+          "kind": "valid_write",
+          "addr": 10,
+          "tag": "0xA9",
+          "val16": "0xB486",
+          "wire_bytes": [
+            "0x1A",
+            "0xA9",
+            "0x86",
+            "0xB4",
+            "0x4A",
+            "0xF4"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xAA",
+            "0xA9",
+            "0x2F",
+            "0x1D",
+            "0xD2",
+            "0x1A"
+          ],
+          "decoded_reply": [
+            "0xAA",
+            "0xA9",
+            "0x2F",
+            "0x1D",
+            "0xD2",
+            "0x1A"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 240,
+          "first_ingress_edge_us": 4.0,
+          "last_validated_input_edge_cyc": 3200,
+          "last_validated_input_edge_us": 53.333,
+          "first_reply_edge_cyc": 3839,
+          "first_reply_edge_us": 63.983,
+          "final_reply_edge_cyc": 6711,
+          "final_reply_edge_us": 111.85,
+          "turnaround_clks": 639,
+          "turnaround_us": 10.65,
+          "total_pin_to_pin_clks": 6471,
+          "total_pin_to_pin_us": 107.85,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s1_b1_malformed_bad_crc_write",
+          "kind": "malformed_bad_crc",
+          "addr": 10,
+          "tag": "0xC3",
+          "val16": "0xEEBA",
+          "wire_bytes": [
+            "0x1A",
+            "0xC3",
+            "0xBA",
+            "0xEE",
+            "0x5E",
+            "0xD3"
+          ],
+          "expect_reply": false,
+          "pass": true,
+          "first_ingress_edge_cyc": 7200,
+          "first_ingress_edge_us": 120.0,
+          "last_validated_input_edge_cyc": 10112,
+          "last_validated_input_edge_us": 168.533,
+          "quiet_window_start_cyc": 10160,
+          "quiet_window_end_cyc": 11360,
+          "quiet_window_clks": 1200,
+          "quiet_window_us": 20.0,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s1_b2_malformed_truncated_write",
+          "kind": "malformed_truncated",
+          "addr": 10,
+          "tag": "0x4B",
+          "val16": "0x1145",
+          "wire_bytes": [
+            "0x1A",
+            "0x4B",
+            "0x45",
+            "0x11"
+          ],
+          "expect_reply": false,
+          "pass": true,
+          "first_ingress_edge_cyc": 11560,
+          "first_ingress_edge_us": 192.667,
+          "last_validated_input_edge_cyc": 13480,
+          "last_validated_input_edge_us": 224.667,
+          "quiet_window_start_cyc": 13528,
+          "quiet_window_end_cyc": 14728,
+          "quiet_window_clks": 1200,
+          "quiet_window_us": 20.0,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s1_b3_malformed_extra_byte_write",
+          "kind": "malformed_extra_byte",
+          "addr": 10,
+          "tag": "0x73",
+          "val16": "0x88DC",
+          "wire_bytes": [
+            "0x1A",
+            "0x73",
+            "0xDC",
+            "0x88",
+            "0x51",
+            "0xBE",
+            "0x5F"
+          ],
+          "expect_reply": false,
+          "pass": true,
+          "first_ingress_edge_cyc": 14928,
+          "first_ingress_edge_us": 248.8,
+          "last_validated_input_edge_cyc": 18336,
+          "last_validated_input_edge_us": 305.6,
+          "quiet_window_start_cyc": 18384,
+          "quiet_window_end_cyc": 19584,
+          "quiet_window_clks": 1200,
+          "quiet_window_us": 20.0,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s1_c_valid_read_verify_val1",
+          "kind": "valid_read",
+          "addr": 10,
+          "tag": "0xC9",
+          "val16": "0xB486",
+          "wire_bytes": [
+            "0x2A",
+            "0xC9",
+            "0x00",
+            "0x00",
+            "0x27",
+            "0xFD"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xBA",
+            "0xC9",
+            "0x86",
+            "0xB4",
+            "0x68",
+            "0xEA"
+          ],
+          "decoded_reply": [
+            "0xBA",
+            "0xC9",
+            "0x86",
+            "0xB4",
+            "0x68",
+            "0xEA"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 19784,
+          "first_ingress_edge_us": 329.733,
+          "last_validated_input_edge_cyc": 22744,
+          "last_validated_input_edge_us": 379.067,
+          "first_reply_edge_cyc": 23335,
+          "first_reply_edge_us": 388.917,
+          "final_reply_edge_cyc": 26063,
+          "final_reply_edge_us": 434.383,
+          "turnaround_clks": 591,
+          "turnaround_us": 9.85,
+          "total_pin_to_pin_clks": 6279,
+          "total_pin_to_pin_us": 104.65,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s1_d1_valid_write_2",
+          "kind": "valid_write",
+          "addr": 10,
+          "tag": "0x88",
+          "val16": "0xCF53",
+          "wire_bytes": [
+            "0x1A",
+            "0x88",
+            "0x53",
+            "0xCF",
+            "0x04",
+            "0x4D"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xAA",
+            "0x88",
+            "0xDB",
+            "0x47",
+            "0x44",
+            "0xEB"
+          ],
+          "decoded_reply": [
+            "0xAA",
+            "0x88",
+            "0xDB",
+            "0x47",
+            "0x44",
+            "0xEB"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 26664,
+          "first_ingress_edge_us": 444.4,
+          "last_validated_input_edge_cyc": 29624,
+          "last_validated_input_edge_us": 493.733,
+          "first_reply_edge_cyc": 30263,
+          "first_reply_edge_us": 504.383,
+          "final_reply_edge_cyc": 32991,
+          "final_reply_edge_us": 549.85,
+          "turnaround_clks": 639,
+          "turnaround_us": 10.65,
+          "total_pin_to_pin_clks": 6327,
+          "total_pin_to_pin_us": 105.45,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s1_d2_valid_read_verify_val2",
+          "kind": "valid_read",
+          "addr": 10,
+          "tag": "0x94",
+          "val16": "0xCF53",
+          "wire_bytes": [
+            "0x2A",
+            "0x94",
+            "0x00",
+            "0x00",
+            "0xB6",
+            "0x2F"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xBA",
+            "0x94",
+            "0x53",
+            "0xCF",
+            "0xE7",
+            "0x8B"
+          ],
+          "decoded_reply": [
+            "0xBA",
+            "0x94",
+            "0x53",
+            "0xCF",
+            "0xE7",
+            "0x8B"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 33624,
+          "first_ingress_edge_us": 560.4,
+          "last_validated_input_edge_cyc": 36584,
+          "last_validated_input_edge_us": 609.733,
+          "first_reply_edge_cyc": 37179,
+          "first_reply_edge_us": 619.65,
+          "final_reply_edge_cyc": 40003,
+          "final_reply_edge_us": 666.717,
+          "turnaround_clks": 595,
+          "turnaround_us": 9.917,
+          "total_pin_to_pin_clks": 6379,
+          "total_pin_to_pin_us": 106.317,
+          "spurious_reply_edges": 0
+        }
+      ],
+      "all_transactions_pass": true,
+      "be_telemetry": {
+        "writes_committed": 2,
+        "reads_served": 2,
+        "bad_crc_rejected": 1,
+        "truncated_rejected": 1,
+        "extra_byte_rejected": 1,
+        "bad_op_rejected": 0,
+        "last_addr": 10,
+        "last_val": "0xCF53",
+        "last_crc0_residue": "0xB001"
+      },
+      "final_committed_reg_val": "0xCF53",
+      "expected_final_reg_val": "0xCF53"
+    },
+    "port_b_async_uart_rx": {
+      "first_wire_cyc": 120,
+      "last_wire_cyc": 41320,
+      "dma_words_captured": 40,
+      "nominal_bit_clks": 100,
+      "drift_p2_bit_clks": 98,
+      "nominal_bytes_ok": true,
+      "drift_p2_bytes_ok": true,
+      "all_bytes_ok": true,
+      "received_bytes_count": 40,
+      "sample_received_hex": [
+        "0xE5",
+        "0x5F",
+        "0x1A",
+        "0xA9",
+        "0x6D",
+        "0xE1",
+        "0xC3",
+        "0xC1"
+      ]
+    },
+    "port_c_full_duplex_spi_mode0": {
+      "first_wire_cyc": 70,
+      "last_wire_cyc": 41302,
+      "mosi_bytes_decoded": 77,
+      "miso_bytes_captured": 77,
+      "complete_4b_frames": 19,
+      "mosi_ok": true,
+      "miso_ok": true,
+      "all_ok": true,
+      "sample_miso_hex": [
+        "0xF4",
+        "0x0C",
+        "0x46",
+        "0xCE",
+        "0x36",
+        "0x02",
+        "0xD0",
+        "0x33"
+      ]
+    },
+    "port_d_asymmetric_pwm_ppm": {
+      "first_wire_cyc": 66,
+      "last_wire_cyc": 41698,
+      "pwm_verification": {
+        "ok": true,
+        "complete_pulses": 347,
+        "complete_frames": 86,
+        "expected_pattern_clks": [
+          [
+            64,
+            32
+          ],
+          [
+            32,
+            96
+          ],
+          [
+            80,
+            48
+          ],
+          [
+            48,
+            80
+          ]
+        ],
+        "first_frame_measured_clks": [
+          [
+            64,
+            32
+          ],
+          [
+            32,
+            96
+          ],
+          [
+            80,
+            48
+          ],
+          [
+            48,
+            80
+          ]
+        ],
+        "mismatches": []
+      }
+    },
+    "solo_vs_concurrent_exact_equality": {
+      "port_b": {
+        "uio_edges": {
+          "exact_equal": true,
+          "solo_count": 400,
+          "concurrent_count": 400,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "oe_edges": {
+          "exact_equal": true,
+          "solo_count": 0,
+          "concurrent_count": 0,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "payload_exact_equal": true,
+        "solo_host_spi_clks": 0
+      },
+      "port_c": {
+        "uio_edges": {
+          "exact_equal": true,
+          "solo_count": 1710,
+          "concurrent_count": 1710,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "oe_edges": {
+          "exact_equal": true,
+          "solo_count": 0,
+          "concurrent_count": 0,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "mosi_payload_exact_equal": true,
+        "miso_payload_exact_equal": true,
+        "solo_host_spi_clks": 0
+      },
+      "port_d": {
+        "uio_edges": {
+          "exact_equal": true,
+          "solo_count": 695,
+          "concurrent_count": 695,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "oe_edges": {
+          "exact_equal": true,
+          "solo_count": 0,
+          "concurrent_count": 0,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "uo_sync_edges": {
+          "exact_equal": true,
+          "solo_count": 174,
+          "concurrent_count": 174,
+          "max_delta_clks": 0,
+          "first_mismatch": null
+        },
+        "solo_host_spi_clks": 0
+      }
+    }
+  },
+  "stage2_deliberate_overload_recovery": {
+    "pass": true,
+    "overload_injection": {
+      "active_host_spi_clocks": 760,
+      "imem_burst_readback_intact": true,
+      "stressed_channel": "Port C (Thread 2 RX FIFO -> DROP_RX2 = 0x0040)",
+      "rx2_drop_pulses_observed": 8,
+      "csr_fifo_drop_stat_addr": "0x80F8",
+      "drop_stat_first_read": "0x0040",
+      "drop_stat_sticky_second_read": "0x0040",
+      "spi_wr_to_csr_we_calibrated_clks": 164,
+      "same_cycle_set_wins_over_clear": {
+        "verified": true,
+        "collisions": [
+          {
+            "collision_cyc": 16108,
+            "w1c_mask": "0x0040",
+            "fifo_drop_events": "0x0040",
+            "fifo_drop_stat_next_cyc": "0x0040",
+            "bit_stayed_latched": true
+          }
+        ],
+        "drop_stat_readback_after_colliding_w1c": "0x0040"
+      }
+    },
+    "recovery_and_commit_once": {
+      "drop_stat_after_clean_w1c": "0x0000",
+      "drop_stat_final": "0x0000",
+      "drops_during_post_recovery": 0,
+      "host_spi_clocks_during_post_recovery_porta": 0,
+      "pre_fault_committed_writes": 1,
+      "post_recovery_committed_writes": 2,
+      "post_recovery_write_commit_delta": 1,
+      "committed_exactly_once": true,
+      "pre_fault_state_uncorrupted": true,
+      "post_recovery_write_ack_valid": true,
+      "post_recovery_readback_val_post": "0x7C05",
+      "expected_val_post": "0x7C05",
+      "pre_fault_txn": {
+        "name": "s2_pre_fault_write",
+        "kind": "valid_write",
+        "addr": 14,
+        "tag": "0xCD",
+        "val16": "0xE6A8",
+        "wire_bytes": [
+          "0x1E",
+          "0xCD",
+          "0xA8",
+          "0xE6",
+          "0x96",
+          "0x46"
+        ],
+        "expect_reply": true,
+        "expected_reply": [
+          "0xAE",
+          "0xCD",
+          "0x65",
+          "0x2B",
+          "0x25",
+          "0x83"
+        ],
+        "decoded_reply": [
+          "0xAE",
+          "0xCD",
+          "0x65",
+          "0x2B",
+          "0x25",
+          "0x83"
+        ],
+        "pass": true,
+        "first_ingress_edge_cyc": 239,
+        "first_ingress_edge_us": 3.983,
+        "last_validated_input_edge_cyc": 3199,
+        "last_validated_input_edge_us": 53.317,
+        "first_reply_edge_cyc": 3839,
+        "first_reply_edge_us": 63.983,
+        "final_reply_edge_cyc": 6663,
+        "final_reply_edge_us": 111.05,
+        "turnaround_clks": 640,
+        "turnaround_us": 10.667,
+        "total_pin_to_pin_clks": 6424,
+        "total_pin_to_pin_us": 107.067,
+        "spurious_reply_edges": 0
+      },
+      "post_recovery_txns": [
+        {
+          "name": "s2_post_recovery_read_verify_uncorrupted",
+          "kind": "valid_read",
+          "addr": 14,
+          "tag": "0x8D",
+          "val16": "0xE6A8",
+          "wire_bytes": [
+            "0x2E",
+            "0x8D",
+            "0x00",
+            "0x00",
+            "0x66",
+            "0xD8"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xBE",
+            "0x8D",
+            "0xA8",
+            "0xE6",
+            "0xB5",
+            "0x92"
+          ],
+          "decoded_reply": [
+            "0xBE",
+            "0x8D",
+            "0xA8",
+            "0xE6",
+            "0xB5",
+            "0x92"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 17807,
+          "first_ingress_edge_us": 296.783,
+          "last_validated_input_edge_cyc": 20767,
+          "last_validated_input_edge_us": 346.117,
+          "first_reply_edge_cyc": 21375,
+          "first_reply_edge_us": 356.25,
+          "final_reply_edge_cyc": 24199,
+          "final_reply_edge_us": 403.317,
+          "turnaround_clks": 608,
+          "turnaround_us": 10.133,
+          "total_pin_to_pin_clks": 6392,
+          "total_pin_to_pin_us": 106.533,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s2_post_recovery_legal_write",
+          "kind": "valid_write",
+          "addr": 14,
+          "tag": "0x37",
+          "val16": "0x7C05",
+          "wire_bytes": [
+            "0x1E",
+            "0x37",
+            "0x05",
+            "0x7C",
+            "0x4A",
+            "0x8C"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xAE",
+            "0x37",
+            "0x32",
+            "0x4B",
+            "0x3B",
+            "0xAA"
+          ],
+          "decoded_reply": [
+            "0xAE",
+            "0x37",
+            "0x32",
+            "0x4B",
+            "0x3B",
+            "0xAA"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 24687,
+          "first_ingress_edge_us": 411.45,
+          "last_validated_input_edge_cyc": 27647,
+          "last_validated_input_edge_us": 460.783,
+          "first_reply_edge_cyc": 28279,
+          "first_reply_edge_us": 471.317,
+          "final_reply_edge_cyc": 31103,
+          "final_reply_edge_us": 518.383,
+          "turnaround_clks": 632,
+          "turnaround_us": 10.533,
+          "total_pin_to_pin_clks": 6416,
+          "total_pin_to_pin_us": 106.933,
+          "spurious_reply_edges": 0
+        },
+        {
+          "name": "s2_post_recovery_read_verify_val_post",
+          "kind": "valid_read",
+          "addr": 14,
+          "tag": "0x38",
+          "val16": "0x7C05",
+          "wire_bytes": [
+            "0x2E",
+            "0x38",
+            "0x00",
+            "0x00",
+            "0x77",
+            "0x3E"
+          ],
+          "expect_reply": true,
+          "expected_reply": [
+            "0xBE",
+            "0x38",
+            "0x05",
+            "0x7C",
+            "0x58",
+            "0x8F"
+          ],
+          "decoded_reply": [
+            "0xBE",
+            "0x38",
+            "0x05",
+            "0x7C",
+            "0x58",
+            "0x8F"
+          ],
+          "pass": true,
+          "first_ingress_edge_cyc": 31647,
+          "first_ingress_edge_us": 527.45,
+          "last_validated_input_edge_cyc": 34607,
+          "last_validated_input_edge_us": 576.783,
+          "first_reply_edge_cyc": 35227,
+          "first_reply_edge_us": 587.117,
+          "final_reply_edge_cyc": 38051,
+          "final_reply_edge_us": 634.183,
+          "turnaround_clks": 620,
+          "turnaround_us": 10.333,
+          "total_pin_to_pin_clks": 6404,
+          "total_pin_to_pin_us": 106.733,
+          "spurious_reply_edges": 0
+        }
+      ]
+    },
+    "od_violations": 0,
+    "bus_contention_cycles": 0
+  },
+  "overall_pass": true
+}

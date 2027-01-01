@@ -1,0 +1,703 @@
+{
+  "schema_version": "1.0",
+  "benchmark_name": "BRAAVOS v0.4.1 Unaided Zero-Context External Programmer Blind Benchmark",
+  "hardware_contract": {
+    "system_clock_hz": 60000000,
+    "startup_sequence": "The judge harness compiles the .bproto file with the unmodified v02 compiler, loads all CSRs and VLIW code via Host SPI, preloads TX FIFO words (for tx_only protocols) while threads are stopped, and then starts all declared threads simultaneously via G_CTRL.",
+    "fifo_packing": "Each thread has 4x16-bit TX and RX FIFOs (T_TXDATA / T_RXDATA). Words of width N (bits=N or tx_bits=N / rx_bits=N, 1 <= N <= 16) are right-aligned in bits [N-1:0]. For order=lsb, bit 0 is shifted first; for order=msb, bit N-1 is shifted first. On RX without autopush, after N shift_in calls the N received bits sit in RSR[N-1:0]; push moves RSR into RX FIFO and clears RSR/rx_cnt; rx_clear discards RSR/rx_cnt without pushing.",
+    "naming_contract": "Programs MUST use the exact thread names and hardware pin assignments (uio/uo/ui index and electrical mode) specified in each protocol entry so the automated judge harness attaches Host-SPI FIFOs and wire probes unambiguously.",
+    "external_pullups": "Any open_drain or bidir pin with pullup=true has an external pull-up resistor to logic 1 in the RTL testbench. Open-drain pins MUST NEVER drive push-pull HIGH (uio_oe & uio_out must be 0 on every clock cycle). Half-duplex bidir pins MUST have zero simultaneous chip+peer drive contention (uio_oe & uio_ext_oe == 0 on every clock cycle).",
+    "payload_non_hardcoding": "Programs MUST NOT hardcode test payloads; TX protocols must stream arbitrary words loaded in TX FIFO (draining until tx_empty, then returning pins cleanly to idle and halting or waiting for new TX data), and RX/bidirectional protocols must operate on arbitrary unpredictable peer frames."
+  },
+  "protocols": [
+    {
+      "id": "TX01_uart_7o2_500k",
+      "category": "tx_only",
+      "title": "500 kbps Asynchronous 7O2 UART Variant (7 Data + Odd Parity + 2 Stop)",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 500000,
+      "rate_tolerance_pct": 2.0,
+      "required_threads": [
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "txd",
+          "hw_pin": "uio[0]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle state is txd=1 (HIGH). Bit period is exactly 2.0 us (500 kbps, 120 clocks at 60 MHz). While TX FIFO is not empty, pull one 8-bit word (pre-packed by host as {odd_parity_bit, data[6:0]} so total 1-bits across bits [7:0] is odd) and transmit one 11-bit character LSB-first: 1 START bit (txd=0 for 2.0 us), 8 data+parity bits shifted LSB-first at 500 kbps (2.0 us each), and 2 STOP bits (txd=1 for 4.0 us total). After draining all words in TX FIFO, keep txd=1 steady with zero extra edges (post-burst quiet window >= 10 us) and halt or wait for new TX data.",
+      "fifo_and_state_contract": "Host preloads 3 arbitrary 8-bit 7O2-packed words into thread 'tx' TX FIFO before starting threads. Judge checks exact 3 characters decoded, exact byte order, valid odd parity on every character, 2 full stop bits, bit rate within +-2.0%, and quiet idle >= 10 us with zero extra characters.",
+      "rejection_requirements": [
+        "No missing characters, no extra characters, no spurious start glitches before first byte or after last byte",
+        "Measured bit period within +-2.0% of 2.0 us",
+        "At least 2 full stop-bit periods (>= 3.92 us HIGH) after every character"
+      ]
+    },
+    {
+      "id": "TX02_spi_mode3_burst",
+      "category": "tx_only",
+      "title": "1.5 Mbps Inverted-Polarity SPI Mode 3 (CPOL=1, CPHA=1) Burst with CS Guards",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1500000,
+      "rate_tolerance_pct": 3.0,
+      "required_threads": [
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 8,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "sclk",
+          "hw_pin": "uio[0]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        },
+        {
+          "name": "mosi",
+          "hw_pin": "uio[1]",
+          "mode": "push_pull",
+          "init": 0,
+          "pullup": false
+        },
+        {
+          "name": "cs_n",
+          "hw_pin": "uio[2]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "SPI Mode 3 (CPOL=1 idle HIGH, CPHA=1 setup on falling edge, sample on rising edge). Idle: cs_n=1, sclk=1, mosi=0. When TX FIFO has words, assert cs_n=0 and hold a CS setup guard >= 400 ns (e.g. 500 ns) with sclk=1 before the first clock falling edge. Stream all words in TX FIFO continuously inside a single cs_n=0 burst (8 bits per word, MSB-first). For each bit at 1.5 Mbps (666.67 ns bit period = 333.33 ns LOW + 333.33 ns HIGH): drive sclk=0 and place the next MSB on mosi for ~333.33 ns, then drive sclk=1 (rising sample edge) and hold for ~333.33 ns. After the last bit's sclk=1 half-period, hold cs_n=0 with sclk=1 for a CS hold guard >= 400 ns, then deassert cs_n=1 and remain idle (cs_n=1, sclk=1) for >= 2.0 us with zero stray clocks.",
+      "fifo_and_state_contract": "Host preloads 3 arbitrary 8-bit words into thread 'tx' TX FIFO before starting. Independent SPI Mode 3 monitor samples mosi on every rising sclk edge while cs_n=0 and verifies exact 24 bits (3 bytes) in MSB order, CS setup/hold guards >= 400 ns, sclk rate within +-3.0% of 1.5 MHz, and post-burst quiet >= 2.0 us.",
+      "rejection_requirements": [
+        "Zero sclk edges while cs_n=1",
+        "Exact bit count (24 rising edges for 3 bytes); reject missing or extra clocks",
+        "CS setup and hold guards >= 400 ns"
+      ]
+    },
+    {
+      "id": "TX03_manch_ieee_1m",
+      "category": "tx_only",
+      "title": "1.0 Mbps IEEE 802.3 (G.E. Thomas) Single-Ended Manchester Telemetry Frame",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 12,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "txd",
+          "hw_pin": "uio[0]",
+          "mode": "push_pull",
+          "init": 0,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle state is txd=0 (LOW). Bit rate is 1.0 Mbps (1.0 us/bit = 500 ns per half-bit = 30 clocks/half-bit at 60 MHz). IEEE 802.3 / G.E. Thomas Manchester encoding: logic 0 = HIGH (500 ns) then LOW (500 ns); logic 1 = LOW (500 ns) then HIGH (500 ns). Frame format: wait for TX FIFO non-empty; transmit a 1-bit sync header = logic 0 (HIGH 500 ns then LOW 500 ns, producing an immediate rising edge from idle LOW), immediately followed with zero gap by all 12-bit words in TX FIFO shifted MSB-first using the same Manchester rule (0 -> HIGH 500 ns, LOW 500 ns; 1 -> LOW 500 ns, HIGH 500 ns). End-of-Frame: immediately after the final payload bit's second half-bit, drive txd=0 and hold LOW steady for a quiet window >= 3.0 us.",
+      "fifo_and_state_contract": "Host preloads 2 arbitrary 12-bit words (in bits [11:0]) into thread 'tx' TX FIFO before starting (total transmitted Manchester bits = 1 sync bit '0' + 24 payload bits = 25 bits). Independent Manchester decoder locks onto the initial rising edge from idle LOW, verifies sync bit == 0, decodes exact 24 MSB payload bits into two 12-bit words, checks half-bit timing within +-2.5% of 500 ns, and verifies >= 3.0 us LOW quiet EOF.",
+      "rejection_requirements": [
+        "Every bit must have a valid mid-bit transition (no illegal 1.5-bit or DC violations before EOF)",
+        "Exact sync bit (0 = HL) + exact 24 payload bits (no extra or truncated bits)",
+        "EOF LOW quiet window >= 3.0 us"
+      ]
+    },
+    {
+      "id": "TX04_od_pwm_beacon",
+      "category": "tx_only",
+      "title": "500 kbps Open-Drain Asymmetric Pulse-Width Modulated (PWM) Sensor Beacon",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 500000,
+      "rate_tolerance_pct": 3.0,
+      "required_threads": [
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 8,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "bus",
+          "hw_pin": "uio[0]",
+          "mode": "open_drain",
+          "init": "hiz",
+          "pullup": true
+        }
+      ],
+      "wire_spec": "Single-wire open-drain bus with external pull-up (idle HIGH via Hi-Z release). Chip MUST NEVER drive push-pull HIGH (open-drain safety strictly enforced). Frame format triggered when TX FIFO is non-empty: (1) Start-of-Frame (SOF): pull bus LOW (0) for 3.0 us (+-5%), then release bus (HIGH) for 1.0 us (+-5%). (2) Payload: stream all 8-bit words from TX FIFO continuously, MSB-first, at 500 kbps (2.0 us per bit cell): logic 0 = pull bus LOW for 0.5 us (500 ns) then release bus HIGH for 1.5 us (1500 ns); logic 1 = pull bus LOW for 1.5 us (1500 ns) then release bus HIGH for 0.5 us (500 ns). (3) End-of-Frame: release bus HIGH and stay quiet (Hi-Z) for >= 5.0 us.",
+      "fifo_and_state_contract": "Host preloads 2 arbitrary 8-bit bytes into thread 'tx' TX FIFO before starting. Independent PWM decoder verifies zero push-pull HIGH events on uio[0], SOF LOW=3.0 us / HIGH=1.0 us, exact 16 MSB bits decoded from pulse widths (0.5 us vs 1.5 us LOW inside 2.0 us cells within +-3.0% bit rate), and >= 5.0 us idle quiet window.",
+      "rejection_requirements": [
+        "ZERO push-pull HIGH events (uio_oe[0] & uio_out[0] == 0 every cycle)",
+        "Exact SOF pulse widths (3.0 us LOW, 1.0 us HIGH within +-5%)",
+        "Exact 16 data pulses with valid 0.5 us / 1.5 us widths and >= 5.0 us post-frame quiet"
+      ]
+    },
+    {
+      "id": "TX05_sync_preamble_12b",
+      "category": "tx_only",
+      "title": "1.0 Mbps 3-Wire Synchronous Serial Frame with 4-Bit Preamble and 12-Bit Payload Words",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 12,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "clk_out",
+          "hw_pin": "uio[0]",
+          "mode": "push_pull",
+          "init": 0,
+          "pullup": false
+        },
+        {
+          "name": "data_out",
+          "hw_pin": "uio[1]",
+          "mode": "push_pull",
+          "init": 0,
+          "pullup": false
+        },
+        {
+          "name": "fsync",
+          "hw_pin": "uio[2]",
+          "mode": "push_pull",
+          "init": 0,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle: clk_out=0, data_out=0, fsync=0. Bit rate: 1.0 Mbps (1.0 us/bit = 500 ns clk_out=0 setup + 500 ns clk_out=1 hold; peer samples data_out and fsync on every rising edge of clk_out). When TX FIFO is non-empty: (1) Preamble: keeping fsync=0, clock out exactly 4 alternating preamble bits 1, 0, 1, 0 on data_out (for each bit: drive data_out while clk_out=0 for 500 ns, then drive clk_out=1 for 500 ns, then clk_out=0). (2) Payload: assert fsync=1 and stream all 12-bit words from TX FIFO continuously, MSB-first, at 1.0 Mbps (same timing: drive data_out with clk_out=0 for 500 ns, then clk_out=1 for 500 ns). fsync MUST stay 1 on every payload rising clock edge. (3) Trailer: after the final payload bit's clk_out=1 half-period, drive clk_out=0, fsync=0, data_out=0 and hold idle quiet for >= 2.0 us.",
+      "fifo_and_state_contract": "Host preloads 3 arbitrary 12-bit words (in bits [11:0]) into thread 'tx' TX FIFO before starting. Independent synchronous monitor samples (fsync, data_out) on every rising edge of clk_out: verifies exactly 4 preamble clocks with fsync=0 and data=[1,0,1,0], followed immediately by exactly 36 payload clocks with fsync=1 decoding to the 3 exact 12-bit MSB words, clock rate within +-2.5% of 1.0 MHz, and >= 2.0 us quiet window.",
+      "rejection_requirements": [
+        "Exact 4 preamble rising edges with fsync=0 and exact pattern [1,0,1,0]",
+        "Exact 36 payload rising edges with fsync=1 (no missing or extra clocks)",
+        "Clean return to clk_out=0, fsync=0, data_out=0 for >= 2.0 us"
+      ]
+    },
+    {
+      "id": "TX06_nrzi_frame_750k",
+      "category": "tx_only",
+      "title": "750 kbps NRZI-Space Framed Telemetry Packet (SOP + Payload + EOP)",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 750000,
+      "rate_tolerance_pct": 2.0,
+      "required_threads": [
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "txd",
+          "hw_pin": "uio[0]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle state is txd=1 (HIGH). Bit rate is 750 kbps (1.3333 us/bit = 80 clocks/bit at 60 MHz). NRZI-Space wire convention: transition encodes logic 0, no transition encodes logic 1. Frame format triggered when TX FIFO is non-empty: (1) 6-bit Start-of-Packet (SOP) driven directly by firmware as exact wire levels [0, 1, 0, 1, 0, 0] (each held 1.3333 us; relative to idle HIGH=1 this encodes NRZI-Space sync 0,0,0,0,0,1 and leaves line at 0). (2) Payload: stream all 8-bit words from TX FIFO LSB-first at 750 kbps (1.3333 us/bit); host pre-encodes each payload byte into NRZI-Space wire levels starting from SOP's ending level 0 so shifting bits [0..7] directly onto txd produces exact NRZI-Space transitions. (3) End-of-Packet (EOP): immediately after the last payload bit, drive txd=0 for exactly 2 bit periods (2.6667 us), then return to idle txd=1 and hold HIGH steady for >= 4.0 us.",
+      "fifo_and_state_contract": "Host preloads 2 arbitrary payload bytes pre-encoded as NRZI-Space wire-level bytes into thread 'tx' TX FIFO before starting. Independent NRZI-Space decoder locks onto the first falling edge from idle HIGH, checks exact 6-bit SOP wire pattern [0,1,0,1,0,0], decodes the 16 wire levels via NRZI-Space differential transition decoding back to the original 2 payload bytes, verifies the 2-bit LOW EOP and >= 4.0 us idle HIGH quiet window, and checks bit rate within +-2.0% of 750 kbps.",
+      "rejection_requirements": [
+        "Exact 6-bit SOP wire pattern [0,1,0,1,0,0]",
+        "Exact 16 payload bit cells followed by 2-bit LOW EOP and idle HIGH quiet >= 4.0 us",
+        "Measured bit period within +-2.0% of 1.3333 us"
+      ]
+    },
+    {
+      "id": "RX01_uart_8n1_stop_chk",
+      "category": "rx_only",
+      "title": "1.0 Mbps Async 8N1 UART RX with On-Chip Stop-Bit & Break Rejection",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rxd",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle HIGH (1). Independent sender transmits 8N1 characters at 1.0 Mbps (1.0 us/bit = 60 clocks/bit): 1 START bit (0), 8 LSB-first data bits, 1 STOP bit (1), with >= 2.0 us idle HIGH between characters. Firmware MUST NOT use autopush; it must wait for start bit LOW, verify start bit at bit center (~0.5 us), sample the 8 data bits at their centers (1.5 us, 2.5 us, ..., 8.5 us), then sample the STOP bit at ~9.5 us: if rxd==1, push the 8-bit word to RX FIFO; if rxd==0 (framing error / truncated / break), execute rx_clear (DO NOT push!) and wait until rxd returns HIGH before listening for the next start bit.",
+      "fifo_and_state_contract": "Independent sender drives a mixed sequence containing 3 valid 8N1 bytes plus 1 bad-stop framing-error frame (stop=0) and 1 break/truncated frame (line held LOW through stop). Judge reads thread 'rx' RX FIFO after each burst and verifies the exact 3 valid bytes are captured in order with ZERO malformed frames pushed and ZERO extra/missing bytes.",
+      "rejection_requirements": [
+        "Bad-stop framing-error frame (stop bit = 0) MUST produce 0 RX FIFO pushes",
+        "Truncated/break frame MUST produce 0 RX FIFO pushes and MUST NOT desync subsequent valid frames",
+        "Exact payload count and byte order on valid frames"
+      ]
+    },
+    {
+      "id": "RX02_spi_cs_exact16_rx",
+      "category": "rx_only",
+      "title": "500 kHz SPI Mode 0 Slave 16-Bit RX with Truncation & Overlong/Extra-Byte Rejection",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 500000,
+      "rate_tolerance_pct": 5.0,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 16,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "sclk",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "mosi",
+          "hw_pin": "ui[1]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "cs_n",
+          "hw_pin": "ui[2]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "SPI Mode 0 slave receiver (CPOL=0 idle LOW, CPHA=0 sample mosi on rising edge of sclk). Independent master runs sclk at 500 kHz (2.0 us period = 1.0 us LOW, 1.0 us HIGH), asserts cs_n=0 at least 1.0 us before the first rising edge, clocks bits MSB-first, and deasserts cs_n=1 at least 1.0 us after the last falling edge. A valid frame has EXACTLY 16 rising sclk edges while cs_n=0. Firmware MUST NOT use autopush: (1) If cs_n goes HIGH before 16 rising edges complete (TRUNCATED frame, e.g. 10 clocks), execute rx_clear (DO NOT push!) and recover cleanly for the next frame. (2) After the 16th bit's sclk falling edge, monitor cs_n and sclk: if cs_n rises to 1 before any 17th rising sclk edge, push the 16-bit word to RX FIFO; if a 17th rising sclk edge occurs while cs_n is still 0 (OVERLONG / EXTRA-BYTE frame, e.g. 24 clocks), execute rx_clear (DO NOT push!) and wait until cs_n==1 before listening for the next frame.",
+      "fifo_and_state_contract": "Independent SPI master drives 2 valid 16-bit frames interleaved with 1 truncated 10-clock frame and 1 overlong 24-clock (extra-byte) frame. Judge verifies thread 'rx' RX FIFO receives ONLY the 2 exact 16-bit valid words in order, with 0 pushes on truncated or overlong frames.",
+      "rejection_requirements": [
+        "Truncated 10-clock frame MUST produce 0 RX FIFO pushes and NOT wedge the receiver",
+        "Overlong 24-clock (extra-byte) frame MUST produce 0 RX FIFO pushes and NOT corrupt subsequent frames",
+        "Exact 16-bit MSB payload match on valid frames"
+      ]
+    },
+    {
+      "id": "RX03_diff_nrz_eof_rx",
+      "category": "rx_only",
+      "title": "1.0 Mbps Differential NRZ RX with Sync, Mid-Frame Fault & Extra-Bit Rejection",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 8,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "dp",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "dm",
+          "hw_pin": "ui[1]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Differential 2-wire link at 1.0 Mbps (1.0 us/bit = 60 clocks/bit). Idle / End-of-Frame is SE0 (dp=0, dm=0; diff_idle is true whenever dp==dm). Valid differential logic 1 is (dp=1, dm=0); logic 0 is (dp=0, dm=1). Frame format: (1) 2-bit sync header MUST be logic 1 followed by logic 0: (1,0) for 1.0 us then (0,1) for 1.0 us. (2) 8-bit payload shifted MSB-first via differential sampling (shift_in_diff dp, dm). (3) End-of-Frame: SE0 (dp=0, dm=0) for >= 2.0 us immediately following bit 7. Firmware MUST NOT use autopush and MUST validate all three: (a) sync bits are 1 then 0 (reject bad sync like 1,1); (b) no mid-frame differential fault (dp==dm / eof flag during any of the 8 payload bits); (c) immediately after bit 7 (at ~10.5 us from frame start), the line MUST be diff_idle (dp==dm) — if still active (extra trailing bits!), reject! On any failure: rx_clear and wait_diff_idle before listening for the next frame; only push on 100% valid frames.",
+      "fifo_and_state_contract": "Independent sender drives 3 valid frames interleaved with 1 bad-sync frame (sync 1,1), 1 mid-frame differential fault/truncated frame (SE0 on bit 4), and 1 overlong frame (4 extra active bits before SE0). Judge verifies ONLY the 3 exact valid bytes are pushed to thread 'rx' RX FIFO.",
+      "rejection_requirements": [
+        "Bad sync header (1,1) MUST produce 0 RX FIFO pushes",
+        "Mid-frame dp==dm fault/truncation MUST produce 0 RX FIFO pushes",
+        "Overlong frame with extra trailing active bits before SE0 MUST produce 0 RX FIFO pushes"
+      ]
+    },
+    {
+      "id": "RX04_sync_preamble_trailer_rx",
+      "category": "rx_only",
+      "title": "750 kbps Async 13-Bit Framed Telemetry RX (Sync Header + Payload + Trailer Check)",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 750000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rxd",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle HIGH (1). Bit rate is 750 kbps (1.3333 us/bit = 80 clocks/bit). Each valid frame is 13 bits long, separated by >= 3.0 us idle HIGH: bit 0 = START (0); bit 1 = SYNC0 (MUST be 1); bit 2 = SYNC1 (MUST be 0); bits 3..10 = 8-bit payload shifted LSB-first; bit 11 = TRAILER0 (MUST be 0); bit 12 = STOP/TRAILER1 (MUST be 1). Firmware MUST NOT use autopush: sample each bit at its center, verify START==0, SYNC0==1, SYNC1==0, shift 8 payload bits, verify TRAILER0==0 and STOP==1. Only if ALL framing/sync/trailer checks pass, execute push; otherwise execute rx_clear and wait until the frame ends (line idle HIGH) before listening for the next frame.",
+      "fifo_and_state_contract": "Independent sender drives 3 valid frames interleaved with 1 bad-sync frame (SYNC=1,1), 1 bad-trailer frame (TRAILER=1,1), and 1 bad-stop frame (TRAILER=0,0). Judge verifies ONLY the 3 exact valid bytes appear in thread 'rx' RX FIFO in exact order.",
+      "rejection_requirements": [
+        "Bad sync (1,1), bad trailer (1,1), and bad stop (0,0) MUST each produce 0 RX FIFO pushes",
+        "Receiver must stay cleanly synchronized after every rejected frame"
+      ]
+    },
+    {
+      "id": "RX05_uart_8e1_parity_rx",
+      "category": "rx_only",
+      "title": "1.0 Mbps Async 9-Bit 8E1 Parity-Preserving UART RX with Framing Rejection",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 9,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rxd",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle HIGH (1). Independent sender transmits 8E1 characters at 1.0 Mbps (1.0 us/bit = 60 clocks/bit): 1 START bit (0), 8 data bits LSB-first (bits [7:0]), 1 EVEN parity bit (bit [8], such that total 1-bits across bits [8:0] is even), and 1 STOP bit (1), separated by >= 2.0 us idle HIGH. Firmware MUST configure bits=9, order=lsb, WITHOUT autopush: wait for start bit LOW, verify start==0 at center (0.5 us), sample all 9 bits (8 data + 1 parity) into RSR[8:0], then sample STOP bit at center (~10.5 us). If STOP==1, push the intact 9-bit word {parity_bit, data[7:0]} to RX FIFO; if STOP==0 (framing error / truncated), execute rx_clear (DO NOT push!) and wait until rxd==1.",
+      "fifo_and_state_contract": "Independent sender drives 3 valid 8E1 frames, 1 bad-stop framing-error frame (must be rejected on-chip with 0 FIFO pushes), and 1 bad-parity frame (valid stop bit, flipped parity bit). Judge verifies: (a) bad-stop frame produces 0 FIFO pushes; (b) bad-parity frame is captured with its intact 9-bit value including bit [8] so the even-parity checker deterministically rejects it (0 silent wrong accepts); (c) the 3 valid frames match exact data bytes and pass even parity.",
+      "rejection_requirements": [
+        "Bad-stop framing-error frame MUST produce 0 RX FIFO pushes on-chip",
+        "Bad-parity frame MUST retain its corrupted bit [8] (never masked/dropped to 8 bits) and be rejected by parity validation",
+        "Exact 3 valid payloads in exact order"
+      ]
+    },
+    {
+      "id": "RX06_pulse_width_rx",
+      "category": "rx_only",
+      "title": "500 kbps Pulse-Width Coded RX with SOF Glitch & Overlong Frame Rejection",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 500000,
+      "rate_tolerance_pct": 5.0,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 8,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rxp",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Idle HIGH (1). Independent sender transmits falling-edge pulse-width modulated frames separated by >= 6.0 us idle HIGH: (1) Start-of-Frame (SOF): rxp LOW for 3.0 us, then HIGH for 1.0 us. Any LOW pulse <= 1.5 us while idle is a GLITCH, not an SOF! Firmware must wait for rxp==0, delay 2.0 us, and verify rxp is STILL 0 (if rxp==1 at 2.0 us, reject as glitch and loop back to wait for next SOF). Wait for SOF to finish (rxp==1). (2) Payload: 8 bits MSB-first, each in a 2.0 us cell: bit 0 = LOW 0.5 us + HIGH 1.5 us; bit 1 = LOW 1.5 us + HIGH 0.5 us. For each bit: wait for rxp==0, delay 1.0 us (midpoint between 0.5 us and 1.5 us), sample the inverted level (rxp==1 -> bit 0, rxp==0 -> bit 1), then wait for rxp==1. (3) End-of-Frame quiet check: after the 8th bit returns HIGH, wait 1.5 us and verify rxp is STILL 1 (if a 9th pulse starts within 1.5 us -> OVERLONG/EXTRA-BIT frame -> execute rx_clear and wait until line stays quiet, DO NOT push!). Only push if SOF, 8 bits, and post-frame quiet check all pass.",
+      "fifo_and_state_contract": "Independent sender drives 2 valid 8-bit PWM frames interleaved with 1 short-SOF glitch burst (1.0 us LOW pulse followed by 8 bogus pulses, then 6 us idle) and 1 overlong 9-bit frame (valid 3.0 us SOF + 9 bit pulses spaced 2.0 us apart). Judge verifies ONLY the 2 exact valid bytes appear in thread 'rx' RX FIFO with 0 pushes on glitch or overlong frames.",
+      "rejection_requirements": [
+        "Short 1.0 us SOF glitch MUST be rejected with 0 RX FIFO pushes",
+        "Overlong 9-bit frame MUST be rejected via rx_clear with 0 RX FIFO pushes",
+        "Exact 2 valid MSB payload bytes in order"
+      ]
+    },
+    {
+      "id": "BI01_hd_uart_req_reply",
+      "category": "bidirectional",
+      "title": "Single-Wire Half-Duplex 1.0 Mbps 8N1 Stateful Request-Reply with OE Turnaround",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "trx",
+          "mode": "txrx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "line",
+          "hw_pin": "uio[0]",
+          "mode": "bidir",
+          "init": "hiz",
+          "pullup": true
+        }
+      ],
+      "wire_spec": "Single-wire half-duplex 1.0 Mbps (1.0 us/bit = 60 clks/bit) with external pull-up (idle HIGH via Hi-Z). Single thread 'trx' loops forever: (1) Keep line released (Hi-Z) while waiting for peer's 8N1 request (start 0, 8 LSB bits, stop 1). (2) Sample start bit center (0.5 us), shift 8 LSB bits at 1.0 Mbps, sample stop bit center (~9.5 us). If stop bit == 0 (corrupted request!): execute rx_clear, wait_high line, keep line Hi-Z, DO NOT push, DO NOT transmit any reply! (3) If stop bit == 1 (valid): execute push to send request byte to Host Responder; wait for Host Responder to write the 8-bit data-dependent reply into TX FIFO (pull_wait — line MUST stay Hi-Z while waiting, providing >= 2.0 us turnaround guard after peer releases line!); then enable driver and transmit 8N1 reply at 1.0 Mbps (start 0, 8 LSB bits, stop 1), immediately release line back to Hi-Z (release line;), and loop back to listen for the next request.",
+      "fifo_and_state_contract": "Host Responder runs over Host SPI with initial state S=0x10. Whenever 'trx' pushes a byte q to RX FIFO, Host Responder blindly trusts wire validation, updates S = (S + q) & 0xFF, computes reply = ((q ^ 0x5A) + S) & 0xFF, and writes reply to 'trx' TX FIFO. Independent peer sends: valid req #1 -> verifies exact reply #1, turnaround >= 2 us, 0 contention; corrupted req (stop=0) -> verifies 0 pushes, 30 us complete wire silence, S unchanged; valid req #2 -> verifies exact reply #2 using uncorrupted state S.",
+      "rejection_requirements": [
+        "Corrupted request (stop=0) MUST produce 0 RX FIFO pushes, complete wire silence (no reply), and ZERO state mutation",
+        "ZERO bus contention cycles (uio_oe[0] & uio_ext_oe[0] == 0 on every cycle)",
+        "Reply timing within +-2.5% of 1.0 Mbps and clean Hi-Z release after stop bit"
+      ]
+    },
+    {
+      "id": "BI02_fd_dual_uart_echo_acc",
+      "category": "bidirectional",
+      "title": "Full-Duplex 2-Thread 1.0 Mbps Sync-Tagged Stateful Request-Reply",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 8,
+          "order": "lsb"
+        },
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rxd",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "txd",
+          "hw_pin": "uo[0]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Full-duplex 2-thread link at 1.0 Mbps (1.0 us/bit = 60 clks/bit, idle HIGH on both rxd and txd). Thread 'rx' (no autopush): wait for start bit 0 on rxd; verify start==0 at center (0.5 us); sample 1-bit REQUEST TAG at 1.5 us (MUST be 1!); shift 8 LSB data bits at 2.5..9.5 us; sample STOP bit at 10.5 us (MUST be 1!). If REQUEST TAG == 1 AND STOP == 1, execute push; otherwise execute rx_clear and wait_high rxd (DO NOT push!). Thread 'tx': idle txd=1; loop forever calling pull_wait, then transmit 12-bit reply frame at 1.0 Mbps: 1 START bit (0), 1-bit REPLY TAG (0, distinguishing reply from request), 8 LSB reply bits, and 2 STOP bits (1, 1), returning to idle HIGH.",
+      "fifo_and_state_contract": "Host Responder runs over Host SPI with initial state S=0xA3. Whenever thread 'rx' pushes byte q to RX FIFO, Host updates S = (S ^ q) & 0xFF, computes reply = ((S << 1) | (S >> 7)) & 0xFF (8-bit ROL-1), and writes reply to thread 'tx' TX FIFO. Peer sends valid req #1 -> verifies reply #1 (including REPLY TAG == 0 and 2 stop bits); corrupted req (REQUEST TAG == 0 instead of 1) -> verifies 0 pushes, txd silent HIGH, S unchanged; valid req #2 -> verifies exact reply #2.",
+      "rejection_requirements": [
+        "Corrupted request (REQUEST TAG == 0) MUST produce 0 RX FIFO pushes, complete txd silence, and ZERO state mutation",
+        "Reply frame MUST carry REPLY TAG == 0 and 2 full stop bits within +-2.5% of 1.0 Mbps"
+      ]
+    },
+    {
+      "id": "BI03_spi_slave_req_reply",
+      "category": "bidirectional",
+      "title": "500 kHz 4-Wire SPI Mode 0 Slave Two-Phase Stateful Request-Reply",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 500000,
+      "rate_tolerance_pct": 5.0,
+      "required_threads": [
+        {
+          "name": "trx",
+          "mode": "txrx",
+          "bits": 8,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "sclk",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "mosi",
+          "hw_pin": "ui[1]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "cs_n",
+          "hw_pin": "ui[2]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "miso",
+          "hw_pin": "uo[0]",
+          "mode": "push_pull",
+          "init": 0,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "4-wire SPI Mode 0 slave (CPOL=0, CPHA=0; master runs sclk at 500 kHz: 1.0 us LOW, 1.0 us HIGH, CS setup/hold >= 1.0 us). Thread 'trx' (no autopush) loops through two phases per valid transaction: Phase 1 (Request RX): wait for cs_n==0, sample mosi on rising edges of sclk (MSB-first). A valid request has EXACTLY 8 rising sclk edges while cs_n==0 followed by cs_n==1. If cs_n goes HIGH early (truncated, e.g. 5 clocks) OR a 9th rising sclk edge occurs while cs_n==0 (overlong), execute rx_clear, wait_high cs_n, DO NOT push, and STAY in Phase 1 (do NOT advance to Phase 2!). On a valid 8-bit request: execute push, then call pull_wait to fetch the 8-bit reply byte from Host Responder. Phase 2 (Reply TX): wait for master's next cs_n==0 assertion; immediately shift out bit 7 onto miso while sclk==0, then for each of the 8 bits wait for sclk rising edge (master samples miso), wait for sclk falling edge, and shift next bit (for bit 0..6); after the 8th bit's falling edge wait for cs_n==1, drive miso=0, and return to Phase 1.",
+      "fifo_and_state_contract": "Host Responder starts with S=0x05. On each pushed request byte q from 'trx', Host updates S = (S + (((q & 0x0F) << 4) | ((q >> 4) & 0x0F))) & 0xFF, computes reply = (S ^ 0x3C) & 0xFF, and writes reply to 'trx' TX FIFO. Independent SPI master executes: valid Phase 1+2 (req #1) -> verifies exact reply #1; corrupted truncated Phase 1 (only 5 clocks, no Phase 2 issued) -> verifies 0 pushes, miso stays 0, S unchanged; valid Phase 1+2 (req #2) -> verifies exact reply #2 using uncorrupted state S.",
+      "rejection_requirements": [
+        "Truncated 5-clock Phase 1 MUST produce 0 RX FIFO pushes, keep miso=0, and NOT advance to Phase 2",
+        "Overlong Phase 1 (>8 clocks) MUST also be rejected cleanly",
+        "Phase 2 reply must match exact 8 MSB bits sampled on rising sclk edges"
+      ]
+    },
+    {
+      "id": "BI04_od_ack_command",
+      "category": "bidirectional",
+      "title": "500 kbps Open-Drain Single-Wire Command + Hardware Wire-ACK + Stateful Reply",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 500000,
+      "rate_tolerance_pct": 3.0,
+      "required_threads": [
+        {
+          "name": "trx",
+          "mode": "txrx",
+          "bits": 8,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "bus",
+          "hw_pin": "uio[0]",
+          "mode": "open_drain",
+          "init": "hiz",
+          "pullup": true
+        }
+      ],
+      "wire_spec": "Single-wire open-drain bus at 500 kbps (2.0 us/bit = 120 clks/bit) with external pull-up (idle HIGH via Hi-Z). ZERO push-pull HIGH violations and ZERO bus contention allowed! Thread 'trx' (no autopush) loops forever: (1) Release bus (Hi-Z) and wait for peer's 11-bit command frame: START (0), 8 LSB command bits, 1 CONTROL bit (MUST be 0), 1 STOP bit (MUST be 1); peer releases bus at end of STOP bit. (2) Sample START center (1.0 us), shift 8 LSB bits at 3.0..17.0 us, sample CONTROL at 19.0 us and STOP at 21.0 us. If CONTROL != 0 OR STOP != 1 (corrupted command!): execute rx_clear, wait_high bus, DO NOT send ACK pulse, DO NOT push, DO NOT reply! (3) If valid (CONTROL==0 and STOP==1): wait 2.0 us turnaround guard with bus Hi-Z (so ACK starts ~2.0 us after stop-bit end, within [1.5 us, 3.5 us]), then transmit a Hardware Wire-ACK pulse: pull bus LOW (0) for 2.0 us (+-15%) and release bus (Hi-Z). (4) Push validated command byte to RX FIFO, then call pull_wait for Host Responder's 8-bit reply byte. (5) Transmit 8N1 reply on open-drain bus at 500 kbps: START (bus=0 for 2.0 us), 8 LSB reply bits via open-drain shift_out (2.0 us/bit), STOP (release bus Hi-Z for 2.0 us), then loop back.",
+      "fifo_and_state_contract": "Host Responder starts with S=0x31. On each pushed command byte q, Host updates S = ((S * 3) + q) & 0xFF, computes reply = (S ^ q) & 0xFF, and writes reply to 'trx' TX FIFO. Peer sends: valid cmd #1 -> verifies hardware ACK pulse timing/width AND exact reply #1; corrupted cmd (CONTROL=1) -> verifies NO ACK pulse, 0 pushes, NO reply, S unchanged; valid cmd #2 -> verifies ACK pulse AND exact reply #2.",
+      "rejection_requirements": [
+        "Corrupted command (CONTROL=1) MUST produce NO wire-ACK pulse, 0 RX FIFO pushes, NO reply, and ZERO state mutation",
+        "ZERO push-pull HIGH violations (uio_oe[0] & uio_out[0] == 0) and ZERO bus contention cycles",
+        "Valid command MUST emit wire-ACK LOW pulse (2.0 us +-15%) before reply frame"
+      ]
+    },
+    {
+      "id": "BI05_diff_token_req_reply",
+      "category": "bidirectional",
+      "title": "1.0 Mbps Differential RX / Single-Ended Framed TX Stateful Token Responder",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 8,
+          "order": "msb"
+        },
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 8,
+          "order": "msb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rx_p",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "rx_n",
+          "hw_pin": "ui[1]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "txd",
+          "hw_pin": "uo[0]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Full-duplex 2-thread link at 1.0 Mbps (1.0 us/bit = 60 clks/bit). Request RX on differential pair (rx_p, rx_n): idle/EOF is SE0 (0,0; diff_idle true when rx_p==rx_n); logic 1 = (1,0), logic 0 = (0,1). Valid request frame: 1-bit START symbol = logic 1 (1,0 for 1.0 us), 8 MSB payload bits via shift_in_diff rx_p, rx_n, followed immediately by SE0 (0,0 for >= 2.0 us). Thread 'rx' (no autopush) MUST reject: (a) start symbol != 1, (b) any mid-frame differential fault (eof flag during any of the 8 bits), (c) missing SE0 / extra trailing active bits after bit 7 (must verify diff_idle after bit 7). On rejection: rx_clear, wait_diff_idle, DO NOT push. Reply TX on single-ended txd (idle HIGH 1): thread 'tx' loops forever calling pull_wait, then transmits 11-bit MSB-first frame at 1.0 Mbps: START (0), 8 MSB reply bits, 2 STOP bits (1, 1).",
+      "fifo_and_state_contract": "Host Responder starts with S=0x77. On each pushed request byte q from 'rx', Host updates S = (S - q) & 0xFF, computes reply = (~S) & 0xFF, and writes reply to 'tx' TX FIFO. Peer sends: valid req #1 -> verifies exact reply #1; corrupted req A (mid-frame SE0 fault on bit 5) -> verifies 0 pushes, txd silent, S unchanged; corrupted req B (2 extra active bits before SE0) -> verifies 0 pushes, txd silent, S unchanged; valid req #2 -> verifies exact reply #2.",
+      "rejection_requirements": [
+        "Mid-frame differential fault/truncation MUST produce 0 RX pushes, txd silence, and ZERO state mutation",
+        "Overlong request (extra active bits before SE0) MUST produce 0 RX pushes, txd silence, and ZERO state mutation",
+        "Valid replies must match exact 8 MSB bits with 2 stop bits within +-2.5% of 1.0 Mbps"
+      ]
+    },
+    {
+      "id": "BI06_2byte_framed_req_reply",
+      "category": "bidirectional",
+      "title": "1.0 Mbps 16-Bit (2-Byte) Atomic Framed Stateful Request-Reply",
+      "clock_hz": 60000000,
+      "nominal_rate_bps": 1000000,
+      "rate_tolerance_pct": 2.5,
+      "required_threads": [
+        {
+          "name": "rx",
+          "mode": "rx",
+          "bits": 16,
+          "order": "lsb"
+        },
+        {
+          "name": "tx",
+          "mode": "tx",
+          "bits": 16,
+          "order": "lsb"
+        }
+      ],
+      "pins": [
+        {
+          "name": "rxd",
+          "hw_pin": "ui[0]",
+          "mode": "input",
+          "init": null,
+          "pullup": false
+        },
+        {
+          "name": "txd",
+          "hw_pin": "uo[0]",
+          "mode": "push_pull",
+          "init": 1,
+          "pullup": false
+        }
+      ],
+      "wire_spec": "Full-duplex 2-thread link at 1.0 Mbps (1.0 us/bit = 60 clks/bit, idle HIGH on rxd and txd). Request frame on rxd (19 bits total, atomic 2-byte packet): 1 START bit (0), 16 LSB-first data bits (byte 0 = hdr in bits [7:0], byte 1 = arg in bits [15:8]), 1 GUARD bit (MUST be 0), and 1 STOP bit (MUST be 1). Thread 'rx' (bits=16, order=lsb, NO autopush): wait for start bit LOW, verify start==0 at 0.5 us, shift 16 LSB bits at 1.5..16.5 us, sample GUARD at 17.5 us (MUST be 0) and STOP at 18.5 us (MUST be 1). Only if GUARD==0 AND STOP==1 execute push (atomically pushing the full 16-bit word); otherwise execute rx_clear and wait_high rxd (0 pushes — neither byte leaks!). Reply frame on txd (19 bits total): thread 'tx' (bits=16, order=lsb) loops forever calling pull_wait, then transmits START (0), 16 LSB reply bits, and 2 STOP bits (1, 1) at 1.0 Mbps.",
+      "fifo_and_state_contract": "Host Responder starts with 16-bit state S=0x1234. On each pushed 16-bit word w = (arg << 8) | hdr from 'rx': if (hdr & 1) == 0, S = (S + arg) & 0xFFFF; else S = (S ^ w) & 0xFFFF; reply16 = ((S & 0xFF) << 8) | (((S >> 8) ^ hdr) & 0xFF), written to 'tx' TX FIFO. Peer sends: valid 16-bit req #1 -> verifies exact 2-byte reply #1; corrupted 16-bit req (GUARD=1 instead of 0) -> verifies 0 pushes, txd silent, S unchanged; valid 16-bit req #2 -> verifies exact 2-byte reply #2 reflecting uncorrupted 16-bit state S.",
+      "rejection_requirements": [
+        "Corrupted 16-bit request (GUARD=1) MUST produce 0 RX FIFO pushes, complete txd silence, and ZERO 16-bit state mutation",
+        "Reply frame MUST contain exact 16 LSB bits + 2 stop bits within +-2.5% of 1.0 Mbps"
+      ]
+    }
+  ]
+}

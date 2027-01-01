@@ -1,16 +1,22 @@
-# BRAAVOS v0.2 / v0.3 physical readiness and hardening guide
+# BRAAVOS v0.4.1 Physical Readiness, Floorplan, and Hardening Guide
 
-> **Status: Stock 4-SRAM LibreLane 3.1.0 Run 4 (`2026-12-26`, commit `9f7c47a`) exited 0 with
-> full 3-corner 60 MHz timing closure (`+0.893 ns` slow setup, `+6.749 ns` typ setup, `+9.995 ns`
-> fast setup; `0.000 ns` setup/hold TNS; `+0.035 ns` fast hold), `0` SRAM pin slew violations in
-> any corner (`0/0` typ/fast slew, `0` max-cap), `10/10` official Tiny Tapeout precheck PASS,
-> `0` KLayout SG13CMOS5L DRC, `0` IHP KLayout antenna violations, `0` router DRC/LVS, `0.28 mV`
-> VPWR / `0.24 mV` VGND IR drop (`0` PDN errors), and `8/8` post-layout PDK `GATES=yes` PASS
-> (`4,211` real IHP PDK flops randomized across seeds 1 & 42 on `.nl.v` and seed 1 on `.pnl.v`).**
+> **Current Tapeout Release (`v0.4.1`):** Authoritative 3-corner STA, SRAM-pin slew audit,
+> power-grid/IR-drop analysis, and board-level timing limits live in
+> [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md) and
+> [`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md).
+> The active tapeout PnR recipe is [`src/config.json`](../../src/config.json) (mirrored at
+> `v02/physical/config_4sram.json`) with the surgical post-resizer SRAM input buffer plugin
+> [`Project.RepairSramSlewPostGRT`](../../librelane_plugin_sram_pdn.py).
+>
+> *Historical Bring-Up Note:* Initial 4-SRAM LibreLane 3.1.0 bring-up (Run 4, `2026-12-26`,
+> commit `9f7c47a`, pre-v0.4 RTL) established the baseline floorplan geometry below (`+0.893 ns`
+> slow setup, `+0.035 ns` fast hold, `0.28 mV` VPWR / `0.24 mV` VGND IR drop, `0` KLayout DRC).
+> Those early numbers belong strictly to commit `9f7c47a` and do not substitute for the
+> `v0.4.1` artifact-bound release sign-off receipt.
 
 Target: Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8x4 tiles (`1724.16 x 710.64 um`, core
 `1718.40 x 703.08 um`), 60 MHz (`16.667 ns`), 4x `RM_IHPSG13_1P_512x16_c2_bm_bist` SRAM macros
-(with a 3-SRAM fallback configuration).
+(3-SRAM fallback archived for historical reference only).
 
 ## 1. Floorplan geometry (4-SRAM primary and 3-SRAM fallback)
 

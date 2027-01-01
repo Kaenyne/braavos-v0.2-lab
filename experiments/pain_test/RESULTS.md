@@ -143,7 +143,7 @@ All 5 realistic protocol programs were syntax-validated through `braavos.bitasm.
 ## 3. Reproducibility
 
 ```bash
-cd /home/antigravity/ttihp-js-asic/experiments/pain_test
+cd experiments/pain_test
 make audit   # Standalone Python ISA & store-limit audit
 make         # Full cocotb + iverilog RTL pain-test suite (7/7 PASS, ~13 s)
 ```

@@ -326,10 +326,44 @@ class MockRP2350Board:
         chip: Optional[BehavioralBraavosV041Chip] = None,
     ):
         self.baudrate = baudrate
+        self.sck_pin = L.TT_DBV3_SCK_PIN
+        self.mosi_pin = L.TT_DBV3_MOSI_PIN
+        self.miso_pin = L.TT_DBV3_MISO_PIN
+        self.cs_pin = L.TT_DBV3_CS_PIN
+        self.rst_pin = L.TT_DBV3_RST_PIN
+        self.pin_map = {
+            "board": "Tiny Tapeout Demo Board v3 (tt-demo-pcb / RP2350 mock)",
+            "project": "tt_um_lucasew0_braavos_v02",
+            "clk_hz": 60_000_000,
+            "sck_pin": self.sck_pin,
+            "mosi_pin": self.mosi_pin,
+            "miso_pin": self.miso_pin,
+            "cs_pin": self.cs_pin,
+            "rst_pin": self.rst_pin,
+            "transport": "SoftSPI",
+        }
         self.chip = chip if chip is not None else BehavioralBraavosV041Chip()
-        self.csn = L.Pin(5, L.Pin.OUT, value=1)
-        self.spi = L.SPI(0, baudrate=baudrate, handler=self.chip.handle_spi)
-        self.loader = L.BraavosV02Loader(spi=self.spi, csn=self.csn, baudrate=baudrate)
+        self.csn = L.Pin(self.cs_pin, L.Pin.OUT, value=1)
+        self.spi = L.SoftSPI(
+            baudrate=baudrate,
+            polarity=0,
+            phase=0,
+            bits=8,
+            firstbit=L.SoftSPI.MSB,
+            sck=L.Pin(self.sck_pin),
+            mosi=L.Pin(self.mosi_pin),
+            miso=L.Pin(self.miso_pin),
+            handler=self.chip.handle_spi,
+        )
+        self.loader = L.BraavosV02Loader(
+            spi=self.spi,
+            csn=self.csn,
+            baudrate=baudrate,
+            sck_pin=self.sck_pin,
+            mosi_pin=self.mosi_pin,
+            miso_pin=self.miso_pin,
+            cs_pin=self.cs_pin,
+        )
 
     def reset_chip(self, rst_low_clks: int = RECOMMENDED_RST_CLKS, rst_high_clks: int = RECOMMENDED_RST_CLKS) -> None:
         self.csn.value(1)
@@ -374,7 +408,18 @@ class _SerialBridgeSPI:
 
 
 class RP2350SerialBoard:
-    """Real RP2350 Tiny Tapeout Demo Board bridge over USB-Serial MicroPython Raw REPL."""
+    """Real RP2350 Tiny Tapeout Demo Board v3 (`tt-demo-pcb`) bridge over USB-Serial Raw REPL.
+
+    Pin map (Tiny Tapeout Demo Board v3 / RP2350):
+      - Project enable & 60 MHz clock: `ttboard.demoboard.DemoBoard` (`RPMode.ASIC_RP_CONTROL`,
+        `shuttle.tt_um_lucasew0_braavos_v02.enable()`, `clock_project_PWM(60000000)`).
+      - Reset (`rst_n`, GPIO 14): `_tt.reset_project(True)` / `_tt.reset_project(False)`.
+      - Host SPI Mode 0 via `SoftSPI` (GPIO 24 cannot be RP2350 HW SPI SCK):
+          `CS_n = Pin(23)`, `SCK = Pin(24)`, `MOSI = Pin(22)`, `MISO = Pin(40)`.
+        Note: `SoftSPI` achieves a lower effective SCLK than the nominal `baudrate` argument;
+        a PIO SPI state machine can be used on RP2350 for full 5 MHz throughput.
+      - GPIO 0/1/2 (Tiny Tapeout shuttle project selector) are NEVER driven directly.
+    """
 
     def __init__(self, port: str, baudrate: int = DEFAULT_SPI_HZ, serial_baud: int = 115200):
         try:
@@ -387,21 +432,57 @@ class RP2350SerialBoard:
 
         self.port = port
         self.baudrate = baudrate
+        self.sck_pin = L.TT_DBV3_SCK_PIN    # GPIO 24 -> ui[7] (SCK)
+        self.mosi_pin = L.TT_DBV3_MOSI_PIN  # GPIO 22 -> ui[5] (MOSI)
+        self.miso_pin = L.TT_DBV3_MISO_PIN  # GPIO 40 -> uo[7] (MISO)
+        self.cs_pin = L.TT_DBV3_CS_PIN      # GPIO 23 -> ui[6] (CS_n)
+        self.rst_pin = L.TT_DBV3_RST_PIN    # GPIO 14 -> rst_n (via ttboard DemoBoard)
+        self.pin_map = {
+            "board": "Tiny Tapeout Demo Board v3 (tt-demo-pcb / RP2350)",
+            "project": "tt_um_lucasew0_braavos_v02",
+            "clk_hz": 60_000_000,
+            "sck_pin": self.sck_pin,
+            "mosi_pin": self.mosi_pin,
+            "miso_pin": self.miso_pin,
+            "cs_pin": self.cs_pin,
+            "rst_pin": self.rst_pin,
+            "transport": "SoftSPI",
+            "note": (
+                "GPIO 24 (ui[7]) cannot be RP2350 HW SPI SCK; SoftSPI achieves lower effective "
+                "SCLK than nominal baudrate (a PIO SPI program can be used for full 5 MHz)."
+            ),
+        }
         self._ser = serial.Serial(port, baudrate=serial_baud, timeout=2.0)
         # Enter MicroPython Raw REPL (Ctrl-C, Ctrl-C, Ctrl-A)
         self._ser.write(b"\x03\x03\x01")
         time.sleep(0.1)
         self._ser.read_all()
+        # Enable BRAAVOS project & 60 MHz PWM clock on TT Demo Board v3, then configure SoftSPI
+        # on real ui[7:5]/uo[7] GPIOs (24/23/22/40). SoftSPI achieves lower effective SCLK than
+        # nominal baudrate; a PIO SPI program can be used for full 5 MHz.
         self._exec_repl(
-            "from machine import Pin, SPI; "
-            "_rst=Pin(1, Pin.OUT, value=1); "
-            "_csn=Pin(5, Pin.OUT, value=1); "
-            f"_spi=SPI(0, baudrate={int(baudrate)}, polarity=0, phase=0, bits=8, "
-            "sck=Pin(2), mosi=Pin(3), miso=Pin(4))"
+            "from machine import Pin, SoftSPI; "
+            "from ttboard.demoboard import DemoBoard; "
+            "from ttboard.mode import RPMode; "
+            "_tt=DemoBoard.get(); "
+            "_tt.mode=RPMode.ASIC_RP_CONTROL; "
+            "_tt.shuttle.tt_um_lucasew0_braavos_v02.enable(); "
+            "_tt.clock_project_PWM(60000000); "
+            "_csn=Pin(23, Pin.OUT, value=1); "
+            f"_spi=SoftSPI(baudrate={int(baudrate)}, polarity=0, phase=0, bits=8, "
+            "firstbit=SoftSPI.MSB, sck=Pin(24), mosi=Pin(22), miso=Pin(40))"
         )
-        self.csn = L.Pin(5, L.Pin.OUT, value=1)
+        self.csn = L.Pin(self.cs_pin, L.Pin.OUT, value=1)
         self.spi = _SerialBridgeSPI(self, baudrate=baudrate)
-        self.loader = L.BraavosV02Loader(spi=self.spi, csn=self.csn, baudrate=baudrate)
+        self.loader = L.BraavosV02Loader(
+            spi=self.spi,
+            csn=self.csn,
+            baudrate=baudrate,
+            sck_pin=self.sck_pin,
+            mosi_pin=self.mosi_pin,
+            miso_pin=self.miso_pin,
+            cs_pin=self.cs_pin,
+        )
 
     def _exec_repl(self, code: str) -> str:
         self._ser.write(code.encode("utf-8") + b"\x04")
@@ -415,11 +496,13 @@ class RP2350SerialBoard:
 
     def reset_chip(self, rst_low_clks: int = RECOMMENDED_RST_CLKS, rst_high_clks: int = RECOMMENDED_RST_CLKS) -> None:
         # Hold rst_n low >= 1 ms (>= 60,000 clocks @ 60 MHz, far exceeding >= 16 clks recommendation)
+        # via ttboard DemoBoard.reset_project() (GPIO 14), leaving TT project-selector pins untouched.
         low_us = max(1000, int((rst_low_clks * 1_000_000) // 60_000_000) + 10)
         high_us = max(1000, int((rst_high_clks * 1_000_000) // 60_000_000) + 10)
+        self.csn.value(1)
         self._exec_repl(
-            f"import time; _csn.value(1); _rst.value(0); time.sleep_us({low_us}); "
-            f"_rst.value(1); time.sleep_us({high_us})"
+            f"import time; _csn.value(1); _tt.reset_project(True); time.sleep_us({low_us}); "
+            f"_tt.reset_project(False); time.sleep_us({high_us})"
         )
 
     def read_pad_electrical_state(self) -> Optional[Dict[str, int]]:

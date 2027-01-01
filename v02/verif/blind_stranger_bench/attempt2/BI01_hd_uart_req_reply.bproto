@@ -1,0 +1,60 @@
+// BI01_hd_uart_req_reply.bproto
+// Single-Wire Half-Duplex 1.0 Mbps 8N1 Stateful Request-Reply with OE Turnaround
+
+protocol BI01_hd_uart_req_reply {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        line : uio[0] bidir init=hiz;
+    }
+
+    thread trx [mode=txrx, bits=8, order=lsb] {
+        loop {
+            release line;
+            rx_clear;
+
+            // Wait for peer's 8N1 request START bit (falling to 0)
+            wait_low line;
+            delay 450 ns;
+            if line == 1 {
+                restart;
+            }
+
+            // Advance to center of bit 0 (~1.5 us from START falling edge)
+            delay 900 ns;
+            repeat 8 {
+                at_rate 1 Mbps {
+                    shift_in line;
+                }
+            }
+
+            // Sample STOP bit center (~9.5 us); reject if STOP == 0
+            if line == 0 {
+                rx_clear;
+                wait_high line;
+                restart;
+            }
+
+            // Valid request: push to RX FIFO, keep line Hi-Z through turnaround + Host Responder reply
+            push;
+            delay 2500 ns;
+            pull_wait;
+
+            // Enable driver cleanly at idle HIGH, then transmit 8N1 reply at 1.0 Mbps
+            // 950 ns pulse + 50 ns rpt setup = exact 1000.0 ns START bit
+            drive line = 1;
+            enable_oe line;
+            pulse line = 0 for 950 ns;
+            repeat 8 {
+                at_rate 1 Mbps {
+                    shift_out line;
+                }
+            }
+            pulse line = 1 for 1 us;
+
+            // Immediately release line back to Hi-Z
+            release line;
+        }
+    }
+}

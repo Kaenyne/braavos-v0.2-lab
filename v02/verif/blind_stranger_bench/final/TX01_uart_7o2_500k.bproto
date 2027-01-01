@@ -1,0 +1,29 @@
+// TX01_uart_7o2_500k: 500 kbps Asynchronous 7O2 UART Variant (7 Data + Odd Parity + 2 Stop)
+// Idle: txd=1. Bit period: 2.0 us (120 clocks at 60 MHz).
+// Host pre-packs each 8-bit word as {odd_parity_bit, data[6:0]}.
+
+protocol TX01_uart_7o2_500k {
+    clock 60 MHz;
+    bitrate 500 kbps;
+
+    pins {
+        txd : uio[0] push_pull init=1;
+    }
+
+    thread tx [mode=tx, bits=8, order=lsb] {
+        loop {
+            pull_wait;
+            // 1 START bit (0 for 2.0 us)
+            pulse txd = 0 for 2 us;
+            // 8 data+parity bits LSB-first at 500 kbps (2.0 us/bit)
+            // Using do..while tsr_has (autopull=false) shifts exact 8 bits with exact 120-clk period.
+            at_rate bitrate {
+                do {
+                    shift_out txd;
+                } while tsr_has;
+            }
+            // 2 STOP bits (1 for 4.0 us total), then idle HIGH while waiting for next word
+            pulse txd = 1 for 4 us;
+        }
+    }
+}

@@ -1,0 +1,35 @@
+// TX06_nrzi_frame_750k: 750 kbps NRZI-Space Framed Telemetry Packet (SOP + Payload + EOP)
+// Idle: txd=1. Bit period: 1.3333 us (80 clocks at 60 MHz).
+// SOP wire levels: [0, 1, 0, 1, 0, 0]. Payload: pre-encoded NRZI-Space wire levels LSB-first.
+// EOP: 2 bit periods LOW (2.6667 us = 160 clocks), then idle HIGH >= 4.0 us.
+
+protocol TX06_nrzi_frame_750k {
+    clock 60 MHz;
+    bitrate 750 kbps;
+
+    pins {
+        txd : uio[0] push_pull init=1;
+    }
+
+    thread tx [mode=tx, bits=8, order=lsb, autopull] {
+        loop {
+            pull_wait;
+            // 6-bit Start-of-Packet wire levels: [0, 1, 0, 1, 0, 0]
+            pulse txd = 0 for 1333.333 ns;
+            pulse txd = 1 for 1333.333 ns;
+            pulse txd = 0 for 1333.333 ns;
+            pulse txd = 1 for 1333.333 ns;
+            pulse txd = 0 for 2666.667 ns;
+            // Payload: stream all 8-bit TX FIFO words LSB-first at 750 kbps
+            at_rate bitrate {
+                do {
+                    shift_out txd;
+                } while tsr_has;
+            }
+            // End-of-Packet: 2 bit periods LOW (2.6667 us), then idle HIGH >= 4.0 us
+            pulse txd = 0 for 2666.667 ns;
+            drive txd = 1;
+            delay 5 us;
+        }
+    }
+}

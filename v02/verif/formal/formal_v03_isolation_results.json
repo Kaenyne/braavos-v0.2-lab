@@ -7,13 +7,13 @@
       "property": "Halted T0 PC/X/Y/TSR/RSR/TX_FIFO(lvl=1)/RX_FIFO(lvl=0)/lane_out/lane_oe remain 100% invariant across cycles 4..10 while T1..T3 execute arbitrary 2^32 VLIW instructions + Ext2 FLOW_EVT crossbar (without T0 target route)",
       "method": "Yosys MiniSAT sequential BMC depth=10 directly proving flattened registers on unmodified braavos_v02_barrel_core + ext2_thread_xbar_dma",
       "rc": 0,
-      "elapsed_s": 17.74,
+      "elapsed_s": 10.93,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 1447951,
-      "sat_clauses": 3854363,
+      "sat_vars": 1448471,
+      "sat_clauses": 3855683,
       "sat_summary": [
-        "Solving problem with 1447951 variables and 3854363 clauses..",
+        "Solving problem with 1448471 variables and 3855683 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -22,13 +22,13 @@
       "property": "2-Safety Twin-Core Miter: ACTIVE running T0 executes identical arbitrary 2^32 instructions across Core A & Core B while ACTIVE T1..T3 execute independent arbitrary 2^32 VLIW programs & DMA pushes ==> T0 PC/X/Y/TSR/RSR/TXF/RXF/pins/CSR/CRC taps are bit-for-bit identical at all 12 cycles",
       "method": "Yosys MiniSAT 2-safety twin-core miter BMC depth=12 on dual unmodified braavos_v02_barrel_core",
       "rc": 0,
-      "elapsed_s": 54.76,
+      "elapsed_s": 39.64,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 3436462,
-      "sat_clauses": 9170751,
+      "sat_vars": 3437638,
+      "sat_clauses": 9173703,
       "sat_summary": [
-        "Solving problem with 3436462 variables and 9170751 clauses..",
+        "Solving problem with 3437638 variables and 9173703 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -37,7 +37,7 @@
       "property": "For ANY symbolic victim_tid in 0..3, ANY symbolic lane 0..3, and ANY symbolic physical output pin uio[0..7]/uo[0..5] mapped to victim_tid, arbitrary lane_out/lane_oe on all Tj!=Ti CANNOT alter victim_tid's pin output or OE",
       "method": "Yosys MiniSAT twin-miter SAT on dual unmodified braavos_v02_pin_fe",
       "rc": 0,
-      "elapsed_s": 6.24,
+      "elapsed_s": 4.73,
       "proven": true,
       "counterexample_found": false,
       "sat_vars": 338221,
@@ -52,13 +52,13 @@
       "property": "UNBOUNDED (all 2^N reachable & unreachable states): physical pins uio[0..3] mapped to T0[0..3] stay strictly 0 (out & OE) regardless of unconstrained symbolic lane_out[15:4] and lane_oe[15:4] driven by T1..T3",
       "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1, no init constraint) directly on braavos_v02_pin_fe",
       "rc": 0,
-      "elapsed_s": 2.09,
+      "elapsed_s": 2.11,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 66382,
-      "sat_clauses": 179573,
+      "sat_vars": 66661,
+      "sat_clauses": 180257,
       "sat_summary": [
-        "Solving problem with 66382 variables and 179573 clauses..",
+        "Solving problem with 66661 variables and 180257 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -67,7 +67,7 @@
       "property": "Unconfigured Ext3 Auto-Fuzzer (arm=0, arbitrary pin_mask/trig_mask/sw_trig/tcam_hit/clc_fire): top_uio_out==fe_uio_out, top_uio_oe==fe_uio_oe, fuzz_active_o==0, la_trig_o==0 across all 12 cycles",
       "method": "Yosys MiniSAT sequential BMC depth=12 on unmodified ext3_tcam_auto_fuzzer",
       "rc": 0,
-      "elapsed_s": 0.55,
+      "elapsed_s": 0.51,
       "proven": true,
       "counterexample_found": false,
       "sat_vars": 53397,
@@ -82,7 +82,7 @@
       "property": "TCAM globally disabled (tcam_en=0, arbitrary rule vals/masks/acts & pin streams): tcam_hit_pulse==0, tcam_trap_en==0, ovr_hold/pulse==0, fe_uio_out==xbar_out, fe_uio_oe==xbar_oe",
       "method": "Yosys MiniSAT sequential BMC depth=10 on unmodified braavos_v02_pin_fe",
       "rc": 0,
-      "elapsed_s": 10.16,
+      "elapsed_s": 8.54,
       "proven": true,
       "counterexample_found": false,
       "sat_vars": 1010364,
@@ -97,7 +97,7 @@
       "property": "TCAM globally enabled (tcam_en=1) with all 6 rules unconfigured (tcam_act[r][15]==0, arbitrary val/mask/act[14:0] & pin streams): zero hits, zero traps, zero pin overrides",
       "method": "Yosys MiniSAT sequential BMC depth=10 on unmodified braavos_v02_pin_fe",
       "rc": 0,
-      "elapsed_s": 10.41,
+      "elapsed_s": 9.43,
       "proven": true,
       "counterexample_found": false,
       "sat_vars": 1010364,
@@ -112,13 +112,13 @@
       "property": "braavos_pair disabled (en=0): twin-system miter proves 0 disturbance to ALL 4 threads' pins, PC, X/Y/TSR/RSR, TX FIFOs [0..3], AND RX FIFOs [0..3]",
       "method": "Yosys MiniSAT twin-system miter BMC depth=8 on unmodified braavos_v02_barrel_core + braavos_pair",
       "rc": 0,
-      "elapsed_s": 53.2,
+      "elapsed_s": 47.89,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 2164636,
-      "sat_clauses": 5783671,
+      "sat_vars": 2165420,
+      "sat_clauses": 5785639,
       "sat_summary": [
-        "Solving problem with 2164636 variables and 5783671 clauses..",
+        "Solving problem with 2165420 variables and 5785639 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     },
@@ -127,13 +127,13 @@
       "property": "braavos_pair enabled (en=1, arbitrary window & match/mismatch/same-tid/deadline fault states): NEVER modifies ANY thread's pins, PC, X/Y/TSR/RSR, TX FIFOs [0..3], or T2/T3 RX FIFOs (architecturally pops T0/T1 RX FIFOs in top-level solely to feed lockstep comparator)",
       "method": "Yosys MiniSAT twin-system miter BMC depth=8 on unmodified braavos_v02_barrel_core + braavos_pair",
       "rc": 0,
-      "elapsed_s": 44.39,
+      "elapsed_s": 41.73,
       "proven": true,
       "counterexample_found": false,
-      "sat_vars": 2164612,
-      "sat_clauses": 5783591,
+      "sat_vars": 2165396,
+      "sat_clauses": 5785559,
       "sat_summary": [
-        "Solving problem with 2164612 variables and 5783591 clauses..",
+        "Solving problem with 2165396 variables and 5785559 clauses..",
         "SAT proof finished - no model found: SUCCESS!"
       ]
     }
@@ -142,9 +142,9 @@
     "proofs_proven": 9,
     "proofs_total": 9,
     "counterexamples_found": 0,
-    "total_sat_vars": 11692389,
-    "total_sat_clauses": 31265799,
-    "total_elapsed_s": 199.54,
+    "total_sat_vars": 11695932,
+    "total_sat_clauses": 31274691,
+    "total_elapsed_s": 165.51,
     "all_proven": true
   }
 }

@@ -1,0 +1,61 @@
+protocol RX02_spi_cs_exact16_rx {
+    clock 60 MHz;
+    bitrate 500 kbps;
+
+    pins {
+        sclk: ui[0] input;
+        mosi: ui[1] input;
+        cs_n: ui[2] input;
+    }
+
+    thread rx [mode=rx, bits=16, order=msb, autopush=false] {
+        counter bits_left [X];
+
+        // Ensure chip-select is idle HIGH before starting.
+        wait_high cs_n;
+        loop {
+            wait_low cs_n;
+            rx_clear;
+            set bits_left = 16;
+
+            // Sample exactly 16 rising edges of sclk while cs_n remains LOW.
+            while dec_nz bits_left {
+                // Poll for sclk rising edge while watching for early cs_n deassertion (truncation).
+                while sclk == 0 {
+                    if cs_n == 1 {
+                        rx_clear;
+                        restart;
+                    }
+                }
+                if cs_n == 1 {
+                    rx_clear;
+                    restart;
+                }
+
+                // SPI Mode 0: sample mosi on rising edge of sclk (MSB-first).
+                shift_in mosi;
+
+                // Wait for sclk falling edge while watching for early cs_n deassertion.
+                while sclk == 1 {
+                    if cs_n == 1 {
+                        rx_clear;
+                        restart;
+                    }
+                }
+            }
+
+            // After 16th falling edge: cs_n MUST rise HIGH before any 17th rising sclk edge.
+            while cs_n == 0 {
+                if sclk == 1 {
+                    // Overlong / extra-byte frame: discard RSR and wait for cs_n deassertion.
+                    rx_clear;
+                    wait_high cs_n;
+                    restart;
+                }
+            }
+
+            // Exactly 16 clocks received while cs_n was LOW.
+            push;
+        }
+    }
+}

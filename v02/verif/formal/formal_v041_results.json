@@ -1,0 +1,743 @@
+{
+  "target": "BRAAVOS v0.2/v0.3 Hybrid RTL",
+  "yosys_version": "Yosys 0.33 (git sha1 2584903a060)",
+  "syntax_checks": {
+    "formal_v02_od_safety": {
+      "ok": true,
+      "elapsed_s": 2.92,
+      "error": ""
+    },
+    "formal_v02_diff_manchester": {
+      "ok": true,
+      "elapsed_s": 1.74,
+      "error": ""
+    },
+    "formal_v02_reflex_latency": {
+      "ok": true,
+      "elapsed_s": 2.95,
+      "error": ""
+    },
+    "formal_v02_la_safety": {
+      "ok": true,
+      "elapsed_s": 0.2,
+      "error": ""
+    },
+    "formal_v02_tdm_3slot": {
+      "ok": true,
+      "elapsed_s": 1.74,
+      "error": ""
+    },
+    "formal_v02_dpll_safety": {
+      "ok": true,
+      "elapsed_s": 0.14,
+      "error": ""
+    },
+    "formal_v02_ext2_dma": {
+      "ok": true,
+      "elapsed_s": 0.41,
+      "error": ""
+    },
+    "formal_v02_ext3_safety": {
+      "ok": true,
+      "elapsed_s": 0.13,
+      "error": ""
+    },
+    "formal_v02_pair_safety": {
+      "ok": true,
+      "elapsed_s": 0.06,
+      "error": ""
+    },
+    "formal_v02_fifo_safety": {
+      "ok": true,
+      "elapsed_s": 0.1,
+      "error": ""
+    },
+    "formal_v02_byte_engine_safety": {
+      "ok": true,
+      "elapsed_s": 0.21,
+      "error": ""
+    },
+    "formal_v02_crc_safety": {
+      "ok": true,
+      "elapsed_s": 0.15,
+      "error": ""
+    },
+    "formal_v02_crc_byte_feed": {
+      "ok": true,
+      "elapsed_s": 0.21,
+      "error": ""
+    }
+  },
+  "sat_proofs": {
+    "proof1a_od_core_unbounded": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "UNBOUNDED (all 2^N reachable & unreachable states): od_mask==4'hF on all 4 threads ==> lane_out_flat==16'h0000 ==> !(lane_oe_flat & lane_out_flat)",
+      "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1, no init constraint) directly on braavos_v02_barrel_core",
+      "rc": 0,
+      "elapsed_s": 5.52,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 85152,
+      "sat_clauses": 222444,
+      "sat_summary": [
+        "Solving problem with 85152 variables and 222444 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof1b_od_pinfe_tcam_unbounded": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "UNBOUNDED (all 2^N states): through crossbar & TCAM pulse/hold muxes, OD-safe lanes & TCAM overrides ==> fe_uio_out==8'h00 ==> !(fe_uio_oe & fe_uio_out)",
+      "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1) directly on braavos_v02_pin_fe",
+      "rc": 0,
+      "elapsed_s": 2.09,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 66649,
+      "sat_clauses": 180209,
+      "sat_summary": [
+        "Solving problem with 66649 variables and 180209 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof1c_od_combined_bmc8": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "Proof A (UNMASKED, explicit host CSR assume): braavos_v02_barrel_core + braavos_v02_pin_fe under arbitrary VLIW instructions, threads, TDM wheels, crossbar routes, & DMA activity ==> !(fe_uio_oe & fe_uio_out) on every OD-configured pin",
+      "method": "Yosys MiniSAT sequential BMC depth=8 (-formal -set-assumes -prove-asserts) on unmasked formal_v02_od_safety",
+      "rc": 0,
+      "elapsed_s": 22.42,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 780564,
+      "sat_clauses": 2129751,
+      "sat_summary": [
+        "Solving problem with 780564 variables and 2129751 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof1d_od_override_cex_witness": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "Proof B (HONEST CEX WITNESS, unconstrained override CSR): proves Yosys SAT finds exact push-pull-high TCAM override violation on an OD-configured pin if software violates CSR contract (enforced statically by .bproto compiler)",
+      "method": "Yosys MiniSAT sequential BMC depth=6 (-formal -DUNCONSTRAINED_OVERRIDE_CSR -falsify) on formal_v02_od_safety",
+      "rc": 0,
+      "elapsed_s": 8.73,
+      "proven": true,
+      "counterexample_found": true,
+      "sat_vars": 583056,
+      "sat_clauses": 1590325,
+      "sat_summary": [
+        "Solving problem with 583056 variables and 1590325 clauses..",
+        "SAT proof finished - model found: FAIL!"
+      ]
+    },
+    "proof1e_od_fullchain_fuzzers_bmc6": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "Proof A Full-Chain (UNMASKED Core + Pin-FE + LA Fuzzer + Ext3 Auto-Fuzzer with explicit CSR assumes): !(top_uio_oe & top_uio_out) on every OD-configured pin",
+      "method": "Yosys MiniSAT sequential BMC depth=6 (-formal -DFORMAL_INCLUDE_FUZZERS -set-assumes -prove-asserts)",
+      "rc": 0,
+      "elapsed_s": 15.37,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 643771,
+      "sat_clauses": 1757398,
+      "sat_summary": [
+        "Solving problem with 643771 variables and 1757398 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof1f_od_postmux_top_unbounded": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "UNBOUNDED (all 2^N states, ZERO assumptions) directly on full-chip tt_um_lucasew0_braavos_v02: pin_od_mask[i]==1 ==> uio_out[i]==0 ==> !(uio_out[i] && uio_oe[i]) across ANY TCAM override, LA/Ext3 fuzzer, thread instruction, raw CSR state, and simultaneous rst!",
+      "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1, no init constraint) directly on full-chip tt_um_lucasew0_braavos_v02",
+      "rc": 0,
+      "elapsed_s": 13.38,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 245638,
+      "sat_clauses": 654848,
+      "sat_summary": [
+        "Solving problem with 245638 variables and 654848 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof1g_od_postmux_unconstrained_bmc8": {
+      "proof_group": "Proof 1: Open-Drain Electrical Safety",
+      "property": "v0.4.1 Full-Chain Post-Mux OD Clamp (ZERO CSR assumes, arbitrary raw CSR writes, TCAM overrides, LA/Ext3 fuzzer pulses, AND unconstrained simultaneous rst on cycles 2..8): pin_od_mask[i] ==> !(uio_out[i] && uio_oe[i]) Q.E.D.!",
+      "method": "Yosys MiniSAT sequential BMC depth=8 (-formal -DFORMAL_INCLUDE_FUZZERS -DUNCONSTRAINED_OVERRIDE_CSR -DFORMAL_POSTMUX_OD_CLAMP)",
+      "rc": 0,
+      "elapsed_s": 11.96,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 863497,
+      "sat_clauses": 2357998,
+      "sat_summary": [
+        "Solving problem with 863497 variables and 2357998 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof2_diff_manchester_v02_bmc36": {
+      "proof_group": "Proof 2: Differential Manchester Safety",
+      "property": "v0.2 10BASE-T TX program on 3-slot wheel [0,1,2] over ALL 65,536 symbolic 16-bit payloads: lane_oe[1:0]==2'b11 & lane_out[1]==~lane_out[0] on BOTH Phase 1 (TX_DIFF_PEEK) and Phase 2 (TX_DIFF_SHIFT) \u2014 directly fixes v0.1's 0x52 SAT counterexample!",
+      "method": "Yosys MiniSAT sequential BMC depth=36 on formal_v02_diff_manchester",
+      "rc": 0,
+      "elapsed_s": 15.06,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 2008609,
+      "sat_clauses": 5388730,
+      "sat_summary": [
+        "Solving problem with 2008609 variables and 5388730 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof3_tcam_clc_1cycle_latency": {
+      "proof_group": "Proof 3: 1-Cycle TCAM & Pin-CLC Latency",
+      "property": "For ALL symbolic TDM wheels, TCAM wildcard rules, Pin-CLC LUT4s, and uio_s2 inputs: TCAM pin override, TCAM trap, Pin-CLC fire, and Barrel Core trap redirect (t_pc<=trap_pc, t_trap<=1) assert in EXACTLY 1 clock cycle (16.7 ns) regardless of active TDM slot!",
+      "method": "Yosys MiniSAT sequential BMC depth=18 on formal_v02_reflex_latency",
+      "rc": 0,
+      "elapsed_s": 19.65,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 2123082,
+      "sat_clauses": 5726065,
+      "sat_summary": [
+        "Solving problem with 2123082 variables and 5726065 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof4a_la_blackbox_bmc14": {
+      "proof_group": "Proof 4: RLE Logic Analyzer Safety",
+      "property": "Black-box sequential safety over arbitrary symbolic CSR writes & pin streams: la_wptr <= 512 always, clean halt on stop_cmd or la_full",
+      "method": "Yosys MiniSAT sequential BMC depth=14 on formal_v02_la_safety",
+      "rc": 0,
+      "elapsed_s": 0.79,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 128935,
+      "sat_clauses": 352024,
+      "sat_summary": [
+        "Solving problem with 128935 variables and 352024 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof4b_la_rle_flush_8ch_unbounded": {
+      "proof_group": "Proof 4: RLE Logic Analyzer Safety",
+      "property": "UNBOUNDED (all 2^N states): 8-ch mode at cur_cnt==255 (0x0FF) ALWAYS flushes (la_wr_en==1) instead of overflowing RLE counter!",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_la_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.22,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 20555,
+      "sat_clauses": 55178,
+      "sat_summary": [
+        "Solving problem with 20555 variables and 55178 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof4c_la_rle_flush_4ch_unbounded": {
+      "proof_group": "Proof 4: RLE Logic Analyzer Safety",
+      "property": "UNBOUNDED (all 2^N states): 4-ch mode at cur_cnt==4095 (0xFFF) ALWAYS flushes (la_wr_en==1) instead of overflowing RLE counter!",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_la_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.22,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 20557,
+      "sat_clauses": 55184,
+      "sat_summary": [
+        "Solving problem with 20557 variables and 55184 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof4d_la_sram511_stop_unbounded": {
+      "proof_group": "Proof 4: RLE Logic Analyzer Safety",
+      "property": "UNBOUNDED (all 2^N states): Writing address 511 in non-wrap mode cleanly asserts la_full=1, la_done=1, la_running=0, has_cur=0, la_wptr=512 (never exceeds 512!)",
+      "method": "Yosys MiniSAT unbounded boundary transition proof directly on braavos_v02_la_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.22,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 20594,
+      "sat_clauses": 55328,
+      "sat_summary": [
+        "Solving problem with 20594 variables and 55328 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof4e_la_no_write_after_full": {
+      "proof_group": "Proof 4: RLE Logic Analyzer Safety",
+      "property": "UNBOUNDED (all 2^N states): Once la_full=1 (la_wptr=512) in non-wrap mode, la_wr_en==0 ALWAYS (even under arbitrary pins & stop_cmd \u2014 NEVER writes past address 511!)",
+      "method": "Yosys MiniSAT unbounded post-full safety proof directly on braavos_v02_la_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.22,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 20566,
+      "sat_clauses": 55217,
+      "sat_summary": [
+        "Solving problem with 20566 variables and 55217 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof5_tdm_3slot_zero_hazard": {
+      "proof_group": "Proof 5: 3-Slot TDM Zero-Hazard Determinism",
+      "property": "On 3-slot wheel [0,1,2] across ALL unconstrained 2^32 symbolic VLIW instructions (including arbitrary branches, loops, waits, halts): u_core.if_killed_by_ex==0 ALWAYS (zero EX->IF stalls/bubbles; pairwise distinct pipeline TIDs!)",
+      "method": "Yosys MiniSAT sequential BMC depth=14 with symbolic code SRAM on formal_v02_tdm_3slot",
+      "rc": 0,
+      "elapsed_s": 6.89,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 692869,
+      "sat_clauses": 1847742,
+      "sat_summary": [
+        "Solving problem with 692869 variables and 1847742 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof_clc_no_wrap": {
+      "proof_group": "Proof 6: Pin-CLC Sustain Counter Saturation",
+      "property": "UNBOUNDED (all 2^N states & all 128 sustain settings 0..127): once clc_scnt[0] saturates at 7'h7F on steady-high clc_raw[0]==1, clc_scnt[0] remains 7'h7F (never wraps!), clc_out_r[0] stays 1, and clc_fire_r[0]==0 (never spuriously re-fires!)",
+      "method": "Yosys MiniSAT unbounded 1-step saturation proof directly on braavos_v02_pin_fe",
+      "rc": 0,
+      "elapsed_s": 2.14,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 138252,
+      "sat_clauses": 376064,
+      "sat_summary": [
+        "Solving problem with 138252 variables and 376064 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof6_rpt_stall_preserves_arch_cnt": {
+      "proof_group": "Proof 7: FLOW_RPT Stall Rollback Preservation",
+      "property": "UNBOUNDED (all 2^N states, arbitrary speculative t_rpt_en/t_rpt_cnt, arbitrary ex_pc & TDM wheel): whenever ex_active && ex_stall on thread 0 without trap/start, t_rpt_en_arch[0] and t_rpt_cnt_arch[0] are preserved AND speculative t_rpt_en[0]/t_rpt_cnt[0] are restored to the architectural count",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_barrel_core",
+      "rc": 0,
+      "elapsed_s": 3.98,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 149792,
+      "sat_clauses": 398607,
+      "sat_summary": [
+        "Solving problem with 149792 variables and 398607 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof8a_dpll_trim_sat_pos_unbounded": {
+      "proof_group": "Proof 8: Hardware DPLL Safety",
+      "property": "UNBOUNDED (all 512 non-negative freq_trim values & all cfg_ki_shift in 0..3): late-edge integral increment NEVER wraps negative (clamped at +511 = 10'h1FF)",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_dpll_ch",
+      "rc": 0,
+      "elapsed_s": 0.14,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 17829,
+      "sat_clauses": 48473,
+      "sat_summary": [
+        "Solving problem with 17829 variables and 48473 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof8b_dpll_trim_sat_neg_unbounded": {
+      "proof_group": "Proof 8: Hardware DPLL Safety",
+      "property": "UNBOUNDED (all 512 negative freq_trim values & all cfg_ki_shift in 0..3): early-edge integral decrement NEVER wraps positive (clamped at -512 = 10'h200)",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on braavos_v02_dpll_ch",
+      "rc": 0,
+      "elapsed_s": 0.16,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 17829,
+      "sat_clauses": 48472,
+      "sat_summary": [
+        "Solving problem with 17829 variables and 48472 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof8c_dpll_disable_reset_q_bmc12": {
+      "proof_group": "Proof 8: Hardware DPLL Safety",
+      "property": "Sequential BMC depth=12 over arbitrary symbolic CSR writes, pins, & pops: clean reset, cfg_en==0 emits zero spurious ticks/samples/edges, q_cnt <= 4 always, and trim_sext stays in [-512, +511]",
+      "method": "Yosys MiniSAT sequential BMC depth=12 on formal_v02_dpll_safety",
+      "rc": 0,
+      "elapsed_s": 0.79,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 114202,
+      "sat_clauses": 312574,
+      "sat_summary": [
+        "Solving problem with 114202 variables and 312574 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof9a_ext2_dma_bounds_cons_bmc8": {
+      "proof_group": "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+      "property": "Sequential BMC depth=8 over arbitrary symbolic CSR writes, FIFO backpressure, & SRAM grants: non-wrap DMA SRAM addr stays strictly in [base, base + eff_len), lossless word conservation holds, and 1-cycle crossbar actions deliver even under W1C clear",
+      "method": "Yosys MiniSAT sequential BMC depth=8 on formal_v02_ext2_dma",
+      "rc": 0,
+      "elapsed_s": 11.96,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 210382,
+      "sat_clauses": 572491,
+      "sat_summary": [
+        "Solving problem with 210382 variables and 572491 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof9b_ext2_dma_addr_clamp_unbounded": {
+      "proof_group": "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+      "property": "UNBOUNDED (all 2^N states, both TX and RX modes): non-wrap dma_cur_addr at 9'h1FF clamps cleanly and NEVER wraps around to SRAM address 0",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on ext2_dma_ch",
+      "rc": 0,
+      "elapsed_s": 0.29,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 20628,
+      "sat_clauses": 55350,
+      "sat_summary": [
+        "Solving problem with 20628 variables and 55350 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof9c_ext2_dma_rem_finish_unbounded": {
+      "proof_group": "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+      "property": "UNBOUNDED (all 2^N states): on final granted RX->SRAM beat (dma_issue_rem==1), burst counter decrements cleanly to 0 without underflow, asserts dma_done & dma_done_irq_o, deasserts dma_busy, and drops sram_req",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on ext2_dma_ch",
+      "rc": 0,
+      "elapsed_s": 0.27,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 20637,
+      "sat_clauses": 55391,
+      "sat_summary": [
+        "Solving problem with 20637 variables and 55391 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof9d_ext2_arb_mutex_tx_nocollide": {
+      "proof_group": "Proof 9: Ext 2 Crossbar & Burst DMA Safety",
+      "property": "UNBOUNDED (all 2^N states): dual-channel SRAM & fair round-robin TX arbiters enforce strict mutual exclusion (!(grant_ch0 && grant_ch1), zero shared tx_fifo_wdata bus collision) and symmetric turn-taking on simultaneous contention",
+      "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1) directly on ext2_thread_xbar_dma",
+      "rc": 0,
+      "elapsed_s": 0.8,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 109876,
+      "sat_clauses": 294164,
+      "sat_summary": [
+        "Solving problem with 21967 variables and 58805 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 21975 variables and 58832 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 21975 variables and 58832 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 21980 variables and 58849 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 21979 variables and 58846 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof10a_ext3_od_safety_unbounded": {
+      "proof_group": "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+      "property": "UNBOUNDED (all 2^N states): under active CLK_STRETCH fault injection with OD-safe upstream pins, top_uio_out==8'h00 (never drives high); under FORCE_Z, top_uio_oe==8'h00 (never drives bus)",
+      "method": "Yosys MiniSAT unconstrained-state SAT (-seq 1) directly on ext3_tcam_auto_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.12,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 7976,
+      "sat_clauses": 21266,
+      "sat_summary": [
+        "Solving problem with 3988 variables and 10633 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 3988 variables and 10633 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof10b_ext3_idle_gating_unbounded": {
+      "proof_group": "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+      "property": "UNBOUNDED (all 2^N states): when disarmed (ST_IDLE) without CSR arm, arbitrary TCAM/CLC trigger vectors NEVER leave ST_IDLE, NEVER assert fuzz_active_o, and NEVER fire spurious la_trig_o",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on ext3_tcam_auto_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.13,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 8790,
+      "sat_clauses": 23800,
+      "sat_summary": [
+        "Solving problem with 8790 variables and 23800 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof10c_ext3_stretch_sync_unbounded": {
+      "proof_group": "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+      "property": "UNBOUNDED (all 2^N states): in CLK_STRETCH mode with stretch_sync==1, triggering while any masked SCL pin is high NEVER enters ST_ACTIVE (zero glitch on high clock phase)",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof directly on ext3_tcam_auto_fuzzer",
+      "rc": 0,
+      "elapsed_s": 0.13,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 8820,
+      "sat_clauses": 23908,
+      "sat_summary": [
+        "Solving problem with 8820 variables and 23908 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof10d_ext3_safety_bmc14": {
+      "proof_group": "Proof 10: Ext 3 Auto-Fuzzer Electrical Safety",
+      "property": "Sequential BMC depth=14 over arbitrary symbolic TCAM/CLC triggers, CSR writes, and pin states: all Ext 3 OD-safe modes, unmasked-pin isolation, idle transparency/gating, disarm, and stretch_sync properties hold",
+      "method": "Yosys MiniSAT sequential BMC depth=14 on formal_v02_ext3_safety",
+      "rc": 0,
+      "elapsed_s": 1.7,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 80618,
+      "sat_clauses": 221124,
+      "sat_summary": [
+        "Solving problem with 80618 variables and 221124 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof11a_pair_count_sat_unbounded": {
+      "proof_group": "Proof 11: Paired Lockstep Comparator Safety",
+      "property": "UNBOUNDED (all 2^N states): matched-pair count is monotonically non-decreasing, increments by at most 1, and saturates cleanly at 16'hFFFF without ever wrapping to 0",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof on formal_v02_pair_safety",
+      "rc": 0,
+      "elapsed_s": 0.09,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 5574,
+      "sat_clauses": 15100,
+      "sat_summary": [
+        "Solving problem with 5574 variables and 15100 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof11b_pair_first_fault_freeze_unbounded": {
+      "proof_group": "Proof 11: Paired Lockstep Comparator Safety",
+      "property": "UNBOUNDED (all 2^N states): exact Fault 1 (data mismatch) & Fault 2 (same-thread overrun) capture without incrementing count; once any fault latches, fault/count/first_word/second_word are 100% frozen until rst||configure; enabled==0 is quiescent",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof on formal_v02_pair_safety",
+      "rc": 0,
+      "elapsed_s": 0.1,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 5581,
+      "sat_clauses": 15123,
+      "sat_summary": [
+        "Solving problem with 5581 variables and 15123 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof11c_pair_contract_bmc16": {
+      "proof_group": "Proof 11: Paired Lockstep Comparator Safety",
+      "property": "Sequential BMC depth=16 over arbitrary symbolic configure/events/words: full braavos_pair contract including sticky fault freeze, saturation, Fault 1/2/3 classification, disabled quiescence, and pending skew age <= window",
+      "method": "Yosys MiniSAT sequential BMC depth=16 on formal_v02_pair_safety",
+      "rc": 0,
+      "elapsed_s": 0.88,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 51256,
+      "sat_clauses": 142221,
+      "sat_summary": [
+        "Solving problem with 51256 variables and 142221 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof12a_fifo_bounds_flags_unbounded": {
+      "proof_group": "Proof 12: Inherited v0.1 FIFO Safety",
+      "property": "UNBOUNDED inductive 1-step (all reachable states cnt<=4, arbitrary push/pop/wdata/rst): level<=4 closure, empty==(level==0), full==(level==4), clean rst, no overflow when full&&!pop, no underflow when empty&&!push",
+      "method": "Yosys MiniSAT unbounded inductive 1-step proof on formal_v02_fifo_safety",
+      "rc": 0,
+      "elapsed_s": 0.13,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 5601,
+      "sat_clauses": 14894,
+      "sat_summary": [
+        "Solving problem with 5601 variables and 14894 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof12b_fifo_simul_pushpop_unbounded": {
+      "proof_group": "Proof 12: Inherited v0.1 FIFO Safety",
+      "property": "UNBOUNDED (all reachable states cnt<=4): simultaneous push&&pop preserves level when 0<level<4, cleanly decrements to 3 at full (no overflow), and cleanly increments to 1 at empty (no underflow)",
+      "method": "Yosys MiniSAT unbounded 1-step transition proof on formal_v02_fifo_safety",
+      "rc": 0,
+      "elapsed_s": 0.13,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 5599,
+      "sat_clauses": 14887,
+      "sat_summary": [
+        "Solving problem with 5599 variables and 14887 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof12c_fifo_ordering_bmc12": {
+      "proof_group": "Proof 12: Inherited v0.1 FIFO Safety",
+      "property": "Sequential BMC depth=12 over arbitrary symbolic push/pop/simultaneous push+pop & 16-bit wdata sequences: strict FWFT FIFO data-integrity and ordering equivalence against formal reference shadow shift-queue (zero dropped, duplicated, or reordered words)",
+      "method": "Yosys MiniSAT sequential BMC depth=12 on formal_v02_fifo_safety",
+      "rc": 0,
+      "elapsed_s": 14.02,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 38876,
+      "sat_clauses": 106084,
+      "sat_summary": [
+        "Solving problem with 38876 variables and 106084 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof13a_be_r0_rw_safety_unbounded": {
+      "proof_group": "Proof 13: Inherited v0.1 Byte-Engine Safety",
+      "property": "UNBOUNDED (all 2^N states): rd==0 ==> vd==0, rs==0 ==> vs==0, and writing with rd==0 in S_EXEC (ALU/JAL) or ld_rd==0 in S_MWAIT (LD/IN) NEVER corrupts any register r[1..7]",
+      "method": "Yosys MiniSAT unbounded SAT (-seq 1 & 1-step transition) on formal_v02_byte_engine_safety",
+      "rc": 0,
+      "elapsed_s": 0.91,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 108970,
+      "sat_clauses": 292228,
+      "sat_summary": [
+        "Solving problem with 17257 variables and 46050 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 17265 variables and 46074 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 37221 variables and 100043 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 37227 variables and 100061 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof13b_be_halt_run_rst_unbounded": {
+      "proof_group": "Proof 13: Inherited v0.1 Byte-Engine Safety",
+      "property": "UNBOUNDED (all 2^N states): HALT quiescence (hlt==1 && run==1 && !bus_req keeps bus_req==0 & pc frozen), !run quiescence in S_FETCH (clears hlt, keeps bus_req==0 & pc frozen), and rst returns cleanly to S_FETCH, pc=0, bus_req=0, hlt=0, r[1..7]=0",
+      "method": "Yosys MiniSAT unbounded 1-step transition proofs on formal_v02_byte_engine_safety",
+      "rc": 0,
+      "elapsed_s": 0.89,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 109618,
+      "sat_clauses": 294480,
+      "sat_summary": [
+        "Solving problem with 36472 variables and 97923 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 36471 variables and 97919 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 36675 variables and 98638 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof13c_be_bus_addr_windows_unbounded": {
+      "proof_group": "Proof 13: Inherited v0.1 Byte-Engine Safety",
+      "property": "UNBOUNDED (all 2^N states): IN/OUT bus_addr strictly within CSR window 16'h8000..16'h80FF ({8'h80, i8}), LD/ST bus_addr exact vs+s6 with transition to S_MEM (and bus_wdata==vd on ST/OUT), and FETCH bus_addr exact {7'd0, pc} in SRAM window 16'h0000..16'h01FF",
+      "method": "Yosys MiniSAT unbounded 1-step transition proofs on formal_v02_byte_engine_safety",
+      "rc": 0,
+      "elapsed_s": 1.29,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 182901,
+      "sat_clauses": 491271,
+      "sat_summary": [
+        "Solving problem with 36513 variables and 98038 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 36626 variables and 98361 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 36583 variables and 98295 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 36696 variables and 98618 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 36483 variables and 97959 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof13d_be_symbolic_stream_bmc12": {
+      "proof_group": "Proof 13: Inherited v0.1 Byte-Engine Safety",
+      "property": "Sequential BMC depth=12 over arbitrary symbolic instructions, run, bus_gnt, bus_rvalid, & events: clean reset, bus_req handshake drops cleanly on bus_gnt, halted is strictly a 1-cycle pulse, zero bus_req emitted while halted, and PC stays frozen while halted",
+      "method": "Yosys MiniSAT sequential BMC depth=12 on formal_v02_byte_engine_safety",
+      "rc": 0,
+      "elapsed_s": 1.91,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 229281,
+      "sat_clauses": 618990,
+      "sat_summary": [
+        "Solving problem with 229281 variables and 618990 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof14a_crc_reset_mask_tap_unbounded": {
+      "proof_group": "Proof 14: Inherited v0.1 CRC-1..32 Safety",
+      "property": "UNBOUNDED (all 2^N states & all 32 CRC widths 1..32, normal & reflected): clean reset, tap_en==0 gates tap_v/tap_ini, feed_cnt never underflows from 0, tap_v has strict priority over byte-feed, and tap_ini/tap_v/feed_go ALWAYS zero all bits above configured CRC width",
+      "method": "Yosys MiniSAT unbounded 1-step transition proofs on formal_v02_crc_safety",
+      "rc": 0,
+      "elapsed_s": 0.7,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 146567,
+      "sat_clauses": 395975,
+      "sat_summary": [
+        "Solving problem with 21130 variables and 57242 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 20902 variables and 56440 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 20912 variables and 56476 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 20916 variables and 56489 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 20901 variables and 56438 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 20903 variables and 56445 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 20903 variables and 56445 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof14b_crc_step_induct_unbounded": {
+      "proof_group": "Proof 14: Inherited v0.1 CRC-1..32 Safety",
+      "property": "UNBOUNDED mathematical induction (base + step for ALL t >= 0, ALL 32 widths 1..32, ALL 2^32 polynomials, ALL 2^32 seeds, normal & reflected, arbitrary CSR writes/reads & tx/rx taps): bit-exact equivalence between braavos_crc and independent combinational reference CRC model across all state registers and all 8 CSR addresses",
+      "method": "Yosys MiniSAT unbounded mathematical induction (base + 1-step) on formal_v02_crc_safety",
+      "rc": 0,
+      "elapsed_s": 0.51,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 42212,
+      "sat_clauses": 114238,
+      "sat_summary": [
+        "Solving problem with 21039 variables and 56896 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 21173 variables and 57342 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    },
+    "proof14c_crc_byte_feed_std_bmc16": {
+      "proof_group": "Proof 14: Inherited v0.1 CRC-1..32 Safety",
+      "property": "Sequential BMC depth=16 for IEEE 802.3 CRC-32 (0xEDB88320 refl/LSB), CRC-16-CCITT (0x1021 norm/MSB), & CRC-8 (0x07 norm/MSB) over ALL 2^32 symbolic seeds x ALL 256 bytes: 8-clock FEED holds busy==1 for exact 8 cycles, clears busy==0 on cycle 9, and matches 8-step unrolled combinational CRC-byte reference bit-for-bit",
+      "method": "Yosys MiniSAT sequential BMC depth=16 on formal_v02_crc_byte_feed",
+      "rc": 0,
+      "elapsed_s": 4.59,
+      "proven": true,
+      "counterexample_found": false,
+      "sat_vars": 1105542,
+      "sat_clauses": 3022437,
+      "sat_summary": [
+        "Solving problem with 368514 variables and 1007479 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 368514 variables and 1007479 clauses..",
+        "SAT proof finished - no model found: SUCCESS!",
+        "Solving problem with 368514 variables and 1007479 clauses..",
+        "SAT proof finished - no model found: SUCCESS!"
+      ]
+    }
+  },
+  "summary": {
+    "syntax_passed": 13,
+    "syntax_total": 13,
+    "proofs_proven": 41,
+    "proofs_total": 41,
+    "total_sat_vars": 11247303,
+    "total_sat_clauses": 30418053,
+    "all_qed": true
+  }
+}

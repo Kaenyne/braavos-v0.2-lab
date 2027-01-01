@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 import os
 from pathlib import Path
@@ -531,7 +531,12 @@ def _create_mutated_sandbox(mutant: CompilerMutant) -> Path:
         os.symlink(_V02_DIR / sub, v02_pkg / sub)
     dst_verif = v02_pkg / "verif"
     dst_verif.mkdir(parents=True)
-    for fname in ("fuzz_compiler_adversarial.py", "test_fuzz_adversarial_rtl.py", "fuzz_compiler_v2.py"):
+    for fname in (
+        "fuzz_compiler_adversarial.py",
+        "fuzz_compiler_adversarial_v036.py",
+        "test_fuzz_adversarial_rtl.py",
+        "fuzz_compiler_v2.py",
+    ):
         shutil.copy2(_VERIF_DIR / fname, dst_verif / fname)
 
     target_file = dst_comp / mutant.file
@@ -848,19 +853,20 @@ def _evaluate_one_mutant(
 
 
 def _verify_unmutated_baseline() -> None:
-    """Assert that the unmutated compiler passes Stage 1 cleanly (eliminates false-positive kills)."""
-    sb = Path(tempfile.mkdtemp(prefix="braavos_cmut_baseline_"))
+    """Assert that the unmutated compiler passes Stage 1 cleanly via `_create_mutated_sandbox()`.
+
+    Using the exact same sandbox builder with a no-op mutant ensures any missing sandbox
+    file fails the baseline loudly instead of falsely killing every mutant.
+    """
+    baseline_mutant = replace(
+        MUTANTS[0],
+        id="BASELINE",
+        replace=MUTANTS[0].find,
+        find2=None,
+        replace2=None,
+    )
+    sb = _create_mutated_sandbox(baseline_mutant)
     try:
-        v02_pkg = sb / "v02"
-        v02_pkg.mkdir(parents=True)
-        (v02_pkg / "__init__.py").write_text("", encoding="utf-8")
-        shutil.copytree(
-            _COMPILER_DIR,
-            v02_pkg / "compiler",
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "sim_build", "*.vvp", "*.fst", "*.vcd"),
-        )
-        for sub in ("sw", "spec", "verif"):
-            os.symlink(_V02_DIR / sub, v02_pkg / sub)
         env = os.environ.copy()
         env["CMUT_SANDBOX"] = str(sb)
         env["PYTHONPATH"] = f"{sb}:{_SW_DIR}:{_SPEC_DIR}"

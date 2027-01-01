@@ -1,0 +1,72 @@
+// BI05_diff_token_req_reply.bproto
+// 1.0 Mbps Differential RX / Single-Ended Framed TX Stateful Token Responder
+
+protocol BI05_diff_token_req_reply {
+    clock 60 MHz;
+    bitrate 1 Mbps;
+
+    pins {
+        rx_p : ui[0] input;
+        rx_n : ui[1] input;
+        txd  : uo[0] push_pull init=1;
+    }
+
+    thread rx [mode=rx, bits=8, order=msb] {
+        loop {
+            rx_clear;
+
+            // Wait for differential activity (rx_p != rx_n) and verify START == 1 (1, 0) at ~0.5 us
+            wait_diff_active rx_p, rx_n;
+            delay 450 ns;
+            if diff_idle {
+                restart;
+            }
+            if rx_p == 0 {
+                rx_clear;
+                wait_diff_idle rx_p, rx_n;
+                restart;
+            }
+
+            // Advance to center of bit 0 (~1.5 us) and sample 8 MSB differential bits
+            delay 850 ns;
+            at_rate 1 Mbps {
+                repeat 8 {
+                    shift_in_diff rx_p, rx_n;
+                    if eof {
+                        break;
+                    }
+                }
+            }
+
+            // Reject mid-frame differential fault / truncation
+            if eof {
+                rx_clear;
+                delay 3 us;
+                wait_diff_idle rx_p, rx_n;
+                restart;
+            }
+
+            // Verify immediate SE0 (diff_idle) after bit 7 (~9.5 us); reject extra active bits
+            if diff_idle {
+                push;
+            } else {
+                rx_clear;
+                wait_diff_idle rx_p, rx_n;
+            }
+        }
+    }
+
+    thread tx [mode=tx, bits=8, order=msb] {
+        drive txd = 1;
+        loop {
+            pull_wait;
+            at_rate 1 Mbps {
+                pulse txd = 0 for 1 us;
+                repeat 8 {
+                    shift_out txd;
+                }
+                pulse txd = 1 for 2 us;
+            }
+        }
+    }
+}

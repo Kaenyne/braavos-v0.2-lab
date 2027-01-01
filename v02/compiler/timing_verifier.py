@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import math
 import os
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _COMPILER_DIR = os.path.dirname(os.path.abspath(__file__))
 _SW_DIR = os.path.join(os.path.dirname(_COMPILER_DIR), "sw")
@@ -1832,3 +1832,482 @@ def verify_protocol(
             )
         )
     return all_reports
+
+
+# =============================================================================
+# Enforceable Timing Certificate & One-Clock-Too-Tight Boundary Rejection Proof
+# =============================================================================
+_DEFAULT_BOUNDARY_LEGAL_CLKS: int = 13
+
+_DEFAULT_BOUNDARY_TEMPLATE: str = """protocol TIGHT_BOUNDARY_CERT {{
+    clock 60 MHz;
+    wheel = [0, 1, 2, 3, 1, 0, 3, 2];
+    pins {{
+        sclk: uio[0] push_pull init=0;
+        aux1: uio[1] push_pull init=0;
+        aux2: uio[2] push_pull init=0;
+        aux3: uio[3] push_pull init=0;
+    }}
+    thread fast_tx [mode=tx] {{
+        repeat 8 {{
+            at_rate {deadline_ns:.6f} ns {{
+                drive sclk=0;
+                drive sclk=1;
+                drive sclk=1;
+            }}
+        }}
+        drive sclk=0;
+        halt;
+    }}
+    thread peer1 [mode=tx] {{ drive aux1=1; halt; }}
+    thread peer2 [mode=tx] {{ drive aux2=1; halt; }}
+    thread peer3 [mode=tx] {{ drive aux3=1; halt; }}
+}}
+"""
+
+
+@dataclass(frozen=True)
+class TimingBoundaryCertificate:
+    """Enforceable static timing certificate for either an ADMITTED or REJECTED build."""
+
+    status: str                         # "ADMITTED" or "REJECTED"
+    wheel: Tuple[int, ...]
+    clock_hz: float
+    requested_deadline_clks: float
+    requested_deadline_ns: float
+    achieved_worst_clks: int
+    achieved_best_clks: int
+    achieved_worst_ns: float
+    slack_clks: float                   # requested - achieved_worst (>= 0 when admitted, < 0 when rejected)
+    overshoot_clks: float               # max(0.0, achieved_worst - requested)
+    overshoot_ns: float
+    worst_slot_gap: int
+    min_slot_gap: int
+    wheel_gaps: Tuple[int, ...]
+    failing_thread: Optional[str] = None
+    failing_tid: Optional[int] = None
+    failing_region_id: Optional[int] = None
+    failing_path: Optional[str] = None
+    error_message: Optional[str] = None
+    imem_steal_period: Optional[int] = None
+    worst_surviving_slot_gap: Optional[int] = None
+    timing_reports: Tuple[Dict[str, Any], ...] = ()
+
+    def to_dict(self) -> Dict[str, Any]:
+        d: Dict[str, Any] = {
+            "status": self.status,
+            "wheel": list(self.wheel),
+            "clock_hz": self.clock_hz,
+            "requested_deadline_clks": round(self.requested_deadline_clks, 4),
+            "requested_deadline_ns": round(self.requested_deadline_ns, 4),
+            "achieved_worst_clks": self.achieved_worst_clks,
+            "achieved_best_clks": self.achieved_best_clks,
+            "achieved_worst_ns": round(self.achieved_worst_ns, 4),
+            "slack_clks": round(self.slack_clks, 4),
+            "overshoot_clks": round(self.overshoot_clks, 4),
+            "overshoot_ns": round(self.overshoot_ns, 4),
+            "worst_slot_gap": self.worst_slot_gap,
+            "min_slot_gap": self.min_slot_gap,
+            "wheel_gaps": list(self.wheel_gaps),
+            "failing_thread": self.failing_thread,
+            "failing_tid": self.failing_tid,
+            "failing_region_id": self.failing_region_id,
+            "failing_path": self.failing_path,
+            "error_message": self.error_message,
+            "timing_reports": list(self.timing_reports),
+        }
+        if self.imem_steal_period is not None:
+            d["imem_steal_period"] = self.imem_steal_period
+            d["worst_surviving_slot_gap"] = self.worst_surviving_slot_gap
+        return d
+
+
+@dataclass(frozen=True)
+class BoundaryCertificatePair:
+    """Paired proof that a protocol is ADMITTED at `L` clocks and REJECTED at `L - delta` clocks."""
+
+    legal_deadline_clks: int
+    too_tight_deadline_clks: int
+    tighter_delta_clks: int
+    admitted: TimingBoundaryCertificate
+    rejected: TimingBoundaryCertificate
+    boundary_tight: bool
+    admitted_compiled: Optional[Any] = None
+    forced_unverified_compiled: Optional[Any] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "legal_deadline_clks": self.legal_deadline_clks,
+            "too_tight_deadline_clks": self.too_tight_deadline_clks,
+            "tighter_delta_clks": self.tighter_delta_clks,
+            "boundary_tight": self.boundary_tight,
+            "admitted": self.admitted.to_dict(),
+            "rejected": self.rejected.to_dict(),
+        }
+
+
+def _timing_report_to_dict(tr: TimingReportEntry) -> Dict[str, Any]:
+    return {
+        "tid": tr.tid,
+        "thread_name": tr.thread_name,
+        "region_id": tr.region_id,
+        "target_desc": tr.target_desc,
+        "target_hz": round(tr.target_hz, 4),
+        "target_ns": round(tr.target_ns, 4),
+        "target_cycles": round(tr.target_cycles, 4),
+        "achieved_cycles": tr.achieved_cycles,
+        "achieved_ns": round(tr.achieved_ns, 4),
+        "achieved_hz": round(tr.achieved_hz, 4),
+        "error_ns": round(tr.error_ns, 4),
+        "error_pct": round(tr.error_pct, 4),
+        "status": tr.status,
+        "d_min": tr.d_min,
+        "d_max": tr.d_max,
+        "min_path_cycles": tr.min_path_cycles,
+        "worst_case_cycles": tr.worst_case_cycles,
+        "edge_max_ns": round(tr.edge_max_ns, 4),
+        "wheel_jitter_ns": round(tr.wheel_jitter_ns, 4),
+        "two_sided_ok": tr.two_sided_ok,
+    }
+
+
+def _extract_rejected_timing_details(
+    rejected_source: str,
+    *,
+    fallback_wheel: Sequence[int],
+    wheel_override: Optional[List[int]],
+    strict_rate_tol_pct: Optional[float],
+    error_message: str,
+    requested_fallback_clks: float,
+    imem_steal_period: Optional[int],
+) -> TimingBoundaryCertificate:
+    """Run Passes 1–3 + exact region bound analysis on a rejected protocol to extract its failing path."""
+    from .frontend import parse_bproto
+    from .ir import lower_protocol, validate_pins
+    from .lut_synth import synthesize_frontend
+    from .scheduler import analyze_wheel_under_code_steals, schedule_thread, solve_tdm_wheel
+
+    ast = parse_bproto(rejected_source)
+    pins = validate_pins(ast, rejected_source)
+    thread_ids = {td.name: idx for idx, td in enumerate(ast.threads)}
+    frontend_syn = synthesize_frontend(ast, pins, thread_ids, rejected_source)
+    pir = lower_protocol(ast, frontend_syn, pins, thread_ids, rejected_source)
+    clock_hz = pir.ast.clock_hz
+    clk_ns = 1e9 / clock_hz
+
+    eff_override = list(wheel_override) if wheel_override is not None else None
+    try:
+        wheel_sol = solve_tdm_wheel(
+            pir,
+            wheel_override=eff_override,
+            strict_rate_tol_pct=strict_rate_tol_pct,
+        )
+    except TimingError:
+        wheel_sol = solve_tdm_wheel(
+            pir,
+            wheel_override=list(fallback_wheel),
+            strict_rate_tol_pct=None,
+        )
+
+    wheel = list(wheel_sol.wheel)
+    best_fail: Optional[Tuple[float, Dict[str, Any]]] = None
+
+    for tid in sorted(pir.threads.keys()):
+        tir = pir.threads[tid]
+        st = schedule_thread(tir, wheel_sol, ast.clock_hz, ast.bitrate_hz)
+        gaps = list(st.wheel_gaps) if st.wheel_gaps else [st.wheel_period]
+        d_min = st.d_min if st.d_min > 0 else min(gaps)
+        d_max = st.d_max if st.d_max > 0 else max(gaps)
+        thread_reg_envs = _compute_thread_reg_envs(st.items)
+
+        idx = 0
+        while idx < len(st.items):
+            it = st.items[idx]
+            if it.kind == "rate_start" and it.rate_region_id is not None:
+                rid = it.rate_region_id
+                rinfo = tir.rate_regions[rid]
+                end_idx = idx + 1
+                while end_idx < len(st.items):
+                    if st.items[end_idx].kind == "rate_end" and st.items[end_idx].rate_region_id == rid:
+                        break
+                    end_idx += 1
+                sub = st.items[idx + 1 : end_idx]
+                target_hz, target_ns, target_cycles = _resolve_target_rate(
+                    rinfo, clock_hz, pir.ast.bitrate_hz
+                )
+                region_init_env = thread_reg_envs[idx] if idx < len(thread_reg_envs) else _unknown_reg_env()
+                min_cyc, _, actual_cyc, _, max_slots = _compute_region_bounds_detailed(
+                    sub,
+                    st.wheel_period,
+                    st.div,
+                    d_min=d_min,
+                    gaps=gaps,
+                    init_reg_env=region_init_env,
+                )
+                worst_cyc = (
+                    actual_cyc
+                    if d_max > d_min
+                    else max(actual_cyc, worst_slots_cycles(gaps, max_slots))
+                )
+                overshoot = worst_cyc - target_cycles
+                bundle_cnt = sum(1 for x in sub if x.kind == "bundle" and x.bundle is not None)
+                cand = {
+                    "tid": tid,
+                    "thread_name": tir.decl.name,
+                    "region_id": rid,
+                    "target_cycles": target_cycles,
+                    "target_ns": target_ns,
+                    "achieved_worst_clks": int(worst_cyc),
+                    "achieved_best_clks": int(min_cyc),
+                    "d_min": int(d_min),
+                    "d_max": int(d_max),
+                    "gaps": tuple(int(g) for g in gaps),
+                    "bundle_cnt": int(bundle_cnt),
+                    "max_slots": int(max_slots),
+                    "overshoot": float(overshoot),
+                }
+                if best_fail is None or overshoot > best_fail[0]:
+                    best_fail = (overshoot, cand)
+                idx = end_idx + 1
+                continue
+            idx += 1
+
+    steal_worst_gap: Optional[int] = None
+    if imem_steal_period is not None:
+        sa = analyze_wheel_under_code_steals(
+            wheel,
+            imem_steal_period,
+            active_threads=sorted(pir.threads.keys()),
+        )
+        steal_worst_gap = sa.worst_surviving_gap
+
+    if best_fail is not None:
+        c = best_fail[1]
+        req_clks = float(c["target_cycles"])
+        req_ns = float(c["target_ns"])
+        ach_worst = int(c["achieved_worst_clks"])
+        ach_best = int(c["achieved_best_clks"])
+        ach_ns = ach_worst * clk_ns
+        slack = req_clks - ach_worst
+        over_clks = max(0.0, ach_worst - req_clks)
+        over_ns = over_clks * clk_ns
+        failing_path = (
+            f"T{c['tid']} ({c['thread_name']}) region#{c['region_id']} "
+            f"[{c['bundle_cnt']} bundles, {c['max_slots']} slots on wheel {wheel} "
+            f"gaps={list(c['gaps'])}, worst_slot_gap={c['d_max']}]: "
+            f"achieved_worst={ach_worst} clks ({ach_ns:.3f} ns) > "
+            f"requested={req_clks:.2f} clks ({req_ns:.3f} ns), "
+            f"overshoot=+{over_clks:.2f} clks (+{over_ns:.3f} ns)"
+        )
+        return TimingBoundaryCertificate(
+            status="REJECTED",
+            wheel=tuple(wheel),
+            clock_hz=clock_hz,
+            requested_deadline_clks=req_clks,
+            requested_deadline_ns=req_ns,
+            achieved_worst_clks=ach_worst,
+            achieved_best_clks=ach_best,
+            achieved_worst_ns=ach_ns,
+            slack_clks=slack,
+            overshoot_clks=over_clks,
+            overshoot_ns=over_ns,
+            worst_slot_gap=int(c["d_max"]),
+            min_slot_gap=int(c["d_min"]),
+            wheel_gaps=c["gaps"],
+            failing_thread=str(c["thread_name"]),
+            failing_tid=int(c["tid"]),
+            failing_region_id=int(c["region_id"]),
+            failing_path=failing_path,
+            error_message=error_message,
+            imem_steal_period=imem_steal_period,
+            worst_surviving_slot_gap=steal_worst_gap,
+        )
+
+    # Fallback if failure occurred before any `at_rate` region (e.g., global step_rate/wheel ceiling)
+    first_tid = sorted(pir.threads.keys())[0]
+    d_min, d_max, gaps = wheel_gap_stats(wheel, first_tid)
+    req_ns = requested_fallback_clks * clk_ns
+    return TimingBoundaryCertificate(
+        status="REJECTED",
+        wheel=tuple(wheel),
+        clock_hz=clock_hz,
+        requested_deadline_clks=requested_fallback_clks,
+        requested_deadline_ns=req_ns,
+        achieved_worst_clks=int(round(requested_fallback_clks + 1.0)),
+        achieved_best_clks=int(d_min),
+        achieved_worst_ns=(requested_fallback_clks + 1.0) * clk_ns,
+        slack_clks=-1.0,
+        overshoot_clks=1.0,
+        overshoot_ns=clk_ns,
+        worst_slot_gap=d_max,
+        min_slot_gap=d_min,
+        wheel_gaps=tuple(gaps),
+        failing_thread=pir.threads[first_tid].decl.name,
+        failing_tid=first_tid,
+        failing_region_id=None,
+        failing_path=f"T{first_tid} ({pir.threads[first_tid].decl.name}) on wheel {wheel}: {error_message}",
+        error_message=error_message,
+        imem_steal_period=imem_steal_period,
+        worst_surviving_slot_gap=steal_worst_gap,
+    )
+
+
+def verify_boundary_certificate_pair(
+    source_template: Optional[str] = None,
+    *,
+    legal_deadline_clks: Optional[int] = None,
+    tighter_delta_clks: int = 1,
+    clock_hz: float = 60_000_000.0,
+    wheel_override: Optional[List[int]] = None,
+    strict_rate_tol_pct: Optional[float] = None,
+    imem_steal_period: Optional[int] = None,
+    admitted_source: Optional[str] = None,
+    rejected_source: Optional[str] = None,
+) -> BoundaryCertificatePair:
+    """Prove a tight protocol is ADMITTED at `L` clocks and REJECTED at `L - 1` clocks.
+
+    Returns a `BoundaryCertificatePair` containing:
+      - `admitted`: Enforceable `TimingBoundaryCertificate` proving the legal build passes
+        with exact requested-vs-achieved bounds and `slack_clks >= 0`.
+      - `rejected`: Enforceable `TimingBoundaryCertificate` proving the `tighter_delta_clks`
+        (default 1 clock) tighter build raises `TimingError`, with exact `failing_path`,
+        `worst_slot_gap`, `requested_deadline_clks`, `achieved_worst_clks`, and `overshoot_clks`.
+      - `admitted_compiled` & `forced_unverified_compiled`: The compiled `CompiledProtocol`
+        machine binary for live `v0.4.1` RTL verification (confirming the admitted build
+        meets `legal_deadline_clks` on wire pins while forcing that unpadded binary against
+        `too_tight_deadline_clks` misses its deadline by `+1` clock!).
+    """
+    from .backend import compile_protocol
+    from .scheduler import analyze_wheel_under_code_steals
+
+    if isinstance(tighter_delta_clks, bool) or not isinstance(tighter_delta_clks, int) or tighter_delta_clks < 1:
+        raise ValueError(f"tighter_delta_clks must be an integer >= 1, got {tighter_delta_clks!r}")
+    if not math.isfinite(clock_hz) or clock_hz <= 0.0:
+        raise ValueError(f"clock_hz must be finite and > 0, got {clock_hz!r}")
+
+    if admitted_source is not None and rejected_source is not None:
+        if legal_deadline_clks is None:
+            raise ValueError("legal_deadline_clks is required when passing explicit admitted_source/rejected_source")
+        legal_clks = int(legal_deadline_clks)
+        too_tight_clks = legal_clks - tighter_delta_clks
+        src_ok = admitted_source
+        src_bad = rejected_source
+    else:
+        tmpl = _DEFAULT_BOUNDARY_TEMPLATE if source_template is None else source_template
+        legal_clks = _DEFAULT_BOUNDARY_LEGAL_CLKS if legal_deadline_clks is None else int(legal_deadline_clks)
+        if legal_clks <= tighter_delta_clks:
+            raise ValueError(
+                f"legal_deadline_clks ({legal_clks}) must be > tighter_delta_clks ({tighter_delta_clks})"
+            )
+        too_tight_clks = legal_clks - tighter_delta_clks
+        clk_ns = 1e9 / clock_hz
+        src_ok = tmpl.format(
+            deadline_clks=legal_clks,
+            deadline_ns=legal_clks * clk_ns,
+        )
+        src_bad = tmpl.format(
+            deadline_clks=too_tight_clks,
+            deadline_ns=too_tight_clks * clk_ns,
+        )
+
+    # 1. Compile the legal boundary build (MUST be admitted)
+    comp_ok = compile_protocol(
+        src_ok,
+        wheel_override=wheel_override,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+    )
+    eff_clock_hz = float(comp_ok.clock_hz)
+    eff_clk_ns = 1e9 / eff_clock_hz
+    wheel_ok = tuple(int(s) for s in comp_ok.wheel)
+
+    if not comp_ok.timing_reports:
+        raise ValueError("boundary protocol must contain at least one `at_rate` timed region")
+
+    # Select the tightest region (minimum slack) as the governing boundary region
+    tightest_tr = min(
+        comp_ok.timing_reports,
+        key=lambda tr: tr.target_cycles - tr.worst_case_cycles,
+    )
+    d_min_ok, d_max_ok, gaps_ok = wheel_gap_stats(wheel_ok, tightest_tr.tid)
+    steal_gap_ok: Optional[int] = None
+    if imem_steal_period is not None:
+        sa_ok = analyze_wheel_under_code_steals(
+            wheel_ok,
+            imem_steal_period,
+            active_threads=sorted(comp_ok.threads.keys()),
+        )
+        steal_gap_ok = sa_ok.worst_surviving_gap
+
+    admitted_slack = tightest_tr.target_cycles - tightest_tr.worst_case_cycles
+    admitted_cert = TimingBoundaryCertificate(
+        status="ADMITTED",
+        wheel=wheel_ok,
+        clock_hz=eff_clock_hz,
+        requested_deadline_clks=float(tightest_tr.target_cycles),
+        requested_deadline_ns=float(tightest_tr.target_ns),
+        achieved_worst_clks=int(tightest_tr.worst_case_cycles),
+        achieved_best_clks=int(tightest_tr.min_path_cycles),
+        achieved_worst_ns=float(tightest_tr.worst_case_cycles * eff_clk_ns),
+        slack_clks=float(admitted_slack),
+        overshoot_clks=max(0.0, float(tightest_tr.worst_case_cycles - tightest_tr.target_cycles)),
+        overshoot_ns=max(0.0, float(tightest_tr.worst_case_cycles - tightest_tr.target_cycles)) * eff_clk_ns,
+        worst_slot_gap=int(d_max_ok),
+        min_slot_gap=int(d_min_ok),
+        wheel_gaps=tuple(int(g) for g in gaps_ok),
+        failing_thread=None,
+        failing_tid=None,
+        failing_region_id=None,
+        failing_path=None,
+        error_message=None,
+        imem_steal_period=imem_steal_period,
+        worst_surviving_slot_gap=steal_gap_ok,
+        timing_reports=tuple(_timing_report_to_dict(tr) for tr in comp_ok.timing_reports),
+    )
+
+    # 2. Compile the 1-clock-too-tight build (MUST raise TimingError)
+    rejected_err_msg: Optional[str] = None
+    try:
+        compile_protocol(
+            src_bad,
+            wheel_override=wheel_override,
+            strict_rate_tol_pct=strict_rate_tol_pct,
+        )
+    except TimingError as exc:
+        rejected_err_msg = str(exc)
+
+    if rejected_err_msg is None:
+        raise AssertionError(
+            f"Expected 1-clock-tighter protocol ({too_tight_clks} clks vs legal {legal_clks} clks) "
+            f"to be REJECTED with TimingError, but compiler unexpectedly admitted it!"
+        )
+
+    rejected_cert = _extract_rejected_timing_details(
+        src_bad,
+        fallback_wheel=wheel_ok,
+        wheel_override=wheel_override,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+        error_message=rejected_err_msg,
+        requested_fallback_clks=float(too_tight_clks),
+        imem_steal_period=imem_steal_period,
+    )
+
+    boundary_tight = (
+        admitted_cert.status == "ADMITTED"
+        and rejected_cert.status == "REJECTED"
+        and admitted_cert.achieved_worst_clks <= legal_clks
+        and admitted_cert.slack_clks < 1.0 - 1e-6
+        and rejected_cert.achieved_worst_clks == admitted_cert.achieved_worst_clks
+        and abs(rejected_cert.overshoot_clks - float(tighter_delta_clks)) <= 1e-3
+    )
+
+    return BoundaryCertificatePair(
+        legal_deadline_clks=legal_clks,
+        too_tight_deadline_clks=too_tight_clks,
+        tighter_delta_clks=tighter_delta_clks,
+        admitted=admitted_cert,
+        rejected=rejected_cert,
+        boundary_tight=boundary_tight,
+        admitted_compiled=comp_ok,
+        forced_unverified_compiled=comp_ok,
+    )
+

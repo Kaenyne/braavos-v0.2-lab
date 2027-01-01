@@ -119,10 +119,14 @@ jobs:
             v02/compiler/test_compiler_unit.py \
             v02/compiler/test_v04_edge_guards.py \
             v02/compiler/test_v041_compiler_hardening.py \
+            v02/compiler/test_v041_top4_compiler.py \
             v02/compiler/test_rtc_admission.py \
             v02/compiler/test_superopt.py \
             v02/physical/test_pdn_v02.py \
-            v02/physical/test_parse_librelane_summary.py
+            v02/physical/test_parse_librelane_summary.py \
+            v02/test/test_sram_slew_buffer_plugin.py \
+            v02/test/test_source_manifest.py \
+            v02/test/test_v041_rtl_safety.py
           python3 v02/verif/redteam_software_audit.py --skip-smt --out /tmp/ci_redteam_audit.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
@@ -148,11 +152,11 @@ jobs:
             --metrics-csv v02/physical/results/2026-12-27_v033_ci_52161333861/metrics.csv \
             --out /tmp/ci_signoff_audit.json
 
-      - name: Run formal SAT verification (38 Q.E.D. + 1 CEX witness)
+      - name: Run formal SAT verification (41/41 Q.E.D. incl. post-mux OD clamp)
         shell: bash
         run: python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json
 
-      - name: Run v0.3.5–v0.3.9 external-decoder, 59-protocol sigrok --spoil pack, on-chip 10BASE-T, HFT risk bridge, autonomous & fault-diagnosis demos
+      - name: Run v0.3.5–v0.4.1 external-decoder, 59-protocol sigrok --spoil pack, on-chip 10BASE-T, HFT risk bridge, AETHER-16 ablation, waveform classifier, 4-port host-disconnected challenge, quickstart & fault-diagnosis demos
         shell: bash
         run: |
           pytest -v v02/verif/test_external_decoders.py
@@ -161,5 +165,9 @@ jobs:
           pytest -v v02/verif/test_autonomous_demos_v037.py
           pytest -v v02/verif/test_fault_diagnosis_v038.py
           pytest -v v02/verif/test_hft_risk_bridge_v039.py
+          pytest -v v02/verif/test_blind_stateful_ablation_v041.py
+          pytest -v v02/verif/test_waveform_classifier_v041.py
+          pytest -v v02/verif/test_host_disconnected_4port_v041.py
           pytest -v v02/verif/sigrok_50_pack/test_sigrok_50_pack.py
+          bash v02/examples/quickstart_unfamiliar_proto.sh
           python3 v02/verif/drand_blind_pack/draw.py --verify --offline
