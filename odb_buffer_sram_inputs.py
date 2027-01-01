@@ -238,10 +238,10 @@ def buffer_sram_inputs(
             db,
             block,
             odb_mod=odb_mod,
-            buffer_cell=buffer_cell,
+            buffer_cell="sg13cmos5l_buf_2",
             fanout_limit=8,
             target_fanout=6,
-            long_net_hpwl_um=250.0,
+            long_net_hpwl_um=300.0,
             core_margin_um=core_margin_um,
         )
 
