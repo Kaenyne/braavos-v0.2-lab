@@ -1,0 +1,202 @@
+{
+  "campaign": "BRAAVOS v0.4.1 Deep Hostile SoC & Hardware-Contract Boundary Fuzzer (Cat11-Cat16)",
+  "top_module_rtl": "src/braavos_v02_top.v",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "hw_rev_expected": "0x0401",
+  "sram_model": "IHP RM_IHPSG13_1P_512x16_c2_bm_bist behavioral",
+  "seed_offset": 0,
+  "elapsed_sec": 351.16,
+  "totals": {
+    "scenarios": 500,
+    "passed": 500,
+    "failed": 0,
+    "total_sim_cycles": 7252560,
+    "total_xz_violations": 0,
+    "total_od_violations": 0
+  },
+  "categories": {
+    "Cat11_SRAM3_Storm_DualDMA_TXPullUndo_DropW1C": {
+      "total": 100,
+      "passed": 100,
+      "failed": 0,
+      "cycles": 1930205,
+      "xz_violations": 0,
+      "od_violations": 0,
+      "elapsed_sec": 107.18,
+      "subcategories": {
+        "11A_sram3_storm_hold_undo_resume": {
+          "passed": 17,
+          "failed": 0
+        },
+        "11A_sram3_storm_hold_keep": {
+          "passed": 18,
+          "failed": 0
+        },
+        "11B_tx_pull_vs_undo": {
+          "passed": 18,
+          "failed": 0
+        },
+        "11B_flow_pull_wait_vs_undo": {
+          "passed": 17,
+          "failed": 0
+        },
+        "11C_fifo_drop_w1c_race": {
+          "passed": 30,
+          "failed": 0
+        }
+      },
+      "total_tx_pull_vs_undo_collisions": 65,
+      "total_w1c_drop_race_hits": 80,
+      "total_be_dma_sram3_collisions": 128
+    },
+    "Cat12_Adversarial_PostMux_OD_Clamp": {
+      "total": 80,
+      "passed": 80,
+      "failed": 0,
+      "cycles": 689238,
+      "xz_violations": 0,
+      "od_violations": 0,
+      "elapsed_sec": 42.68,
+      "subcategories": {
+        "12A_all_layers_static": {
+          "passed": 30,
+          "failed": 0
+        },
+        "12B_live_mask_toggles": {
+          "passed": 25,
+          "failed": 0
+        },
+        "12C_mid_override_resets": {
+          "passed": 25,
+          "failed": 0
+        }
+      },
+      "total_od_clamp_intercepts": 190765
+    },
+    "Cat13_LA_Wrap_Boundary_Chaos": {
+      "total": 80,
+      "passed": 80,
+      "failed": 0,
+      "cycles": 664858,
+      "xz_violations": 0,
+      "od_violations": 0,
+      "elapsed_sec": 34.19,
+      "subcategories": {
+        "13A_exact_boundary_stops": {
+          "passed": 28,
+          "failed": 0
+        },
+        "13B_multi_wrap_and_splits": {
+          "passed": 26,
+          "failed": 0
+        },
+        "13C_clc_tcam_trig_and_src_uo": {
+          "passed": 26,
+          "failed": 0
+        }
+      },
+      "wrapped_scenarios": 52,
+      "boundary_wptrs_hit": [
+        0,
+        1,
+        2,
+        509,
+        510,
+        511
+      ]
+    },
+    "Cat14_BE_SoftReset_Drain_Races": {
+      "total": 80,
+      "passed": 80,
+      "failed": 0,
+      "cycles": 1064420,
+      "xz_violations": 0,
+      "od_violations": 0,
+      "elapsed_sec": 49.89,
+      "subcategories": {
+        "14A_inflight_sram_read_prefetch": {
+          "passed": 20,
+          "failed": 0
+        },
+        "14B_redirect_branch_storm": {
+          "passed": 20,
+          "failed": 0
+        },
+        "14C_host_spi_burst_collision": {
+          "passed": 20,
+          "failed": 0
+        },
+        "14D_active_dma_sram3_race": {
+          "passed": 20,
+          "failed": 0
+        }
+      },
+      "be_rst_while_rd1_hits": 82,
+      "be_rst_while_rd2_hits": 64,
+      "be_rst_while_pf_hits": 44,
+      "be_rst_while_dma_hits": 40
+    },
+    "Cat15_Timer24_TCAP_InertStage_HotReplace": {
+      "total": 80,
+      "passed": 80,
+      "failed": 0,
+      "cycles": 2382999,
+      "xz_violations": 0,
+      "od_violations": 0,
+      "elapsed_sec": 103.61,
+      "subcategories": {
+        "15A_timer_16b_rollover": {
+          "passed": 13,
+          "failed": 0
+        },
+        "15A_timer_24b_full_wrap": {
+          "passed": 12,
+          "failed": 0
+        },
+        "15B_tcap_tcam_vs_tcam_race": {
+          "passed": 13,
+          "failed": 0
+        },
+        "15B_tcap_clc_vs_tcam_race": {
+          "passed": 12,
+          "failed": 0
+        },
+        "15C_live_loader_inert_stage_hot_replace": {
+          "passed": 30,
+          "failed": 0
+        }
+      }
+    },
+    "Cat16_Unmapped_0x1000_SPI_Bursts_and_Precedence": {
+      "total": 80,
+      "passed": 80,
+      "failed": 0,
+      "cycles": 520840,
+      "xz_violations": 0,
+      "od_violations": 0,
+      "elapsed_sec": 13.61,
+      "subcategories": {
+        "16A_unmapped_and_0x1000_spi_bursts": {
+          "passed": 20,
+          "failed": 0
+        },
+        "16B_start_stop_trap_precedence": {
+          "passed": 20,
+          "failed": 0
+        },
+        "16C_tcam_clear_vs_hit_precedence": {
+          "passed": 20,
+          "failed": 0
+        },
+        "16D_clc_reconfig_and_w1c_precedence": {
+          "passed": 20,
+          "failed": 0
+        }
+      },
+      "total_tcam_clr_hit_collisions": 40,
+      "total_clc_w1c_collisions": 25,
+      "total_clc_reconf_collisions": 74
+    }
+  },
+  "failures": []
+}

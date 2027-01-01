@@ -280,10 +280,10 @@ def build_dep_graph(
                 continue
 
             # RTL suppresses ex_commit while any stalling wait stalls, so externally observable
-            # pin I/O and FIFO ops (RX_PUSH / TX_PULL) BEFORE a stalling wait (or its pinned
-            # leader) must commit on an earlier cycle (BUG-9A-04)!
+            # pin I/O and architectural state mutations (FIFO, CRC_INIT, RX_CLR, etc.) BEFORE
+            # a stalling wait (or its pinned leader) must commit on an earlier cycle!
             if (_is_stalling_wait_op(vj) or j in wait_leaders) and (
-                ui.is_pin_out or ui.is_pin_in or ("RX_FIFO" in ui.writes) or ("TX_FIFO" in ui.writes)
+                ui.is_pin_out or ui.is_pin_in or bool(ui.writes)
             ):
                 edges.append(DepEdge(i, j, 1, "io_before_wait"))
                 continue
@@ -2106,7 +2106,7 @@ def _has_merge_hazard(prev_b: VliwBundle, next_b: VliwBundle) -> bool:
         u_oe_lanes = _pin_lanes_in(u.writes, "PIN_OE:")
         for v in next_b.ops:
             if _is_stalling_wait_op(v) and (
-                u.is_pin_out or u.is_pin_in or ("RX_FIFO" in u.writes) or ("TX_FIFO" in u.writes)
+                u.is_pin_out or u.is_pin_in or bool(u.writes)
             ):
                 return True
             if u.is_pin_in and v.is_pin_out:

@@ -832,9 +832,10 @@ def _scan_pin_usage(
         elif isinstance(s, (EnableOeStmt, TristateStmt)):
             for pn in s.pins:
                 p = _chk_out(pn, s.loc)
-                if isinstance(s, EnableOeStmt) and p.mode == "open_drain":
+                if p.mode == "open_drain":
+                    kw = "enable_oe" if isinstance(s, EnableOeStmt) else "tristate"
                     raise PinSafetyError(
-                        f"open-drain safety violation: cannot use raw 'enable_oe' on open_drain pin '{pn}' "
+                        f"open-drain safety violation: cannot use raw '{kw}' on open_drain pin '{pn}' "
                         f"(use 'drive {pn}=0' and 'release {pn}' instead)",
                         s.loc,
                         source,

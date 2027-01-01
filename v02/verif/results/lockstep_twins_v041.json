@@ -1,0 +1,1264 @@
+{
+  "benchmark": "braavos_v041_lockstep_twins_and_1200_bitflip_campaign",
+  "hardware_rev": "0x0401",
+  "top_module": "tt_um_lucasew0_braavos_v02",
+  "clock_hz": 60000000,
+  "rtl_modified": false,
+  "total_elapsed_seconds": 397.81,
+  "test_a_zero_false_alarms": {
+    "uart_1wire": {
+      "protocol": "uart_8n1_1wire_lockstep_twins",
+      "run_cycles": 4600,
+      "bit_clks": 48,
+      "pin_pairs": [
+        [
+          0,
+          1
+        ]
+      ],
+      "clc_lut_hex": "0x6666",
+      "clc_trips": 0,
+      "tcam_hits": 0,
+      "tcam_fire_cnt": 0,
+      "tcam_ovr_mask": 0,
+      "la_armed": true,
+      "la_false_triggers": 0,
+      "xz_violations": 0,
+      "wire_parity_mismatches": 0,
+      "expected_bytes": [
+        85,
+        163,
+        60,
+        201,
+        113,
+        226,
+        29,
+        139
+      ],
+      "decoded_primary_bytes": [
+        85,
+        163,
+        60,
+        201,
+        113,
+        226,
+        29,
+        139
+      ],
+      "decoded_shadow_bytes": [
+        85,
+        163,
+        60,
+        201,
+        113,
+        226,
+        29,
+        139
+      ],
+      "payload_exact_match": true,
+      "threads_halted_cleanly": true,
+      "pass": true
+    },
+    "spi_2wire": {
+      "protocol": "spi_mode0_2wire_lockstep_twins",
+      "run_cycles": 4800,
+      "bit_clks": 64,
+      "pin_pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "clc_lut_hex": "0x6FF6",
+      "clc_trips": 0,
+      "tcam_hits": 0,
+      "tcam_fire_cnt": 0,
+      "tcam_ovr_mask": 0,
+      "la_armed": true,
+      "la_false_triggers": 0,
+      "xz_violations": 0,
+      "wire0_parity_mismatches": 0,
+      "wire1_parity_mismatches": 0,
+      "expected_bytes": [
+        165,
+        90,
+        60,
+        150,
+        240,
+        15,
+        18,
+        215
+      ],
+      "decoded_primary_bytes": [
+        165,
+        90,
+        60,
+        150,
+        240,
+        15,
+        18,
+        215
+      ],
+      "decoded_shadow_bytes": [
+        165,
+        90,
+        60,
+        150,
+        240,
+        15,
+        18,
+        215
+      ],
+      "payload_exact_match": true,
+      "threads_halted_cleanly": true,
+      "pass": true
+    }
+  },
+  "test_b_1200_bitflip_campaign": {
+    "seed": 20260401,
+    "total_flips": 1200,
+    "workers": 4,
+    "batches": 24,
+    "elapsed_seconds": 391.72,
+    "domain1_twin_paired_state_and_sram": {
+      "twins_enabled": true,
+      "total_flips": 600,
+      "affected_wire_or_state": 317,
+      "affected_any_wire": 228,
+      "affected_primary_wire": 113,
+      "affected_primary_oe_only": 4,
+      "affected_shadow_wire_only": 115,
+      "detected_by_clc_tcam": 228,
+      "pin_released_hiz": 228,
+      "timestamp_captured": 228,
+      "timestamp_tcam_rule0_preserved": 188,
+      "la_triggered": 228,
+      "threads_trapped": 213,
+      "threads_halted": 556,
+      "host_irq_raised": 227,
+      "silent_corruptions": 0,
+      "primary_wire_fault_coverage_pct": 100.0,
+      "any_wire_fault_detection_pct": 100.0,
+      "clocks_to_release": {
+        "count": 228,
+        "min": 4,
+        "median": 5.0,
+        "max": 6,
+        "mean": 5.05
+      },
+      "clocks_to_first_pin_release": {
+        "count": 228,
+        "min": 4,
+        "median": 4.0,
+        "max": 5,
+        "mean": 4.5
+      },
+      "clocks_primary_div_to_release": {
+        "count": 113,
+        "min": 5,
+        "median": 6.0,
+        "max": 6,
+        "mean": 5.54
+      },
+      "wrong_level_cycles_before_release": {
+        "count": 228,
+        "min": 0,
+        "median": 0.0,
+        "max": 6,
+        "mean": 2.39
+      },
+      "wrong_level_cycles_on_primary_faults": {
+        "count": 113,
+        "min": 1,
+        "median": 5.0,
+        "max": 6,
+        "mean": 4.82
+      },
+      "by_site": {
+        "code_sram_hi": {
+          "flips": 40,
+          "affected_wire_or_state": 10,
+          "affected_primary_wire": 4,
+          "affected_any_wire": 9,
+          "detected_by_clc_tcam": 9,
+          "pin_released_hiz": 9,
+          "silent_corruptions": 0
+        },
+        "t_pc": {
+          "flips": 45,
+          "affected_wire_or_state": 44,
+          "affected_primary_wire": 22,
+          "affected_any_wire": 44,
+          "detected_by_clc_tcam": 44,
+          "pin_released_hiz": 44,
+          "silent_corruptions": 0
+        },
+        "t_flags_ctrl": {
+          "flips": 42,
+          "affected_wire_or_state": 16,
+          "affected_primary_wire": 5,
+          "affected_any_wire": 16,
+          "detected_by_clc_tcam": 16,
+          "pin_released_hiz": 16,
+          "silent_corruptions": 0
+        },
+        "t_tx_cnt": {
+          "flips": 47,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_y": {
+          "flips": 35,
+          "affected_wire_or_state": 35,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_div_cnt": {
+          "flips": 38,
+          "affected_wire_or_state": 38,
+          "affected_primary_wire": 21,
+          "affected_any_wire": 38,
+          "detected_by_clc_tcam": 38,
+          "pin_released_hiz": 38,
+          "silent_corruptions": 0
+        },
+        "t_out": {
+          "flips": 37,
+          "affected_wire_or_state": 15,
+          "affected_primary_wire": 6,
+          "affected_any_wire": 15,
+          "detected_by_clc_tcam": 15,
+          "pin_released_hiz": 15,
+          "silent_corruptions": 0
+        },
+        "code_sram_lo": {
+          "flips": 39,
+          "affected_wire_or_state": 16,
+          "affected_primary_wire": 10,
+          "affected_any_wire": 14,
+          "detected_by_clc_tcam": 14,
+          "pin_released_hiz": 14,
+          "silent_corruptions": 0
+        },
+        "t_oe": {
+          "flips": 35,
+          "affected_wire_or_state": 8,
+          "affected_primary_wire": 2,
+          "affected_any_wire": 4,
+          "detected_by_clc_tcam": 4,
+          "pin_released_hiz": 4,
+          "silent_corruptions": 0
+        },
+        "t_dly_slots": {
+          "flips": 36,
+          "affected_wire_or_state": 36,
+          "affected_primary_wire": 15,
+          "affected_any_wire": 36,
+          "detected_by_clc_tcam": 36,
+          "pin_released_hiz": 36,
+          "silent_corruptions": 0
+        },
+        "t_rsr": {
+          "flips": 45,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_rpt_cnt": {
+          "flips": 47,
+          "affected_wire_or_state": 35,
+          "affected_primary_wire": 17,
+          "affected_any_wire": 35,
+          "detected_by_clc_tcam": 35,
+          "pin_released_hiz": 35,
+          "silent_corruptions": 0
+        },
+        "t_tsr": {
+          "flips": 33,
+          "affected_wire_or_state": 21,
+          "affected_primary_wire": 11,
+          "affected_any_wire": 17,
+          "detected_by_clc_tcam": 17,
+          "pin_released_hiz": 17,
+          "silent_corruptions": 0
+        },
+        "t_x": {
+          "flips": 43,
+          "affected_wire_or_state": 43,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_rx_cnt": {
+          "flips": 38,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        }
+      },
+      "by_subcategory": {
+        "code_sram": {
+          "flips": 79,
+          "affected_wire_or_state": 26,
+          "affected_primary_wire": 14,
+          "detected_by_clc_tcam": 23,
+          "pin_released_hiz": 23,
+          "silent_corruptions": 0
+        },
+        "per_thread_state": {
+          "flips": 521,
+          "affected_wire_or_state": 291,
+          "affected_primary_wire": 99,
+          "detected_by_clc_tcam": 205,
+          "pin_released_hiz": 205,
+          "silent_corruptions": 0
+        }
+      },
+      "by_protocol": {
+        "uart_1wire": {
+          "twins_enabled": true,
+          "total_flips": 300,
+          "affected_wire_or_state": 148,
+          "affected_any_wire": 102,
+          "affected_primary_wire": 52,
+          "affected_primary_oe_only": 3,
+          "affected_shadow_wire_only": 50,
+          "detected_by_clc_tcam": 102,
+          "pin_released_hiz": 102,
+          "timestamp_captured": 102,
+          "timestamp_tcam_rule0_preserved": 102,
+          "la_triggered": 102,
+          "threads_trapped": 99,
+          "threads_halted": 281,
+          "host_irq_raised": 102,
+          "silent_corruptions": 0,
+          "primary_wire_fault_coverage_pct": 100.0,
+          "any_wire_fault_detection_pct": 100.0,
+          "clocks_to_release": {
+            "count": 102,
+            "min": 4,
+            "median": 5.0,
+            "max": 5,
+            "mean": 4.51
+          },
+          "clocks_to_first_pin_release": {
+            "count": 102,
+            "min": 4,
+            "median": 5.0,
+            "max": 5,
+            "mean": 4.51
+          },
+          "clocks_primary_div_to_release": {
+            "count": 52,
+            "min": 5,
+            "median": 5.0,
+            "max": 5,
+            "mean": 5
+          },
+          "wrong_level_cycles_before_release": {
+            "count": 102,
+            "min": 0,
+            "median": 2.0,
+            "max": 5,
+            "mean": 2.37
+          },
+          "wrong_level_cycles_on_primary_faults": {
+            "count": 52,
+            "min": 2,
+            "median": 5.0,
+            "max": 5,
+            "mean": 4.65
+          },
+          "by_site": {
+            "code_sram_hi": {
+              "flips": 24,
+              "affected_wire_or_state": 3,
+              "affected_primary_wire": 1,
+              "affected_any_wire": 3,
+              "detected_by_clc_tcam": 3,
+              "pin_released_hiz": 3,
+              "silent_corruptions": 0
+            },
+            "t_pc": {
+              "flips": 22,
+              "affected_wire_or_state": 21,
+              "affected_primary_wire": 11,
+              "affected_any_wire": 21,
+              "detected_by_clc_tcam": 21,
+              "pin_released_hiz": 21,
+              "silent_corruptions": 0
+            },
+            "t_flags_ctrl": {
+              "flips": 17,
+              "affected_wire_or_state": 4,
+              "affected_primary_wire": 1,
+              "affected_any_wire": 4,
+              "detected_by_clc_tcam": 4,
+              "pin_released_hiz": 4,
+              "silent_corruptions": 0
+            },
+            "t_tx_cnt": {
+              "flips": 21,
+              "affected_wire_or_state": 0,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_y": {
+              "flips": 16,
+              "affected_wire_or_state": 16,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_div_cnt": {
+              "flips": 19,
+              "affected_wire_or_state": 19,
+              "affected_primary_wire": 11,
+              "affected_any_wire": 19,
+              "detected_by_clc_tcam": 19,
+              "pin_released_hiz": 19,
+              "silent_corruptions": 0
+            },
+            "t_out": {
+              "flips": 18,
+              "affected_wire_or_state": 6,
+              "affected_primary_wire": 4,
+              "affected_any_wire": 6,
+              "detected_by_clc_tcam": 6,
+              "pin_released_hiz": 6,
+              "silent_corruptions": 0
+            },
+            "code_sram_lo": {
+              "flips": 18,
+              "affected_wire_or_state": 7,
+              "affected_primary_wire": 5,
+              "affected_any_wire": 6,
+              "detected_by_clc_tcam": 6,
+              "pin_released_hiz": 6,
+              "silent_corruptions": 0
+            },
+            "t_oe": {
+              "flips": 17,
+              "affected_wire_or_state": 4,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 1,
+              "detected_by_clc_tcam": 1,
+              "pin_released_hiz": 1,
+              "silent_corruptions": 0
+            },
+            "t_dly_slots": {
+              "flips": 19,
+              "affected_wire_or_state": 19,
+              "affected_primary_wire": 7,
+              "affected_any_wire": 19,
+              "detected_by_clc_tcam": 19,
+              "pin_released_hiz": 19,
+              "silent_corruptions": 0
+            },
+            "t_rsr": {
+              "flips": 25,
+              "affected_wire_or_state": 0,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_rpt_cnt": {
+              "flips": 23,
+              "affected_wire_or_state": 15,
+              "affected_primary_wire": 6,
+              "affected_any_wire": 15,
+              "detected_by_clc_tcam": 15,
+              "pin_released_hiz": 15,
+              "silent_corruptions": 0
+            },
+            "t_tsr": {
+              "flips": 16,
+              "affected_wire_or_state": 11,
+              "affected_primary_wire": 6,
+              "affected_any_wire": 8,
+              "detected_by_clc_tcam": 8,
+              "pin_released_hiz": 8,
+              "silent_corruptions": 0
+            },
+            "t_x": {
+              "flips": 23,
+              "affected_wire_or_state": 23,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_rx_cnt": {
+              "flips": 22,
+              "affected_wire_or_state": 0,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            }
+          },
+          "by_subcategory": {
+            "code_sram": {
+              "flips": 42,
+              "affected_wire_or_state": 10,
+              "affected_primary_wire": 6,
+              "detected_by_clc_tcam": 9,
+              "pin_released_hiz": 9,
+              "silent_corruptions": 0
+            },
+            "per_thread_state": {
+              "flips": 258,
+              "affected_wire_or_state": 138,
+              "affected_primary_wire": 46,
+              "detected_by_clc_tcam": 93,
+              "pin_released_hiz": 93,
+              "silent_corruptions": 0
+            }
+          }
+        },
+        "spi_2wire": {
+          "twins_enabled": true,
+          "total_flips": 300,
+          "affected_wire_or_state": 169,
+          "affected_any_wire": 126,
+          "affected_primary_wire": 61,
+          "affected_primary_oe_only": 1,
+          "affected_shadow_wire_only": 65,
+          "detected_by_clc_tcam": 126,
+          "pin_released_hiz": 126,
+          "timestamp_captured": 126,
+          "timestamp_tcam_rule0_preserved": 86,
+          "la_triggered": 126,
+          "threads_trapped": 114,
+          "threads_halted": 275,
+          "host_irq_raised": 125,
+          "silent_corruptions": 0,
+          "primary_wire_fault_coverage_pct": 100.0,
+          "any_wire_fault_detection_pct": 100.0,
+          "clocks_to_release": {
+            "count": 126,
+            "min": 5,
+            "median": 5.0,
+            "max": 6,
+            "mean": 5.48
+          },
+          "clocks_to_first_pin_release": {
+            "count": 126,
+            "min": 4,
+            "median": 4.0,
+            "max": 5,
+            "mean": 4.48
+          },
+          "clocks_primary_div_to_release": {
+            "count": 61,
+            "min": 6,
+            "median": 6.0,
+            "max": 6,
+            "mean": 6
+          },
+          "wrong_level_cycles_before_release": {
+            "count": 126,
+            "min": 0,
+            "median": 0.0,
+            "max": 6,
+            "mean": 2.4
+          },
+          "wrong_level_cycles_on_primary_faults": {
+            "count": 61,
+            "min": 1,
+            "median": 6.0,
+            "max": 6,
+            "mean": 4.97
+          },
+          "by_site": {
+            "t_div_cnt": {
+              "flips": 19,
+              "affected_wire_or_state": 19,
+              "affected_primary_wire": 10,
+              "affected_any_wire": 19,
+              "detected_by_clc_tcam": 19,
+              "pin_released_hiz": 19,
+              "silent_corruptions": 0
+            },
+            "t_flags_ctrl": {
+              "flips": 25,
+              "affected_wire_or_state": 12,
+              "affected_primary_wire": 4,
+              "affected_any_wire": 12,
+              "detected_by_clc_tcam": 12,
+              "pin_released_hiz": 12,
+              "silent_corruptions": 0
+            },
+            "code_sram_hi": {
+              "flips": 16,
+              "affected_wire_or_state": 7,
+              "affected_primary_wire": 3,
+              "affected_any_wire": 6,
+              "detected_by_clc_tcam": 6,
+              "pin_released_hiz": 6,
+              "silent_corruptions": 0
+            },
+            "t_tsr": {
+              "flips": 17,
+              "affected_wire_or_state": 10,
+              "affected_primary_wire": 5,
+              "affected_any_wire": 9,
+              "detected_by_clc_tcam": 9,
+              "pin_released_hiz": 9,
+              "silent_corruptions": 0
+            },
+            "t_out": {
+              "flips": 19,
+              "affected_wire_or_state": 9,
+              "affected_primary_wire": 2,
+              "affected_any_wire": 9,
+              "detected_by_clc_tcam": 9,
+              "pin_released_hiz": 9,
+              "silent_corruptions": 0
+            },
+            "t_oe": {
+              "flips": 18,
+              "affected_wire_or_state": 4,
+              "affected_primary_wire": 2,
+              "affected_any_wire": 3,
+              "detected_by_clc_tcam": 3,
+              "pin_released_hiz": 3,
+              "silent_corruptions": 0
+            },
+            "t_tx_cnt": {
+              "flips": 26,
+              "affected_wire_or_state": 0,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_pc": {
+              "flips": 23,
+              "affected_wire_or_state": 23,
+              "affected_primary_wire": 11,
+              "affected_any_wire": 23,
+              "detected_by_clc_tcam": 23,
+              "pin_released_hiz": 23,
+              "silent_corruptions": 0
+            },
+            "t_rsr": {
+              "flips": 20,
+              "affected_wire_or_state": 0,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_y": {
+              "flips": 19,
+              "affected_wire_or_state": 19,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_rx_cnt": {
+              "flips": 16,
+              "affected_wire_or_state": 0,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "code_sram_lo": {
+              "flips": 21,
+              "affected_wire_or_state": 9,
+              "affected_primary_wire": 5,
+              "affected_any_wire": 8,
+              "detected_by_clc_tcam": 8,
+              "pin_released_hiz": 8,
+              "silent_corruptions": 0
+            },
+            "t_x": {
+              "flips": 20,
+              "affected_wire_or_state": 20,
+              "affected_primary_wire": 0,
+              "affected_any_wire": 0,
+              "detected_by_clc_tcam": 0,
+              "pin_released_hiz": 0,
+              "silent_corruptions": 0
+            },
+            "t_dly_slots": {
+              "flips": 17,
+              "affected_wire_or_state": 17,
+              "affected_primary_wire": 8,
+              "affected_any_wire": 17,
+              "detected_by_clc_tcam": 17,
+              "pin_released_hiz": 17,
+              "silent_corruptions": 0
+            },
+            "t_rpt_cnt": {
+              "flips": 24,
+              "affected_wire_or_state": 20,
+              "affected_primary_wire": 11,
+              "affected_any_wire": 20,
+              "detected_by_clc_tcam": 20,
+              "pin_released_hiz": 20,
+              "silent_corruptions": 0
+            }
+          },
+          "by_subcategory": {
+            "per_thread_state": {
+              "flips": 263,
+              "affected_wire_or_state": 153,
+              "affected_primary_wire": 53,
+              "detected_by_clc_tcam": 112,
+              "pin_released_hiz": 112,
+              "silent_corruptions": 0
+            },
+            "code_sram": {
+              "flips": 37,
+              "affected_wire_or_state": 16,
+              "affected_primary_wire": 8,
+              "detected_by_clc_tcam": 14,
+              "pin_released_hiz": 14,
+              "silent_corruptions": 0
+            }
+          }
+        }
+      }
+    },
+    "domain2_unpaired_control": {
+      "twins_enabled": false,
+      "total_flips": 300,
+      "affected_wire_or_state": 157,
+      "affected_any_wire": 118,
+      "affected_primary_wire": 118,
+      "affected_primary_oe_only": 2,
+      "affected_shadow_wire_only": 0,
+      "detected_by_clc_tcam": 0,
+      "pin_released_hiz": 0,
+      "timestamp_captured": 0,
+      "timestamp_tcam_rule0_preserved": 0,
+      "la_triggered": 0,
+      "threads_trapped": 0,
+      "threads_halted": 0,
+      "host_irq_raised": 0,
+      "silent_corruptions": 118,
+      "primary_wire_fault_coverage_pct": 0.0,
+      "any_wire_fault_detection_pct": 0.0,
+      "clocks_to_release": {
+        "count": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "mean": null
+      },
+      "clocks_to_first_pin_release": {
+        "count": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "mean": null
+      },
+      "clocks_primary_div_to_release": {
+        "count": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "mean": null
+      },
+      "wrong_level_cycles_before_release": {
+        "count": 118,
+        "min": 2,
+        "median": 240.0,
+        "max": 872,
+        "mean": 268.03
+      },
+      "wrong_level_cycles_on_primary_faults": {
+        "count": 118,
+        "min": 2,
+        "median": 240.0,
+        "max": 872,
+        "mean": 268.03
+      },
+      "by_site": {
+        "t_flags_ctrl": {
+          "flips": 20,
+          "affected_wire_or_state": 3,
+          "affected_primary_wire": 3,
+          "affected_any_wire": 3,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 3
+        },
+        "t_tx_cnt": {
+          "flips": 19,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_div_cnt": {
+          "flips": 27,
+          "affected_wire_or_state": 27,
+          "affected_primary_wire": 27,
+          "affected_any_wire": 27,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 27
+        },
+        "t_y": {
+          "flips": 19,
+          "affected_wire_or_state": 19,
+          "affected_primary_wire": 1,
+          "affected_any_wire": 1,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 1
+        },
+        "code_sram_hi": {
+          "flips": 26,
+          "affected_wire_or_state": 5,
+          "affected_primary_wire": 3,
+          "affected_any_wire": 3,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 3
+        },
+        "t_rpt_cnt": {
+          "flips": 22,
+          "affected_wire_or_state": 18,
+          "affected_primary_wire": 18,
+          "affected_any_wire": 18,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 18
+        },
+        "t_tsr": {
+          "flips": 14,
+          "affected_wire_or_state": 7,
+          "affected_primary_wire": 6,
+          "affected_any_wire": 6,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 6
+        },
+        "t_x": {
+          "flips": 17,
+          "affected_wire_or_state": 17,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_oe": {
+          "flips": 12,
+          "affected_wire_or_state": 1,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_rsr": {
+          "flips": 18,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_pc": {
+          "flips": 24,
+          "affected_wire_or_state": 24,
+          "affected_primary_wire": 24,
+          "affected_any_wire": 24,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 24
+        },
+        "t_dly_slots": {
+          "flips": 22,
+          "affected_wire_or_state": 22,
+          "affected_primary_wire": 22,
+          "affected_any_wire": 22,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 22
+        },
+        "code_sram_lo": {
+          "flips": 20,
+          "affected_wire_or_state": 5,
+          "affected_primary_wire": 5,
+          "affected_any_wire": 5,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 5
+        },
+        "t_rx_cnt": {
+          "flips": 24,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "t_out": {
+          "flips": 16,
+          "affected_wire_or_state": 9,
+          "affected_primary_wire": 9,
+          "affected_any_wire": 9,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 9
+        }
+      },
+      "by_subcategory": {
+        "per_thread_state": {
+          "flips": 254,
+          "affected_wire_or_state": 147,
+          "affected_primary_wire": 110,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 110
+        },
+        "code_sram": {
+          "flips": 46,
+          "affected_wire_or_state": 10,
+          "affected_primary_wire": 8,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 8
+        }
+      }
+    },
+    "domain3_shared_global_bus_arbiter": {
+      "twins_enabled": true,
+      "total_flips": 300,
+      "affected_wire_or_state": 135,
+      "affected_any_wire": 125,
+      "affected_primary_wire": 91,
+      "affected_primary_oe_only": 3,
+      "affected_shadow_wire_only": 34,
+      "detected_by_clc_tcam": 94,
+      "pin_released_hiz": 94,
+      "timestamp_captured": 94,
+      "timestamp_tcam_rule0_preserved": 79,
+      "la_triggered": 94,
+      "threads_trapped": 89,
+      "threads_halted": 257,
+      "host_irq_raised": 92,
+      "silent_corruptions": 38,
+      "primary_wire_fault_coverage_pct": 58.24,
+      "any_wire_fault_detection_pct": 75.2,
+      "clocks_to_release": {
+        "count": 79,
+        "min": 4,
+        "median": 5.0,
+        "max": 6,
+        "mean": 5
+      },
+      "clocks_to_first_pin_release": {
+        "count": 79,
+        "min": 4,
+        "median": 5.0,
+        "max": 5,
+        "mean": 4.54
+      },
+      "clocks_primary_div_to_release": {
+        "count": 53,
+        "min": 4,
+        "median": 5.0,
+        "max": 6,
+        "mean": 5.19
+      },
+      "wrong_level_cycles_before_release": {
+        "count": 125,
+        "min": 0,
+        "median": 4.0,
+        "max": 965,
+        "mean": 133.14
+      },
+      "wrong_level_cycles_on_primary_faults": {
+        "count": 91,
+        "min": 1,
+        "median": 5.0,
+        "max": 965,
+        "mean": 182.88
+      },
+      "by_site": {
+        "wheel_en": {
+          "flips": 22,
+          "affected_wire_or_state": 22,
+          "affected_primary_wire": 20,
+          "affected_any_wire": 22,
+          "detected_by_clc_tcam": 2,
+          "pin_released_hiz": 2,
+          "silent_corruptions": 20
+        },
+        "ex_valid_tid": {
+          "flips": 13,
+          "affected_wire_or_state": 5,
+          "affected_primary_wire": 1,
+          "affected_any_wire": 5,
+          "detected_by_clc_tcam": 5,
+          "pin_released_hiz": 5,
+          "silent_corruptions": 0
+        },
+        "csr_rd_pipe": {
+          "flips": 20,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "host_spi_bus_req_we": {
+          "flips": 9,
+          "affected_wire_or_state": 2,
+          "affected_primary_wire": 2,
+          "affected_any_wire": 2,
+          "detected_by_clc_tcam": 2,
+          "pin_released_hiz": 2,
+          "silent_corruptions": 0
+        },
+        "wheel_idx": {
+          "flips": 16,
+          "affected_wire_or_state": 11,
+          "affected_primary_wire": 8,
+          "affected_any_wire": 11,
+          "detected_by_clc_tcam": 10,
+          "pin_released_hiz": 10,
+          "silent_corruptions": 1
+        },
+        "clc0_en": {
+          "flips": 22,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "wheel_len_m1": {
+          "flips": 15,
+          "affected_wire_or_state": 6,
+          "affected_primary_wire": 5,
+          "affected_any_wire": 6,
+          "detected_by_clc_tcam": 3,
+          "pin_released_hiz": 3,
+          "silent_corruptions": 3
+        },
+        "global_rst": {
+          "flips": 14,
+          "affected_wire_or_state": 14,
+          "affected_primary_wire": 14,
+          "affected_any_wire": 14,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 14
+        },
+        "wheel0": {
+          "flips": 20,
+          "affected_wire_or_state": 18,
+          "affected_primary_wire": 13,
+          "affected_any_wire": 18,
+          "detected_by_clc_tcam": 18,
+          "pin_released_hiz": 18,
+          "silent_corruptions": 0
+        },
+        "pinsel_primary": {
+          "flips": 17,
+          "affected_wire_or_state": 17,
+          "affected_primary_wire": 17,
+          "affected_any_wire": 17,
+          "detected_by_clc_tcam": 17,
+          "pin_released_hiz": 17,
+          "silent_corruptions": 0
+        },
+        "host_code_en": {
+          "flips": 7,
+          "affected_wire_or_state": 7,
+          "affected_primary_wire": 3,
+          "affected_any_wire": 7,
+          "detected_by_clc_tcam": 7,
+          "pin_released_hiz": 7,
+          "silent_corruptions": 0
+        },
+        "ex_pc": {
+          "flips": 13,
+          "affected_wire_or_state": 1,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 1,
+          "detected_by_clc_tcam": 1,
+          "pin_released_hiz": 1,
+          "silent_corruptions": 0
+        },
+        "id_valid_tid": {
+          "flips": 15,
+          "affected_wire_or_state": 7,
+          "affected_primary_wire": 3,
+          "affected_any_wire": 7,
+          "detected_by_clc_tcam": 7,
+          "pin_released_hiz": 7,
+          "silent_corruptions": 0
+        },
+        "host_spi_ctrl": {
+          "flips": 18,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "tcam_en": {
+          "flips": 18,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "id_pc": {
+          "flips": 18,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "ovr_hold_en_p0": {
+          "flips": 15,
+          "affected_wire_or_state": 15,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 8,
+          "detected_by_clc_tcam": 15,
+          "pin_released_hiz": 15,
+          "silent_corruptions": 0
+        },
+        "ex_ir": {
+          "flips": 19,
+          "affected_wire_or_state": 2,
+          "affected_primary_wire": 0,
+          "affected_any_wire": 2,
+          "detected_by_clc_tcam": 2,
+          "pin_released_hiz": 2,
+          "silent_corruptions": 0
+        },
+        "g_stop_or_od": {
+          "flips": 9,
+          "affected_wire_or_state": 8,
+          "affected_primary_wire": 5,
+          "affected_any_wire": 5,
+          "detected_by_clc_tcam": 5,
+          "pin_released_hiz": 5,
+          "silent_corruptions": 0
+        }
+      },
+      "by_subcategory": {
+        "tdm_arbiter": {
+          "flips": 73,
+          "affected_wire_or_state": 57,
+          "affected_primary_wire": 46,
+          "detected_by_clc_tcam": 33,
+          "pin_released_hiz": 33,
+          "silent_corruptions": 24
+        },
+        "shared_pipeline": {
+          "flips": 78,
+          "affected_wire_or_state": 15,
+          "affected_primary_wire": 4,
+          "detected_by_clc_tcam": 15,
+          "pin_released_hiz": 15,
+          "silent_corruptions": 0
+        },
+        "csr_bus_arbiter": {
+          "flips": 27,
+          "affected_wire_or_state": 7,
+          "affected_primary_wire": 3,
+          "detected_by_clc_tcam": 7,
+          "pin_released_hiz": 7,
+          "silent_corruptions": 0
+        },
+        "host_spi_bus": {
+          "flips": 27,
+          "affected_wire_or_state": 2,
+          "affected_primary_wire": 2,
+          "detected_by_clc_tcam": 2,
+          "pin_released_hiz": 2,
+          "silent_corruptions": 0
+        },
+        "pin_fe_checker": {
+          "flips": 40,
+          "affected_wire_or_state": 0,
+          "affected_primary_wire": 0,
+          "detected_by_clc_tcam": 0,
+          "pin_released_hiz": 0,
+          "silent_corruptions": 0
+        },
+        "global_ctrl": {
+          "flips": 23,
+          "affected_wire_or_state": 22,
+          "affected_primary_wire": 19,
+          "detected_by_clc_tcam": 5,
+          "pin_released_hiz": 5,
+          "silent_corruptions": 14
+        },
+        "pin_fe_xbar": {
+          "flips": 17,
+          "affected_wire_or_state": 17,
+          "affected_primary_wire": 17,
+          "detected_by_clc_tcam": 17,
+          "pin_released_hiz": 17,
+          "silent_corruptions": 0
+        },
+        "pin_fe_override": {
+          "flips": 15,
+          "affected_wire_or_state": 15,
+          "affected_primary_wire": 0,
+          "detected_by_clc_tcam": 15,
+          "pin_released_hiz": 15,
+          "silent_corruptions": 0
+        }
+      }
+    }
+  }
+}

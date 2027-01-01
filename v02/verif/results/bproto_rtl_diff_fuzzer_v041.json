@@ -1,0 +1,70 @@
+{
+  "suite": "bproto_rtl_diff_fuzzer_v041",
+  "rtl_target": "tt_um_lucasew0_braavos_v02 (frozen v0.4.1 + IHP 512x16 SRAM)",
+  "total_cases": 540,
+  "total_rtl_simulations": 705,
+  "superopt_cases": 165,
+  "passed": 540,
+  "failed": 0,
+  "elapsed_s": 309.45,
+  "workers": 4,
+  "by_family": {
+    "A_stalling_waits": {
+      "total": 140,
+      "passed": 140,
+      "failed": 0
+    },
+    "B_bundling_shifts_crc": {
+      "total": 120,
+      "passed": 120,
+      "failed": 0
+    },
+    "C_control_flow": {
+      "total": 100,
+      "passed": 100,
+      "failed": 0
+    },
+    "D_multithread_wheels": {
+      "total": 100,
+      "passed": 100,
+      "failed": 0
+    },
+    "E_superopt_timed": {
+      "total": 80,
+      "passed": 80,
+      "failed": 0
+    }
+  },
+  "negative_controls": {
+    "total": 3,
+    "caught": 3,
+    "all_caught": true,
+    "controls": [
+      {
+        "name": "remove_FLOW_PULL_WAIT_from_is_stalling_wait_op",
+        "caught": true,
+        "errors": [
+          "[baseline] T0 rx_fill mismatch: rtl=0 != ref=1",
+          "[baseline] T0 rx_words mismatch: rtl=[] != ref=['0x1']",
+          "[baseline] T0 rx_cnt mismatch: rtl=1 != ref=0"
+        ]
+      },
+      {
+        "name": "drop_OE_DRV_in_VliwBundle_apply_op",
+        "caught": true,
+        "errors": [
+          "[baseline] final uio_oe mismatch: rtl=0x00 != ref=0x02",
+          "[baseline] final driven-high (uio_out & uio_oe) mismatch: rtl=0x00 != ref=0x02"
+        ]
+      },
+      {
+        "name": "flip_drive_polarity_in_emit_drive",
+        "caught": true,
+        "errors": [
+          "[baseline] final driven-high (uio_out & uio_oe) mismatch: rtl=0x00 != ref=0x01"
+        ]
+      }
+    ]
+  },
+  "failures": []
+}

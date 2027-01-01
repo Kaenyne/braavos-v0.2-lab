@@ -46,3 +46,15 @@ def _run_before_wait(body: str):
 )
 def test_ops_before_pull_wait_commit_prior_to_stall(before, want, wait):
     assert _run_before_wait(before + wait) == want
+
+
+def test_tristate_on_open_drain_rejected():
+    from v02.compiler import compile_protocol
+    from v02.compiler.errors import PinSafetyError
+
+    src = (
+        "protocol P { clock 60 MHz; pins { s: uio[0] open_drain init=hiz; } "
+        "thread t [mode=tx, bits=8] { tristate s; drive s=0; halt; } }"
+    )
+    with pytest.raises(PinSafetyError, match="tristate"):
+        compile_protocol(src)

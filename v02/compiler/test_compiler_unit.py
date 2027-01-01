@@ -109,7 +109,7 @@ def test_unterminated_block_comment_rejected():
     [
         ("uart_fd.bproto", [0, 1, 2, 3], 0.75),
         ("spi_mode0.bproto", [0, 1, 2, 3], 1.50),
-        ("eth_10baset_fd.bproto", [0, 1, 2], 1.80),
+        ("eth_10baset_fd.bproto", [0, 1, 2], 1.70),
         ("ws2812b.bproto", [0, 1, 2], 0.85),
         ("arm_swd.bproto", [0, 1, 2, 3], 1.50),
         ("i2c_tcam_clc.bproto", [0, 1, 2, 3], 1.30),

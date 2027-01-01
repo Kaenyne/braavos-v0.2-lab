@@ -1684,14 +1684,20 @@ class BraavosV02Loader:
             # 1. Stop all threads & Byte-Engine cleanly before reconfiguring
             self.invalidate_cache()
             self.stop_threads(0xF, stop_be=True)
+            # Two-step TCAM disable then stat clear: on v0.4.1 silicon, clr_stat preserves
+            # a simultaneous tcam_win hit on the disable cycle, so clear stat once tcam_en==0.
+            self.configure_tcam_ctrl(en=False, clr_ovr=True, clr_stat=False)
             self.configure_tcam_ctrl(en=False, clr_ovr=True, clr_stat=True)
 
             if clean_b:
-                # Abort any active/armed DMA channels and disable fuzzer/Ext3/Pair/XBAR/DPLL/CLCs
+                # Abort any active/armed DMA channels and disable fuzzer/Ext3/Pair/XBAR/DPLL/CLCs/TCAM rules
                 self.abort_dma(0)
                 self.abort_dma(1)
                 self.write_reg(CSR_BASE + FUZZ_CTRL, 0)
-                self.write_reg(CSR_BASE + EXT3_CTRL, 0)
+                # Ext3 disarm requires bit 1 (0x0002) in EXT3_CTRL; also clear trigger/pin masks
+                self.write_reg(CSR_BASE + EXT3_CTRL, 1 << 1)
+                self.write_reg(CSR_BASE + EXT3_CTRL + 1, 0)  # EXT3_TRIG_MASK
+                self.write_reg(CSR_BASE + EXT3_CTRL + 2, 0)  # EXT3_PIN_MASK
                 self.write_reg(CSR_BASE + EXT2_XBAR_CTRL, 0)
                 self.write_reg(CSR_BASE + PAIR_CTRL, 0)
                 self.write_reg(CSR_BASE + DPLL0_CTRL, 0)
@@ -1699,6 +1705,8 @@ class BraavosV02Loader:
                 for clc_i in range(NUM_CLCS):
                     self.configure_clc(clc_i, 0, 0, 0)
                 self.clear_clc_latched(0xF)
+                for rule_i in range(NUM_TCAM_RULES):
+                    self.configure_tcam_rule(rule_i, 0, 0, 0)
                 # Clear stale hardware open-drain mask before loading replacement bundle
                 self.set_pin_od_mask(0)
                 # Disable any currently active stale PINSEL[0..13] BEFORE mutating T_LANECFG
