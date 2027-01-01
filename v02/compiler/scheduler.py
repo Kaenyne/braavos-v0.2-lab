@@ -171,7 +171,7 @@ _OE_DISABLE_OPS = frozenset({"OE_L0_HIZ", "OE_L1_HIZ", "OE_DIFF_HIZ", "OE_ALL_HI
 
 
 def _is_stalling_wait_op(op: MicroOp) -> bool:
-    if op.op in ("FLOW_WAIT", "FLOW_WAIT_60", "FLOW_WAIT_DPLL"):
+    if op.op in ("FLOW_WAIT", "FLOW_PULL_WAIT", "FLOW_WAIT_60", "FLOW_WAIT_DPLL"):
         return True
     if op.op == "FLOW_EVT" and isinstance(op.imm, int) and (op.imm & (1 << 9)) != 0:
         return True
