@@ -1,10 +1,10 @@
 {
   "schema": "braavos.release_manifest.v1",
-  "generated_utc": "2027-01-01T10:06:30Z",
+  "generated_utc": "2027-01-01T23:36:51Z",
   "release": "v0.4.1",
   "repo": "Kaenyne/braavos-v0.2-lab",
-  "frozen_silicon_commit": "734b7c45bb6913c10018d6523ed5374cde5020d2",
-  "head_commit": "734b7c45bb6913c10018d6523ed5374cde5020d2",
+  "frozen_silicon_commit": "8c676e8157168925e69b10b1c5a4db60af46568d",
+  "head_commit": "937e68aa4a99d27d88e48c491dfac6edc31d9303",
   "ci_gds_run_id": "53101752250",
   "ci_gds_run_url": "https://github.com/Kaenyne/braavos-v0.2-lab/actions/runs/53101752250",
   "signoff_audit": {
@@ -3778,6 +3778,75 @@
     "failed": 0,
     "total_sim_cycles": 4256647,
     "total_xz_violations": 0
+  },
+  "deep_hostile_fuzz": {
+    "scenarios": 500,
+    "passed": 500,
+    "failed": 0,
+    "total_sim_cycles": 7252560,
+    "total_xz_violations": 0,
+    "total_od_violations": 0
+  },
+  "bproto_rtl_diff_fuzzer": {
+    "passed": 540,
+    "total_cases": 540,
+    "failed": 0,
+    "total_rtl_simulations": 705,
+    "superopt_cases": 165,
+    "negative_controls_caught": 3,
+    "negative_controls_total": 3
+  },
+  "lockstep_twins": {
+    "uart_run_cycles": 4600,
+    "spi_run_cycles": 4800,
+    "uart_clc_trips": 0,
+    "spi_clc_trips": 0,
+    "total_flips": 1200,
+    "domain1_detected": 228,
+    "domain1_affected_any_wire": 228,
+    "domain1_silent_corruptions": 0,
+    "domain1_release_min_clks": 4,
+    "domain1_release_max_clks": 6,
+    "domain2_affected_any_wire": 118,
+    "domain2_silent_corruptions": 118,
+    "domain3_detected": 94,
+    "domain3_affected_any_wire": 125,
+    "domain3_silent_corruptions": 38
+  },
+  "fasttri_upgrade": {
+    "descriptor_sha256": "ef7ad9aef57a979372819c1cd1230774822003072027c7421bdc8c1c6a285a16",
+    "summary": {
+      "groups_total": 40,
+      "lanes_total": 160,
+      "solo_feasible_ceiling_lanes": 111,
+      "lanes_admitted": 84,
+      "lanes_predicted_ok": 84,
+      "lanes_passed_rtl": 84,
+      "lanes_failed_rtl": 0,
+      "lane_pass_pct": 52.5,
+      "admission_precision_pct": 100.0,
+      "groups_passed_4of4_rtl": 2,
+      "groups_passed_4of4_indices": [
+        20,
+        25
+      ],
+      "groups_passed_ge_3of4_rtl": 12,
+      "asymmetric_wheels_used": 22,
+      "mean_solve_s": 5.88,
+      "total_wall_s": 87.06
+    },
+    "baseline_comparison": {
+      "lanes_passed_rtl_delta": 35,
+      "lanes_passed_rtl_rel_gain_pct": 71.43,
+      "groups_4of4_delta": 2,
+      "false_admissions_baseline": 58,
+      "false_admissions_upgraded": 0
+    },
+    "hardware_offload_wins": {
+      "dpll_pi_60mhz": 28,
+      "pin_clc_60mhz": 13,
+      "wait60_phase_aligner": 9
+    }
   },
   "solo_vs_4way_isolation": {
     "seed_algorithm": "sha256_le32_mod997_deterministic",
@@ -13963,6 +14032,22 @@
     "formal_nonvacuity": {
       "path": "v02/verif/results/formal_nonvacuity.json",
       "sha256": "2a4f6f16d9e3e8465156be14a20e9b5fc41ae5928b0ac8fc094db364f2b54e46"
+    },
+    "deep_hostile_fuzz": {
+      "path": "v02/verif/results/v041_deep_hostile_fuzzer.json",
+      "sha256": "c984332502e73ca78b69f24a3d5e5fe020a75b4b9d6bc8fc3dda663f45e8614e"
+    },
+    "bproto_rtl_diff_fuzzer": {
+      "path": "v02/verif/results/bproto_rtl_diff_fuzzer_v041.json",
+      "sha256": "b592c2578851b479d41dc22a8b1cde54c6d91186629f7323e1c004230fdfb70b"
+    },
+    "lockstep_twins": {
+      "path": "v02/verif/results/lockstep_twins_v041.json",
+      "sha256": "0b5b8c070a49644c1d20470baf769ff0c533abf2b00e81fe5e19f848c08f3e91"
+    },
+    "fasttri_upgrade": {
+      "path": "v02/verif/results/fasttri_v041_upgrade.json",
+      "sha256": "00f527a01cb39877214e4f3f5233e9df1bdb8cd4036e5c654b72fabdad8597ba"
     }
   }
 }

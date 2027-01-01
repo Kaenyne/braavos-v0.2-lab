@@ -2,7 +2,7 @@
 
 - **Revision:** **BRAAVOS `v0.4.1`** (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`, `CSR_HW_REV = 0x0401`)
 - **Target:** Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l` (`130 nm`, 5-metal), 8×4 tiles (`1724.16 × 710.64 µm` = `1.225 mm²`), `60 MHz` (`16.667 ns`), `4× RM_IHPSG13_1P_512x16_c2_bm_bist` (`4 KiB`) hard SRAM macros.
-- **Physical Status:** Prior frozen `v0.4.0` routed layout (`bfd2169`, Cloud CI Run `52624177553`) closed 60 MHz 3-corner STA at `+1.615 ns` slow slack (`66.44 MHz` Fmax), `0` DRC / `0` LVS / `0` Antenna / `0` latches / `0` `negedge clk`, `10/10` precheck, `8/8` CI GL, and `42/42` 3-corner SDF post-layout simulation. **`v0.4.1`** (`a073155`) adds 10 hardware safety/diagnostic RTL guards (`CSR_FIFO_DROP_STAT`, `CSR_PIN_OD_MASK`, `CSR_HW_REV`, strict bus decode, atomic timer/TCAP latching, `LA_STAT[15]` wrap flag, hardware `wrap=0` DMA clamp, `be_rst_req` read-pipe drain, consumer-side `txf_flush_i` priority, and DMA conflict guards) plus `35%` slew-repair margin targeting `0` SRAM slew; `v0.4.1` post-PnR metrics are pending Cloud CI GDS Run `52718527689` (and fabricated silicon measurements remain unmeasured until tapeout delivery).
+- **Physical Status:** Authoritative **`v0.4.1`** frozen silicon (`734b7c4`, tag `v0.4.1-silicon`, Cloud CI Run `53101752250` & `main` Run `53123364828`, **`53/53` strict sign-off PASS**) closed 60 MHz 3-corner STA at **`+1.167 ns` slow setup (`64.52 MHz` internal Fmax)**, **`+0.109 ns` fast hold**, **`0/0/0` SRAM `.lib` slew**, **`0/0/0` max-fanout**, **`0` max-cap / DRC / LVS / Antenna / latches / `negedge clk`**, **`0.272 mV` static IR drop**, `10/10` precheck, `8/8` hosted GL, **`93,446/93,446` (`100%`) 3-corner full-interconnect SDF**, **`4,433/4,433` routed PDK `RTL === GL` equivalence**, and **`16/16` routed 2-FF CDC** (`docs/RELEASE_MANIFEST.md`). Fabricated silicon measurements remain unmeasured until tapeout delivery.
 
 ---
 
@@ -80,7 +80,7 @@ feeding back into the crossbar input mux, preventing combinational pad-to-pad lo
 External hardware: none required for push-pull 3.3V CMOS protocols (UART, SPI, ARM SWD, JTAG,
 WS2812B, AETHER-16); pull-up resistors (`2.2–4.7 kΩ`) for open-drain buses (I2C, 1-Wire, PS/2);
 external transceiver or magnetics Pmod for physical CAN, USB 1.1 LS, or 10BASE-T wire links
-(see [`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md)).
+(see [`docs/PHYSICAL_TIMING_AND_PMODS.md`](https://github.com/Kaenyne/braavos-v0.2-lab/blob/main/docs/PHYSICAL_TIMING_AND_PMODS.md)).
 
 ---
 
@@ -399,22 +399,23 @@ precedence:
 Official Tiny Tapeout `ttihp27a` Cloud CI hardening (`LibreLane 3.1.0`, `IHP-Open-PDK sg13cmos5l`,
 8×4 tiles `1724.16 × 710.64 µm`, `16.667 ns` / `60 MHz` clock):
 
-| Metric | `v0.3.3` (`5c15dbb`, CI `52182769925`) — **EXTRACTED** | `v0.4.0` (`bfd2169`, CI `52624177553`) — **EXTRACTED** | `v0.4.1` (`a073155`, CI `52718527689`) |
-|---|---:|---:|---|
-| Standard-cell instances | `45,854` (`91,027` total) | `48,186` (`91,723` total) | Pending Cloud CI GDS `52718527689` |
-| Sequential cells (FFs) | `4,210` | `4,283` | Pending (`+~55` FFs for 10 RTL safety guards) |
-| Inferred latches / `negedge clk` | `0` / `0` | `0` / `0` | `0` / `0` (verified RTL lint & formal) |
-| `512×16` IHP SRAM macros | `4` (`4 KiB`) | `4` (`4 KiB`) | `4` (`4 KiB`) |
-| Total / stdcell die utilization | `70.65%` / `65.47%` | `72.81%` / `68.01%` | Pending Cloud CI GDS `52718527689` |
-| `60 MHz` STA setup WS (slow / typ / fast) | `+1.239 ns` (`64.82 MHz`) / `+6.887 ns` / `+9.676 ns` | **`+1.615 ns` (`66.44 MHz`)** / `+7.184 ns` / `+9.961 ns` | Pending (`35%` slew repair margin in `src/config.json`) |
-| `60 MHz` STA hold WS (fast / typ / slow) | `+0.116 ns` / `+0.334 ns` / `+0.727 ns` | `+0.109 ns` / `+0.303 ns` / `+0.656 ns` | Pending Cloud CI GDS `52718527689` |
-| Slow max-slew flags (total / SRAM pins) | `48` / `5` SRAM | `61` / `2` SRAM (`0` fast SRAM) | Targeting `0` SRAM slew (`DESIGN_REPAIR_MAX_SLEW_PCT=35`) |
-| DRC / LVS / Antenna / Precheck / GL | `0` / `0` / `0` / `10/10` / `8/8` | `0` / `0` / `0` / `10/10` / `8/8` + `42/42` 3-corner SDF | Pending CI `52718527689`; RTL safety, formal & ablation PASS |
-| IR drop (VPWR / VGND) & typ power | `0.345 mV` / `0.444 mV`, `22.44 mW` | `0.318 mV` / `0.329 mV`, `22.75 mW` | Pending Cloud CI GDS `52718527689` |
+| Metric | `v0.3.3` (`5c15dbb`, CI `52182769925`) — **EXTRACTED** | `v0.4.0` (`bfd2169`, CI `52624177553`) — **EXTRACTED** | **`v0.4.1` (`734b7c4`, CI `53101752250`) — EXTRACTED (`53/53` PASS)** |
+|---|---:|---:|---:|
+| Standard-cell instances | `45,854` (`91,027` total) | `48,186` (`91,723` total) | **`46,294`** |
+| Sequential cells (FFs) | `4,210` | `4,283` | **`4,334`** |
+| Inferred latches / `negedge clk` | `0` / `0` | `0` / `0` | **`0` / `0`** |
+| `512×16` IHP SRAM macros | `4` (`4 KiB`) | `4` (`4 KiB`) | **`4` (`4 KiB`)** |
+| Total die utilization | `70.65%` (`65.47%` stdcell) | `72.81%` (`68.01%` stdcell) | **`69.92%`** |
+| `60 MHz` STA setup WS (slow / typ / fast) | `+1.239 ns` (`64.82 MHz`) / `+6.887 ns` / `+9.676 ns` | `+1.615 ns` (`66.44 MHz`) / `+7.184 ns` / `+9.961 ns` | **`+1.167 ns` (`64.52 MHz`) / `+6.742 ns` / `+9.685 ns`** |
+| `60 MHz` STA hold WS (fast / typ / slow) | `+0.116 ns` / `+0.334 ns` / `+0.727 ns` | `+0.109 ns` / `+0.303 ns` / `+0.656 ns` | **`+0.109 ns` / `+0.305 ns` / `+0.611 ns`** |
+| Slow max-slew flags (total / SRAM `.lib` pins) | `48` / `5` SRAM | `61` / `2` SRAM (`0` fast SRAM) | **`49` (`0.75 ns` advisories) / `0` SRAM (`0/0/0` all corners)** |
+| Max-fanout / Max-cap (all 3 corners) | `0` / `0` | `0` / `0` | **`0 / 0`** |
+| DRC / LVS / Antenna / Precheck / GL | `0` / `0` / `0` / `10/10` / `8/8` | `0` / `0` / `0` / `10/10` / `8/8` + `42/42` 3-corner SDF | **`0` / `0` / `0` / `10/10` / `8/8` + `100%` (`93,446/93,446`) 3-corner SDF + `4,433/4,433` routed `RTL===GL`** |
+| IR drop & typ power | `0.345 mV` / `0.444 mV`, `22.44 mW` | `0.318 mV` / `0.329 mV`, `22.75 mW` | **`0.272 mV` worst static (`100%` `VPWR`/`VGND`), `22.70 mW`** |
 
 Full provenance, slew footnotes, and physical/board modeling budgets are documented in
-[`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) and
-[`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md).
+[`docs/EVIDENCE_LEDGER.md`](https://github.com/Kaenyne/braavos-v0.2-lab/blob/main/docs/EVIDENCE_LEDGER.md) and
+[`docs/PHYSICAL_TIMING_AND_PMODS.md`](https://github.com/Kaenyne/braavos-v0.2-lab/blob/main/docs/PHYSICAL_TIMING_AND_PMODS.md).
 
 ---
 

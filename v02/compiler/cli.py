@@ -167,6 +167,15 @@ def main(argv=None) -> int:
         default="v0.4",
         help="Target silicon revision for RTC admission & superoptimizer (default: v0.4)",
     )
+    ap.add_argument(
+        "--lockstep-twins",
+        dest="lockstep_twins",
+        action="store_true",
+        help=(
+            "Transform a 1-thread (1- or 2-wire uio[0..5]) protocol into a hardware-monitored "
+            "Lockstep Twin image (T0+T1 on [0,1,0,1] + 60 MHz Pin-CLC 0 XOR + TCAM 1-clk Hi-Z release)"
+        ),
+    )
     args = ap.parse_args(argv)
 
     if args.strict_rate_tol is not None and (
@@ -257,6 +266,24 @@ def main(argv=None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    if args.lockstep_twins:
+        _sw_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sw")
+        if _sw_dir not in sys.path:
+            sys.path.insert(0, _sw_dir)
+        from lockstep_twins import build_twin_bundle  # type: ignore[import-not-found]
+
+        try:
+            if len(compiled.threads) != 1:
+                raise ValueError(
+                    f"--lockstep-twins requires a single-thread protocol, got {len(compiled.threads)} threads "
+                    f"({sorted(compiled.threads)})"
+                )
+            twin_bundle = build_twin_bundle(compiled)
+            compiled = twin_bundle.to_compiled_protocol(clock_hz=compiled.clock_hz)
+        except ValueError as exc:
+            print(f"error: --lockstep-twins: {exc}", file=sys.stderr)
+            return 1
+
     compiled.metadata["hw_rev"] = hw_rev
 
     rtc_report = None
@@ -322,13 +349,9 @@ def main(argv=None) -> int:
         return 1
 
     if args.json_out:
-        payload = compiled.to_dict()
-        payload["release_profile"] = release_profile
-        payload["checked_properties"] = checked_properties
         try:
-            with open(args.json_out, "w", encoding="utf-8") as f:
-                f.write(json.dumps(payload, indent=2) + "\n")
-        except OSError as exc:
+            compiled.save_json(args.json_out)
+        except (OSError, ValueError, TypeError) as exc:
             print(f"error: failed to write output JSON {args.json_out!r}: {exc}", file=sys.stderr)
             return 1
 

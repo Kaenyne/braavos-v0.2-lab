@@ -1797,3 +1797,53 @@ class BraavosV02Loader:
         self._staged_start_be = False
         if mask or start_be:
             self.start_threads(mask, start_be=start_be)
+
+    def load_lockstep_twins(
+        self,
+        source_bundle,
+        *,
+        primary_pins=None,
+        shadow_pins=None,
+        tx_words=None,
+        arm_la=True,
+        start=True,
+        clean_state=True,
+        reset_timer=True,
+    ):
+        """Build (if needed), load, and phase-lock-start a hardware Lockstep Twin pair.
+
+        Accepts either a pre-built `LockstepTwinBundle` or any 1-thread (1- or 2-wire)
+        `ProtocolBundle` / `CompiledProtocol`.
+        """
+        try:
+            from v02.sw.lockstep_twins import (
+                LockstepTwinBundle,
+                build_twin_bundle,
+                configure_twins_on_loader,
+            )
+        except ImportError:
+            from lockstep_twins import (
+                LockstepTwinBundle,
+                build_twin_bundle,
+                configure_twins_on_loader,
+            )
+
+        twin_bundle = (
+            source_bundle
+            if isinstance(source_bundle, LockstepTwinBundle)
+            else build_twin_bundle(
+                source_bundle,
+                primary_pins=primary_pins,
+                shadow_pins=shadow_pins,
+                arm_la=arm_la,
+            )
+        )
+        return configure_twins_on_loader(
+            self,
+            twin_bundle,
+            tx_words=tx_words,
+            arm_la=arm_la,
+            start=start,
+            clean_state=clean_state,
+            reset_timer=reset_timer,
+        )

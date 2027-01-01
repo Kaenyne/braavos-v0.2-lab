@@ -104,17 +104,11 @@ class GroupSolveResult:
 # Exact Wheel Geometry & Cycle-Exact VLIW Slot Helpers
 # =============================================================================
 def _wheel_slot_positions(wheel: Sequence[int], tid: int) -> List[int]:
-    return [i for i, s in enumerate(wheel) if s == tid]
+    return A.wheel_positions(wheel, tid)
 
 
 def _wheel_gaps(wheel: Sequence[int], tid: int) -> List[int]:
-    pos = _wheel_slot_positions(wheel, tid)
-    if not pos:
-        return []
-    L = len(wheel)
-    out = [pos[i + 1] - pos[i] for i in range(len(pos) - 1)]
-    out.append(pos[0] + L - pos[-1])
-    return out
+    return list(A.wheel_gap_profile(wheel, tid))
 
 
 def _build_slot_cycles(wheel: Sequence[int], tid: int, n_slots: int, phase_idx: int = 0) -> List[int]:
@@ -3655,3 +3649,14 @@ def _package_group_result(
         tcam_used=tcam_used,
         details=details,
     )
+
+
+find_wait60_phase_aligner = _find_wait60_phase_aligner
+
+__all__ = [
+    "GroupSolveResult",
+    "LaneSynthResult",
+    "find_wait60_phase_aligner",
+    "solve_fast_parallel_group",
+    "solve_subset",
+]

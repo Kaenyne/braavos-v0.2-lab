@@ -1,11 +1,12 @@
-# Jane Street Protocol Emulator ASIC Competition — Judging Rubric & BRAAVOS v0.3.3–v0.3.6 Evidence Map
+# Jane Street Protocol Emulator ASIC Competition — Judging Rubric & BRAAVOS Evidence Map
+
+> **Active Release (`v0.4.1`):** Authoritative `v0.4.1` frozen silicon (`734b7c4`, tag `v0.4.1-silicon`, CI `53101752250`, **`53/53` strict sign-off PASS**, `100%` 3-corner SDF, `4,433/4,433` routed PDK `RTL === GL`, `16/16` routed CDC, `18/18` blind programmer trial, `1,040/1,040` hostile fuzz, `540/540` `.bproto` diff-fuzz, `1,200`-flip software Lockstep Twins, `fastTri` `84/160`) is summarized in [`README.md`](../README.md) and [`docs/RELEASE_MANIFEST.md`](RELEASE_MANIFEST.md). The detailed criterion mapping below preserves the historical `v0.3.3`–`v0.3.6` baseline analysis for continuity.
 
 This document maps the official judging criteria from the
 [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/)
 announcement and FAQ (Sep 10, 2026; Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l`, 8×4 tiles,
-~4 winning designs, Jan 18, 2027 11:59pm AoE deadline) directly onto **BRAAVOS `v0.3.3`–`v0.3.6`**
-(frozen RTL commit `5c15dbb`, **zero RTL changes**) — documenting verified evidence, exact
-reproduction commands, and honest open limitations.
+~4 winning designs, Jan 18, 2027 11:59pm AoE deadline) directly onto **BRAAVOS** — documenting
+verified evidence, exact reproduction commands, and honest open limitations.
 
 ---
 

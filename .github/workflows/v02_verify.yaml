@@ -117,6 +117,7 @@ jobs:
             v02/sw/test_rp2350_loader.py \
             v02/sw/test_rp2350_bringup_minimal.py \
             v02/compiler/test_compiler_unit.py \
+            v02/compiler/test_wait_first.py \
             v02/compiler/test_v04_edge_guards.py \
             v02/compiler/test_v041_compiler_hardening.py \
             v02/compiler/test_v041_top4_compiler.py \
@@ -126,7 +127,10 @@ jobs:
             v02/physical/test_parse_librelane_summary.py \
             v02/test/test_sram_slew_buffer_plugin.py \
             v02/test/test_source_manifest.py \
-            v02/test/test_v041_rtl_safety.py
+            v02/test/test_v041_rtl_safety.py \
+            v02/verif/test_repo_hygiene_guard.py
+          python3 v02/verif/check_source_manifest.py
+          sha256sum -c v02/verif/blind_stranger_bench/specs.sha256 v02/verif/blind_stranger_bench/attempt1.sha256 v02/verif/blind_stranger_bench/attempt2.sha256 v02/verif/blind_stranger_bench/final.sha256
           python3 v02/verif/redteam_software_audit.py --skip-smt --out /tmp/ci_redteam_audit.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
@@ -151,6 +155,12 @@ jobs:
             --frozen-ref HEAD \
             --metrics-csv v02/physical/results/2026-12-27_v033_ci_52161333861/metrics.csv \
             --out /tmp/ci_signoff_audit.json
+          git diff --exit-code v0.4.1-silicon -- \
+            src/ v02/rtl/ info.yaml test/Makefile \
+            v02/spec/isa_spec.py v02/sw/v02_defs.py \
+            librelane_plugin_sram_pdn.py odb_stripes.py odb_buffer_sram_inputs.py \
+            repair_sram_slew_postgrt.tcl irdrop_lef.py irdrop_db.tcl
+          python3 -c "import json; d=json.load(open('v02/verif/results/v041_release_signoff_audit.json')); assert d['verdict']=='PASS', d['verdict']; print('v041_release_signoff_audit verdict:', d['verdict'])"
 
       - name: Run formal SAT verification (41/41 Q.E.D. incl. post-mux OD clamp)
         shell: bash
@@ -168,6 +178,9 @@ jobs:
           pytest -v v02/verif/test_blind_stateful_ablation_v041.py
           pytest -v v02/verif/test_waveform_classifier_v041.py
           pytest -v v02/verif/test_host_disconnected_4port_v041.py
+          pytest -v v02/verif/test_lockstep_twins_v041.py -k "configurator_unit or zero_false_alarms"
+          pytest -v v02/verif/test_bproto_rtl_diff_fuzzer.py -k "regression or negative_controls"
+          pytest -v v02/verif/test_fasttri_v041_upgrade.py -k "descriptor_sha256 or message_independence or wait60_phase_aligner or winning_all4_groups"
           pytest -v v02/verif/sigrok_50_pack/test_sigrok_50_pack.py
           bash v02/examples/quickstart_unfamiliar_proto.sh
           python3 v02/verif/drand_blind_pack/draw.py --verify --offline

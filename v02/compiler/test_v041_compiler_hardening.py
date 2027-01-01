@@ -464,3 +464,55 @@ def test_ci_workflow_honest_signoff_name_and_hardening_tests() -> None:
     assert "Sign-Off Audit Parser Fixture Regression (archived v0.3 CSV)" in wf
     assert "v02/compiler/test_v04_edge_guards.py" in wf
     assert "v02/compiler/test_v041_compiler_hardening.py" in wf
+
+
+def test_cli_lockstep_twins_roundtrip_and_atomic_failure(tmp_path: Path) -> None:
+    from v02.compiler import cli
+    from v02.compiler.backend import CompiledProtocol
+
+    bproto = _REPO_ROOT / "v02" / "compiler" / "examples" / "ws2812b.bproto"
+    out_json = tmp_path / "ws2812b_twins.json"
+    rc = cli.main([str(bproto), "--lockstep-twins", "--no-rtc", "--json", str(out_json)])
+    assert rc == 0
+    assert out_json.exists()
+    loaded = CompiledProtocol.from_json(out_json.read_text(encoding="utf-8"))
+    assert loaded.wheel == [0, 1, 0, 1]
+    assert sorted(loaded.threads.keys()) == [0, 1]
+    assert loaded.metadata.get("lockstep_twins", {}).get("enabled") is True
+    assert loaded.metadata.get("release_profile", {}).get("hw_rev") == "v0.4"
+
+    # Atomic failure check: invalid multi-thread --lockstep-twins must leave existing JSON intact and leak no .tmp
+    multi_bproto = _REPO_ROOT / "v02" / "compiler" / "examples" / "eth_10baset_fd.bproto"
+    sentinel = out_json.read_bytes()
+    rc_bad = cli.main([str(multi_bproto), "--lockstep-twins", "--no-rtc", "--json", str(out_json)])
+    assert rc_bad != 0
+    assert out_json.read_bytes() == sentinel
+    assert [p.name for p in tmp_path.iterdir()] == [out_json.name]
+
+
+def test_loader_load_lockstep_twins_package_import() -> None:
+    sw_dir = str(_REPO_ROOT / "v02" / "sw")
+    saved_sys_path = list(sys.path)
+    try:
+        sys.path = [p for p in sys.path if os.path.abspath(p or ".") != os.path.abspath(sw_dir)]
+        from v02.compiler import compile_file
+        from v02.sw.rp2350_loader import BraavosV02Loader, SoftSPI
+
+        writes = []
+
+        def _mock_handler(tx: bytes) -> bytes:
+            if tx and tx[0] == 0x02 and len(tx) >= 5:
+                writes.append((tx[1] << 8) | tx[2])
+            return bytes(len(tx))
+
+        loader = BraavosV02Loader(spi=SoftSPI(handler=_mock_handler))
+        bproto = _REPO_ROOT / "v02" / "compiler" / "examples" / "ws2812b.bproto"
+        compiled = compile_file(str(bproto))
+        info = loader.load_lockstep_twins(compiled, start=False, arm_la=True)
+        assert info["wire_count"] == 1
+        assert len(info["pin_pairs"]) == 1
+        assert info["started"] is False
+        assert len(writes) > 0
+    finally:
+        sys.path = saved_sys_path
+

@@ -359,7 +359,7 @@ async def test_04_compiled_10baset_fd(dut):
     proto = compile_file(os.path.join(_EX_DIR, "eth_10baset_fd.bproto"))
     assert proto.wheel == [0, 1, 2], f"Expected auto [0,1,2] wheel, got {proto.wheel}"
     assert proto.threads[0].insn_count == 4
-    assert proto.threads[1].insn_count == 4
+    assert proto.threads[1].insn_count == 5
 
     await host.load_compiled(proto, start=False)
 

@@ -1,14 +1,13 @@
 # BRAAVOS v0.2 / v0.3 / v0.4.1 Verification Report
 
-> **Active Release (`v0.4.1`, commit `2f78f67`, `CSR_HW_REV = 0x0401`):** See **Section 13** below
-> and [`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) Section 3.6 for the freshly
-> generated, artifact-bound `v0.4.1` receipts (`41/41` formal SAT Q.E.D. incl. unbounded `proof1f`
-> & unconstrained BMC-8 `proof1g` for post-mux `CSR_PIN_OD_MASK = 0x80F9`, `9/9` isolation Q.E.D.,
-> `10/10` formal non-vacuity + `1,059` illegal opcodes, AETHER-16 blind stateful ablation,
-> `N=1..4` concurrency/contention curves, `40/40` 4-way solo-vs-concurrent isolation,
-> `380/380` + `160/160` whole-chip hostile stress, `5/5` headline end-to-end suite parity,
-> `v02/fpga/run_fpga_peer_bench.py --sim`, and `v02/spec/source_manifest.json`). Sections 1–12
-> preserve the historical `v0.2`/`v0.3` verification baseline.
+> **Active Release (`v0.4.1`, frozen silicon `734b7c4`, tag `v0.4.1-silicon`, CI `53101752250`, `CSR_HW_REV = 0x0401`):** See **Section 13** below,
+> [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md), and
+> [`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) Section 3.6 for the authoritative,
+> artifact-bound `v0.4.1` receipts (`53/53` strict sign-off, `93,446/93,446` `100%` 3-corner SDF,
+> `4,433/4,433` routed PDK `RTL === GL`, `16/16` routed CDC, `41/41` + `9/9` formal SAT,
+> `1,040/1,040` hostile + niche + deep fuzzing, `540/540` `.bproto` diff-fuzz, `1,200`-flip
+> software Lockstep Twins, `fastTri` `84/160`, `5/5` headline suite parity, and FPGA peer-bench
+> `--sim`). Sections 1–12 preserve the historical `v0.2`/`v0.3` verification baseline.
 
 Historical `v0.2`/`v0.3` baseline status: RTL simulation (`69` CI cocotb tests covering core protocols, 10 non-list/HFT real
 protocols, 4-thread concurrency, 5 third-party MIT Verilog IP interop tests, and 15 compiled
@@ -438,15 +437,17 @@ equivalence proof can be executed directly on LibreLane Run 4's routed PDK netli
 
 ## 12. Physical sign-off status & remaining hardware boundaries
 
-1. **Historical pre-v0.4 4-SRAM physical bring-up (Run 4, `9f7c47a`) vs `v0.4.1` (`2f78f67`):**
+1. **Historical pre-v0.4 4-SRAM physical bring-up (Run 4, `9f7c47a`) vs `v0.4.1` (`734b7c4`, CI `53101752250`):**
    - Historical Run 4 (`v02/physical/results/2026-12-26_4sram_v03_run4/`, commit `9f7c47a`) established
      the initial 4-SRAM floorplan (`60 MHz` 3-corner closure, `+0.893 ns` slow setup, `+0.035 ns`
      fast hold, `0` KLayout SG13CMOS5L DRC, `0` IHP antenna, `0` router DRC/LVS, `0.28 mV` VPWR /
      `0.24 mV` VGND IR drop, `10/10` Tiny Tapeout precheck, `8/8` post-layout PDK `GATES=yes` PASS).
-   - **Active `v0.4.1` (`2f78f67`) physical recipe:** `src/config.json` + surgical post-resizer
-     SRAM-input slew repair plugin (`Project.RepairSramSlewPostGRT`, audited by
+   - **Active `v0.4.1` (`734b7c4`, CI `53101752250` & `main` CI `53123364828`, `53/53` PASS) physical recipe:**
+     `src/config.json` + surgical `buf_2` post-resizer SRAM-input slew repair plugin
+     (`Project.RepairSramSlewPostGRT`, `odb_buffer_sram_inputs.py`, audited by
      `v02/spec/source_manifest.json`). Authoritative `v0.4.1` physical sign-off, 3-corner STA, and
-     board-level timing receipts live in [`v02/docs/physical.md`](physical.md) and
+     board-level timing receipts live in [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md),
+     [`v02/docs/physical.md`](physical.md), and
      [`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md).
 2. **FPGA bench kit & no fabricated silicon measurement yet:** `v02/fpga/run_fpga_peer_bench.py --sim`
    verifies the FPGA bench wrapper (`v02/fpga/top_fpga_bench.v` + `v02/fpga/fpga_sram_512x16.v`)
@@ -454,13 +455,14 @@ equivalence proof can be executed directly on LibreLane Run 4's routed PDK netli
    `MEASURED_SILICON`). No physical FPGA bitstream bring-up or fabricated `ttihp27a` ASIC silicon
    measurement has been run yet.
 
-## 13. `v0.4.1` (`2f78f67`) Artifact-Bound Verification, Formal, Performance, & Isolation Receipts
+## 13. `v0.4.1` (`734b7c4`, CI `53101752250`) Artifact-Bound Verification, Formal, Performance, & Isolation Receipts
 
 All receipts below are generated directly against `v0.4.1` RTL (`CSR_HW_REV = 0x0401`,
 `tt_um_lucasew0_braavos_v02` at `60 MHz`):
 
-| Area (`v0.4.1` / `2f78f67`) | Exact Result | Artifact | Reproducible Command |
+| Area (`v0.4.1` / `734b7c4`) | Exact Result | Artifact | Reproducible Command |
 |---|---|---|---|
+| Strict Release Sign-Off & Post-Layout Proofs (`CI 53101752250`) | **`53/53` PASS** (`+1.167 ns` slow setup / `64.52 MHz`, `+0.109 ns` fast hold, `0/0/0` SRAM `.lib` slew, `0/0/0` max-fanout, `0.272 mV` IR drop, `10/10` precheck, `8/8` GL); **`93,446/93,446` (`100%`) 3-corner SDF** + `125 MHz` neg-control; **`4,433/4,433` routed PDK `RTL === GL`**; **`16/16` routed CDC** | `docs/RELEASE_MANIFEST.md`, `v02/verif/results/v041_release_signoff_audit.json`, `v02/verif/results/gl_sdf_full_interconnect_v041.json`, `v02/verif/formal/equiv_gl_routed_v041.json`, `v02/verif/results/cdc_audit_gl_v041.json` | `python3 v02/verif/test_gl_sdf_full_interconnect.py` |
 | Source & LibreLane plugin manifest | **`verdict: PASS`**, `0` errors (`14` tapeout Verilog + `1` header, `11/11` `v02/rtl/` ↔ `src/` pairs, `7` plugin/helper SHA-256 digests, `3` excluded legacy `v0.1` files) | `v02/spec/source_manifest.json`, `v02/verif/check_source_manifest.py` | `python3 v02/verif/check_source_manifest.py` |
 | Formal SAT proofs (incl. post-mux OD clamp `CSR_PIN_OD_MASK = 0x80F9`) | **`41/41` Q.E.D.** (`13/13` harnesses, `11,247,303` SAT vars, `30,418,053` clauses, `all_qed: true`), adding unbounded zero-assumption **`proof1f_od_postmux_top_unbounded`** (`245,638` vars) & unconstrained raw-CSR BMC-8 **`proof1g_od_postmux_unconstrained_bmc8`** (`863,497` vars) | `v02/verif/formal/formal_v041_results.json` | `python3 v02/verif/formal/run_formal_v02.py --out v02/verif/formal/formal_v041_results.json` |
 | Thread, crossbar, TCAM/Ext3, & `braavos_pair` isolation proofs | **`9/9` Q.E.D.** (`11,695,932` SAT vars, `31,274,691` clauses, `0` counterexamples, `165.51 s`; **`50/50`** combined formal SAT checks) | `v02/verif/formal/formal_v03_isolation_results.json` | `python3 v02/verif/formal/run_formal_v03_isolation.py` |
@@ -468,7 +470,10 @@ All receipts below are generated directly against `v0.4.1` RTL (`CSR_HW_REV = 0x
 | AETHER-16 blind stateful bidirectional ablation | **`overall_pass: true`** (`0` steady-state host SPI, concurrent SPI+UART peers): **TCAM reflex `50.0 ns` (`0 ns` jitter)** vs `816.67 ns` mean / **`1,666.67 ns` (`1,667 ns`)** max = **`16.33×` mean / `33.33×` (`33.3×`) worst-case**; **HW CRC-16 + DMA `6.204 µs` vs `28.638 µs` = `4.62×` faster** BE turnaround (`1.26×` E2E) | `v02/verif/results/blind_stateful_ablation_v041.json` | `python3 v02/verif/test_blind_stateful_ablation_v041.py` |
 | Structural ceiling, `N=1..4` admission, BE prefetch, & Host-SPI/IMEM curves | **`overall_pass: true`**: TDM level-polled floor `16.67/33.33/50.0/66.67 ns` (`N=1..4`); framed pulse-width 100% floor `66.67/66.67/50.0/66.67 ns`; drift ceiling `±2.0/±2.0/±1.0/±2.0%`; **BE prefetch `2.253×` (`2.25×`)** (`2.0578` vs `4.6357` CPI); Host SPI `0%..100%` ALU `2.0578→2.0917` CPI; live IMEM stall exact **`1.000` clk/16-bit write** on `[0]` (`1.0` mean / `4`-clk hit on `[0,1,2,3]`) | `v02/verif/results/concurrency_admission_curves_v041.json` | `python3 v02/verif/test_concurrency_admission_curves_v041.py` |
 | Solo-vs-4-way concurrent isolation (`sha256_le32_mod997_deterministic` seeds) | **`16/16` solo + `40/40` groups (`160/160` lanes) PASS**: `40/40` groups simultaneous overlap (`>= 400` clks); **exact `solo == concurrent` equality across all `40/40` groups & `160/160` lanes** (`104/104` pure-VLIW `0`-clk delta, `0` DMA delta, `0` OD/contention/host-SPI) | `v02/verif/results/solo_vs_4way_isolation_v0312.json` | `python3 v02/verif/test_solo_vs_4way_isolation_v0312.py` |
-| Whole-chip hostile concurrent + niche edge-case stress fuzzers | **`540/540` PASS (`12,452,258` cycles, `0` X/Z, `0` OD violations)**: Whole-chip `Cat1`–`Cat6` **`380/380`** (`8,195,611` cycles) + Niche `Cat7`–`Cat10` **`160/160`** (`4,256,647` cycles: live `TX_PULL/RX_PUSH` vs `TXN_UNDO`, xbar vs TXN CSR, BE prefetch SMC/wrap/holdoff, `wrap=0` top-of-SRAM clamp) | `v02/verif/results/v04_wholechip_hostile_results.json`, `v02/verif/results/v04_niche_edge_fuzzer.json` | `python3 v02/verif/fuzz_v04_wholechip_hostile.py` & `python3 v02/verif/test_v04_niche_edge_fuzzer.py` |
+| Whole-chip hostile + niche + deep boundary fuzzers (`Cat1–Cat16`) | **`1,040/1,040` PASS (`19,704,818` cycles, `0` X/Z, `0` OD violations)**: `Cat1–Cat6` **`380/380`**, `Cat7–Cat10` **`160/160`**, **`Cat11–Cat16` `500/500`** (`7.25M` clks: SRAM#3 storms, `190,765` live OD clamp interceptions, LA wrap chaos, `190` in-flight BE reset drains, 24b timer wrap + hot-replace, `0x1000` SPI burst & precedence matrix) | `v02/verif/results/v04_wholechip_hostile_results.json`, `v02/verif/results/v04_niche_edge_fuzzer.json`, `v02/verif/results/v041_deep_hostile_fuzzer.json` | `python3 v02/verif/test_v041_deep_hostile_fuzzer.py` |
+| End-to-end `.bproto` → live-RTL diff fuzzer | **`540/540` PASS (`0` failed, `705` sims incl. `165` `--superopt`, `3/3` neg-controls caught)** vs independent interpreter | `v02/verif/results/bproto_rtl_diff_fuzzer_v041.json` | `python3 v02/verif/test_bproto_rtl_diff_fuzzer.py` |
+| Software-configured hardware Lockstep Twins (`1,200` flips) | `0` false trips across `9,400` cycles; **`228/228` (`100.0%`)** twin-domain wire faults caught & Hi-Z released in `4–6` clks (`0` silent corruptions) + **`15/15`** shared-pipeline SEUs caught | `v02/verif/results/lockstep_twins_v041.json` | `pytest -v v02/verif/test_lockstep_twins_v041.py` |
+| `fastTri` 4-way parallel software upgrade | **`49/160 → 84/160` (`52.5%`, `+71.4%`)**, `100.0%` admission precision (`0` false admits), **`2/40` all-4 groups**, `12/40` `>= 3/4` | `v02/verif/results/fasttri_v041_upgrade.json` | `pytest -v v02/verif/test_fasttri_v041_upgrade.py` |
 | `v0.4.1` 5-suite headline end-to-end parity | **`5/5` headline suites PASS (`all_pass: true`, `0` contention/OD/steady-state host SPI)**: (1) Creative demos `4/4` (`16/16` scenarios) incl. **CRC-Checked Autonomous Driver Boot (Constant-Time Corruption Rejection)** (`831` clks, `1.478×` vs `v0.3`, `0`-clk constant-time delta; *integrity check, NOT cryptographic authenticity*) & 8b/10b SerDes (`1.67×`); (2) `sigrok-cli`/`tshark` `59/59` pos + `59/59` `--spoil` + `249/249` single-bit flips (`56` decoders); (3) Invented unseen protocols `12/12` pos + `12/12` neg; (4) HFT risk bridge `10/10` (`50.0 ns` kill, `1.503×` W2W); (5) Autonomous 10BASE-T responder `5/5` (`1.42×` ARP, `1.445×` ICMP) | `v02/verif/results/v041_a073155_suite_parity.json` | `python3 v02/verif/test_creative_demos_v0314.py` (and suites 2–5 in receipt) |
 | FPGA physical-peer bench kit (`--sim`) | **`overall_pass: true`** (`ENVIRONMENT = FPGA_BENCH`, distinct from `ROUTED_ASIC_SDF` & `MEASURED_SILICON`): Stage 0 Boot (`G_ID=0xC402`, `CSR_HW_REV=0x0401`, `v0.4_DMA_probe=True`, `BRAM_smoke=True`), Stage 1 SPI Mode 0 (`bad_CRC_rejected=True`, `216` LA words), Stage 2 Hot-Reload (`rst_n=1`) Hung-I2C 9-SCL Recovery (`status=0xCAFE`, `HOST_IRQ=True` in `184.6 µs`, `134` LA words), `0` contention | `v02/fpga/run_fpga_peer_bench.py`, `v02/fpga/top_fpga_bench.v` | `python3 v02/fpga/run_fpga_peer_bench.py --sim` |
 

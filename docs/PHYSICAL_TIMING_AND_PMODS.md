@@ -11,8 +11,8 @@ post-route EDA sign-off forensics for **BRAAVOS `v0.4.1` (`tt_um_lucasew0_braavo
 > Every physical quantity below is explicitly tagged by its evidence source:
 > - **`EXTRACTED (OpenSTA/RCX)`** — Measured directly from post-route RC-extracted netlists,
 >   3-corner OpenSTA/OpenROAD reports, KLayout DRC, Netgen LVS, and back-annotated SDF post-layout
->   simulation on routed layouts (`v0.3.3` CI `52182769925`, `v0.4.0` CI `52624177553`; `v0.4.1`
->   `a073155` routed extraction pending Cloud CI GDS `52718527689`).
+>   simulation on routed layouts (`v0.4.1` frozen `734b7c4` CI `53101752250` & `main` CI `53123364828`;
+>   historical baselines `v0.4.0` CI `52624177553` and `v0.3.3` CI `52182769925`).
 > - **`MODELED (board/pad budget)`** — Analytical or simulation-derived system budget for Tiny
 >   Tapeout mux/pad round-trip delay, output jitter, PCB skew, pull-up RC rise time, external
 >   transceiver loop delay, and RP2350 crystal accuracy.
@@ -32,7 +32,7 @@ post-route EDA sign-off forensics for **BRAAVOS `v0.4.1` (`tt_um_lucasew0_braavo
 | TT mux + CMOS5L pad round-trip delay | `~10 ns` (`~5 ns` in + `~5 ns` out) | `MODELED (board/pad budget)` | Adds directly to Host SPI MISO setup and external SPI Target turnaround. |
 | TT mux + pad maximum toggle rate | `~66 MHz` | `MODELED (board/pad budget)` | Comfortably above BRAAVOS's `30 MHz` max synchronous pin toggle (`20 MHz` for 10BASE-T). |
 | TT mux + pad output jitter | `2–4 ns` pk-pk (`"a few ns"`) | `MODELED (board/pad budget)` | Must be budgeted on top of `±1` clk (`16.67 ns`) 2-FF input synchronizer quantization. |
-| 2-FF input synchronizer latency (`ui[7:0]`, `uio[7:0]`) | `2–3` clks (`33.3–50.0 ns`) | `EXTRACTED (OpenSTA/RCX)` | Verified `16/16` routed 2-FF CDC clean on 91k-inst post-layout netlists (`v02/verif/results/cdc_audit_v034.json`, `v04_bfd2169_sdf_signoff.json`). |
+| 2-FF input synchronizer latency (`ui[7:0]`, `uio[7:0]`) | `2–3` clks (`33.3–50.0 ns`) | `EXTRACTED (OpenSTA/RCX)` | Verified `16/16` routed 2-FF CDC clean on post-layout netlists (`v02/verif/results/cdc_audit_gl_v041.json`, `v02/verif/results/cdc_audit_v034.json`). |
 | **Short-pulse observability floor (edge-latched)** | **`≥ 16.67 ns` (`1 clk`)** | `MODELED (board/pad budget)` | External pulses wider than `1 T_clk + t_su + t_h` (`> 16.67 ns`) are guaranteed to cross the 2-FF synchronizer and be captured by `60 MHz` edge latches (`WM_EDGE_RISE`/`WM_EDGE_FALL`), Pin-CLC, TCAM, or the `60 MHz` RLE LA. |
 | **Short-pulse observability floor (unlatched TDM poll)** | **`≥ 16.67 × N ns` (`N` clks)** | `MODELED (board/pad budget)` | Unlatched level polling (`FLOW_JPIN`, `WM_PIN_0`/`WM_PIN_1`) samples only on the thread's TDM slot spacing `N = d_max` (e.g. `66.67 ns` at `N = 4` balanced wheel `[0,1,2,3]`, `50.0 ns` at `N = 3`). Use edge latches or Pin-CLC for narrower pulses. |
 | Host SPI conservative startup speed | **`4–6 MHz` (`5 MHz` default)** | `MODELED (board/pad budget)` | Hard 2-FF + pad ceiling is `≤ 7.5 MHz` (`clk/8`, `66.7 ns` half-SCK vs `43–60 ns` RT+sync). `5 MHz` (`100 ns` half-SCK) leaves `≥ 40 ns` setup margin. |
@@ -210,10 +210,10 @@ signal integrity on fabricated `ttihp27a` chips is **`UNMEASURED (pending fabric
 
 ## 6. Forensic Sign-Off Metric Footnotes (`EXTRACTED (OpenSTA/RCX)`)
 
-Every non-zero EDA counter in official Cloud CI sign-off runs (`v0.3.3` Run `52182769925` and
-`v0.4.0` Run `52624177553`) has been audited directly against raw LibreLane/OpenROAD/Magic/OpenSTA
-logs (`v02/verif/results/signoff_audit_v034.json`, `v02/verif/results/v04_bfd2169_sdf_signoff.json`).
-`v0.4.1` (`a073155`) post-route extraction is currently running in Cloud CI GDS `52718527689`.
+Every non-zero EDA counter in official Cloud CI sign-off runs (`v0.4.1` Run `53101752250` on `734b7c4`,
+plus historical baselines `v0.4.0` Run `52624177553` and `v0.3.3` Run `52182769925`) has been audited
+directly against raw LibreLane/OpenROAD/Magic/OpenSTA logs
+(`v02/verif/results/v041_release_signoff_audit.json`, `v02/verif/results/signoff_audit_v034.json`).
 
 ### 6.1 Step-21 Pre-Extension PDN Count vs. Step-60 100% Connectivity (`EXTRACTED (OpenSTA/RCX)`)
 - **Raw metric (`v0.3.3`):** `design__power_grid_violation__count = 12,351` (`6,265` VPWR + `6,086` VGND)
@@ -223,6 +223,7 @@ logs (`v02/verif/results/signoff_audit_v034.json`, `v02/verif/results/v04_bfd216
   database and reports `[INFO PSM-0040] All shapes on net VPWR/VGND are connected`:
   - `v0.3.3` (`5c15dbb`, CI `52182769925`): worst static IR drop **`0.345 mV` VPWR** / **`0.444 mV` VGND** at `22.44 mW` typ power.
   - `v0.4.0` (`bfd2169`, CI `52624177553`): worst static IR drop **`0.318 mV` VPWR** / **`0.329 mV` VGND** at `22.75 mW` typ power.
+  - **`v0.4.1` (`734b7c4`, CI `53101752250`):** worst static IR drop **`0.272 mV`** (`VPWR`/`VGND` 100% connected) at `22.70 mW` typ power.
 
 ### 6.2 `104/104` Magic Illegal Overlaps (`EXTRACTED (OpenSTA/RCX)`)
 - **Root cause:** Forensic parsing of `66-magic-spiceextraction/feedback.txt` proves **104 of 104**
@@ -230,25 +231,28 @@ logs (`v02/verif/results/signoff_audit_v034.json`, `v02/verif/results/v04_bfd216
   inside the 4 IHP SRAM macro corridors where `Project.ExtendPowerStripes` crosses the macro LEF
   `OBS LAYER Metal4` abstract obstruction boxes.
 - **Final sign-off proof:** Actual merged-GDS **KLayout SG13CMOS5L DRC = `0`**, **KLayout pin-label
-  DRC = `0`**, **KLayout zero-area DRC = `0`**, and **Netgen LVS = `0`** on both `v0.3.3` and `v0.4.0`.
+  DRC = `0`**, **KLayout zero-area DRC = `0`**, and **Netgen LVS = `0`** on `v0.3.3`, `v0.4.0`, and **`v0.4.1`**.
 
 ### 6.3 Resizer Timing-Repair Buffers (`EXTRACTED (OpenSTA/RCX)`)
 - On `v0.3.3` (`5c15dbb`), `design__instance__count__class:timing_repair_buffer = 13,840` out of
   `45,854` stdcells (`70.65%` total / `65.47%` stdcell util); on `v0.4.0` (`bfd2169`), `48,186`
-  stdcells (`72.81%` total / `68.01%` stdcell util) closed `60 MHz` STA at **`+1.615 ns` slow
-  slack (`66.44 MHz` Fmax)** with `0` routing DRC and `0` antenna violations across the
-  `1718.40 × 703.08 µm` core (`1724.16 × 710.64 µm` die).
+  stdcells (`72.81%` total / `68.01%` stdcell util); on **`v0.4.1` (`734b7c4`, CI `53101752250`)**,
+  **`46,294` stdcells (`4,334` FFs, `69.92%` util)** closed `60 MHz` STA at **`+1.167 ns` slow setup
+  (`64.52 MHz` internal Fmax)**, **`+0.109 ns` fast hold**, `0` max-cap, `0` max-fanout, `0` routing
+  DRC, and `0` antenna violations across the `1718.40 × 703.08 µm` core (`1724.16 × 710.64 µm` die).
 
 ### 6.4 Max-Slew Progression (`v0.3.3` → `v0.4.0` → `v0.4.1`) (`EXTRACTED (OpenSTA/RCX)`)
-`src/config.json` enforces `MAX_TRANSITION_CONSTRAINT = 0.75 ns` (tighter than the `1.5 ns` stdcell
-table; IHP SRAM `.lib` input limits are `0.5952 ns` slow / `0.4760 ns` typ / `0.3800 ns` fast):
+`src/config.json` keeps unmodified official `base.sdc` for both PnR and sign-off, with
+`MAX_TRANSITION_CONSTRAINT = 0.75 ns` (tighter than the `1.5 ns` stdcell table; IHP SRAM `.lib`
+input limits are `0.5952 ns` slow / `0.4760 ns` typ / `0.3800 ns` fast):
 
-| Revision & CI Run | Slow (`1.08V, 125°C`) Total / SRAM | Typ (`1.20V, 25°C`) Total / SRAM | Fast (`1.32V, -40°C`) Total / SRAM | Worst Slow SRAM Pin |
+| Revision & CI Run | Slow (`1.08V, 125°C`) Total / SRAM | Typ (`1.20V, 25°C`) Total / SRAM | Fast (`1.32V, -40°C`) Total / SRAM | Worst Slow SRAM Pin / Status |
 |---|---:|---:|---:|---|
 | **`v0.3.3` (`5c15dbb`, CI `52182769925`)** — `EXTRACTED` | `48` / **`5` SRAM** | `9` / **`4` SRAM** | `1` / **`1` SRAM** | `u_be_sram/A_DIN[10]`: `0.936 ns` (`-0.341 ns`) |
 | **`v0.4.0` (`bfd2169`, CI `52624177553`)** — `EXTRACTED` | `61` / **`2` SRAM** | `3` / **`1` SRAM** | `2` / **`0` SRAM** | `u_be_sram/A_DIN[11]`: `0.789 ns` (`-0.193 ns`) |
-| **`v0.4.1` (`a073155`, CI `52718527689`)** — *Pending CI* | Targeting **`0` SRAM** | Targeting **`0` SRAM** | Targeting **`0` SRAM** | Tightened `DESIGN_REPAIR_MAX_SLEW_PCT = 35` & `GRT_DESIGN_REPAIR_MAX_SLEW_PCT = 35` in `src/config.json` |
+| **`v0.4.1` (`734b7c4`, CI `53101752250`)** — `EXTRACTED` | `49` / **`0` SRAM** | `3` / **`0` SRAM** | `0` / **`0` SRAM** | **PASS (`0/0/0` SRAM `.lib` slew, `0/0/0` max-fanout, `buf_2` `HPWL >= 300 µm` surgical buffering)** |
 
-Setup and hold close cleanly with `0` max-cap and `0` max-fanout violations across all 3 corners on
-both extracted baselines, and `42/42` 3-corner back-annotated SDF post-layout simulations pass with
-`0` X/Z states.
+Setup and hold close cleanly with `0` max-cap, `0` max-fanout, and `0/0/0` SRAM `.lib` slew
+violations across all 3 corners on `v0.4.1` (`53/53` strict sign-off PASS), backed by `100%`
+full-interconnect (`93,446/93,446`) + `64` per-bit SRAM 3-corner SDF simulation (`0/0/0` SDF/warn/VPI
+errors, `125 MHz` overclock negative control PROVEN; `v02/verif/results/gl_sdf_full_interconnect_v041.json`).

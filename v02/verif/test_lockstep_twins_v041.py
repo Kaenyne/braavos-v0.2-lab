@@ -1533,12 +1533,25 @@ def run_full_suite(*, write_results: bool = True) -> Dict[str, Any]:
 # Pytest Entry Points
 # =============================================================================
 _CACHED_REPORT: Optional[Dict[str, Any]] = None
+_CACHED_VVP: Optional[Path] = None
+_CACHED_TEST_A: Optional[Dict[str, Any]] = None
+
+
+def _get_test_a() -> Dict[str, Any]:
+    global _CACHED_VVP, _CACHED_TEST_A
+    if _CACHED_REPORT is not None:
+        return _CACHED_REPORT["test_a_zero_false_alarms"]
+    if _CACHED_TEST_A is None:
+        if _CACHED_VVP is None:
+            _CACHED_VVP = compile_rtl_testbench(WORK_DIR)
+        _CACHED_TEST_A = run_test_a_zero_false_alarms(_CACHED_VVP, WORK_DIR)
+    return _CACHED_TEST_A
 
 
 def _get_report() -> Dict[str, Any]:
     global _CACHED_REPORT
     if _CACHED_REPORT is None:
-        _CACHED_REPORT = run_full_suite(write_results=True)
+        _CACHED_REPORT = run_full_suite(write_results=False)
     return _CACHED_REPORT
 
 
@@ -1579,8 +1592,7 @@ def test_lockstep_twins_configurator_unit() -> None:
 
 def test_a_zero_false_alarms_live_rtl() -> None:
     """Test A: Bug-free 1-wire UART & 2-wire SPI Lockstep Twins on live v0.4.1 RTL."""
-    rep = _get_report()
-    ta = rep["test_a_zero_false_alarms"]
+    ta = _get_test_a()
 
     for key in ("uart_1wire", "spi_2wire"):
         r = ta[key]

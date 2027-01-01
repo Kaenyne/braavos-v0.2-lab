@@ -69,6 +69,10 @@ def build_manifest(
     mut_compiler_path: Optional[Path] = None,
     fpga_bench_path: Optional[Path] = None,
     formal_nonvacuity_path: Optional[Path] = None,
+    deep_hostile_path: Optional[Path] = None,
+    bproto_diff_fuzz_path: Optional[Path] = None,
+    lockstep_twins_path: Optional[Path] = None,
+    fasttri_upgrade_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     signoff = load_json(signoff_path)
     sdf_full = load_json(sdf_full_path)
@@ -89,6 +93,10 @@ def build_manifest(
     mut_compiler = load_json(mut_compiler_path) if mut_compiler_path else None
     fpga_bench = load_json(fpga_bench_path) if fpga_bench_path else None
     formal_nonvacuity = load_json(formal_nonvacuity_path) if formal_nonvacuity_path else None
+    deep_hostile = load_json(deep_hostile_path) if deep_hostile_path else None
+    bproto_diff_fuzz = load_json(bproto_diff_fuzz_path) if bproto_diff_fuzz_path else None
+    lockstep_twins = load_json(lockstep_twins_path) if lockstep_twins_path else None
+    fasttri_upgrade = load_json(fasttri_upgrade_path) if fasttri_upgrade_path else None
 
     if signoff is None:
         raise FileNotFoundError(f"Missing mandatory release sign-off audit: {signoff_path}")
@@ -115,6 +123,10 @@ def build_manifest(
         ("mutation_compiler", mut_compiler_path),
         ("fpga_peer_bench", fpga_bench_path),
         ("formal_nonvacuity", formal_nonvacuity_path),
+        ("deep_hostile_fuzz", deep_hostile_path),
+        ("bproto_rtl_diff_fuzzer", bproto_diff_fuzz_path),
+        ("lockstep_twins", lockstep_twins_path),
+        ("fasttri_upgrade", fasttri_upgrade_path),
     ):
         if p is not None:
             receipt_paths[k] = p
@@ -126,6 +138,31 @@ def build_manifest(
         for k, p in receipt_paths.items()
         if p.exists()
     }
+
+    lt_summary = None
+    if lockstep_twins:
+        ta = lockstep_twins.get("test_a_zero_false_alarms") or {}
+        tb = lockstep_twins.get("test_b_1200_bitflip_campaign") or {}
+        d1 = tb.get("domain1_twin_paired_state_and_sram") or {}
+        d2 = tb.get("domain2_unpaired_control") or {}
+        d3 = tb.get("domain3_shared_global_bus_arbiter") or {}
+        lt_summary = {
+            "uart_run_cycles": (ta.get("uart_1wire") or {}).get("run_cycles"),
+            "spi_run_cycles": (ta.get("spi_2wire") or {}).get("run_cycles"),
+            "uart_clc_trips": (ta.get("uart_1wire") or {}).get("clc_trips"),
+            "spi_clc_trips": (ta.get("spi_2wire") or {}).get("clc_trips"),
+            "total_flips": tb.get("total_flips"),
+            "domain1_detected": d1.get("detected_by_clc_tcam"),
+            "domain1_affected_any_wire": d1.get("affected_any_wire"),
+            "domain1_silent_corruptions": d1.get("silent_corruptions"),
+            "domain1_release_min_clks": (d1.get("clocks_to_release") or {}).get("min"),
+            "domain1_release_max_clks": (d1.get("clocks_to_release") or {}).get("max"),
+            "domain2_affected_any_wire": d2.get("affected_any_wire"),
+            "domain2_silent_corruptions": d2.get("silent_corruptions"),
+            "domain3_detected": d3.get("detected_by_clc_tcam"),
+            "domain3_affected_any_wire": d3.get("affected_any_wire"),
+            "domain3_silent_corruptions": d3.get("silent_corruptions"),
+        }
 
     return {
         "schema": "braavos.release_manifest.v1",
@@ -145,6 +182,31 @@ def build_manifest(
         "headline_suite_parity": (parity or {}).get("overall_summary"),
         "wholechip_hostile_fuzz": (hostile or {}).get("totals"),
         "niche_edge_fuzz": (niche or {}).get("totals"),
+        "deep_hostile_fuzz": (deep_hostile or {}).get("totals"),
+        "bproto_rtl_diff_fuzzer": (
+            {
+                "passed": bproto_diff_fuzz.get("passed"),
+                "total_cases": bproto_diff_fuzz.get("total_cases"),
+                "failed": bproto_diff_fuzz.get("failed"),
+                "total_rtl_simulations": bproto_diff_fuzz.get("total_rtl_simulations"),
+                "superopt_cases": bproto_diff_fuzz.get("superopt_cases"),
+                "negative_controls_caught": (bproto_diff_fuzz.get("negative_controls") or {}).get("caught"),
+                "negative_controls_total": (bproto_diff_fuzz.get("negative_controls") or {}).get("total"),
+            }
+            if bproto_diff_fuzz
+            else None
+        ),
+        "lockstep_twins": lt_summary,
+        "fasttri_upgrade": (
+            {
+                "descriptor_sha256": fasttri_upgrade.get("descriptor_sha256"),
+                "summary": fasttri_upgrade.get("summary"),
+                "baseline_comparison": (fasttri_upgrade.get("baseline_comparison") or {}).get("delta_vs_adv_superopt_v0313"),
+                "hardware_offload_wins": fasttri_upgrade.get("hardware_offload_wins"),
+            }
+            if fasttri_upgrade
+            else None
+        ),
         "solo_vs_4way_isolation": {
             "seed_algorithm": (iso or {}).get("seed_algorithm"),
             "solo_pass": ((iso or {}).get("solo") or {}).get("passed"),
@@ -361,6 +423,42 @@ def render_markdown(m: Dict[str, Any]) -> str:
             f"**PASS** (`ENVIRONMENT=FPGA_BENCH`, `chip_id=0xC402`, `CSR_HW_REV=0x0401`, SPI CRC neg-control rejected, hung-I2C 9-SCL recovery, `0` contention) | "
             f"[`fpga_peer_bench_v041.json`](../v02/verif/results/fpga_peer_bench_v041.json) |"
         )
+    if m.get("deep_hostile_fuzz"):
+        dh = m["deep_hostile_fuzz"]
+        dh_cycles_m = float(dh.get("total_sim_cycles", 0)) / 1_000_000.0
+        lines.append(
+            f"| **Deep Hostile SoC & Contract-Boundary Fuzzing (`Cat11–Cat16`)** | "
+            f"**`{dh.get('passed')}/{dh.get('scenarios')}` PASS** (`{dh_cycles_m:.2f}M` clks, `{dh.get('total_xz_violations')}` X/Z, `{dh.get('total_od_violations')}` OD violations; total hostile `1,040/1,040`) | "
+            f"[`v041_deep_hostile_fuzzer.json`](../v02/verif/results/v041_deep_hostile_fuzzer.json) |"
+        )
+    if m.get("bproto_rtl_diff_fuzzer"):
+        df = m["bproto_rtl_diff_fuzzer"]
+        lines.append(
+            f"| **Independent `.bproto`-to-RTL Differential Fuzzer** | "
+            f"**`{df.get('passed')}/{df.get('total_cases')}` PASS** (`{df.get('total_rtl_simulations')}` live RTL sims incl. `{df.get('superopt_cases')}` `--superopt`, `{df.get('negative_controls_caught')}/{df.get('negative_controls_total')}` negative controls caught) | "
+            f"[`bproto_rtl_diff_fuzzer_v041.json`](../v02/verif/results/bproto_rtl_diff_fuzzer_v041.json) |"
+        )
+    if m.get("lockstep_twins"):
+        lt = m["lockstep_twins"]
+        lines.append(
+            f"| **Software Lockstep Twins & {lt.get('total_flips')}-Bit-Flip Campaign** | "
+            f"**`0` false trips** (`{lt.get('uart_run_cycles'):,}` UART + `{lt.get('spi_run_cycles'):,}` SPI clks); "
+            f"**`{lt.get('domain1_detected')}/{lt.get('domain1_affected_any_wire')}` (100.0%)** twin wire faults released Hi-Z in `{lt.get('domain1_release_min_clks')}–{lt.get('domain1_release_max_clks')}` clks (`{lt.get('domain1_silent_corruptions')}` silent vs `{lt.get('domain2_silent_corruptions')}/{lt.get('domain2_affected_any_wire')}` unpaired; shared domain `{lt.get('domain3_detected')}/{lt.get('domain3_affected_any_wire')}` caught, `{lt.get('domain3_silent_corruptions')}` common-mode blind spots) | "
+            f"[`lockstep_twins_v041.json`](../v02/verif/results/lockstep_twins_v041.json) |"
+        )
+    if m.get("fasttri_upgrade"):
+        ft = m["fasttri_upgrade"]
+        fts = ft.get("summary") or {}
+        ftd = ft.get("baseline_comparison") or {}
+        ftw = ft.get("hardware_offload_wins") or {}
+        lines.append(
+            f"| **Fast 4-Way Parallel Solver (`fastTri` 40-Group / 160-Lane)** | "
+            f"**`{fts.get('lanes_passed_rtl')}/{fts.get('lanes_total')}` (`{fts.get('lane_pass_pct')}%`)** "
+            f"(`+{ftd.get('lanes_passed_rtl_delta')}` lanes / `+{ftd.get('lanes_passed_rtl_rel_gain_pct')}%` vs baseline, "
+            f"`{fts.get('admission_precision_pct')}%` admission precision, `{ftd.get('false_admissions_upgraded')}` false admits, "
+            f"`{fts.get('groups_passed_4of4_rtl')}/{fts.get('groups_total')}` 4/4 groups; `{ftw.get('dpll_pi_60mhz')}` DPLL + `{ftw.get('pin_clc_60mhz')}` Pin-CLC + `{ftw.get('wait60_phase_aligner')}` `WAIT_60` wins) | "
+            f"[`fasttri_v041_upgrade.json`](../v02/verif/results/fasttri_v041_upgrade.json) |"
+        )
 
     lines += [
         "",
@@ -424,6 +522,10 @@ def main() -> int:
         mut_compiler_path=REPO_ROOT / "v02/verif/results/mutation_compiler_v041.json",
         fpga_bench_path=REPO_ROOT / "v02/verif/results/fpga_peer_bench_v041.json",
         formal_nonvacuity_path=REPO_ROOT / "v02/verif/results/formal_nonvacuity.json",
+        deep_hostile_path=REPO_ROOT / "v02/verif/results/v041_deep_hostile_fuzzer.json",
+        bproto_diff_fuzz_path=REPO_ROOT / "v02/verif/results/bproto_rtl_diff_fuzzer_v041.json",
+        lockstep_twins_path=REPO_ROOT / "v02/verif/results/lockstep_twins_v041.json",
+        fasttri_upgrade_path=REPO_ROOT / "v02/verif/results/fasttri_v041_upgrade.json",
     )
 
     out_json = REPO_ROOT / args.out_json

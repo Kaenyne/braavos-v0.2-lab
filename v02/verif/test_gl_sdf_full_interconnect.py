@@ -47,7 +47,7 @@ Usage:
   python3 v02/verif/test_gl_sdf_full_interconnect.py \\
       --artifact-dir /tmp/v04_ci_52624177553/GDS_logs \\
       --pdk-dir /tmp/v034_sdf/pdk \\
-      --out-json v02/verif/results/gl_sdf_full_interconnect_v04.json
+      --out-json v02/verif/results/gl_sdf_full_interconnect_v041.json
 """
 
 from __future__ import annotations
@@ -2089,7 +2089,7 @@ def main() -> int:
     ap.add_argument("--work-dir", default="/tmp/braavos_sdf_full_ic/run", help="Scratch build directory (outside repo)")
     ap.add_argument(
         "--out-json",
-        default=str(_THIS_DIR / "results/gl_sdf_full_interconnect_v04.json"),
+        default=str(_THIS_DIR / "results/gl_sdf_full_interconnect_v041.json"),
         help="Path to write JSON verification report",
     )
     ap.add_argument("--workers", type=int, default=2, help="Parallel simulation workers (default: 2)")

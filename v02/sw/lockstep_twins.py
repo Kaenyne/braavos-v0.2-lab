@@ -180,6 +180,97 @@ class LockstepTwinBundle:
             | LA_CTRL_TRIG_CLC
         )
 
+    def to_compiled_protocol(self, *, clock_hz: float = 60_000_000.0) -> Any:
+        """Convert this LockstepTwinBundle into a validated `CompiledProtocol` image.
+
+        The resulting image round-trips cleanly through `CompiledProtocol.to_json()`
+        / `from_json()` and stages inertly with `BraavosV02Loader.load_protocol(..., start=False)`.
+        Note: for cycle-0 +1-clock staggered twin startup on live hardware, launch via
+        `start_twins_phase_locked()` or `BraavosV02Loader.load_lockstep_twins()`.
+        """
+        repo_root = os.path.dirname(os.path.dirname(_SW_DIR))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from v02.compiler.backend import (  # local import avoids sw -> compiler cycle at module load
+            CompiledProtocol,
+            CompiledThread,
+            _build_expected_csr_writes,
+        )
+
+        threads_out: Dict[int, CompiledThread] = {}
+        for tid, tb in sorted(self.threads.items()):
+            threads_out[tid] = CompiledThread(
+                tid=tb.tid,
+                role=tb.role,
+                words32=list(tb.words32),
+                words_u16=list(tb.words_u16),
+                labels=dict(tb.labels),
+                div=tb.div,
+                shift=tb.shift,
+                lanecfg=tb.lanecfg,
+                lanein0=tb.lanein0,
+                lanein1=tb.lanein1,
+                start_pc=tb.start_pc,
+                trap_pc=tb.trap_pc,
+                wheel_period=len(self.wheel),
+                step_clks=2,
+                micro_ops_in=len(tb.words32),
+            )
+
+        ext_writes: List[Tuple[int, int]] = list(self.ext_csr_writes)
+        if self.arm_la and not any(off == D.LA_CTRL for off, _ in ext_writes):
+            ext_writes.append((D.LA_CTRL, self.la_ctrl_arm_word))
+
+        csr_writes = _build_expected_csr_writes(
+            wheel=self.wheel,
+            threads=threads_out,
+            pinsel=self.pinsel,
+            crcs=self.crcs,
+            clcs=self.clcs,
+            tcam_rules=self.tcam_rules,
+            tcam_ctrl=self.tcam_ctrl,
+            ext_csr_writes=ext_writes,
+        )
+
+        meta = dict(self.metadata)
+        meta["lockstep_twins"] = {
+            "enabled": True,
+            "primary_tid": self.primary_tid,
+            "shadow_tid": self.shadow_tid,
+            "pin_pairs": [list(p) for p in self.pin_pairs],
+            "lanes": list(self.lanes),
+            "clc_idx": self.clc_idx,
+            "rule_base": self.rule_base,
+            "trap_pc": self.trap_pc,
+            "arm_la": self.arm_la,
+            "la_mode_4ch": self.la_mode_4ch,
+        }
+
+        return CompiledProtocol(
+            name=self.name,
+            description=self.description,
+            clock_hz=float(clock_hz),
+            wheel=list(self.wheel),
+            threads=threads_out,
+            pinsel=list(self.pinsel),
+            clcs=list(self.clcs),
+            tcam_rules=list(self.tcam_rules),
+            tcam_ctrl=self.tcam_ctrl,
+            crcs=list(self.crcs),
+            be_words=list(self.be_words),
+            metadata=meta,
+            ext_csr_writes=ext_writes,
+            csr_writes=csr_writes,
+            clc_summaries=[
+                f"CLC{self.clc_idx}: 60 MHz lockstep XOR comparator for pin_pairs={list(self.pin_pairs)}"
+            ],
+            tcam_summaries=[
+                f"TCAM R{self.rule_base}: 1-clk Hi-Z release on primary pin + trap T{self.primary_tid} + TCAP timestamp",
+                f"TCAM R{self.rule_base + 1}: follow-on Hi-Z release + trap T{self.shadow_tid} (terminal state 2)",
+            ],
+            wheel_rationale="Symmetric [0, 1, 0, 1] wheel enforces exact +1-clock temporal stagger between twins.",
+        )
+
 
 def clc_pin_source(pin: int, *, prev: bool = False) -> int:
     """Return the 4-bit `clc_src_bus` index for `uio_s2[pin]` or `prev_uio[pin]`.

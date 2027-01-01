@@ -148,17 +148,30 @@ All ten example specifications in `v02/compiler/examples/` are compiled and veri
 
 ## Usage
 
-### Command Line
+### Command Line (`--hw-rev v0.4` and `--rtc` Enabled by Default)
 
 ```bash
+# Default v0.4 compilation + RTC resource admission + checked-properties report
 python3 -m v02.compiler.cli v02/compiler/examples/dpll_eth_rx.bproto --report
-python3 -m v02.compiler.cli v02/compiler/examples/asym_4thr_wheel.bproto --json asym.json
+
+# Bounded adversarial superoptimizer & atomic validated JSON output
+python3 -m v02.compiler.cli v02/compiler/examples/asym_4thr_wheel.bproto --superopt --json asym.json
+
+# Optional flags: --adv-superopt, --uart-abs-edge, --uart-4rx-dpll, --abs-edge, --strict-rate-tol PCT, --no-rtc, --hw-rev {v0.3,v0.4}
+# Hardware-monitored Lockstep Twins (1-thread, 1- or 2-wire uio[0..5] -> T0+T1 [0,1,0,1] + CLC0 XOR + TCAM Hi-Z release)
+python3 -m v02.compiler.cli v02/compiler/examples/ws2812b.bproto --lockstep-twins --no-rtc --json ws2812b_twins.json
 ```
 
 ### Python API and RP2350 Loader Integration
 
 ```python
-from v02.compiler import compile_file, synthesize_tdm_wheel
+from v02.compiler import (
+    compile_file,
+    compile_waveform_classifier,
+    solve_fast_parallel_group,
+    synthesize_minimal_sample_mask,
+    synthesize_tdm_wheel,
+)
 from v02.sw.rp2350_loader import BraavosV02Loader
 
 wheel = synthesize_tdm_wheel([0, 1, 2, 3], min_shares={0: 0.5, 1: 0.25, 2: 0.125, 3: 0.125})
@@ -167,18 +180,24 @@ print(compiled.format_report())
 
 loader = BraavosV02Loader()
 loader.load_protocol(compiled, start=True)
+# Or launch a single-thread 1-/2-wire protocol with software-configured hardware Lockstep Twins:
+# loader.load_lockstep_twins(compiled, start=True)
 ```
+
+Additional `v0.4.1` compiler modules exported from `v02.compiler`:
+- `waveform_classifier.py`: Exact branch-and-bound sparse-sampling mask solver (`min_distance >= 3`), fail-closed `AmbiguityWitness` generation, and ROBDD VLIW compilation.
+- `fast_parallel_solver.py`: Software-only fast concurrent solver combining cumulative fractional TX, exhaustive `L <= 8` asymmetric wheels + `FLOW_WAIT_60` phase alignment, 2x PI-DPLL offload, and 60 MHz Pin-CLC sustain-counter RX offload.
+- `v02/sw/lockstep_twins.py`: Zero-RTL-edit hardware Lockstep Twins wrapper (`build_twin_bundle`, `LockstepTwinBundle.to_compiled_protocol`, `start_twins_phase_locked`, `read_twin_fault_report`).
 
 ### Running Tests
 
 ```bash
-# Compiler, loader, and assembler unit tests
-pytest -v v02/compiler/test_compiler_unit.py v02/sw/test_rp2350_loader.py v02/sw/test_v02_asm.py
+# Compiler, loader, hardening, and assembler unit tests
+pytest -v v02/compiler/ v02/sw/ v02/test/ v02/verif/test_repo_hygiene_guard.py
 
-# Live RTL cocotb verification (all 10 .bproto examples + Ext3 auto-fuzzer)
+# Live RTL cocotb verification (all 10 .bproto examples + Ext3 auto-fuzzer + regressions)
 make -C v02/compiler WAVES=0
 
-# 145-case differential fuzz suite (AST oracle vs live RTL)
-make -C v02/compiler COCOTB_TEST_MODULES=test_fuzz_compiler_rtl WAVES=0
+# End-to-end .bproto -> live-RTL differential fuzzer (540 randomized cases + 3/3 negative controls)
+python3 v02/verif/test_bproto_rtl_diff_fuzzer.py
 ```
-

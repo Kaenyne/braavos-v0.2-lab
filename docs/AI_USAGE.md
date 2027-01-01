@@ -2,8 +2,7 @@
 
 The [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/)
 explicitly invites open discussion of AI-assisted chip design and verification methodologies.
-This document discloses exactly how AI tools were used on **BRAAVOS (frozen `v0.3.3` silicon +
-`v0.3.4`–`v0.3.6` verification & tooling)**, what human engineering decisions governed the project,
+This document discloses exactly how AI tools were used on **BRAAVOS `v0.4.1` (frozen silicon `734b7c4`, tag `v0.4.1-silicon`, CI `53101752250` — `53/53` strict sign-off PASS)**, what human engineering decisions governed the project,
 and—most importantly—the concrete technical defenses we built against **AI-shared blind spots**
 (the "grading your own homework" failure mode).
 
@@ -19,10 +18,10 @@ documentation claims before acceptance:
 
 | Subsystem | Role of AI Assistance (Gemini / Antigravity Agents & LLM Code Reviewers) |
 |---|---|
-| **Architecture & RTL (`v02/rtl/`)** | Prototyping and iterating Verilog-2005 implementations of the 4-stage barrel VLIW core, 60 MHz Pin-CLC/TCAM front-end, RLE logic analyzer/glitch fuzzer, fractional PI-DPLLs, Ext1/Ext2/Ext3 extensions, and `braavos_pair` comparator; generating ISA/CSR definitions from `v02/spec/isa_spec.py`. |
-| **Compiler & Static Analysis (`v02/compiler/`, `v02/sw/`)** | Drafting and refining the 5-pass `.bproto` VLIW compiler, branch-and-bound `L ≤ 8` TDM wheel synthesizer, Dual-Bound `d_max` timing verifier, Real-Time Calculus (RTC) admission engine, and RP2350 SPI host loader. |
-| **Physical Scripts (`v02/physical/`)** | Auditing v0.1 single-SRAM PDN scripts for multi-SRAM corridors (`odb_stripes_v02.py`, `irdrop_lef_v02.py`), writing floorplan geometry validators, and parsing LibreLane/OpenSTA sign-off logs. |
-| **Verification Harnesses (`v02/test/`, `v02/verif/`)** | Writing cocotb protocol testbenches, constrained-random differential fuzzers, Yosys MiniSAT / SymbiYosys / Z3 SMT harnesses, mutation runners, external-decoder pipelines, and cryptographic sign-off audit scripts. |
+| **Architecture & RTL (`v02/rtl/`)** | Prototyping and iterating Verilog-2005 implementations of the 4-stage (`IF -> ID -> EX -> WB`) 4-context barrel VLIW core, 60 MHz Pin-CLC/TCAM front-end, post-mux `CSR_PIN_OD_MASK` clamp, RLE logic analyzer/glitch fuzzer, fractional PI-DPLLs, Ext1/Ext2/Ext3 extensions, and `braavos_pair` comparator; generating ISA/CSR definitions from `v02/spec/isa_spec.py`. |
+| **Compiler & Static Analysis (`v02/compiler/`, `v02/sw/`)** | Drafting and refining the 5-pass `.bproto` VLIW compiler, branch-and-bound `L ≤ 8` TDM wheel synthesizer, Dual-Bound `d_max` timing verifier, Real-Time Calculus (RTC) admission engine, waveform classifier, fast parallel solver, Lockstep Twins wrapper, and RP2350 SPI host loader. |
+| **Physical Scripts (`v02/physical/`)** | Auditing v0.1 single-SRAM PDN scripts for multi-SRAM corridors (`odb_stripes.py`, `irdrop_lef.py`), adding surgical post-resizer SRAM input buffering (`odb_buffer_sram_inputs.py`), writing floorplan geometry validators, and parsing LibreLane/OpenSTA sign-off logs. |
+| **Verification Harnesses (`v02/test/`, `v02/verif/`)** | Writing cocotb protocol testbenches, constrained-random differential fuzzers (incl. `.bproto` -> live-RTL independent interpreter), Yosys MiniSAT / SymbiYosys / Z3 SMT harnesses, routed `RTL === GL` equivalence, 100% full-interconnect 3-corner SDF, mutation runners, external-decoder pipelines, and release sign-off audit scripts. |
 | **Adversarial Review & Documentation (`README.md`, `docs/`, `v02/docs/`)** | Running independent LLM code-review and claim-audit passes against raw EDA logs/JSONs, drafting technical specifications, synthesizing verification metrics from JSON/CSV artifacts, and cross-checking claims against CI logs. |
 
 ---
@@ -32,14 +31,12 @@ documentation claims before acceptance:
 AI tools did not run unattended toward unchecked outputs; human engineering direction governed
 every major boundary and acceptance decision:
 
-- **Architectural Trade-Offs:** Selecting the 8×4 `4× 512×16` IHP SRAM + 4-stage barrel VLIW +
+- **Architectural Trade-Offs:** Selecting the 8×4 `4× 512×16` IHP SRAM + 4-stage (`IF -> ID -> EX -> WB`) 4-context barrel VLIW +
   60 MHz Pin-CLC/TCAM architecture over multi-core or latch-backed alternatives, enforcing a
   strictly latch-free synchronous clock domain (zero analog delay cells), and explicitly accepting
   the `16.67 ns` single-edge clock grid (hence targeting USB 1.1 Low-Speed rather than Full-Speed).
-- **Silicon Freeze Discipline:** Freezing RTL at commit `5c15dbb` once official Tiny Tapeout
-  Cloud CI (`LibreLane 3.1.0`, `sg13cmos5l`) achieved 3-corner 60 MHz timing closure, `10/10`
-  precheck, `0` KLayout DRC/LVS/Antenna, and `8/8` post-layout GL sim—and enforcing
-  `git diff 5c15dbb -- src/ v02/rtl/` empty throughout all `v0.3.4`–`v0.3.6` verification work.
+- **Silicon Freeze Discipline:** Freezing RTL at commit `734b7c4` (`v0.4.1-silicon`) once official Tiny Tapeout
+  Cloud CI (`LibreLane 3.1.0`, `sg13cmos5l`, Run `53101752250`) achieved **`53/53` strict sign-off PASS** with 3-corner 60 MHz timing closure, `0/0/0` SRAM `.lib` slew, `0/0/0` max-fanout, `10/10` precheck, `0` KLayout DRC/LVS/Antenna, and `8/8` post-layout GL sim—and enforcing empty diffs across all 12 RTL/config/plugin identity paths thereafter.
 - **Failure-Driven Triage:** Reviewing failed LibreLane PnR runs (Runs 1–3 → Run 4 → Cloud CI
   `52161333861` / `52182769925`), investigating formal counterexamples and fuzzer failures, and
   insisting that every real physical or RTL caveat (`48/9/1` max-slew incl. 5 SRAM pins,

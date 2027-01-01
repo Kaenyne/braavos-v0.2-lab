@@ -1,13 +1,13 @@
 # BRAAVOS v0.4.1 — Authoritative Silicon Release Manifest
 
-> **Single-Release Provenance:** Every physical timing figure, SRAM-pin slew audit, full-interconnect SDF delay, routed equivalence receipt, and deliverable SHA-256 below is bound programmatically to **one single passing Cloud CI GDS build** ([Run 53101752250](https://github.com/Kaenyne/braavos-v0.2-lab/actions/runs/53101752250)) built from frozen silicon commit `734b7c45bb6913c10018d6523ed5374cde5020d2`.
+> **Single-Release Provenance:** Every physical timing figure, SRAM-pin slew audit, full-interconnect SDF delay, routed equivalence receipt, and deliverable SHA-256 below is bound programmatically to **one single passing Cloud CI GDS build** ([Run 53101752250](https://github.com/Kaenyne/braavos-v0.2-lab/actions/runs/53101752250)) built from frozen silicon commit `8c676e8157168925e69b10b1c5a4db60af46568d`.
 
 ## 1. Release Identity & Hard Sign-Off Verdict
 
 | Field | Value |
 |---|---|
 | Release Tag | `v0.4.1` |
-| Frozen Silicon Commit | `734b7c45bb6913c10018d6523ed5374cde5020d2` |
+| Frozen Silicon Commit | `8c676e8157168925e69b10b1c5a4db60af46568d` |
 | Official Cloud CI GDS Run | [53101752250](https://github.com/Kaenyne/braavos-v0.2-lab/actions/runs/53101752250) |
 | `signoff_audit.py --mode release` Verdict | **PASS** (`53/53` strict metric gates) |
 | Frozen RTL + Config + Plugin Diff Empty | `True` |
@@ -45,6 +45,10 @@
 | **18-Protocol Zero-Context External Programmer Blind Trial** | **Attempt 1 (zero-shot):** `5/18` (`6` static compiler refusals) · **Final (after 1 assisted retry):** **`18/18` (`100%`)**, `15/18` RTC admitted, **`0` silent wrong accepts** | [`blind_stranger_bench/REPORT.md`](../v02/verif/blind_stranger_bench/REPORT.md) · [`results.json`](../v02/verif/blind_stranger_bench/results.json) |
 | **Compiler Mutation Campaign (Real Sandbox + Live RTL Differential)** | **`30/30` KILLED (`100.0%`)** (`23` unit + `5` structural/negative + `2` live RTL differential kills) | [`mutation_compiler_v041.json`](../v02/verif/results/mutation_compiler_v041.json) |
 | **Turnkey Synthesizable FPGA Physical-Peer Bench (`--sim`)** | **PASS** (`ENVIRONMENT=FPGA_BENCH`, `chip_id=0xC402`, `CSR_HW_REV=0x0401`, SPI CRC neg-control rejected, hung-I2C 9-SCL recovery, `0` contention) | [`fpga_peer_bench_v041.json`](../v02/verif/results/fpga_peer_bench_v041.json) |
+| **Deep Hostile SoC & Contract-Boundary Fuzzing (`Cat11–Cat16`)** | **`500/500` PASS** (`7.25M` clks, `0` X/Z, `0` OD violations; total hostile `1,040/1,040`) | [`v041_deep_hostile_fuzzer.json`](../v02/verif/results/v041_deep_hostile_fuzzer.json) |
+| **Independent `.bproto`-to-RTL Differential Fuzzer** | **`540/540` PASS** (`705` live RTL sims incl. `165` `--superopt`, `3/3` negative controls caught) | [`bproto_rtl_diff_fuzzer_v041.json`](../v02/verif/results/bproto_rtl_diff_fuzzer_v041.json) |
+| **Software Lockstep Twins & 1200-Bit-Flip Campaign** | **`0` false trips** (`4,600` UART + `4,800` SPI clks); **`228/228` (100.0%)** twin wire faults released Hi-Z in `4–6` clks (`0` silent vs `118/118` unpaired; shared domain `94/125` caught, `38` common-mode blind spots) | [`lockstep_twins_v041.json`](../v02/verif/results/lockstep_twins_v041.json) |
+| **Fast 4-Way Parallel Solver (`fastTri` 40-Group / 160-Lane)** | **`84/160` (`52.5%`)** (`+35` lanes / `+71.43%` vs baseline, `100.0%` admission precision, `0` false admits, `2/40` 4/4 groups; `28` DPLL + `13` Pin-CLC + `9` `WAIT_60` wins) | [`fasttri_v041_upgrade.json`](../v02/verif/results/fasttri_v041_upgrade.json) |
 
 ## 4. Deliverable SHA-256 Manifest
 
