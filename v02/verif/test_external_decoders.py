@@ -1071,7 +1071,8 @@ def _write_summary_json() -> None:
     RESULTS_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-atexit.register(_write_summary_json)
+if os.environ.get("BRAAVOS_WRITE_RESULTS") == "1":
+    atexit.register(_write_summary_json)
 
 
 # =============================================================================

@@ -2423,8 +2423,9 @@ def _run_sim_uncached() -> Dict[str, Any]:
         raise RuntimeError(f"Cocotb reported failure:\n{xml_txt[-2000:]}")
 
     receipt = json.loads(res_file.read_text(encoding="utf-8"))
-    RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_JSON.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    if os.environ.get("BRAAVOS_WRITE_RESULTS") == "1":
+        RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
+        RESULTS_JSON.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt
 
 

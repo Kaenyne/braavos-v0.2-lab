@@ -1979,7 +1979,7 @@ def compile_and_check_all() -> Dict[str, Dict[str, Any]]:
     return results
 
 
-def run_full_suite() -> Dict[str, Any]:
+def run_full_suite(*, write_results: bool = True) -> Dict[str, Any]:
     t_all = time.monotonic()
     compile_results = compile_and_check_all()
 
@@ -2035,7 +2035,8 @@ def run_full_suite() -> Dict[str, Any]:
             for pid in PROTOCOL_IDS
         },
     }
-    RESULTS_PATH.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if write_results:
+        RESULTS_PATH.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
 
@@ -2051,7 +2052,7 @@ if os.environ.get("CATALOG_IN_COCOTB") != "1":
         """Run all 16 live RTL tests in parallel once per pytest session for fast <90s execution."""
         global _CACHED_RESULTS
         if _CACHED_RESULTS is None:
-            _CACHED_RESULTS = run_full_suite()
+            _CACHED_RESULTS = run_full_suite(write_results=False)
         return _CACHED_RESULTS
 
     def test_00_compile_dual_bound_and_rtc_all_16():

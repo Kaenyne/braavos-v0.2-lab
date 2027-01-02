@@ -68,7 +68,8 @@ _ALL_RESULTS: Dict[str, Any] = {
 
 
 def _save_results() -> None:
-    RESULTS_PATH.write_text(json.dumps(_ALL_RESULTS, indent=2) + "\n", encoding="utf-8")
+    if os.environ.get("BRAAVOS_WRITE_RESULTS") == "1":
+        RESULTS_PATH.write_text(json.dumps(_ALL_RESULTS, indent=2) + "\n", encoding="utf-8")
 
 
 # =============================================================================
@@ -1039,11 +1040,11 @@ async def test_03_showcase_certificates_and_live_eth_dma0(dut):
         comp = compile_file(str(ex_dir / bproto))
         if bproto == "eth_10baset_fd.bproto":
             assert RTC.analyze_compiled_protocol(comp).admitted is False
-            # Shared Host SPI alone (0.938 Mw/s) cannot sustain 1.250 Mw/s full-duplex 10BASE-T
+            # Shared framed Host SPI alone cannot sustain 1.250 Mw/s full-duplex 10BASE-T
             assert RTC.analyze_compiled_protocol(
                 comp, host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2)
             ).admitted is False
-            # Adding one-shot DMA0 (len=64) on T1 RX for a bounded <=64w frame frees Host SPI for T0 TX -> ADMITTED!
+            # Adding only DMA0 (len=64) on T1 RX still leaves T0 TX (0.625 Mw/s) exceeding framed Host SPI (0.294 Mw/s)
             comp_dma = copy.deepcopy(comp)
             comp_dma.dmas = [
                 {"channel": 0, "name": "eth_rx_dma", "ctrl": (1 << 0) | (1 << 2) | (1 << 3), "base": 0, "length": 64}
@@ -1051,17 +1052,24 @@ async def test_03_showcase_certificates_and_live_eth_dma0(dut):
             assert RTC.analyze_compiled_protocol(
                 comp_dma,
                 host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
-            ).admitted is False
-            rep = RTC.analyze_compiled_protocol(
-                comp_dma,
-                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
                 rx_burst_words=64,
+            ).admitted is False
+            # Adding DMA1 (TX from SRAM #3, len=64, tid=0) alongside DMA0 (RX, tid=1) makes bounded 64w 10BASE-T FD ADMITTED!
+            comp_dma2 = copy.deepcopy(comp)
+            comp_dma2.dmas = [
+                {"channel": 0, "name": "eth_rx_dma", "ctrl": (1 << 0) | (1 << 2) | (1 << 3), "base": 0, "length": 64},
+                {"channel": 1, "name": "eth_tx_dma", "ctrl": (1 << 0), "base": 64, "length": 64},
+            ]
+            rep = RTC.analyze_compiled_protocol(
+                comp_dma2,
+                rx_burst_words=64,
+                tx_burst_words=64,
             )
         elif bproto == "uart_fd.bproto":
             assert RTC.analyze_compiled_protocol(comp).admitted is False
             rep = RTC.analyze_compiled_protocol(
                 comp,
-                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=6),
             )
         else:
             rep = RTC.analyze_compiled_protocol(comp)

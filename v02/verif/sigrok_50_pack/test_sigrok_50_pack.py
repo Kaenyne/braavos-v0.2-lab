@@ -1402,7 +1402,7 @@ try:
                 workers=min(4, os.cpu_count() or 4),
                 run_spoil=True,
                 run_spoil_audit=True,
-                out_path=DEFAULT_RESULTS_PATH,
+                out_path=None,
             )
         return _PYTEST_CACHE
 
