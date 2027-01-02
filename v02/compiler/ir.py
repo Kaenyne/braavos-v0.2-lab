@@ -14,6 +14,8 @@ Transforms the `.bproto` AST into a structured Micro-Op Basic-Block IR:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
+import json
 import os
 import sys
 from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
@@ -25,10 +27,10 @@ if _SW_DIR not in sys.path:
 
 import v02_defs as D  # noqa: E402
 
-# v0.4.1 CSR offsets (with getattr fallback for race-free compatibility with v02_defs.py)
-CSR_FIFO_DROP_STAT: int = getattr(D, "CSR_FIFO_DROP_STAT", 0x0F8)
-CSR_PIN_OD_MASK: int = getattr(D, "CSR_PIN_OD_MASK", 0x0F9)
-CSR_HW_REV: int = getattr(D, "CSR_HW_REV", 0x0FA)
+# v0.4.1 CSR offsets referenced directly from generated v02_defs (fail loudly if missing)
+CSR_FIFO_DROP_STAT: int = D.FIFO_DROP_STAT
+CSR_PIN_OD_MASK: int = D.PIN_OD_MASK
+CSR_HW_REV: int = D.HW_REV
 
 from .errors import PinSafetyError, ResourceError, SemanticError, SourceLoc
 from .frontend import (
@@ -633,24 +635,323 @@ def count_unchecked_wait_delay_loops(ast: ProtocolAST) -> int:
     return total
 
 
+def _normalize_hw_int(v: Any, default: int = 0) -> int:
+    if v is None:
+        return default
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str):
+        return int(v, 0)
+    return int(v)
+
+
+def compute_execution_image_digest(compiled: Any) -> str:
+    """Compute a deterministic SHA-256 hex digest over all executable hardware fields of an image.
+
+    Any modification to instructions, wheel, dividers, thread CSRs, pin muxing,
+    CLC/TCAM/CRC/BE data, peripherals, or CSR write tables changes this digest.
+    """
+    threads_raw = getattr(compiled, "threads", {}) or {}
+    threads_canon: Dict[str, Dict[str, Any]] = {}
+    for tid in sorted(threads_raw.keys(), key=lambda x: int(x)):
+        tb = threads_raw[tid]
+        threads_canon[str(int(tid))] = {
+            "tid": int(getattr(tb, "tid", tid)),
+            "words32": [int(w) & 0xFFFFFFFF for w in (getattr(tb, "words32", ()) or ())],
+            "div": int(getattr(tb, "div", 0)) & 0xFFFF,
+            "shift": int(getattr(tb, "shift", 0)) & 0xFFFF,
+            "lanecfg": int(getattr(tb, "lanecfg", 0)) & 0xFFFF,
+            "lanein0": int(getattr(tb, "lanein0", 0)) & 0xFFFF,
+            "lanein1": int(getattr(tb, "lanein1", 0)) & 0xFFFF,
+            "start_pc": int(getattr(tb, "start_pc", 0)),
+            "trap_pc": int(getattr(tb, "trap_pc", 0)),
+        }
+
+    dplls_canon = []
+    for dp in (getattr(compiled, "dplls", ()) or ()):
+        if isinstance(dp, dict):
+            dplls_canon.append(
+                {
+                    "unit": _normalize_hw_int(dp.get("unit", 0)),
+                    "ctrl": _normalize_hw_int(dp.get("ctrl", 0)) & 0xFFFF,
+                    "step": _normalize_hw_int(dp.get("step", 0)) & 0xFFFF,
+                    "pins": _normalize_hw_int(dp.get("pins", 0)) & 0xFFFF,
+                    "phase": _normalize_hw_int(dp.get("phase", 0)) & 0xFFFF,
+                }
+            )
+
+    dmas_canon = []
+    for dm in (getattr(compiled, "dmas", ()) or ()):
+        if isinstance(dm, dict):
+            dmas_canon.append(
+                {
+                    "channel": _normalize_hw_int(dm.get("channel", 0)),
+                    "ctrl": _normalize_hw_int(dm.get("ctrl", 0)) & 0xFFFF,
+                    "base": _normalize_hw_int(dm.get("base", 0)) & 0x1FF,
+                    "length": _normalize_hw_int(dm.get("length", 0)) & 0x3FF,
+                }
+            )
+
+    gf = getattr(compiled, "glitch_filter", None)
+    gf_canon = (
+        {
+            "bypass": _normalize_hw_int(gf.get("bypass", 0)) & 0x1FFF,
+            "maj3_en": _normalize_hw_int(gf.get("maj3_en", 0)) & 0x1FFF,
+            "degl_en": _normalize_hw_int(gf.get("degl_en", 0)) & 0x1FFF,
+            "thresh0": _normalize_hw_int(gf.get("thresh0", 0)) & 0x7FFF,
+            "thresh1": _normalize_hw_int(gf.get("thresh1", 0)) & 0x7FFF,
+            "thresh2": _normalize_hw_int(gf.get("thresh2", 0)) & 0x01FF,
+        }
+        if isinstance(gf, dict)
+        else None
+    )
+
+    af = getattr(compiled, "auto_fuzzer", None)
+    af_canon = (
+        {
+            "ctrl": _normalize_hw_int(af.get("ctrl", 0)) & 0xFFFF,
+            "trig_mask": _normalize_hw_int(af.get("trig_mask", 0)) & 0x03FF,
+            "pin_mask": _normalize_hw_int(af.get("pin_mask", 0)) & 0xFFFF,
+            "delay": _normalize_hw_int(af.get("delay", 0)) & 0xFFFF,
+            "width": _normalize_hw_int(af.get("width", 0)) & 0xFFFF,
+        }
+        if isinstance(af, dict)
+        else None
+    )
+
+    xbar = getattr(compiled, "xbar_events", None)
+    xbar_canon = [int(xbar[0]) & 0xFFFF, int(xbar[1]) & 0xFFFF] if xbar is not None else None
+    pair_cmp = getattr(compiled, "pair_compare", None)
+    pair_canon = (int(pair_cmp) & 0xFFFF) if pair_cmp is not None else None
+    tcam_ctrl = getattr(compiled, "tcam_ctrl", None)
+    tcam_ctrl_canon = (int(tcam_ctrl) & 0xFFFF) if tcam_ctrl is not None else None
+
+    ext_writes = [[int(o), int(v) & 0xFFFF] for o, v in (getattr(compiled, "ext_csr_writes", ()) or ())]
+    csr_writes = [[int(o), int(v) & 0xFFFF] for o, v in (getattr(compiled, "csr_writes", ()) or ())]
+    pin_od_mask = int(getattr(compiled, "pin_od_mask", 0)) & 0xFF
+    if pin_od_mask == 0:
+        pin_od_mask = compute_hw_od_mask_from_csr_writes(getattr(compiled, "ext_csr_writes", ()) or ())
+
+    payload = {
+        "clock_hz": float(getattr(compiled, "clock_hz", 60_000_000.0)),
+        "wheel": [int(s) for s in (getattr(compiled, "wheel", ()) or ())],
+        "threads": threads_canon,
+        "pinsel": [[int(x) for x in row] for row in (getattr(compiled, "pinsel", ()) or ())],
+        "clcs": [[int(x) for x in row] for row in (getattr(compiled, "clcs", ()) or ())],
+        "tcam_rules": [[int(x) for x in row] for row in (getattr(compiled, "tcam_rules", ()) or ())],
+        "tcam_ctrl": tcam_ctrl_canon,
+        "crcs": [[int(x) for x in row] for row in (getattr(compiled, "crcs", ()) or ())],
+        "be_words": [int(w) & 0xFFFF for w in (getattr(compiled, "be_words", ()) or ())],
+        "dplls": dplls_canon,
+        "xbar_events": xbar_canon,
+        "dmas": dmas_canon,
+        "glitch_filter": gf_canon,
+        "pair_compare": pair_canon,
+        "auto_fuzzer": af_canon,
+        "pin_od_mask": pin_od_mask,
+        "ext_csr_writes": ext_writes,
+        "csr_writes": csr_writes,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def derive_lane_od_uio_mask(compiled: Any) -> int:
+    """Compute the 8-bit `uio[0..7]` open-drain mask enforced by per-thread `T_LANECFG.od_mask`."""
+    threads = getattr(compiled, "threads", {}) or {}
+    pinsel = getattr(compiled, "pinsel", ()) or ()
+    mask = 0
+    for row in pinsel:
+        pin_idx, en, tid, lane = int(row[0]), int(row[1]), int(row[2]), int(row[3])
+        if en == 1 and 0 <= pin_idx <= 7 and tid in threads:
+            lanecfg = int(getattr(threads[tid], "lanecfg", 0))
+            if (lanecfg >> lane) & 1:
+                mask |= 1 << pin_idx
+    return mask & 0xFF
+
+
+def can_omit_global_od_clamp_for_v03(
+    compiled: Any,
+    *,
+    od_mask: Optional[int] = None,
+) -> Tuple[bool, str]:
+    """Check whether per-lane `T_LANECFG.od_mask` provides equivalent v0.3 open-drain safety.
+
+    On v0.3 silicon (which lacks the global `PIN_OD_MASK` CSR `0x0F9`), omitting `0x0F9`
+    is semantically equivalent ONLY when every open-drain `uio[0..7]` pin is protected by
+    its driving thread's `T_LANECFG.od_mask` AND has no TCAM reflex drive override or
+    Ext3 auto-fuzzer override targeting that pin.
+    """
+    eff_mask = (
+        int(od_mask) & 0xFF
+        if od_mask is not None
+        else compute_hw_od_mask_from_csr_writes(getattr(compiled, "ext_csr_writes", ()) or ())
+    )
+    if eff_mask == 0:
+        return True, "no open-drain uio[0..7] pins require global PIN_OD_MASK"
+
+    lane_od_mask = derive_lane_od_uio_mask(compiled)
+    uncovered = eff_mask & ~lane_od_mask
+    if uncovered:
+        pins_str = ", ".join(f"uio[{p}]" for p in range(8) if (uncovered >> p) & 1)
+        return (
+            False,
+            f"open-drain pin(s) {pins_str} are not protected by per-lane T_LANECFG.od_mask",
+        )
+
+    # Check TCAM reflex drive overrides on any open-drain pin
+    tcam_rules = getattr(compiled, "tcam_rules", ()) or ()
+    tcam_override_pins: List[int] = []
+    for row in tcam_rules:
+        act = int(row[3])
+        en = (act >> 15) & 1
+        drv_en = (act >> 3) & 1
+        pin = act & 0x7
+        if en and drv_en and ((eff_mask >> pin) & 1):
+            if pin not in tcam_override_pins:
+                tcam_override_pins.append(pin)
+    if tcam_override_pins:
+        pins_str = ", ".join(f"uio[{p}]" for p in sorted(tcam_override_pins))
+        return (
+            False,
+            f"TCAM reflex drive override targets open-drain pin(s) {pins_str}; "
+            f"per-lane T_LANECFG.od_mask cannot clamp TCAM overrides on v0.3 silicon (requires v0.4.1 PIN_OD_MASK 0x0F9)",
+        )
+
+    # Check Ext3 auto-fuzzer pin overrides on any open-drain pin
+    af = getattr(compiled, "auto_fuzzer", None)
+    if isinstance(af, dict):
+        af_ctrl = _normalize_hw_int(af.get("ctrl", 0))
+        af_pmask = _normalize_hw_int(af.get("pin_mask", 0))
+        if (af_ctrl & 1) and (af_pmask & eff_mask):
+            hit = af_pmask & eff_mask
+            pins_str = ", ".join(f"uio[{p}]" for p in range(8) if (hit >> p) & 1)
+            return (
+                False,
+                f"Ext3 auto-fuzzer targets open-drain pin(s) {pins_str}; "
+                f"requires v0.4.1 PIN_OD_MASK 0x0F9",
+            )
+
+    return True, "per-lane T_LANECFG.od_mask provides equivalent open-drain protection with no TCAM/fuzzer overrides"
+
+
+def validate_compiled_pin_safety(
+    compiled: Any,
+    *,
+    hw_rev: str = "v0.4",
+) -> Tuple[bool, List[str]]:
+    """Run static electrical pin-safety and output-mux validation on a finalized `CompiledProtocol`."""
+    reasons: List[str] = []
+    threads = getattr(compiled, "threads", {}) or {}
+    pinsel = getattr(compiled, "pinsel", ()) or ()
+    tcam_rules = getattr(compiled, "tcam_rules", ()) or ()
+    ext_writes = getattr(compiled, "ext_csr_writes", ()) or ()
+    csr_writes = getattr(compiled, "csr_writes", ()) or ()
+
+    # 1. Validate PINSEL crossbar uniqueness and bounds
+    claimed_pins: Dict[int, Tuple[int, int]] = {}
+    for idx, row in enumerate(pinsel):
+        if len(row) != 4:
+            reasons.append(f"pinsel[{idx}] has invalid arity {len(row)}")
+            continue
+        pin_idx, en, tid, lane = int(row[0]), int(row[1]), int(row[2]), int(row[3])
+        if not (0 <= pin_idx < D.NUM_OUT_PINS):
+            reasons.append(f"pinsel[{idx}] pin_idx={pin_idx} out of range [0, {D.NUM_OUT_PINS - 1}]")
+        if en not in (0, 1):
+            reasons.append(f"pinsel[{idx}] enable={en} not in {{0, 1}}")
+        if not (0 <= lane <= 3):
+            reasons.append(f"pinsel[{idx}] lane={lane} out of range [0, 3]")
+        if en == 1:
+            if tid not in threads:
+                reasons.append(f"pinsel[{idx}] routes pin {pin_idx} from undefined thread T{tid}")
+            if pin_idx in claimed_pins:
+                prev_tid, prev_lane = claimed_pins[pin_idx]
+                reasons.append(
+                    f"output crossbar contention on pin {pin_idx}: claimed by both "
+                    f"T{prev_tid}.L{prev_lane} and T{tid}.L{lane}"
+                )
+            else:
+                claimed_pins[pin_idx] = (tid, lane)
+
+    # 2. Validate open-drain clamp & TCAM drive electrical safety
+    raw_od_vals = [int(v) for off, v in list(ext_writes) + list(csr_writes) if int(off) == D.PIN_OD_MASK]
+    for v in raw_od_vals:
+        if v & ~0xFF:
+            reasons.append(f"PIN_OD_MASK value 0x{v:04X} sets illegal bits above bit 7")
+    eff_od_mask = compute_hw_od_mask_from_csr_writes(list(csr_writes) + list(ext_writes))
+    lane_od_mask = derive_lane_od_uio_mask(compiled)
+    all_od_pins = eff_od_mask | lane_od_mask
+
+    for row in tcam_rules:
+        if len(row) != 4:
+            continue
+        rule_idx, _val, _mask, act = int(row[0]), int(row[1]), int(row[2]), int(row[3])
+        en = (act >> 15) & 1
+        drv_en = (act >> 3) & 1
+        out_val = (act >> 4) & 1
+        oe_val = (act >> 5) & 1
+        pin = act & 0x7
+        if en and drv_en and oe_val == 1 and out_val == 1 and ((all_od_pins >> pin) & 1):
+            reasons.append(
+                f"TCAM rule {rule_idx} drives push-pull high (out=1, oe=1) on open-drain pin uio[{pin}]"
+            )
+
+    if lane_od_mask != 0 and (eff_od_mask & lane_od_mask) != lane_od_mask:
+        missing = lane_od_mask & ~eff_od_mask
+        if hw_rev == "v0.3":
+            ok_v03, v03_reason = can_omit_global_od_clamp_for_v03(compiled, od_mask=missing)
+            if not ok_v03:
+                reasons.append(f"missing global PIN_OD_MASK protection on v0.3: {v03_reason}")
+        else:
+            pins_str = ", ".join(f"uio[{p}]" for p in range(8) if (missing >> p) & 1)
+            reasons.append(
+                f"open-drain pin(s) {pins_str} missing from v0.4.1 PIN_OD_MASK (0x{eff_od_mask:02X})"
+            )
+
+    # 3. Validate initialized entry / trap PCs for all threads
+    for tid, tb in sorted(threads.items()):
+        words32 = getattr(tb, "words32", ()) or ()
+        start_pc = int(getattr(tb, "start_pc", 0))
+        trap_pc = int(getattr(tb, "trap_pc", 0))
+        lanecfg = int(getattr(tb, "lanecfg", 0))
+        if len(words32) > 0:
+            if not (0 <= start_pc < len(words32)):
+                reasons.append(f"T{tid} start_pc={start_pc} outside initialized program [0, {len(words32)})")
+            if (trap_pc != 0 or ((lanecfg >> 12) & 0xF) != 0) and not (0 <= trap_pc < len(words32)):
+                reasons.append(f"T{tid} trap_pc={trap_pc} outside initialized program [0, {len(words32)})")
+        elif start_pc != 0 or trap_pc != 0:
+            reasons.append(f"T{tid} has non-zero PC (start_pc={start_pc}, trap_pc={trap_pc}) with empty program")
+
+    return (len(reasons) == 0), reasons
+
+
 def build_release_profile(
     compiled: Any,
     *,
     hw_rev: str = "v0.4",
     hw_od_mask: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Build explicit structured `release_profile` manifest for a compiled protocol image."""
+    """Build explicit structured `release_profile` manifest for a compiled protocol image.
+
+    Computes `min_hw_rev_code` strictly from the lowered features actually emitted in
+    the final image: never claims `min_hw_rev_code == 0x0000` when any v0.4.1-only CSR
+    (`PIN_OD_MASK = 0x0F9`, `FIFO_DROP_STAT = 0x0F8`, `HW_REV = 0x0FA`) or v0.4
+    transactional DMA flag (`ctrl & 0x0F00`) is present.
+    """
     csr_writes = getattr(compiled, "csr_writes", ()) or ()
     ext_writes = getattr(compiled, "ext_csr_writes", ()) or ()
     dmas = getattr(compiled, "dmas", ()) or ()
+    all_writes = list(csr_writes) + list(ext_writes)
     eff_od_mask = (
         int(hw_od_mask) & 0xFF
         if hw_od_mask is not None
-        else compute_hw_od_mask_from_csr_writes(csr_writes)
+        else compute_hw_od_mask_from_csr_writes(all_writes)
     )
     uses_v041_csr = any(
-        int(off) in (CSR_FIFO_DROP_STAT, CSR_PIN_OD_MASK, CSR_HW_REV)
-        for off, _ in list(csr_writes) + list(ext_writes)
+        int(off) in (D.FIFO_DROP_STAT, D.PIN_OD_MASK, D.HW_REV)
+        for off, _ in all_writes
     )
     uses_v04_dma_txn = False
     for dm in dmas:
@@ -660,18 +961,18 @@ def build_release_profile(
             uses_v04_dma_txn = True
             break
 
-    if hw_rev == "v0.3":
+    # Hardware compatibility is dictated by emitted features, never overridden downward by modeled hw_rev
+    if eff_od_mask != 0 or uses_v041_csr or uses_v04_dma_txn:
+        min_hw_rev_code = 0x0401
+    elif hw_rev == "v0.3":
         min_hw_rev_code = 0x0000
     else:
-        if eff_od_mask != 0 or uses_v041_csr or uses_v04_dma_txn or bool(dmas):
-            min_hw_rev_code = 0x0401
-        else:
-            min_hw_rev_code = 0x0400
+        min_hw_rev_code = 0x0401 if bool(dmas) else 0x0400
 
     return {
         "hw_rev": str(hw_rev),
         "min_hw_rev_code": min_hw_rev_code,
-        "chip_id": int(getattr(D, "CHIP_ID", 0xC402)),
+        "chip_id": int(D.CHIP_ID),
         "sys_clk_hz": int(round(float(getattr(compiled, "clock_hz", 60_000_000.0)))),
     }
 
@@ -683,31 +984,198 @@ def build_checked_properties(
     unchecked_wait_delay_loops: int = 0,
     edge_mode: Optional[str] = None,
     rtc_admitted: Optional[bool] = None,
+    rtc_report: Optional[Any] = None,
     hw_od_mask: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Build explicit structured `checked_properties` manifest for a compiled protocol image."""
+    """Build explicit structured `checked_properties` manifest for a finalized protocol image.
+
+    Runs live pin-safety validation, inspects actual timing/edge/RTC verification results,
+    checks hardware-revision compatibility against `hw_rev`, and binds all proof receipts
+    to the SHA-256 digest of the final execution image.
+    """
     csr_writes = getattr(compiled, "csr_writes", ()) or ()
+    ext_writes = getattr(compiled, "ext_csr_writes", ()) or ()
+    meta = getattr(compiled, "metadata", {}) or {}
     eff_od_mask = (
         int(hw_od_mask) & 0xFF
         if hw_od_mask is not None
-        else compute_hw_od_mask_from_csr_writes(csr_writes)
+        else compute_hw_od_mask_from_csr_writes(list(csr_writes) + list(ext_writes))
     )
     if edge_mode is None:
-        meta = getattr(compiled, "metadata", {}) or {}
         if isinstance(meta.get("superopt"), dict):
             edge_mode = "superopt"
         else:
             edge_mode = "rate_tol"
-    edge_windows_checked = edge_mode in ("abs_edge", "uart_abs_edge", "superopt")
-    timing_reports = getattr(compiled, "timing_reports", ()) or ()
+
+    timing_reports = list(getattr(compiled, "timing_reports", ()) or ())
+    checked_region_ids = [
+        {
+            "tid": int(r.tid),
+            "thread": str(r.thread_name),
+            "region_id": int(r.region_id),
+            "status": str(r.status),
+        }
+        for r in timing_reports
+    ]
+
+    # 1. Static rate timing status
+    if not timing_reports:
+        rate_status = "inapplicable"
+        rate_reason = "protocol declares no at_rate timing regions"
+    elif all(r.status == "PASS" for r in timing_reports):
+        rate_status = "passed"
+        rate_reason = f"all {len(timing_reports)} at_rate region(s) passed static timing verification"
+    else:
+        failed_ids = [r.region_id for r in timing_reports if r.status != "PASS"]
+        rate_status = "failed"
+        rate_reason = f"at_rate region(s) {failed_ids} failed static timing verification"
+
+    # 2. Edge-window check status (never claim True if no regions exist or validator didn't pass)
+    so_meta = meta.get("superopt") if isinstance(meta.get("superopt"), dict) else None
+    twin_meta = meta.get("lockstep_twins") if isinstance(meta.get("lockstep_twins"), dict) else None
+    if not timing_reports:
+        edge_status = "inapplicable"
+        edge_windows_checked = False
+        edge_reason = "no at_rate timing regions present for edge-window verification"
+    elif edge_mode in ("abs_edge", "uart_abs_edge", "superopt"):
+        if twin_meta and twin_meta.get("enabled") and not twin_meta.get("edge_windows_reverified"):
+            edge_status = "skipped"
+            edge_windows_checked = False
+            edge_reason = "lockstep twin transform applied after superopt; rate timing verified on twin wheel"
+        elif so_meta is not None:
+            verified_cnt = int(so_meta.get("candidates_verified", 0))
+            if rate_status == "passed" and (verified_cnt > 0 or not so_meta.get("improved", False)):
+                edge_status = "passed"
+                edge_windows_checked = True
+                if so_meta.get("improved"):
+                    edge_reason = f"superoptimizer verified {verified_cnt} candidate(s) in {edge_mode} mode"
+                else:
+                    edge_reason = f"superoptimizer evaluated {edge_mode} mode and retained verified baseline"
+            else:
+                edge_status = "failed"
+                edge_windows_checked = False
+                edge_reason = f"edge-window verification did not pass in {edge_mode} mode"
+        elif rate_status == "passed":
+            edge_status = "passed"
+            edge_windows_checked = True
+            edge_reason = f"all timing regions verified in {edge_mode} mode"
+        else:
+            edge_status = "failed"
+            edge_windows_checked = False
+            edge_reason = f"timing verification failed in {edge_mode} mode"
+    else:
+        edge_status = "skipped"
+        edge_windows_checked = False
+        edge_reason = f"edge-window optimization not requested (edge_mode={edge_mode})"
+
+    # 3. Actual pin electrical safety validation on the finalized image
+    pin_safety_ok, pin_reasons = validate_compiled_pin_safety(compiled, hw_rev=hw_rev)
+    pin_status = "passed" if pin_safety_ok else "failed"
+
+    # 4. RTC admission status
+    rtc_violation_codes: List[str] = []
+    if rtc_report is not None:
+        rtc_violation_codes = list(getattr(rtc_report, "violation_codes", ()) or ())
+        if rtc_admitted is None:
+            rtc_admitted = bool(getattr(rtc_report, "admitted", False))
+    elif isinstance(meta.get("rtc_admission"), dict):
+        rtc_violation_codes = list(meta["rtc_admission"].get("violation_codes", []) or [])
+
+    if rtc_admitted is True:
+        rtc_status = "passed"
+        rtc_reason = f"whole-chip RTC admission passed for {hw_rev}"
+    elif rtc_admitted is False:
+        rtc_status = "failed"
+        rtc_reason = (
+            f"whole-chip RTC admission rejected for {hw_rev}: {', '.join(rtc_violation_codes)}"
+            if rtc_violation_codes
+            else f"whole-chip RTC admission rejected for {hw_rev}"
+        )
+    else:
+        rtc_status = "skipped"
+        rtc_reason = "RTC admission skipped (--no-rtc or not invoked)"
+
+    # 5. Hardware revision compatibility check using hw_rev
+    rel_prof = build_release_profile(compiled, hw_rev=hw_rev, hw_od_mask=eff_od_mask)
+    min_rev = int(rel_prof["min_hw_rev_code"])
+    hw_rev_max_code = 0x0000 if hw_rev == "v0.3" else 0x0401
+    if min_rev <= hw_rev_max_code:
+        hw_compat_status = "passed"
+        hw_compat_reason = (
+            f"emitted features require min_hw_rev_code=0x{min_rev:04X}, compatible with target {hw_rev}"
+        )
+    else:
+        hw_compat_status = "failed"
+        hw_compat_reason = (
+            f"emitted features require min_hw_rev_code=0x{min_rev:04X}, incompatible with target {hw_rev}"
+        )
+
+    digest = compute_execution_image_digest(compiled)
+    assumptions: Dict[str, Any] = {
+        "hw_rev": str(hw_rev),
+        "clock_hz": float(getattr(compiled, "clock_hz", 60_000_000.0)),
+        "wheel": list(getattr(compiled, "wheel", [])),
+        "edge_mode": str(edge_mode),
+        "rtc_enabled": rtc_admitted is not None,
+    }
+    if isinstance(meta.get("host_service"), dict):
+        assumptions["host_service"] = dict(meta["host_service"])
+    if twin_meta is not None:
+        assumptions["lockstep_twins"] = {
+            "enabled": bool(twin_meta.get("enabled", True)),
+            "pin_pairs": twin_meta.get("pin_pairs"),
+        }
+
+    overall_valid = (
+        pin_safety_ok
+        and rate_status != "failed"
+        and edge_status != "failed"
+        and rtc_status != "failed"
+        and hw_compat_status == "passed"
+    )
+
     return {
+        "hw_rev": str(hw_rev),
+        "execution_image_sha256": digest,
+        "valid": bool(overall_valid),
         "rate_checked_regions": len(timing_reports),
+        "checked_region_ids": checked_region_ids,
         "unchecked_wait_delay_loops": int(unchecked_wait_delay_loops),
         "edge_windows_checked": bool(edge_windows_checked),
         "edge_mode": str(edge_mode),
         "rtc_admitted": rtc_admitted,
-        "pin_safety_checked": True,
+        "pin_safety_checked": bool(pin_safety_ok),
         "hw_od_mask": eff_od_mask,
+        "assumptions": assumptions,
+        "checks": {
+            "rate_timing": {
+                "status": rate_status,
+                "region_ids": [int(r.region_id) for r in timing_reports],
+                "reason": rate_reason,
+            },
+            "edge_windows": {
+                "status": edge_status,
+                "mode": str(edge_mode),
+                "reason": edge_reason,
+            },
+            "pin_safety": {
+                "status": pin_status,
+                "hw_od_mask": eff_od_mask,
+                "reasons": pin_reasons,
+            },
+            "rtc_admission": {
+                "status": rtc_status,
+                "hw_rev": str(hw_rev),
+                "reason": rtc_reason,
+                "violation_codes": rtc_violation_codes,
+            },
+            "hw_rev_compatibility": {
+                "status": hw_compat_status,
+                "hw_rev": str(hw_rev),
+                "min_hw_rev_code": min_rev,
+                "reason": hw_compat_reason,
+            },
+        },
     }
 
 

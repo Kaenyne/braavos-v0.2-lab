@@ -32,6 +32,7 @@ Given a fixed-length binary waveform alphabet mapping symbol classes (e.g.,
 from __future__ import annotations
 
 from dataclasses import dataclass
+import itertools
 import os
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -55,8 +56,67 @@ DEFAULT_STROBE_UI_PIN = 1        # ui_in[1] -> src_vec[17] -> thread lane 1
 DEFAULT_WHEEL: Tuple[int, ...] = (0, 1, 2, 3)
 DEFAULT_SLOTS_PER_TICK = 2       # 2 slots/tick @ 4-slot wheel = 8 clks/tick (7.5 MHz @ 60 MHz)
 IMEM_WORD_LIMIT = D.THREAD_CODE  # 128 x 32-bit VLIW words per hardware thread
+MAX_THREAD_DIV = 511             # Matches rp2350_loader.MAX_THREAD_DIV supported range (0..511)
 
 VALID_BOUNDARY_MODES = frozenset({"any", "idle_low", "idle_high", "clamp"})
+
+
+def _require_int(value: Any, name: str, lo: int, hi: Optional[int] = None) -> int:
+    """Validate that `value` is a strict integer (rejecting bools/floats) within `[lo, hi]`."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {value!r} ({type(value).__name__})")
+    if value < lo or (hi is not None and value > hi):
+        bound_str = f"{lo}..{hi}" if hi is not None else f">= {lo}"
+        raise ValueError(f"{name} must be in {bound_str}, got {value}")
+    return value
+
+
+def _validate_wheel_slots(wheel: Sequence[int]) -> Tuple[int, ...]:
+    """Validate TDM wheel length (`1..8`) and every slot thread ID (`0..3`, strict int)."""
+    if isinstance(wheel, (str, bytes)) or not isinstance(wheel, Sequence):
+        raise ValueError(f"wheel must be a sequence of thread IDs, got {type(wheel).__name__}")
+    if not (1 <= len(wheel) <= D.WHEEL_MAX):
+        raise ValueError(f"wheel length must be in 1..{D.WHEEL_MAX}, got {len(wheel)}")
+    validated: List[int] = []
+    for idx, entry in enumerate(wheel):
+        validated.append(_require_int(entry, f"wheel[{idx}]", 0, D.NUM_THREADS - 1))
+    return tuple(validated)
+
+
+def _compute_circular_issue_gaps(wheel: Tuple[int, ...], tid: int) -> Tuple[int, ...]:
+    """Compute exact circular clock gaps between consecutive slots of `tid` on `wheel`."""
+    tid_slots = [idx for idx, w in enumerate(wheel) if w == tid]
+    if not tid_slots:
+        raise ValueError(f"Thread {tid} has no slots in wheel {wheel}")
+    wheel_len = len(wheel)
+    return tuple(
+        ((tid_slots[(i + 1) % len(tid_slots)] - tid_slots[i]) % wheel_len) or wheel_len
+        for i in range(len(tid_slots))
+    )
+
+
+def _validate_classifier_timing(
+    *,
+    tid: Any,
+    wheel: Sequence[Any],
+    t_div: Any,
+    slots_per_tick: Any,
+) -> Tuple[int, Tuple[int, ...], int, int, Tuple[int, ...], int, int, int]:
+    """Validate classifier hardware timing inputs and return derived uniform-step timing."""
+    tid_i = _require_int(tid, "tid", 0, D.NUM_THREADS - 1)
+    slots_i = _require_int(slots_per_tick, "slots_per_tick", 2)
+    div_i = _require_int(t_div, "t_div", 0, MAX_THREAD_DIV)
+    wheel_t = _validate_wheel_slots(wheel)
+    gaps = _compute_circular_issue_gaps(wheel_t, tid_i)
+    if len(set(gaps)) != 1:
+        raise ValueError(
+            f"Non-uniform circular slot gaps {gaps} for thread {tid_i} on wheel {wheel_t} "
+            f"are not supported by the uniform-tick waveform classifier"
+        )
+    slot_gap = gaps[0]
+    step_clks = slot_gap * (1 + div_i)
+    clks_per_tick = step_clks * slots_i
+    return tid_i, wheel_t, div_i, slots_i, gaps, slot_gap, step_clks, clks_per_tick
 
 
 def hamming_distance(a: str, b: str) -> int:
@@ -124,14 +184,12 @@ class WaveformAlphabet:
             raise ValueError("Alphabet name must be a non-empty string")
         if len(self.symbols) < 2:
             raise ValueError(f"Alphabet {self.name!r} must have at least 2 symbols")
-        if self.max_shift < 0:
-            raise ValueError(f"max_shift must be >= 0, got {self.max_shift}")
+        _require_int(self.max_shift, "max_shift", 0)
         if self.boundary_mode not in VALID_BOUNDARY_MODES:
             raise ValueError(
                 f"Invalid boundary_mode {self.boundary_mode!r}; expected one of {sorted(VALID_BOUNDARY_MODES)}"
             )
-        if self.min_distance < 1:
-            raise ValueError(f"min_distance must be >= 1, got {self.min_distance}")
+        _require_int(self.min_distance, "min_distance", 1)
 
         seen_names = set()
         expected_len: Optional[int] = None
@@ -575,7 +633,7 @@ def _build_sec_truth_table(
     expanded: List[List[ShiftedWord]],
     positions: Tuple[int, ...],
 ) -> Tuple[Dict[str, Tuple[str, ...]], Tuple[Optional[int], ...], int, int]:
-    """Build exact Hamming-1 ball SEC + Erasure truth table for `2^k` projected vectors."""
+    """Build exact Hamming-r ball ECC + Erasure truth table for `2^k` projected vectors."""
     k = len(positions)
     num_vecs = 1 << k
     class_cw_ints: List[set[int]] = [set() for _ in range(alphabet.num_classes)]
@@ -586,22 +644,22 @@ def _build_sec_truth_table(
         class_cw_ints[c_idx] = s_ints
         class_cw_strs[alphabet.class_names[c_idx]] = tuple(sorted(format(x, f"0{k}b") for x in s_ints))
 
-    # Populate closed Hamming-1 balls (for min_distance >= 3, balls are provably disjoint;
-    # for min_distance < 3, only exact matches radius=0 are accepted).
+    # Populate closed Hamming-r balls where r = (min_distance - 1) // 2.
+    # For any pair of classes with Hamming distance >= min_distance >= 2*r + 1,
+    # closed balls of radius r are provably disjoint.
     radius = (alphabet.min_distance - 1) // 2
+    max_err_w = min(radius, k)
     table: List[Optional[int]] = [None] * num_vecs
     owners: List[set[int]] = [set() for _ in range(num_vecs)]
 
     for c_idx, cw_set in enumerate(class_cw_ints):
         for cw in cw_set:
-            owners[cw].add(c_idx)
-            if radius >= 1:
-                for b in range(k):
-                    owners[cw ^ (1 << b)].add(c_idx)
-            if radius >= 2:
-                for b1 in range(k):
-                    for b2 in range(b1 + 1, k):
-                        owners[cw ^ (1 << b1) ^ (1 << b2)].add(c_idx)
+            for err_w in range(max_err_w + 1):
+                for bit_combo in itertools.combinations(range(k), err_w):
+                    err_mask = 0
+                    for b in bit_combo:
+                        err_mask |= 1 << b
+                    owners[cw ^ err_mask].add(c_idx)
 
     covered = 0
     erased = 0
@@ -818,24 +876,30 @@ def _build_level_robdd(
     return root, nodes
 
 
-def _emit_delay_fallthrough(asm: V02Asm, slots: int) -> None:
-    """Emit minimal fall-through NOP delay consuming exactly `slots >= 1` thread slots."""
+def _emit_delay_fallthrough(asm: V02Asm, slots: int, *, t_div: int = 0) -> None:
+    """Emit minimal fall-through NOP delay consuming exactly `slots >= 1` divided steps."""
     assert slots >= 1
+    step_mult = 1 + t_div
+    max_steps = 1 + (7 // step_mult)
+    max_dly = (max_steps - 1) * step_mult
     rem = slots
-    while rem > 8:
-        asm.insn(dly=7)
-        rem -= 8
-    asm.insn(dly=rem - 1)
+    while rem > max_steps:
+        asm.insn(dly=max_dly)
+        rem -= max_steps
+    asm.insn(dly=(rem - 1) * step_mult)
 
 
-def _emit_delay_jump(asm: V02Asm, slots: int, target: str) -> None:
-    """Emit minimal jump sequence consuming exactly `slots >= 1` thread slots before `target`."""
+def _emit_delay_jump(asm: V02Asm, slots: int, target: str, *, t_div: int = 0) -> None:
+    """Emit minimal jump sequence consuming exactly `slots >= 1` divided steps before `target`."""
     assert slots >= 1
+    step_mult = 1 + t_div
+    max_steps = 1 + (7 // step_mult)
+    max_dly = (max_steps - 1) * step_mult
     rem = slots
-    while rem > 8:
-        asm.insn(dly=7)
-        rem -= 8
-    asm.jmp(target, dly=rem - 1)
+    while rem > max_steps:
+        asm.insn(dly=max_dly)
+        rem -= max_steps
+    asm.jmp(target, dly=(rem - 1) * step_mult)
 
 
 def _leaf_label(code: int) -> str:
@@ -876,24 +940,29 @@ def _build_sparse_classifier_asm(
     alphabet: WaveformAlphabet,
     solution: SampleMaskSolution,
     slots_per_tick: int,
+    *,
+    t_div: int = 0,
 ) -> Tuple[V02Asm, int]:
     """Emit cycle-exact level-synchronized ROBDD VLIW classifier using `V02Asm`."""
     positions = solution.positions
     k = len(positions)
     root, nodes = _build_level_robdd(k, solution.truth_table)
     gap_slots = [slots_per_tick * (positions[i + 1] - positions[i]) for i in range(k - 1)]
+    step_mult = 1 + t_div
+    max_steps = 1 + (7 // step_mult)
+    max_dly = (max_steps - 1) * step_mult
 
     asm = V02Asm(origin=0)
 
     # Prologue: wait for SYM_STROBE == 1 on lane 1, clear REPLY_VALID/ERASURE/RSR,
-    # then advance exactly (1 + slots_per_tick * p_0) slots to center of tick p_0.
+    # then advance exactly (1 + slots_per_tick * p_0) divided steps to center of tick p_0.
     slots_to_p0 = 1 + slots_per_tick * positions[0]
     asm.label("wait_start")
-    if slots_to_p0 <= 8:
-        asm.wait("WM_PIN_1", 1, tx="L2_0", ss="L3_0", rx="CLR", dly=slots_to_p0 - 1)
+    if slots_to_p0 <= max_steps:
+        asm.wait("WM_PIN_1", 1, tx="L2_0", ss="L3_0", rx="CLR", dly=(slots_to_p0 - 1) * step_mult)
     else:
-        asm.wait("WM_PIN_1", 1, tx="L2_0", ss="L3_0", rx="CLR", dly=7)
-        _emit_delay_fallthrough(asm, slots_to_p0 - 8)
+        asm.wait("WM_PIN_1", 1, tx="L2_0", ss="L3_0", rx="CLR", dly=max_dly)
+        _emit_delay_fallthrough(asm, slots_to_p0 - max_steps, t_div=t_div)
 
     emitted: set[int] = set()
     delay_stubs: Dict[Tuple[int, int], str] = {}
@@ -928,48 +997,48 @@ def _build_sparse_classifier_asm(
         # Don't-care bit leading to internal child
         if lo == hi:
             if lo not in emitted:
-                _emit_delay_fallthrough(asm, gap)
+                _emit_delay_fallthrough(asm, gap, t_div=t_div)
                 emit_node(lo)
             else:
-                _emit_delay_jump(asm, gap, _node_label(lo))
+                _emit_delay_jump(asm, gap, _node_label(lo), t_div=t_div)
             return
 
         # One child is a terminal leaf, other is an internal node at lvl + 1
         if _is_leaf(lo) and not _is_leaf(hi):
-            if gap <= 8 and hi not in emitted:
-                asm.jpin(0, 0, _leaf_label(lo), rx="SAMP_L0", dly=gap - 1)
+            if gap <= max_steps and hi not in emitted:
+                asm.jpin(0, 0, _leaf_label(lo), rx="SAMP_L0", dly=(gap - 1) * step_mult)
                 emit_node(hi)
             else:
                 asm.jpin(0, 0, _leaf_label(lo), rx="SAMP_L0", dly=0)
                 if hi not in emitted:
-                    _emit_delay_fallthrough(asm, gap - 1)
+                    _emit_delay_fallthrough(asm, gap - 1, t_div=t_div)
                     emit_node(hi)
                 else:
-                    _emit_delay_jump(asm, gap - 1, _node_label(hi))
+                    _emit_delay_jump(asm, gap - 1, _node_label(hi), t_div=t_div)
             return
 
         if _is_leaf(hi) and not _is_leaf(lo):
-            if gap <= 8 and lo not in emitted:
-                asm.jpin(0, 1, _leaf_label(hi), rx="SAMP_L0", dly=gap - 1)
+            if gap <= max_steps and lo not in emitted:
+                asm.jpin(0, 1, _leaf_label(hi), rx="SAMP_L0", dly=(gap - 1) * step_mult)
                 emit_node(lo)
             else:
                 asm.jpin(0, 1, _leaf_label(hi), rx="SAMP_L0", dly=0)
                 if lo not in emitted:
-                    _emit_delay_fallthrough(asm, gap - 1)
+                    _emit_delay_fallthrough(asm, gap - 1, t_div=t_div)
                     emit_node(lo)
                 else:
-                    _emit_delay_jump(asm, gap - 1, _node_label(lo))
+                    _emit_delay_jump(asm, gap - 1, _node_label(lo), t_div=t_div)
             return
 
         # Both lo and hi are internal nodes at lvl + 1
-        if gap <= 8 and lo not in emitted:
-            asm.jpin(0, 1, _node_label(hi), rx="SAMP_L0", dly=gap - 1)
+        if gap <= max_steps and lo not in emitted:
+            asm.jpin(0, 1, _node_label(hi), rx="SAMP_L0", dly=(gap - 1) * step_mult)
             emit_node(lo)
             emit_node(hi)
             return
 
-        if gap <= 8 and hi not in emitted:
-            asm.jpin(0, 0, _node_label(lo), rx="SAMP_L0", dly=gap - 1)
+        if gap <= max_steps and hi not in emitted:
+            asm.jpin(0, 0, _node_label(lo), rx="SAMP_L0", dly=(gap - 1) * step_mult)
             emit_node(hi)
             emit_node(lo)
             return
@@ -977,10 +1046,10 @@ def _build_sparse_classifier_asm(
         hi_stub = get_stub(hi, gap - 1)
         asm.jpin(0, 1, hi_stub, rx="SAMP_L0", dly=0)
         if lo not in emitted:
-            _emit_delay_fallthrough(asm, gap - 1)
+            _emit_delay_fallthrough(asm, gap - 1, t_div=t_div)
             emit_node(lo)
         else:
-            _emit_delay_jump(asm, gap - 1, _node_label(lo))
+            _emit_delay_jump(asm, gap - 1, _node_label(lo), t_div=t_div)
         emit_node(hi)
 
     if _is_leaf(root):
@@ -991,7 +1060,7 @@ def _build_sparse_classifier_asm(
     # Emit shared delay stubs
     for target_nid, rem_slots in delay_stub_order:
         asm.label(delay_stubs[(target_nid, rem_slots)])
-        _emit_delay_jump(asm, rem_slots, _node_label(target_nid))
+        _emit_delay_jump(asm, rem_slots, _node_label(target_nid), t_div=t_div)
 
     # Emit terminal leaves: only emit leaves actually referenced
     used_leaves: set[int] = set()
@@ -1180,21 +1249,27 @@ def _build_csr_init_ops(
     t_div: int,
 ) -> Tuple[Tuple[int, int], ...]:
     """Build exact ordered Host SPI (addr, data) write sequence for `tt_um_lucasew0_braavos_v02`."""
+    tid_i = _require_int(tid, "tid", 0, D.NUM_THREADS - 1)
+    div_i = _require_int(t_div, "t_div", 0, MAX_THREAD_DIV)
+    wheel_t = _validate_wheel_slots(wheel)
+    _compute_circular_issue_gaps(wheel_t, tid_i)
+
     ops: List[Tuple[int, int]] = []
     # Stop all threads & reset timer; clear TCAM
     ops.append((D.csr_addr(D.G_CTRL), (0xF << 4) | (1 << 9)))
     ops.append((D.csr_addr(D.TCAM_CTRL), (1 << 4) | (1 << 5)))
 
     # Program TDM schedule wheel
-    tdm_cfg, w0, w1 = D.pack_wheel(list(wheel))
+    tdm_cfg, w0, w1 = D.pack_wheel(list(wheel_t))
     ops.append((D.csr_addr(D.TDM_WHEEL0), w0 & 0xFFFF))
     ops.append((D.csr_addr(D.TDM_WHEEL1), w1 & 0xFFFF))
     ops.append((D.csr_addr(D.TDM_CFG), tdm_cfg & 0xFFFF))
 
     # Load 32-bit VLIW instruction words into thread IMEM (16-bit lo/hi pairs)
-    base_code = D.code_addr_lo(tid, 0)
+    base_code = D.code_addr_lo(tid_i, 0)
     for idx_u16, u16 in enumerate(words_u16):
-        ops.append((base_code + idx_u16, u16 & 0xFFFF))
+        u16_i = _require_int(u16, f"words_u16[{idx_u16}]", 0, 0xFFFF)
+        ops.append((base_code + idx_u16, u16_i))
 
     # Thread context CSRs:
     #   T_PC_CFG  : start_pc=0, trap_pc=0
@@ -1203,20 +1278,125 @@ def _build_csr_init_ops(
     #   T_LANECFG : OE=4'b1111 (all 4 output lanes enabled), init out=4'b0000, push-pull
     #   T_LANEIN0 : lane0 = ui_in[0] (16), lane1 = ui_in[1] (17)
     #   T_LANEIN1 : lane2 = 0, lane3 = 0
-    ops.append((D.thr_csr(tid, D.T_PC_CFG), 0x0000))
-    ops.append((D.thr_csr(tid, D.T_DIV), t_div & 0xFFFF))
-    ops.append((D.thr_csr(tid, D.T_SHIFT), 0x0077))
-    ops.append((D.thr_csr(tid, D.T_LANECFG), 0x0F00))
-    ops.append((D.thr_csr(tid, D.T_LANEIN0), ((16 + DEFAULT_STROBE_UI_PIN) << 8) | (16 + DEFAULT_WAVEFORM_UI_PIN)))
-    ops.append((D.thr_csr(tid, D.T_LANEIN1), 0x0000))
+    ops.append((D.thr_csr(tid_i, D.T_PC_CFG), 0x0000))
+    ops.append((D.thr_csr(tid_i, D.T_DIV), div_i))
+    ops.append((D.thr_csr(tid_i, D.T_SHIFT), 0x0077))
+    ops.append((D.thr_csr(tid_i, D.T_LANECFG), 0x0F00))
+    ops.append((D.thr_csr(tid_i, D.T_LANEIN0), ((16 + DEFAULT_STROBE_UI_PIN) << 8) | (16 + DEFAULT_WAVEFORM_UI_PIN)))
+    ops.append((D.thr_csr(tid_i, D.T_LANEIN1), 0x0000))
 
     # Route thread lanes 0..3 -> uo_out[0..3] (PINSEL indices 8..11)
     for lane in range(4):
-        ops.append((D.csr_addr(D.PINSEL_BASE + 8 + lane), D.pinsel_val(1, tid, lane)))
+        ops.append((D.csr_addr(D.PINSEL_BASE + 8 + lane), D.pinsel_val(1, tid_i, lane)))
 
     # Start thread `tid`
-    ops.append((D.csr_addr(D.G_CTRL), (1 << tid)))
+    ops.append((D.csr_addr(D.G_CTRL), (1 << tid_i)))
     return tuple(ops)
+
+
+def decode_and_verify_csr_init_ops(
+    csr_init_ops: Sequence[Tuple[int, int]],
+    *,
+    tid: int,
+    expected_wheel: Sequence[int],
+    expected_t_div: int,
+    expected_slots_per_tick: int,
+    expected_clks_per_tick: int,
+    expected_words_u16: Sequence[int],
+) -> Dict[str, Any]:
+    """Independently decode emitted CSR writes and verify agreement with certified timing budget."""
+    tid_i = _require_int(tid, "tid", 0, D.NUM_THREADS - 1)
+    exp_wheel = _validate_wheel_slots(expected_wheel)
+    exp_div = _require_int(expected_t_div, "expected_t_div", 0, MAX_THREAD_DIV)
+    exp_slots = _require_int(expected_slots_per_tick, "expected_slots_per_tick", 2)
+
+    reg_map: Dict[int, int] = {}
+    for addr, data in csr_init_ops:
+        addr_i = _require_int(addr, "csr_addr", 0, 0xFFFF)
+        data_i = _require_int(data, f"csr_data@0x{addr_i:04x}", 0, 0xFFFF)
+        reg_map[addr_i] = data_i
+
+    addr_w0 = D.csr_addr(D.TDM_WHEEL0)
+    addr_w1 = D.csr_addr(D.TDM_WHEEL1)
+    addr_cfg = D.csr_addr(D.TDM_CFG)
+    addr_div = D.thr_csr(tid_i, D.T_DIV)
+    addr_gctrl = D.csr_addr(D.G_CTRL)
+
+    for name, addr in (
+        ("TDM_WHEEL0", addr_w0),
+        ("TDM_WHEEL1", addr_w1),
+        ("TDM_CFG", addr_cfg),
+        ("T_DIV", addr_div),
+        ("G_CTRL", addr_gctrl),
+    ):
+        if addr not in reg_map:
+            raise ValueError(f"Missing required CSR write {name} (0x{addr:04x}) in csr_init_ops")
+
+    w0 = reg_map[addr_w0]
+    w1 = reg_map[addr_w1]
+    tdm_cfg = reg_map[addr_cfg]
+    tdm_en = (tdm_cfg >> 3) & 0x1
+    if tdm_en != 1:
+        raise ValueError(f"Decoded TDM_CFG=0x{tdm_cfg:04x} does not enable TDM wheel (tdm_en={tdm_en})")
+    decoded_len = (tdm_cfg & 0x7) + 1
+    if not (1 <= decoded_len <= D.WHEEL_MAX):
+        raise ValueError(f"Decoded TDM wheel length out of range: {decoded_len}")
+
+    decoded_wheel_list: List[int] = []
+    for i in range(decoded_len):
+        nib = ((w0 >> (i * 4)) & 0xF) if i < 4 else ((w1 >> ((i - 4) * 4)) & 0xF)
+        valid = (nib >> 2) & 0x1
+        if valid != 1:
+            raise ValueError(f"Decoded TDM slot {i} is disabled/idle (nibble=0x{nib:x}) in csr_init_ops")
+        decoded_wheel_list.append(nib & 0x3)
+    decoded_wheel = tuple(decoded_wheel_list)
+    if decoded_wheel != exp_wheel:
+        raise ValueError(f"Decoded CSR wheel {decoded_wheel} does not match certified budget wheel {exp_wheel}")
+
+    decoded_t_div = reg_map[addr_div]
+    if decoded_t_div > MAX_THREAD_DIV:
+        raise ValueError(f"Decoded T_DIV={decoded_t_div} exceeds supported MAX_THREAD_DIV={MAX_THREAD_DIV}")
+    if decoded_t_div != exp_div:
+        raise ValueError(f"Decoded CSR T_DIV={decoded_t_div} does not match certified budget t_div={exp_div}")
+
+    decoded_gaps = _compute_circular_issue_gaps(decoded_wheel, tid_i)
+    if len(set(decoded_gaps)) != 1:
+        raise ValueError(
+            f"Decoded CSR wheel {decoded_wheel} produces non-uniform gaps {decoded_gaps} for thread {tid_i}"
+        )
+    decoded_slot_gap = decoded_gaps[0]
+    decoded_step_clks = decoded_slot_gap * (1 + decoded_t_div)
+    decoded_clks_per_tick = decoded_step_clks * exp_slots
+    if decoded_clks_per_tick != expected_clks_per_tick:
+        raise ValueError(
+            f"Decoded CSR clks_per_tick={decoded_clks_per_tick} "
+            f"(gap={decoded_slot_gap}, t_div={decoded_t_div}, slots_per_tick={exp_slots}) "
+            f"does not match certified budget clks_per_tick={expected_clks_per_tick}"
+        )
+
+    base_code = D.code_addr_lo(tid_i, 0)
+    for idx_u16, exp_u16 in enumerate(expected_words_u16):
+        addr_c = base_code + idx_u16
+        if addr_c not in reg_map or reg_map[addr_c] != (exp_u16 & 0xFFFF):
+            raise ValueError(
+                f"Decoded IMEM u16[{idx_u16}] at 0x{addr_c:04x} mismatch: "
+                f"got {reg_map.get(addr_c)!r}, expected 0x{exp_u16 & 0xFFFF:04x}"
+            )
+
+    if (reg_map[addr_gctrl] & (1 << tid_i)) == 0:
+        raise ValueError(
+            f"Final G_CTRL write 0x{reg_map[addr_gctrl]:04x} does not start thread {tid_i}"
+        )
+
+    return {
+        "csr_verified": True,
+        "decoded_wheel": decoded_wheel,
+        "decoded_t_div": decoded_t_div,
+        "decoded_circular_gaps": decoded_gaps,
+        "decoded_slot_gap": decoded_slot_gap,
+        "decoded_step_clks": decoded_step_clks,
+        "decoded_clks_per_tick": decoded_clks_per_tick,
+    }
 
 
 # =============================================================================
@@ -1226,19 +1406,35 @@ def _build_csr_init_ops(
 def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dict[str, Any]:
     """Symbolically execute the assembled 32-bit VLIW words across ALL `2^k` sample vectors.
 
-    Verifies exact cycle/slot alignment of every `FLOW_JPIN` sample instruction,
-    exact `{ERASURE_ABSTAIN, REPLY_VALID, SYM_B1, SYM_B0}` output pins, and exact
-    RX FIFO push/clear semantics (0 pushes on erasure, 1 push on valid decode).
+    Independently decodes the emitted CSR writes (`TDM_WHEEL0/1`, `TDM_CFG`, `T_DIV`,
+    IMEM, `G_CTRL`), verifies exact cycle/slot alignment of every `FLOW_JPIN` sample
+    instruction against the decoded hardware timing, exact `{ERASURE_ABSTAIN,
+    REPLY_VALID, SYM_B1, SYM_B0}` output pins, and exact RX FIFO push/clear semantics.
     """
+    csr_info = decode_and_verify_csr_init_ops(
+        compiled.csr_init_ops,
+        tid=compiled.tid,
+        expected_wheel=compiled.budget.wheel,
+        expected_t_div=compiled.budget.t_div,
+        expected_slots_per_tick=compiled.budget.slots_per_tick,
+        expected_clks_per_tick=compiled.budget.clks_per_tick,
+        expected_words_u16=compiled.words_u16,
+    )
+    decoded_t_div = csr_info["decoded_t_div"]
+    decoded_slot_gap = csr_info["decoded_slot_gap"]
+    decoded_step_clks = csr_info["decoded_step_clks"]
+    decoded_clks_per_tick = csr_info["decoded_clks_per_tick"]
+    step_mult = 1 + decoded_t_div
+
     words = compiled.vliw_words
     sol = compiled.solution
     slots_per_tick = compiled.budget.slots_per_tick
     decoded = [decode_vliw(w) for w in words]
 
     def run_single_vector(wire_ticks: Sequence[int]) -> Dict[str, Any]:
-        # Start at wait_start (PC=0); model SYM_STROBE rising at slot 0.
+        # Start at wait_start (PC=0); model SYM_STROBE rising at raw_slot 0 (cycle 0).
         pc = 0
-        slot = 0
+        raw_slot = 0
         out = [0, 0, 0, 0]
         oe = [1, 1, 1, 1]
         rsr = 0
@@ -1246,6 +1442,7 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
         rxf_pushes: List[int] = []
         sampled_ticks: List[int] = []
         sampled_slots: List[int] = []
+        sampled_cycles: List[int] = []
         strobe_high = True
         decision_out: Optional[Tuple[int, int, int, int]] = None
         decision_slot: Optional[int] = None
@@ -1257,9 +1454,10 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
             tx, rx, oe_op, ss = f["tx"], f["rx"], f["oe"], f["ss"]
             flow, dly, imm = f["flow"], f["dly"], f["imm"]
 
-            # Determine active wire bit at this exact slot:
-            # wait_start commits at slot=0; tick p is sampled at slot = 1 + slots_per_tick * p.
-            tick_idx = (slot - 1) // slots_per_tick if slot >= 1 else 0
+            cycle = raw_slot * decoded_slot_gap
+            # Determine active wire bit at this exact cycle:
+            # wait_start commits at cycle=0; tick p spans [step_clks + p*clks_per_tick, step_clks + (p+1)*clks_per_tick).
+            tick_idx = (cycle - decoded_step_clks) // decoded_clks_per_tick if cycle >= decoded_step_clks else 0
             wf_bit = wire_ticks[tick_idx] if 0 <= tick_idx < len(wire_ticks) else 0
             lin = [wf_bit, 1 if strobe_high else 0, 0, 0]
 
@@ -1268,14 +1466,14 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
                 wm = (imm >> 7) & 7
                 lane = imm & 3
                 if wm == D.WM_PIN_1 and lin[lane] != 1:
-                    raise AssertionError(f"Unexpected stall on WM_PIN_1 at PC={pc}, slot={slot}")
+                    raise AssertionError(f"Unexpected stall on WM_PIN_1 at PC={pc}, raw_slot={raw_slot}")
                 if wm == D.WM_PIN_0 and lin[lane] != 0:
                     # Capture steady-state output pins before dropping strobe!
                     decision_out = (out[0], out[1], out[2], out[3])
-                    decision_slot = slot
+                    decision_slot = raw_slot // step_mult
                     strobe_high = False
-                    # Next slot sees strobe == 0
-                    slot += 1
+                    # Next divided step sees strobe == 0
+                    raw_slot += step_mult
                     continue
 
             # Apply OE / TX / SS (matching braavos_v02_barrel_core.v)
@@ -1319,7 +1517,11 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
             elif flow == D.FLOW_JPIN:
                 lane = (imm >> 7) & 3
                 pol = (imm >> 9) & 1
-                sampled_slots.append(slot)
+                assert raw_slot % step_mult == 0, (
+                    f"JPIN sample at raw_slot={raw_slot} misaligned with step_mult={step_mult} (t_div={decoded_t_div})"
+                )
+                sampled_slots.append(raw_slot // step_mult)
+                sampled_cycles.append(cycle)
                 sampled_ticks.append(tick_idx)
                 if lin[lane] == pol:
                     next_pc = imm & 0x7F
@@ -1332,7 +1534,9 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
             else:
                 raise AssertionError(f"Unsupported FLOW op {flow} at PC={pc}")
 
-            slot += 1 + dly
+            # Exact RTL timing in braavos_v02_barrel_core.v:
+            # t_dly_slots counts `dly` raw wheel slots, then t_div_cnt counts `t_div` raw wheel slots.
+            raw_slot += step_mult + dly
             pc = next_pc
 
             if not strobe_high and pc == 0:
@@ -1347,6 +1551,7 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
             "xreg": xreg,
             "rxf_pushes": rxf_pushes,
             "sampled_slots": sampled_slots,
+            "sampled_cycles": sampled_cycles,
             "sampled_ticks": sampled_ticks,
             "decision_slot": decision_slot,
             "cleared_after_strobe": (out[2] == 0 and out[3] == 0),
@@ -1373,6 +1578,7 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
             "decoded_count": 0,
             "erasure_count": len(probe_words),
             "max_decision_slot": 3,
+            **csr_info,
         }
 
     positions = sol.positions
@@ -1390,15 +1596,24 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
         res = run_single_vector(wire)
         max_dec_slot = max(max_dec_slot, res["decision_slot"])
 
-        # Verify EVERY executed JPIN sample landed at the EXACT slot of its mask tick
+        # Verify EVERY executed JPIN sample landed at the EXACT slot AND hardware clock cycle of its mask tick
         # (ROBDD don't-care nodes may skip a redundant tick while preserving exact alignment on all later ticks).
         pos_set = set(positions)
         prev_tick = -1
-        for s_idx, (s_slot, s_tick) in enumerate(zip(res["sampled_slots"], res["sampled_ticks"])):
+        for s_idx, (s_slot, s_cycle, s_tick) in enumerate(
+            zip(res["sampled_slots"], res["sampled_cycles"], res["sampled_ticks"])
+        ):
             exp_slot = 1 + slots_per_tick * s_tick
-            assert s_tick in pos_set and s_tick > prev_tick and s_slot == exp_slot, (
+            exp_cycle = decoded_step_clks + s_tick * decoded_clks_per_tick
+            assert (
+                s_tick in pos_set
+                and s_tick > prev_tick
+                and s_slot == exp_slot
+                and s_cycle == exp_cycle
+            ), (
                 f"Sample timing mismatch on vec={vec:0{k}b} step {s_idx}: "
-                f"got slot={s_slot}/tick={s_tick}, expected tick in {positions} > {prev_tick} at slot={exp_slot}"
+                f"got slot={s_slot}/cycle={s_cycle}/tick={s_tick}, "
+                f"expected tick in {positions} > {prev_tick} at slot={exp_slot}/cycle={exp_cycle}"
             )
             prev_tick = s_tick
 
@@ -1426,6 +1641,7 @@ def verify_vliw_classifier_symbolic(compiled: CompiledWaveformClassifier) -> Dic
         "decoded_count": decoded_cnt,
         "erasure_count": erasure_cnt,
         "max_decision_slot": max_dec_slot,
+        **csr_info,
     }
 
 
@@ -1446,36 +1662,27 @@ def compile_waveform_classifier(
 
     Checks:
       - Exact `d >= min_distance` separation across all legal `+/-max_shift` shifts and boundaries
+      - Strict integer validation of `tid` (`0..3`), `wheel` (`1..8` entries in `0..3`),
+        `t_div` (`0..511`), `slots_per_tick >= 2`, and uniform circular issue-slot gaps
       - 128-word per-thread IMEM budget (`D.THREAD_CODE = 128`)
       - TDM wheel issue-slot budget (`slots_per_tick >= 2`, `d_min >= 3` zero-bubble wheel)
-      - Cycle-exact symbolic verification across all `2^k` input vectors
+      - Independent CSR decoding and cycle-exact symbolic verification across all `2^k` vectors
     """
-    if not (0 <= tid < D.NUM_THREADS):
-        raise ValueError(f"tid must be in 0..{D.NUM_THREADS - 1}, got {tid}")
-    if slots_per_tick < 2:
-        raise ValueError(f"slots_per_tick must be >= 2 for branch-symmetric ROBDD timing, got {slots_per_tick}")
-    if t_div < 0:
-        raise ValueError(f"t_div must be >= 0, got {t_div}")
-
-    wheel_t = tuple(int(w) for w in wheel)
-    if not (1 <= len(wheel_t) <= D.WHEEL_MAX):
-        raise ValueError(f"wheel length must be in 1..{D.WHEEL_MAX}, got {len(wheel_t)}")
-    # Check minimum slot spacing d_min for tid on circular wheel
-    tid_slots = [idx for idx, w in enumerate(wheel_t) if w == tid]
-    if not tid_slots:
-        raise ValueError(f"Thread {tid} has no slots in wheel {wheel_t}")
-    wheel_len = len(wheel_t)
-    d_min = min(
-        (tid_slots[(i + 1) % len(tid_slots)] - tid_slots[i]) % wheel_len or wheel_len
-        for i in range(len(tid_slots))
+    tid_i, wheel_t, div_i, slots_i, _gaps, slot_gap, _step_clks, clks_per_tick = (
+        _validate_classifier_timing(
+            tid=tid,
+            wheel=wheel,
+            t_div=t_div,
+            slots_per_tick=slots_per_tick,
+        )
     )
-    issue_slot_feasible = (d_min >= 3) and (slots_per_tick >= 2)
-    clks_per_tick = wheel_len * (1 + t_div) * slots_per_tick
+    d_min = slot_gap
+    issue_slot_feasible = (d_min >= 3) and (slots_i >= 2)
 
     solution = synthesize_minimal_sample_mask(alphabet)
 
     if solution.feasible:
-        asm, peak_slots = _build_sparse_classifier_asm(alphabet, solution, slots_per_tick)
+        asm, peak_slots = _build_sparse_classifier_asm(alphabet, solution, slots_i, t_div=div_i)
         raw_words = asm.assemble() if len(asm._items) <= IMEM_WORD_LIMIT else []
         imem_words = len(asm._items)
         imem_feasible = (imem_words <= IMEM_WORD_LIMIT)
@@ -1508,8 +1715,8 @@ def compile_waveform_classifier(
         solution,
         mode=mode,
         wheel=wheel_t,
-        t_div=t_div,
-        slots_per_tick=slots_per_tick,
+        t_div=div_i,
+        slots_per_tick=slots_i,
     )
 
     bproto_compiled_words: Optional[int] = None
@@ -1525,17 +1732,17 @@ def compile_waveform_classifier(
             # where the DAG-shared V02Asm ROBDD fits comfortably inside 128 words.
             bproto_compiled_words = None
 
-    csr_init_ops = _build_csr_init_ops(words_u16, tid=tid, wheel=wheel_t, t_div=t_div)
+    csr_init_ops = _build_csr_init_ops(words_u16, tid=tid_i, wheel=wheel_t, t_div=div_i)
 
     budget = BudgetCheck(
         imem_words=imem_words,
         imem_limit=IMEM_WORD_LIMIT,
         imem_feasible=imem_feasible,
         wheel=wheel_t,
-        t_div=t_div,
-        slots_per_tick=slots_per_tick,
+        t_div=div_i,
+        slots_per_tick=slots_i,
         clks_per_tick=clks_per_tick,
-        max_issue_slots_per_step=slots_per_tick,
+        max_issue_slots_per_step=slots_i,
         issue_slot_feasible=issue_slot_feasible,
         peak_decision_slots=peak_slots,
         symbolic_verified=False,
@@ -1545,7 +1752,7 @@ def compile_waveform_classifier(
         alphabet=alphabet,
         solution=solution,
         mode=mode,
-        tid=tid,
+        tid=tid_i,
         vliw_words=words,
         words_u16=words_u16,
         labels=labels,
@@ -1556,7 +1763,7 @@ def compile_waveform_classifier(
         csr_init_ops=csr_init_ops,
     )
 
-    # Run built-in exact symbolic VLIW verifier on the assembled 32-bit machine words
+    # Run built-in exact symbolic VLIW verifier + independent CSR decode on assembled machine words
     sym = verify_vliw_classifier_symbolic(compiled)
     compiled.budget = BudgetCheck(
         imem_words=budget.imem_words,

@@ -16,7 +16,8 @@ from .errors import (
     SourceLoc,
     TimingError,
 )
-from .frontend import ProtocolAST, Quantity, parse_bproto, tokenize
+from .frontend import MAX_NESTING_DEPTH, ProtocolAST, Quantity, parse_bproto, tokenize
+from .ir import compute_execution_image_digest, validate_compiled_pin_safety
 from .lut_synth import FrontEndSynthesis, SynthesizedCLC, SynthesizedTCAM, synthesize_frontend
 from .scheduler import (
     CumulativePulseScheduler,
@@ -38,6 +39,7 @@ from .scheduler import (
     solve_interference_tolerant_wheel,
     solve_tdm_wheel,
     synthesize_tdm_wheel,
+    validate_wheel,
     wheel_gap_stats,
 )
 from .abs_edge_opt import (

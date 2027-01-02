@@ -98,6 +98,81 @@ class GroupSolveResult:
     clc_used: Dict[int, int]
     tcam_used: List[int]
     details: Dict[int, str] = field(default_factory=dict)
+    wheels_examined: int = 0
+    budget_exhausted: bool = False
+    termination_reason: str = "exhaustive_complete"
+    optimality_status: str = "exhaustive_optimal"
+
+
+class SubsetSolveResult(tuple):
+    """6-tuple `(n_ok, min_m, sum_m, cp, pin_map, lane_results)` with search telemetry attributes."""
+
+    wheels_examined: int
+    budget_exhausted: bool
+    early_stopped: bool
+    termination_reason: str
+    optimality_status: str
+
+    def __new__(
+        cls,
+        n_ok: int,
+        min_m: float,
+        sum_m: float,
+        cp: CompiledProtocol,
+        pin_map: Dict[int, Dict[str, Any]],
+        lane_results: Dict[int, LaneSynthResult],
+        *,
+        wheels_examined: int = 0,
+        budget_exhausted: bool = False,
+        early_stopped: bool = False,
+        termination_reason: str = "exhaustive_complete",
+        optimality_status: str = "exhaustive_optimal",
+    ) -> "SubsetSolveResult":
+        obj = super().__new__(cls, (n_ok, min_m, sum_m, cp, pin_map, lane_results))
+        obj.wheels_examined = wheels_examined
+        obj.budget_exhausted = budget_exhausted
+        obj.early_stopped = early_stopped
+        obj.termination_reason = termination_reason
+        obj.optimality_status = optimality_status
+        return obj
+
+
+@dataclass
+class _SubsetSearchOutcome:
+    """Internal outcome wrapper carrying search telemetry even when no wheel is feasible."""
+
+    result: Optional[SubsetSolveResult]
+    wheels_examined: int
+    budget_exhausted: bool
+    early_stopped: bool
+    termination_reason: str
+    optimality_status: str
+
+
+def _validate_search_options(
+    max_wheels: Optional[int],
+    exhaustive: bool,
+    early_stop_margin_ns: float,
+) -> Tuple[Optional[int], bool, float]:
+    """Validate fast solver search budget and optimality flags."""
+    if max_wheels is not None:
+        if isinstance(max_wheels, bool) or not isinstance(max_wheels, int):
+            raise ValueError(
+                f"max_wheels must be None or a positive int, got {max_wheels!r} ({type(max_wheels).__name__})"
+            )
+        if max_wheels < 1:
+            raise ValueError(f"max_wheels must be >= 1 (or None for unlimited), got {max_wheels}")
+    if not isinstance(exhaustive, bool):
+        raise ValueError(f"exhaustive must be a bool, got {exhaustive!r} ({type(exhaustive).__name__})")
+    if isinstance(early_stop_margin_ns, bool) or not isinstance(early_stop_margin_ns, (int, float)):
+        raise ValueError(
+            f"early_stop_margin_ns must be a finite number, got {early_stop_margin_ns!r} "
+            f"({type(early_stop_margin_ns).__name__})"
+        )
+    margin_f = float(early_stop_margin_ns)
+    if not math.isfinite(margin_f):
+        raise ValueError(f"early_stop_margin_ns must be finite, got {early_stop_margin_ns!r}")
+    return max_wheels, exhaustive, margin_f
 
 
 # =============================================================================
@@ -161,8 +236,6 @@ def _emit_step_words(
     c: Sequence[int],
     s_cur: int,
     s_tgt: int,
-    *,
-    allow_wait60: bool = True,
 ) -> Optional[Tuple[List[int], int]]:
     """Emit `[word_at_s_cur, optional NOPs...]` so the NEXT instruction executes at exact slot `s_tgt`."""
     if s_tgt <= s_cur:
@@ -2886,201 +2959,6 @@ def _allocate_group_pins(
 
 
 # =============================================================================
-# Candidate Wheel Generator (Full L=k..8 Catalog + Targeted Asymmetric Wheels)
-# =============================================================================
-def _generate_wheels_for_group(
-    tasks: Sequence[Any],
-    active_indices: Sequence[int],
-    dpll_assign: Dict[int, int],
-    *,
-    max_wheels: int = 72,
-) -> List[List[int]]:
-    """Build a rich, non-truncating candidate wheel list (`L=k..8`) ranked for this group."""
-    k = len(active_indices)
-    if k == 0:
-        return []
-    if k == 1:
-        return [[0]]
-
-    # Order lanes by timing urgency (non-DPLL fast lanes & tight TX/RX first!)
-    def urgency(tid: int) -> float:
-        e = active_indices[tid]
-        t = tasks[e]
-        if e in dpll_assign:
-            # DPLL only needs `mean_d <= T/CLK_NS`, so urgency scales with `T` (not `feat`)
-            return t.T * 1.3
-        if t.fam in ("pwm", "ppm") and t.dir == "rx":
-            # CLC handles pulse width at 60 MHz; thread only needs 1 slot per symbol period!
-            sym = t.T if t.fam == "pwm" else (t.mark + min(t.s0, t.s1))
-            return sym * 1.1
-        if t.fam == "sync2" and t.dir == "tx":
-            return t.feat * 0.65
-        if t.fam == "sync2" and t.dir == "rx":
-            return t.feat * 0.7
-        return t.feat
-
-    order = sorted(range(k), key=urgency)
-    seen: set = set()
-    wheels: List[List[int]] = []
-
-    def add(w: Sequence[int]) -> None:
-        wt = tuple(int(x) for x in w)
-        if 1 <= len(wt) <= 8 and len(set(wt)) == k and wt not in seen:
-            seen.add(wt)
-            wheels.append(list(wt))
-
-    # 1. Uniform wheel
-    add(list(range(k)))
-
-    # 2. High-value targeted asymmetric wheels permuted to urgency order
-    if k == 2:
-        f0, f1 = order[0], order[1]
-        for pat in (
-            [f0, f0, f0, f1],                     # d(f0)=[1,1,2] WAIT_60(3) aligned!
-            [f0, f0, f0, f0, f1],                 # d(f0)=[1,1,1,2] WAIT_60 aligned!
-            [f0, f1, f0, f1, f0],                 # d(f0)=[2,2,1] WAIT_60([3,3]) aligned!
-            [f0, f0, f1, f0, f1],                 # d(f0)=[1,2,2] WAIT_60 aligned!
-            [f0, f0, f0, f1, f0, f1],             # d(f0)=[1,1,2,2]
-            [f0, f0, f0, f0, f0, f1],             # d(f0)=[1,1,1,1,2]
-            [f0, f0, f0, f0, f1, f0, f1],         # d(f0)=[1,1,1,2,2]
-            [f0, f0, f1, f0, f0, f1],             # burst pair for sync2_rx!
-            [f0, f1, f0],                         # d(f0)=[1,2] avg 1.5, d(f1)=3
-            [f1, f1, f1, f0],                     # mirror: give f1 [1,1,2] WAIT_60(3)!
-            [f1, f0, f1, f0, f1],                 # mirror: give f1 [2,2,1] WAIT_60!
-            [f1, f1, f1, f1, f0],                 # mirror: give f1 [1,1,1,2]!
-            [f1, f0, f1],
-            [f1, f1, f0, f1, f1, f0],
-        ):
-            add(pat)
-    elif k == 3:
-        f0, f1, f2 = order[0], order[1], order[2]
-        for pat in (
-            [f0, f1, f0, f2],                     # d(f0)=2, d(f1)=4, d(f2)=4
-            [f0, f1, f0, f2, f0],                 # d(f0)=[2,2,1] WAIT_60([3,3]) aligned!
-            [f0, f0, f0, f1, f2],                 # d(f0)=[1,1,3] WAIT_60 aligned!
-            [f0, f0, f1, f0, f2],                 # d(f0)=[1,2,2] WAIT_60 aligned!
-            [f0, f0, f0, f1, f0, f2],             # d(f0)=[1,1,2,2] WAIT_60 aligned!
-            [f0, f0, f0, f0, f1, f2],             # d(f0)=[1,1,1,3]
-            [f0, f0, f1, f0, f0, f2],             # burst pairs `[1,2]` for sync2_rx!
-            [f0, f0, f1, f2],                     # burst pair for f0!
-            [f0, f1, f2, f0, f1, f0],             # d(f0)=[3,2,1]
-            [f0, f1, f0, f2, f1, f0],
-            [f0, f1, f0, f2, f0, f1, f0],         # d(f0)=[2,2,2,1]
-            [f0, f1, f2, f0, f1, f2, f0],         # d(f0)=[3,3,1] WAIT_60([1,1]) aligned!
-            [f0, f1, f0, f2, f0, f1, f2],         # d(f0)=[2,2,3]
-            [f0, f1, f2, f0, f1],                 # d(f0)=[3,2], d(f1)=[3,2], d(f2)=5
-            [f0, f0, f1, f2, f0, f1, f2],
-            [f0, f1, f0, f2, f0, f1, f0, f2],
-            [f1, f0, f1, f2],                     # mirror: give f1 d=2
-            [f1, f0, f1, f2, f1],                 # mirror: give f1 [2,2,1] WAIT_60!
-            [f1, f1, f1, f0, f2],                 # mirror: give f1 [1,1,3] WAIT_60!
-            [f1, f1, f0, f1, f2],                 # mirror: give f1 [1,2,2] WAIT_60!
-            [f1, f1, f0, f2],
-            [f0, f1, f0, f1, f2],                 # give f0 & f1 [2,3] WAIT_60!
-            [f0, f1, f0, f1, f0, f2],             # d(f0)=2, d(f1)=[2,4]
-            [f0, f1, f0, f2, f1, f0, f1, f2],     # d(f0)=[2,3,3], d(f1)=[3,2,3], d(f2)=[4,4]
-            [f0, f0, f1, f1, f0, f2],             # dual dense f0 & f1!
-            [f0, f1, f0, f1, f2, f0, f1],         # d(f0)=[2,3,2], d(f1)=[2,3,2], d(f2)=7
-            [f2, f0, f2, f1],                     # mirror: give f2 d=2
-            [f2, f0, f2, f1, f2],                 # mirror: give f2 [2,2,1] WAIT_60!
-            [f2, f2, f0, f1],                     # mirror: burst pair for f2
-            [f1, f2, f1, f0],
-        ):
-            add(pat)
-    else:  # k == 4
-        f0, f1, f2, f3 = order[0], order[1], order[2], order[3]
-        for pat in (
-            [f0, f1, f0, f2, f0, f3],             # d(f0)=2 (exact!), others=6
-            [f0, f1, f2, f0, f1, f3],             # d(f0)=3, d(f1)=3 (exact!), f2=6, f3=6
-            [f0, f1, f0, f2, f3],                 # d(f0)=[2,3] WAIT_60(1) aligned!
-            [f0, f0, f1, f2, f3],                 # burst pair [1,4] WAIT_60(1) aligned!
-            [f0, f0, f0, f1, f2, f3],             # d(f0)=[1,1,4] WAIT_60 aligned!
-            [f0, f0, f1, f0, f2, f3],             # d(f0)=[1,2,3] WAIT_60 aligned!
-            [f0, f0, f1, f0, f2, f0, f3],         # d(f0)=[1,2,2,2] WAIT_60 aligned!
-            [f0, f1, f0, f2, f0, f3, f0],         # d(f0)=[2,2,2,1]
-            [f0, f1, f2, f0, f3, f1, f2],         # d(f0)=[3,4] (3.5 avg!), f1=[5,2], f2=[5,2]
-            [f0, f1, f2, f3, f0, f1, f2],         # d(f0)=[4,3] WAIT_60(3) aligned for f0,f1,f2!
-            [f0, f1, f0, f2, f0, f1, f0, f3],     # d(f0)=2 (exact!), d(f1)=[4,4]=4 (exact!), f2=8, f3=8
-            [f0, f1, f0, f2, f0, f3, f0, f1],     # d(f0)=2 (exact!), d(f1)=[6,2]
-            [f0, f1, f0, f2, f1, f0, f1, f3],     # d(f0)=[2,3,3] WAIT_60([1,1]), d(f1)=[3,2,3] WAIT_60([1,1])!
-            [f0, f1, f2, f0, f1, f3, f0, f1],     # d(f0)=[3,3,2], d(f1)=[3,3,2], f2=8, f3=8
-            [f0, f2, f0, f1, f2, f0, f2, f3],     # d(f0)=[2,3,3], d(f2)=[3,2,3]
-            [f0, f1, f2, f0, f3, f1, f0, f2],     # d(f0)=[3,3,2], d(f1)=[4,4], d(f2)=[5,3]
-            [f0, f1, f0, f2, f1, f3, f0, f2],     # d(f0)=[2,4,2], d(f1)=[3,5]
-            [f0, f0, f1, f2, f0, f0, f3],         # burst pair for f0!
-            [f0, f1, f2, f0, f1, f3, f2],         # d(f0)=[3,4], d(f1)=[3,4], d(f2)=[4,3]
-            [f0, f1, f0, f2, f3, f1, f2],         # d(f0)=[2,5], d(f1)=[4,3]
-            [f0, f1, f2, f3, f0, f1],             # d(f0)=[4,2], d(f1)=[4,2]
-            [f1, f0, f1, f2, f1, f3],             # mirror: give f1 d=2
-            [f1, f0, f1, f2, f3],                 # mirror: give f1 [2,3] WAIT_60(1)!
-            [f0, f2, f1, f0, f2, f3],             # give f0 & f2 d=3 (exact!)
-            [f1, f2, f0, f1, f2, f3],             # give f1 & f2 d=3 (exact!)
-            [f0, f3, f1, f0, f3, f2],             # give f0 & f3 d=3 (exact!)
-            [f1, f2, f1, f0, f2, f1, f2, f3],     # mirror: dual 2.67 for f1 & f2!
-        ):
-            add(pat)
-
-        # Role-specific targeted wheels for sync2_rx (burst pairs) and open-loop RX (exact d=3 -> poll=3!)
-        for tid_s in range(k):
-            t_s = tasks[active_indices[tid_s]]
-            others = [x for x in order if x != tid_s]
-            o0, o1, o2 = others[0], others[1], others[2]
-            if t_s.fam == "sync2" and t_s.dir == "rx":
-                add([tid_s, tid_s, o0, o1, o2])
-                add([tid_s, tid_s, o0, tid_s, tid_s, o1, o2])
-                add([tid_s, tid_s, o0, o1, tid_s, tid_s, o2])
-                add([tid_s, tid_s, o0, o1, o2, o0])
-            elif (
-                active_indices[tid_s] not in dpll_assign
-                and t_s.dir in ("rx", "both")
-                and t_s.fam in ("async", "nrz", "manch", "reply", "sync")
-            ):
-                # Give tid_s exact d=3 (`poll_max = 3`) or d=2 (with TCAM60!)
-                add([tid_s, o0, o1, tid_s, o0, o2])
-                add([tid_s, o0, o1, tid_s, o2, o0])
-                add([tid_s, o0, o2, tid_s, o0, o1])
-                add([tid_s, o0, tid_s, o1, tid_s, o2])
-
-    # 3. Also query the canonical `adv_superopt` normalized wheel catalog (`L = k..8`)!
-    try:
-        cat = A.enumerate_normalized_wheels(num_threads=k, max_len=8)
-        req_dm: List[int] = []
-        req_dn: List[int] = []
-        weights: List[float] = []
-        for tid, e_idx in enumerate(active_indices):
-            t = tasks[e_idx]
-            if e_idx in dpll_assign:
-                dm = max(1, min(8, int(math.floor(t.T / CLK_NS))))
-                dn = 1
-                w = 0.25 / max(1.0, t.T / CLK_NS)
-            elif t.fam in ("pwm", "ppm") and t.dir == "rx":
-                sym = t.T if t.fam == "pwm" else (t.mark + min(t.s0, t.s1))
-                dm = max(1, min(8, int(math.floor(sym / CLK_NS))))
-                dn = 1
-                w = 0.5 / max(1.0, sym / CLK_NS)
-            else:
-                dm = max(1, min(8, int(math.floor((t.feat * 1.1) / CLK_NS))))
-                dn = 1
-                w = 1.0 / max(1.0, t.feat / CLK_NS)
-            req_dm.append(dm)
-            req_dn.append(dn)
-            weights.append(w)
-
-        for prefer_ge3 in (True, False):
-            for relax in (0, 1, 2):
-                rdm = [min(8, dm + relax) for dm in req_dm]
-                cands = cat.query(rdm, [1] * k, limit=32, prefer_d_min_ge3=prefer_ge3, lane_weights=weights)
-                for c_item in cands:
-                    add(c_item[0])
-                    if len(wheels) >= max_wheels:
-                        return wheels
-    except Exception:
-        pass
-
-    return wheels[:max_wheels]
-
-
-# =============================================================================
 # One-Shot TCAM CSR Builder (Supports 1 or 2 Independent One-Shot Traps!)
 # =============================================================================
 def _build_tcam_oneshot_csrs(tcam_specs: Sequence[Dict[str, Any]]) -> List[Tuple[int, int]]:
@@ -3399,17 +3277,45 @@ def _all_wheels_with_cgs(
     return tuple(wheels_list), tuple(wh_cgs_list), tuple(rep_by_tid)
 
 
-def solve_subset(
+def _classify_search_status(
+    *,
+    feasible: bool,
+    budget_exhausted: bool,
+    early_stopped: bool,
+) -> Tuple[str, str]:
+    """Return `(termination_reason, optimality_status)` for a completed solver run."""
+    if budget_exhausted:
+        return ("budget_exhausted", "budget_bounded")
+    if not feasible:
+        return ("no_feasible_wheel", "infeasible")
+    if early_stopped:
+        return ("early_stop_margin", "feasible_early_stop")
+    return ("exhaustive_complete", "exhaustive_optimal")
+
+
+def _solve_subset_detailed(
     tasks: Sequence[Any],
     active_indices: Sequence[int],
     *,
     group_name: str = "FastGroup",
-    max_wheels: int = 96,
-) -> Optional[Tuple[int, float, float, CompiledProtocol, Dict[int, Dict[str, Any]], Dict[int, LaneSynthResult]]]:
-    """Globally optimal `(wheel, DPLL, CLC, TCAM, VLIW)` solver over ALL `L=k..8` TDM wheels."""
+    max_wheels: Optional[int] = None,
+    exhaustive: bool = False,
+    early_stop_margin_ns: float = 10.0,
+) -> _SubsetSearchOutcome:
+    """Solve one lane subset over canonical `L=k..8` TDM wheels with budget & optimality tracking."""
+    max_wheels, exhaustive, early_stop_margin_ns = _validate_search_options(
+        max_wheels, exhaustive, early_stop_margin_ns
+    )
     k = len(active_indices)
     if k == 0:
-        return None
+        return _SubsetSearchOutcome(
+            result=None,
+            wheels_examined=0,
+            budget_exhausted=False,
+            early_stopped=False,
+            termination_reason="no_feasible_wheel",
+            optimality_status="infeasible",
+        )
 
     # Determine CLC lanes (`pwm_rx`, `ppm_rx`) and DPLL combinations
     clc_lanes = {e for e in active_indices if tasks[e].fam in ("pwm", "ppm") and tasks[e].dir == "rx"}
@@ -3422,8 +3328,15 @@ def solve_subset(
     best_meta: Optional[
         Tuple[Tuple[int, float, float, int], List[int], Dict[int, int], Dict[int, Dict[str, Any]], set]
     ] = None
+    wheels_examined = 0
+    budget_exhausted = False
+    early_stopped = False
 
-    for dpll_assign in dpll_combos:
+    for dpll_idx, dpll_assign in enumerate(dpll_combos):
+        if max_wheels is not None and wheels_examined >= max_wheels:
+            budget_exhausted = True
+            break
+
         # Potential TCAM candidates: ANY single-frame non-DPLL RX/reply lane (max 2 hardware traps)
         tcam_cands = [
             e for e in active_indices
@@ -3444,8 +3357,22 @@ def solve_subset(
             if palloc is None:
                 continue
 
-        # Stage 1: Fast check on uniform wheel `[0..k-1]` first; if all pass with >= 10ns margin, fast exit!
-        # Otherwise precompute ONLY the ~100 unique canonical gap tuples per thread!
+        remaining = None if max_wheels is None else (max_wheels - wheels_examined)
+        scan_count = len(all_wheels) if remaining is None else min(len(all_wheels), remaining)
+        if scan_count <= 0:
+            budget_exhausted = True
+            break
+
+        # Stage 1: Precompute only the unique canonical gap tuples needed for the wheels within budget
+        if scan_count == len(all_wheels):
+            needed_cgs_by_tid: Optional[List[set]] = None
+        else:
+            needed_cgs_by_tid = [set() for _ in range(k)]
+            for wh_idx in range(scan_count):
+                cgs = wh_cgs[wh_idx]
+                for tid in range(k):
+                    needed_cgs_by_tid[tid].add(cgs[tid])
+
         score_tables: List[Dict[Tuple[int, ...], Tuple[bool, float]]] = []
         for tid, e_idx in enumerate(active_indices):
             allow_tcam = (e_idx in tcam_set)
@@ -3460,7 +3387,12 @@ def solve_subset(
                 pa["d0_lb"],
             )
             tbl: Dict[Tuple[int, ...], Tuple[bool, float]] = {}
-            for cg, rep_wh in rep_by_tid[tid].items():
+            cg_items = (
+                rep_by_tid[tid].items()
+                if needed_cgs_by_tid is None
+                else ((cg, rep_by_tid[tid][cg]) for cg in needed_cgs_by_tid[tid])
+            )
+            for cg, rep_wh in cg_items:
                 ckey = (e_idx, cg, dpll_u, clc_i, allow_tcam, pa_key)
                 res_pair = lane_cache.get(ckey)
                 if res_pair is None:
@@ -3476,9 +3408,11 @@ def solve_subset(
                 tbl[cg] = res_pair
             score_tables.append(tbl)
 
-        # Stage 2: Exhaustive O(1) scan over ALL `k..8` unique wheels!
-        for wh_idx, wh in enumerate(all_wheels):
+        # Stage 2: O(1)-per-wheel scan over canonical `k..8` wheels up to remaining budget
+        for wh_idx in range(scan_count):
+            wh = all_wheels[wh_idx]
             cgs = wh_cgs[wh_idx]
+            wheels_examined += 1
             n_ok = 0
             min_ok_m = 1e9
             sum_ok_m = 0.0
@@ -3506,12 +3440,40 @@ def solve_subset(
             if best_meta is None or sc > best_meta[0]:
                 best_meta = (sc, list(wh), dpll_assign, palloc, tcam_set)
 
-        # Early stop across DPLL combos only if ALL k lanes already pass with >= 10ns margin!
-        if best_meta is not None and best_meta[0][0] == k and best_meta[0][1] >= 10.0:
+        if scan_count < len(all_wheels):
+            budget_exhausted = True
+            break
+
+        # Early stop across remaining DPLL combos only when not exhaustive and all k lanes clear margin
+        has_more_dpll = (dpll_idx + 1) < len(dpll_combos)
+        if (
+            not exhaustive
+            and has_more_dpll
+            and best_meta is not None
+            and best_meta[0][0] == k
+            and best_meta[0][1] >= early_stop_margin_ns
+        ):
+            early_stopped = True
+            break
+
+        if max_wheels is not None and wheels_examined >= max_wheels and has_more_dpll:
+            budget_exhausted = True
             break
 
     if best_meta is None:
-        return None
+        term_reason, opt_status = _classify_search_status(
+            feasible=False,
+            budget_exhausted=budget_exhausted,
+            early_stopped=early_stopped,
+        )
+        return _SubsetSearchOutcome(
+            result=None,
+            wheels_examined=wheels_examined,
+            budget_exhausted=budget_exhausted,
+            early_stopped=early_stopped,
+            termination_reason=term_reason,
+            optimality_status=opt_status,
+        )
 
     # Stage 3: Exact re-synthesis on the winning `best_wh` (guarantees exact `aligned_ph` & zero rotation mismatch!)
     _sc, best_wh, best_dpll, best_palloc, best_tcam_set = best_meta
@@ -3538,67 +3500,83 @@ def solve_subset(
         min_m = max(lr.margin_ns for lr in best_lres.values())
         sum_m = sum(max(-200.0, lr.margin_ns) for lr in best_lres.values())
 
+    term_reason, opt_status = _classify_search_status(
+        feasible=(n_ok > 0),
+        budget_exhausted=budget_exhausted,
+        early_stopped=early_stopped,
+    )
     cp, pin_map = _assemble_compiled_protocol(group_name, tasks, active_indices, best_wh, best_palloc, best_lres)
-    return (n_ok, min_m, sum_m, cp, pin_map, best_lres)
+    res_tuple = SubsetSolveResult(
+        n_ok,
+        min_m,
+        sum_m,
+        cp,
+        pin_map,
+        best_lres,
+        wheels_examined=wheels_examined,
+        budget_exhausted=budget_exhausted,
+        early_stopped=early_stopped,
+        termination_reason=term_reason,
+        optimality_status=opt_status,
+    )
+    return _SubsetSearchOutcome(
+        result=res_tuple,
+        wheels_examined=wheels_examined,
+        budget_exhausted=budget_exhausted,
+        early_stopped=early_stopped,
+        termination_reason=term_reason,
+        optimality_status=opt_status,
+    )
+
+
+def solve_subset(
+    tasks: Sequence[Any],
+    active_indices: Sequence[int],
+    *,
+    group_name: str = "FastGroup",
+    max_wheels: Optional[int] = None,
+    exhaustive: bool = False,
+    early_stop_margin_ns: float = 10.0,
+) -> Optional[SubsetSolveResult]:
+    """`(wheel, DPLL, CLC, TCAM, VLIW)` solver over canonical `L=k..8` TDM wheels.
+
+    Parameters:
+      - `max_wheels`: `None` (unlimited) or positive `int >= 1` capping wheels examined.
+      - `exhaustive`: when `False` (default), stops exploring remaining DPLL assignments once
+        all `k` lanes pass with `min_margin >= early_stop_margin_ns`; when `True`, evaluates
+        every DPLL assignment and wheel within budget for exhaustive optimality.
+      - `early_stop_margin_ns`: margin threshold for bounded feasibility early stop (default 10.0 ns).
+    """
+    return _solve_subset_detailed(
+        tasks,
+        active_indices,
+        group_name=group_name,
+        max_wheels=max_wheels,
+        exhaustive=exhaustive,
+        early_stop_margin_ns=early_stop_margin_ns,
+    ).result
 
 
 def solve_fast_parallel_group(
     tasks: Sequence[Any],
     *,
     group_name: str = "FastGroup",
-    max_wheels: int = 96,
+    max_wheels: Optional[int] = None,
+    exhaustive: bool = False,
+    early_stop_margin_ns: float = 10.0,
 ) -> GroupSolveResult:
     """Solve a 4-lane mixed group jointly (preferring 4/4 all-pass; falling back to the
-    largest feasible concurrent subset when 1+ lanes hit 60 MHz silicon physics limits)."""
+    largest feasible concurrent subset when 1+ lanes hit 60 MHz silicon physics limits).
+
+    Enforces `max_wheels` (when not `None`) across the full, solo, and fallback subset
+    searches and reports `wheels_examined`, `budget_exhausted`, `termination_reason`,
+    and `optimality_status` on the returned `GroupSolveResult`.
+    """
+    max_wheels, exhaustive, early_stop_margin_ns = _validate_search_options(
+        max_wheels, exhaustive, early_stop_margin_ns
+    )
     n_all = len(tasks)
-    all_idx = list(range(n_all))
-
-    def _rank(cand: Tuple[int, float, float, Any, Any, Any], active: Sequence[int]) -> Tuple[int, int, float, float]:
-        n_ok, min_m, sum_m = cand[0], cand[1], cand[2]
-        all_clean = 1 if (n_ok == len(active) and n_ok > 0) else 0
-        return (n_ok, all_clean, round(min_m, 2), round(sum_m, 2))
-
-    # 1. Always attempt full 4-way concurrent solve first!
-    full = solve_subset(tasks, all_idx, group_name=group_name, max_wheels=max_wheels)
-    if full is not None and full[0] == n_all:
-        n_ok, _min_m, _sum_m, cp, pin_map, lres = full
-        return _package_group_result(True, all_idx, cp, pin_map, lres)
-
-    # 2. If full 4-way cannot pass all 4 simultaneously, test each lane solo to identify
-    #    physically impossible lanes (e.g. < 25 ns non-CLC TX/RX), then search concurrent subsets
-    #    of size 3, 2, 1 so feasible siblings get tighter TDM wheels without dead/failing lanes!
-    best_cand = full if (full is not None and full[0] > 0) else None
-    best_active = list(all_idx) if best_cand is not None else []
-
-    def _consider(sub: Optional[Tuple[int, float, float, Any, Any, Any]], active: List[int]) -> None:
-        nonlocal best_cand, best_active
-        if sub is None or sub[0] <= 0:
-            return
-        if best_cand is None or _rank(sub, active) > _rank(best_cand, best_active):
-            best_cand = sub
-            best_active = list(active)
-
-    # Check solo feasibility of each lane
-    solo_ok: List[int] = []
-    for e in all_idx:
-        sres = solve_subset(tasks, [e], group_name=f"{group_name}_s{e}", max_wheels=8)
-        if sres is not None and sres[0] == 1:
-            solo_ok.append(e)
-
-    from itertools import combinations
-
-    if solo_ok:
-        max_sz = min(len(solo_ok), n_all - 1)
-        for sz in range(max_sz, 0, -1):
-            # Stop searching smaller sizes once we already have a clean all-ok solution of size >= sz!
-            if best_cand is not None and best_cand[0] == len(best_active) and best_cand[0] >= sz:
-                break
-            wlim = max_wheels if sz == max_sz else 64
-            for comb in combinations(solo_ok, sz):
-                sub = solve_subset(tasks, list(comb), group_name=f"{group_name}_c{sz}", max_wheels=wlim)
-                _consider(sub, list(comb))
-
-    if best_cand is None or best_cand[0] <= 0:
+    if n_all == 0:
         return GroupSolveResult(
             whole_group_solved=False,
             active_indices=[],
@@ -3611,10 +3589,163 @@ def solve_fast_parallel_group(
             dpll_used={},
             clc_used={},
             tcam_used=[],
+            wheels_examined=0,
+            budget_exhausted=False,
+            termination_reason="no_feasible_wheel",
+            optimality_status="infeasible",
+        )
+
+    all_idx = list(range(n_all))
+    total_wheels_examined = 0
+    any_budget_exhausted = False
+    any_early_stopped = False
+
+    def _remaining() -> Optional[int]:
+        if max_wheels is None:
+            return None
+        return max(0, max_wheels - total_wheels_examined)
+
+    def _rank(cand: Tuple[int, float, float, Any, Any, Any], active: Sequence[int]) -> Tuple[int, int, float, float]:
+        n_ok, min_m, sum_m = cand[0], cand[1], cand[2]
+        all_clean = 1 if (n_ok == len(active) and n_ok > 0) else 0
+        return (n_ok, all_clean, round(min_m, 2), round(sum_m, 2))
+
+    # 1. Always attempt full concurrent solve first!
+    full_out = _solve_subset_detailed(
+        tasks,
+        all_idx,
+        group_name=group_name,
+        max_wheels=_remaining(),
+        exhaustive=exhaustive,
+        early_stop_margin_ns=early_stop_margin_ns,
+    )
+    total_wheels_examined += full_out.wheels_examined
+    any_budget_exhausted = any_budget_exhausted or full_out.budget_exhausted
+    any_early_stopped = any_early_stopped or full_out.early_stopped
+
+    full = full_out.result
+    if full is not None and full[0] == n_all:
+        _n_ok, _min_m, _sum_m, cp, pin_map, lres = full
+        return _package_group_result(
+            True,
+            all_idx,
+            cp,
+            pin_map,
+            lres,
+            wheels_examined=total_wheels_examined,
+            budget_exhausted=full_out.budget_exhausted,
+            termination_reason=full_out.termination_reason,
+            optimality_status=full_out.optimality_status,
+        )
+
+    # 2. If full group cannot pass all lanes simultaneously, test each lane solo to identify
+    #    physically impossible lanes (e.g. < 25 ns non-CLC TX/RX), then search concurrent subsets
+    #    of size n_all-1..1 so feasible siblings get tighter TDM wheels without dead/failing lanes!
+    best_cand: Optional[SubsetSolveResult] = full if (full is not None and full[0] > 0) else None
+    best_active = list(all_idx) if best_cand is not None else []
+
+    def _consider(sub: Optional[SubsetSolveResult], active: List[int]) -> None:
+        nonlocal best_cand, best_active
+        if sub is None or sub[0] <= 0:
+            return
+        if best_cand is None or _rank(sub, active) > _rank(best_cand, best_active):
+            best_cand = sub
+            best_active = list(active)
+
+    # Check solo feasibility of each lane (respecting remaining wheel budget)
+    solo_ok: List[int] = []
+    for e in all_idx:
+        rem = _remaining()
+        if rem is not None and rem <= 0:
+            any_budget_exhausted = True
+            break
+        s_out = _solve_subset_detailed(
+            tasks,
+            [e],
+            group_name=f"{group_name}_s{e}",
+            max_wheels=rem,
+            exhaustive=exhaustive,
+            early_stop_margin_ns=early_stop_margin_ns,
+        )
+        total_wheels_examined += s_out.wheels_examined
+        any_budget_exhausted = any_budget_exhausted or s_out.budget_exhausted
+        if s_out.result is not None and s_out.result[0] == 1:
+            solo_ok.append(e)
+
+    from itertools import combinations
+
+    if solo_ok and not (max_wheels is not None and total_wheels_examined >= max_wheels):
+        max_sz = min(len(solo_ok), n_all - 1)
+        budget_hit = False
+        for sz in range(max_sz, 0, -1):
+            # Stop searching smaller sizes once we already have a clean all-ok solution of size >= sz!
+            if best_cand is not None and best_cand[0] == len(best_active) and best_cand[0] >= sz:
+                break
+            for comb in combinations(solo_ok, sz):
+                rem = _remaining()
+                if rem is not None and rem <= 0:
+                    any_budget_exhausted = True
+                    budget_hit = True
+                    break
+                sub_out = _solve_subset_detailed(
+                    tasks,
+                    list(comb),
+                    group_name=f"{group_name}_c{sz}",
+                    max_wheels=rem,
+                    exhaustive=exhaustive,
+                    early_stop_margin_ns=early_stop_margin_ns,
+                )
+                total_wheels_examined += sub_out.wheels_examined
+                any_budget_exhausted = any_budget_exhausted or sub_out.budget_exhausted
+                any_early_stopped = any_early_stopped or sub_out.early_stopped
+                _consider(sub_out.result, list(comb))
+                if sub_out.budget_exhausted:
+                    budget_hit = True
+                    break
+            if budget_hit:
+                break
+
+    if best_cand is None or best_cand[0] <= 0:
+        term_reason, opt_status = _classify_search_status(
+            feasible=False,
+            budget_exhausted=any_budget_exhausted,
+            early_stopped=any_early_stopped,
+        )
+        return GroupSolveResult(
+            whole_group_solved=False,
+            active_indices=[],
+            predicted_pass_indices=[],
+            compiled=None,
+            pin_map={},
+            wheel=[],
+            strategies={},
+            margins_ns={},
+            dpll_used={},
+            clc_used={},
+            tcam_used=[],
+            wheels_examined=total_wheels_examined,
+            budget_exhausted=any_budget_exhausted,
+            termination_reason=term_reason,
+            optimality_status=opt_status,
         )
 
     _n_ok, _min_m, _sum_m, cp, pin_map, lres = best_cand
-    return _package_group_result(len(best_active) == n_all and _n_ok == n_all, best_active, cp, pin_map, lres)
+    term_reason, opt_status = _classify_search_status(
+        feasible=True,
+        budget_exhausted=any_budget_exhausted,
+        early_stopped=any_early_stopped,
+    )
+    return _package_group_result(
+        len(best_active) == n_all and _n_ok == n_all,
+        best_active,
+        cp,
+        pin_map,
+        lres,
+        wheels_examined=total_wheels_examined,
+        budget_exhausted=any_budget_exhausted,
+        termination_reason=term_reason,
+        optimality_status=opt_status,
+    )
 
 
 def _package_group_result(
@@ -3623,6 +3754,11 @@ def _package_group_result(
     cp: CompiledProtocol,
     pin_map: Dict[int, Dict[str, Any]],
     lres: Dict[int, LaneSynthResult],
+    *,
+    wheels_examined: int = 0,
+    budget_exhausted: bool = False,
+    termination_reason: str = "exhaustive_complete",
+    optimality_status: str = "exhaustive_optimal",
 ) -> GroupSolveResult:
     pred_pass = [e for e in active_indices if lres[e].ok]
     strategies = {e: lres[e].strategy for e in active_indices}
@@ -3648,6 +3784,10 @@ def _package_group_result(
         clc_used=clc_used,
         tcam_used=tcam_used,
         details=details,
+        wheels_examined=wheels_examined,
+        budget_exhausted=budget_exhausted,
+        termination_reason=termination_reason,
+        optimality_status=optimality_status,
     )
 
 
@@ -3656,6 +3796,7 @@ find_wait60_phase_aligner = _find_wait60_phase_aligner
 __all__ = [
     "GroupSolveResult",
     "LaneSynthResult",
+    "SubsetSolveResult",
     "find_wait60_phase_aligner",
     "solve_fast_parallel_group",
     "solve_subset",

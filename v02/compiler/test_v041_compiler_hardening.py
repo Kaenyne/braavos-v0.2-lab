@@ -480,6 +480,11 @@ def test_cli_lockstep_twins_roundtrip_and_atomic_failure(tmp_path: Path) -> None
     assert sorted(loaded.threads.keys()) == [0, 1]
     assert loaded.metadata.get("lockstep_twins", {}).get("enabled") is True
     assert loaded.metadata.get("release_profile", {}).get("hw_rev") == "v0.4"
+    assert len(loaded.timing_reports) == 2
+    assert all(r.status == "PASS" and r.d_min == 2 and r.d_max == 2 for r in loaded.timing_reports)
+    assert loaded.threads[0].wheel_period == 2 and loaded.threads[0].step_clks == 2
+    assert loaded.threads[1].wheel_period == 2 and loaded.threads[1].step_clks == 2
+    assert loaded.metadata.get("checked_properties", {}).get("execution_image_sha256")
 
     # Atomic failure check: invalid multi-thread --lockstep-twins must leave existing JSON intact and leak no .tmp
     multi_bproto = _REPO_ROOT / "v02" / "compiler" / "examples" / "eth_10baset_fd.bproto"
@@ -507,7 +512,7 @@ def test_loader_load_lockstep_twins_package_import() -> None:
 
         loader = BraavosV02Loader(spi=SoftSPI(handler=_mock_handler))
         bproto = _REPO_ROOT / "v02" / "compiler" / "examples" / "ws2812b.bproto"
-        compiled = compile_file(str(bproto))
+        compiled = compile_file(str(bproto), wheel_override=[0, 1, 0, 1])
         info = loader.load_lockstep_twins(compiled, start=False, arm_la=True)
         assert info["wire_count"] == 1
         assert len(info["pin_pairs"]) == 1

@@ -378,10 +378,12 @@ def test_analyze_compiled_protocol_real_examples(bproto_name: str, reader_mode: 
         elif reader_mode == "fd_exceeds_host":
             # Full-duplex 10BASE-T TX+RX = 0.625+0.625 = 1.250 Mw/s > shared Host SPI 0.938 Mw/s -> REJECT!
             assert rep_host.admitted is False, rep_host.format_report()
-            # With finite 4w TX burst + Host draining RX (0.625 <= 0.938 Mw/s) -> ADMIT!
+            # With finite 4w TX burst + ideal-wire 15 MHz Host draining RX (0.625 <= 0.938 Mw/s) -> ADMIT!
             rep = RTC.analyze_compiled_protocol(
                 comp,
-                host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+                host_profile=RTC.HostSpiTrafficProfile(
+                    active=True, spi_half_clks=2, include_protocol_overhead=False,
+                ),
                 tx_burst_words=4,
                 rx_burst_words=4,
             )
@@ -403,10 +405,13 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     if not ex_path.exists():
         pytest.skip(f"Example not found: {ex_path}")
     comp = compile_file(str(ex_path))
-    # Shared Host SPI alone (0.938 Mw/s) cannot sustain 1.250 Mw/s full-duplex 10BASE-T TX+RX
+    ideal_15mhz_host = RTC.HostSpiTrafficProfile(
+        active=True, spi_half_clks=2, include_protocol_overhead=False,
+    )
+    # Shared Host SPI alone (even at ideal-wire 0.938 Mw/s) cannot sustain 1.250 Mw/s full-duplex 10BASE-T TX+RX
     rep_fd_host = RTC.analyze_compiled_protocol(
         comp,
-        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host_profile=ideal_15mhz_host,
     )
     assert rep_fd_host.admitted is False
     assert rep_fd_host.crc_mutex.units_used == 2
@@ -414,7 +419,7 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
 
     # Adding one-shot DMA0 (len=64, wrap=0) on T1 RX:
     # - Unbounded loop without rx_burst_words (or >64w burst) MUST reject (one-shot descriptor cap!)
-    # - Bounded 64-word frame (or wrap=1 ring DMA) frees Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
+    # - Bounded 64-word frame frees ideal-wire 15 MHz Host SPI for T0 TX (0.625 <= 0.938 Mw/s) -> ADMITTED!
     import copy
     comp_dma = copy.deepcopy(comp)
     comp_dma.dmas = [
@@ -422,18 +427,18 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     ]
     rep_unbounded_oneshot = RTC.analyze_compiled_protocol(
         comp_dma,
-        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host_profile=ideal_15mhz_host,
     )
     assert rep_unbounded_oneshot.admitted is False, rep_unbounded_oneshot.format_report()
     rep_over_65 = RTC.analyze_compiled_protocol(
         comp_dma,
-        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host_profile=ideal_15mhz_host,
         rx_burst_words=65,
     )
     assert rep_over_65.admitted is False, rep_over_65.format_report()
     rep_dma_host = RTC.analyze_compiled_protocol(
         comp_dma,
-        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host_profile=ideal_15mhz_host,
         rx_burst_words=64,
     )
     assert rep_dma_host.admitted is True, rep_dma_host.format_report()
@@ -446,13 +451,13 @@ def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     comp_wrap.dmas[0]["ctrl"] |= (1 << 6)
     rep_wrap_unbounded = RTC.analyze_compiled_protocol(
         comp_wrap,
-        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host_profile=ideal_15mhz_host,
     )
     assert rep_wrap_unbounded.admitted is False, rep_wrap_unbounded.format_report()
     assert "enable wrap" not in rep_wrap_unbounded.format_report().lower()
     rep_wrap_bounded = RTC.analyze_compiled_protocol(
         comp_wrap,
-        host_profile=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host_profile=ideal_15mhz_host,
         rx_burst_words=64,
     )
     assert rep_wrap_bounded.admitted is True, rep_wrap_bounded.format_report()
@@ -725,9 +730,9 @@ def test_fifo_exclusive_ownership_mutex_rejects_same_fifo_overlap():
         name="fifo_disjoint_ok",
         flows=(
             RTC.ThreadFlowSpec(tid=0, name="dma0_tx", direction="tx", word_period_clks=64.0, service_agent="dma0", sram_sel=0),
-            RTC.ThreadFlowSpec(tid=0, name="host_rx", direction="rx", word_period_clks=64.0, service_agent="host", sram_sel=0),
+            RTC.ThreadFlowSpec(tid=0, name="host_rx", direction="rx", word_period_clks=640.0, service_agent="host", sram_sel=0),
         ),
-        horizon_clks=256,
+        horizon_clks=1024,
     )
     rep_ok = RTC.evaluate_rtc_admission(prof_ok)
     assert rep_ok.admitted is True

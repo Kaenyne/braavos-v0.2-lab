@@ -8,19 +8,30 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace as dc_replace
 import json
 import math
 import os
 import sys
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from .backend import compile_protocol
+from .backend import _build_expected_csr_writes, _compute_expected_thread_timing, compile_protocol
 from .errors import CompilerError
-from .frontend import parse_bproto
+from .frontend import MAX_BIT_TIME_NS, MAX_CLOCK_HZ, MIN_CLOCK_HZ, parse_bproto
 from .ir import (
+    D,
     build_checked_properties,
     build_release_profile,
+    can_omit_global_od_clamp_for_v03,
+    compute_hw_od_mask_from_csr_writes,
     count_unchecked_wait_delay_loops,
+)
+from .rtc_admission import (
+    DEFAULT_HOST_SPI_HZ,
+    MAX_BOARD_HOST_SPI_HZ,
+    HostSpiTrafficProfile,
+    RtcViolationCode,
+    analyze_compiled_protocol,
 )
 
 
@@ -40,6 +51,7 @@ def _format_checked_properties_block(
     od_str = f"0x{od_mask:02X} (HW clamp active)" if od_mask else "0x00 (none)"
     min_rev = int(release_profile.get("min_hw_rev_code", 0))
     chip_id = int(release_profile.get("chip_id", 0xC402))
+    digest = checked_properties.get("execution_image_sha256", "")
     lines = [
         "Release Profile:",
         (
@@ -56,9 +68,11 @@ def _format_checked_properties_block(
             f"(edge_mode={checked_properties.get('edge_mode', 'rate_tol')})"
         ),
         f"  rtc_admitted               : {rtc_str}",
-        f"  pin_safety_checked         : {checked_properties.get('pin_safety_checked', True)}",
+        f"  pin_safety_checked         : {checked_properties.get('pin_safety_checked', False)}",
         f"  hw_od_mask                 : {od_str}",
     ]
+    if digest:
+        lines.append(f"  execution_image_sha256     : {digest}")
     return "\n".join(lines)
 
 
@@ -132,6 +146,17 @@ def main(argv=None) -> int:
         help="Skip whole-chip Real-Time Calculus (RTC) resource admission verification",
     )
     ap.add_argument(
+        "--host-spi-hz",
+        dest="host_spi_hz",
+        type=float,
+        default=DEFAULT_HOST_SPI_HZ,
+        metavar="HZ",
+        help=(
+            f"Host SPI clock frequency in Hz for RTC FIFO service modeling "
+            f"(default: {int(DEFAULT_HOST_SPI_HZ)} Hz; documented board cap: {int(MAX_BOARD_HOST_SPI_HZ)} Hz)"
+        ),
+    )
+    ap.add_argument(
         "--superopt",
         action="store_true",
         help="Run bounded adversarial VLIW superoptimizer (maximizes timing robustness & concurrency)",
@@ -183,6 +208,49 @@ def main(argv=None) -> int:
     ):
         print(
             f"error: invalid --strict-rate-tol {args.strict_rate_tol!r}: must be a finite number >= 0",
+            file=sys.stderr,
+        )
+        return 1
+
+    # L1: Validate --clock and --bitrate before reading/compiling
+    if args.clock is not None and (
+        not math.isfinite(args.clock) or not (MIN_CLOCK_HZ <= args.clock <= MAX_CLOCK_HZ)
+    ):
+        print(
+            f"error: invalid --clock {args.clock!r} Hz: must be finite and in "
+            f"[{MIN_CLOCK_HZ:g}, {MAX_CLOCK_HZ:g}] Hz",
+            file=sys.stderr,
+        )
+        return 1
+
+    if args.bitrate is not None:
+        if not math.isfinite(args.bitrate) or args.bitrate <= 0.0:
+            print(
+                f"error: invalid --bitrate {args.bitrate!r} bps: must be a finite number > 0",
+                file=sys.stderr,
+            )
+            return 1
+        bt_ns = 1e9 / args.bitrate
+        if not math.isfinite(bt_ns) or bt_ns <= 0.0 or bt_ns > MAX_BIT_TIME_NS:
+            print(
+                f"error: invalid --bitrate {args.bitrate!r} bps: derived bit time ({bt_ns!r} ns) "
+                f"is out of finite range",
+                file=sys.stderr,
+            )
+            return 1
+
+    # H3: Validate --host-spi-hz against board operating envelope (5 MHz default, 7.5 MHz documented cap)
+    host_spi_hz = float(args.host_spi_hz)
+    if not math.isfinite(host_spi_hz) or host_spi_hz <= 0.0:
+        print(
+            f"error: invalid --host-spi-hz {args.host_spi_hz!r}: must be a finite number > 0",
+            file=sys.stderr,
+        )
+        return 1
+    if host_spi_hz > MAX_BOARD_HOST_SPI_HZ + 1e-6:
+        print(
+            f"error: --host-spi-hz {host_spi_hz:g} Hz exceeds documented RP2350 board maximum "
+            f"{MAX_BOARD_HOST_SPI_HZ:g} Hz (7.5 MHz)",
             file=sys.stderr,
         )
         return 1
@@ -253,11 +321,27 @@ def main(argv=None) -> int:
     try:
         ast = parse_bproto(source, filename=filename)
         unchecked_wait_delay_loops = count_unchecked_wait_delay_loops(ast)
+
+        # H10: For --lockstep-twins, verify single-thread BEFORE compiling and schedule
+        # directly on the final twin wheel [0, 1, 0, 1] so timing_verifier certifies the
+        # exact 2-clock twin issue interval (never copy a [0, 1, 2] schedule blindly!).
+        twin_wheel_override: Optional[List[int]] = None
+        if args.lockstep_twins:
+            if len(ast.threads) != 1:
+                print(
+                    f"error: --lockstep-twins requires a single-thread protocol, got {len(ast.threads)} threads "
+                    f"({[td.name for td in ast.threads]})",
+                    file=sys.stderr,
+                )
+                return 1
+            twin_wheel_override = [0, 1, 0, 1]
+
         compiled = compile_protocol(
             source,
             filename=filename,
             bitrate_override=args.bitrate,
             clock_override=args.clock,
+            wheel_override=twin_wheel_override,
             strict_rate_tol_pct=args.strict_rate_tol,
             superopt=use_superopt,
             superopt_config=so_cfg,
@@ -278,51 +362,148 @@ def main(argv=None) -> int:
                     f"--lockstep-twins requires a single-thread protocol, got {len(compiled.threads)} threads "
                     f"({sorted(compiled.threads)})"
                 )
+            src_timing_reports = list(compiled.timing_reports)
+            src_superopt_meta = compiled.metadata.get("superopt")
             twin_bundle = build_twin_bundle(compiled)
             compiled = twin_bundle.to_compiled_protocol(clock_hz=compiled.clock_hz)
+
+            # Recompute exact per-thread wheel_period and step_clks for the final twin wheel (M14 / L7)
+            for tid, tb in sorted(compiled.threads.items()):
+                exp_wp, exp_step = _compute_expected_thread_timing(compiled.wheel, tid, tb.div)
+                tb.wheel_period = exp_wp
+                tb.step_clks = exp_step
+
+            # Preserve/attach verified twin timing_reports for both primary and shadow threads (H10)
+            twin_reports = []
+            for r in src_timing_reports:
+                twin_reports.append(dc_replace(r, tid=twin_bundle.primary_tid, thread_name=compiled.threads[twin_bundle.primary_tid].role))
+                twin_reports.append(dc_replace(r, tid=twin_bundle.shadow_tid, thread_name=compiled.threads[twin_bundle.shadow_tid].role))
+            compiled.timing_reports = twin_reports
+
+            # Ensure pin_od_mask and csr_writes are strictly canonical on the twin image
+            compiled.pin_od_mask = compute_hw_od_mask_from_csr_writes(compiled.ext_csr_writes)
+            compiled.csr_writes = _build_expected_csr_writes(
+                wheel=compiled.wheel,
+                threads=compiled.threads,
+                pinsel=compiled.pinsel,
+                crcs=compiled.crcs,
+                clcs=compiled.clcs,
+                tcam_rules=compiled.tcam_rules,
+                tcam_ctrl=compiled.tcam_ctrl,
+                ext_csr_writes=compiled.ext_csr_writes,
+            )
+            if isinstance(src_superopt_meta, dict):
+                compiled.metadata["superopt"] = src_superopt_meta
+                if isinstance(compiled.metadata.get("lockstep_twins"), dict):
+                    compiled.metadata["lockstep_twins"]["edge_windows_reverified"] = True
+            compiled.validate()
         except ValueError as exc:
             print(f"error: --lockstep-twins: {exc}", file=sys.stderr)
             return 1
 
+    # M2: Handle --hw-rev v0.3 open-drain compatibility cleanly after final lowering
+    v03_od_incompat_reason: Optional[str] = None
+    if hw_rev == "v0.3" and any(off == D.PIN_OD_MASK for off, _ in compiled.ext_csr_writes):
+        can_omit, od_reason = can_omit_global_od_clamp_for_v03(compiled)
+        if can_omit:
+            compiled.ext_csr_writes = [
+                (off, val) for off, val in compiled.ext_csr_writes if off != D.PIN_OD_MASK
+            ]
+            compiled.pin_od_mask = 0
+            compiled.csr_writes = _build_expected_csr_writes(
+                wheel=compiled.wheel,
+                threads=compiled.threads,
+                pinsel=compiled.pinsel,
+                crcs=compiled.crcs,
+                clcs=compiled.clcs,
+                tcam_rules=compiled.tcam_rules,
+                tcam_ctrl=compiled.tcam_ctrl,
+                ext_csr_writes=compiled.ext_csr_writes,
+            )
+            compiled.metadata["v03_od_clamp_omitted"] = True
+            compiled.metadata["v03_od_clamp_note"] = od_reason
+        else:
+            v03_od_incompat_reason = od_reason
+
     compiled.metadata["hw_rev"] = hw_rev
+
+    # M2: Compute release_profile AFTER all lowering and final transformations
+    release_profile = build_release_profile(compiled, hw_rev=hw_rev)
+    if hw_rev == "v0.3" and int(release_profile["min_hw_rev_code"]) > 0x0000:
+        detail = f" ({v03_od_incompat_reason})" if v03_od_incompat_reason else ""
+        out_note = (
+            f" Output image {args.json_out!r} was NOT written or modified "
+            f"(any existing file was left untouched)."
+            if args.json_out
+            else " No output image was written or modified."
+        )
+        print(
+            f"error: protocol requires min_hw_rev_code=0x{release_profile['min_hw_rev_code']:04X}, "
+            f"incompatible with --hw-rev v0.3{detail}.{out_note}",
+            file=sys.stderr,
+        )
+        return 1
 
     rtc_report = None
     if args.rtc:
-        from .rtc_admission import HostSpiTrafficProfile, analyze_compiled_protocol
-
         try:
             rtc_report = analyze_compiled_protocol(compiled, hw_rev=hw_rev)
             if (
                 not rtc_report.admitted
                 and not compiled.dmas
-                and rtc_report.violations
-                and all("with no configured reader/feeder" in v for v in rtc_report.violations)
+                and rtc_report.violation_codes
+                and set(rtc_report.violation_codes) == {RtcViolationCode.NO_CONFIGURED_FIFO_SERVICER.value}
             ):
-                # DMA-less streaming protocol relies on the Host SPI MCU to feed/drain FIFOs.
-                # Re-evaluate honestly against the exact RP2350 Host SPI service curve (0.938 Mw/s).
+                # H3: DMA-less streaming protocol relies on Host SPI MCU to feed/drain FIFOs.
+                # Evaluate honestly at --host-spi-hz (default 5 MHz; cap 7.5 MHz) with full SPI framing overhead!
+                host_prof = HostSpiTrafficProfile.from_spi_hz(
+                    host_spi_hz,
+                    clock_hz=compiled.clock_hz,
+                    active=True,
+                )
                 rtc_report = analyze_compiled_protocol(
                     compiled,
                     hw_rev=hw_rev,
-                    host_profile=HostSpiTrafficProfile(active=True),
+                    host_profile=host_prof,
                 )
-                compiled.metadata["rtc_service_assumption"] = "host_spi_default"
+                compiled.metadata["host_service"] = host_prof.service_metadata(clock_hz=compiled.clock_hz)
+                compiled.metadata["rtc_service_assumption"] = (
+                    "host_spi_board_default"
+                    if abs(host_spi_hz - DEFAULT_HOST_SPI_HZ) <= 1e-6
+                    else "host_spi_custom"
+                )
         except ValueError as exc:
             print(f"error: RTC admission error ({hw_rev}): {exc}", file=sys.stderr)
             return 1
         compiled.metadata["rtc_admission"] = rtc_report.to_dict()
 
+    # M15: Compute final checked_properties AFTER all transformations (including --lockstep-twins & RTC)
     edge_mode = _resolve_edge_mode(args)
     rtc_admitted: Optional[bool] = (bool(rtc_report.admitted) if rtc_report is not None else None)
-    release_profile = build_release_profile(compiled, hw_rev=hw_rev)
     checked_properties = build_checked_properties(
         compiled,
         hw_rev=hw_rev,
         unchecked_wait_delay_loops=unchecked_wait_delay_loops,
         edge_mode=edge_mode,
         rtc_admitted=rtc_admitted,
+        rtc_report=rtc_report,
     )
     compiled.metadata["release_profile"] = release_profile
     compiled.metadata["checked_properties"] = checked_properties
+
+    if not checked_properties.get("pin_safety_checked", False):
+        pin_reasons = checked_properties.get("checks", {}).get("pin_safety", {}).get("reasons", [])
+        out_note = (
+            f" Output image {args.json_out!r} was NOT written or modified "
+            f"(any existing file was left untouched)."
+            if args.json_out
+            else " No output image was written or modified."
+        )
+        print(
+            f"error: final image pin-safety verification failed: {'; '.join(pin_reasons)}.{out_note}",
+            file=sys.stderr,
+        )
+        return 1
 
     if rtc_report is not None and not rtc_report.admitted:
         if args.report or not args.json_out:

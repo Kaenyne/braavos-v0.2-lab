@@ -49,7 +49,7 @@ from v02.compiler.backend import CompiledProtocol  # noqa: E402
 import rp2350_loader as L  # noqa: E402
 
 DEFAULT_BPROTO = _V02_DIR / "compiler" / "examples" / "arm_swd.bproto"
-DEFAULT_REPLACEMENT_BPROTO = _V02_DIR / "compiler" / "examples" / "spi_mode0.bproto"
+DEFAULT_REPLACEMENT_BPROTO = _V02_DIR / "compiler" / "examples" / "uart_fd.bproto"
 
 MIN_RST_CLKS = 2
 RECOMMENDED_RST_CLKS = 16
@@ -537,14 +537,15 @@ def load_verify_and_execute_image(
     json_path: Path,
     expected_sha256: str,
 ) -> Dict[str, Any]:
-    """Verify SHA-256 of `json_path`, load EXACTLY that image, read back every VLIW word, execute, and check drops."""
-    actual_sha256 = _sha256_file(json_path)
+    """Verify SHA-256 of `json_path` from a single byte buffer, decode those exact bytes, load, readback, execute, and check drops."""
+    raw_bytes = Path(json_path).read_bytes()
+    actual_sha256 = hashlib.sha256(raw_bytes).hexdigest()
     if actual_sha256 != expected_sha256:
         raise RuntimeError(
             f"Compiled image SHA-256 mismatch: expected {expected_sha256}, got {actual_sha256}"
         )
 
-    proto = CompiledProtocol.load_json(str(json_path))
+    proto = CompiledProtocol.from_json(raw_bytes.decode("utf-8"))
     profile_info = loader.verify_profile(proto)
 
     # Stage inertly (stops threads, cleans stale state, loads VLIW/BE/CSRs with T_LANECFG before PINSEL)
@@ -810,6 +811,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--report-json", type=Path, default=None, help="Optional path to write full bring-up report JSON")
     ap.add_argument("--quiet", action="store_true", help="Suppress stage-by-stage stdout logs")
     args = ap.parse_args(argv)
+
+    try:
+        _validate_bringup_params(args.baudrate, args.rst_clks, args.rst_clks)
+        if not args.mock and (not args.port or not str(args.port).strip()):
+            raise ValueError("--port must be a non-empty serial device path")
+        if not args.bproto.is_file():
+            raise ValueError(f"--bproto file not found: {args.bproto}")
+        if not args.replacement_bproto.is_file():
+            raise ValueError(f"--replacement-bproto file not found: {args.replacement_bproto}")
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
     board: Any = MockRP2350Board(baudrate=args.baudrate) if args.mock else RP2350SerialBoard(args.port, baudrate=args.baudrate)
     try:

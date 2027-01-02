@@ -71,6 +71,59 @@ MAX_HOST_SPI_HZ = 7_500_000
 
 CSR_HW_REV_OFF = 0x0FA           # v0.4.1+ explicit HW revision CSR (0x80FA -> 0x0401)
 V041_HW_REV = 0x0401
+LEGACY_HW_REV = 0x0000
+
+
+def validate_hw_rev(
+    hw_rev_raw: int,
+    *,
+    expected_hw_rev: Optional[int] = None,
+    allow_legacy_rev: bool = False,
+) -> Dict[str, Any]:
+    """Validate CSR_HW_REV (0x80FA) for v0.4.1 FPGA bench evidence.
+
+    By default, requires exact 0x0401 for v0.4.1 evidence. Legacy 0x0000 is
+    accepted only when `allow_legacy_rev=True` (or explicitly requested via
+    `expected_hw_rev`) and is separately labeled in the output JSON.
+    """
+    if expected_hw_rev is not None:
+        if hw_rev_raw != expected_hw_rev:
+            raise AssertionError(
+                f"CSR_HW_REV mismatch: got 0x{hw_rev_raw:04X}, expected 0x{expected_hw_rev:04X}"
+            )
+        is_legacy = hw_rev_raw != V041_HW_REV
+    else:
+        if hw_rev_raw == V041_HW_REV:
+            is_legacy = False
+        elif allow_legacy_rev and hw_rev_raw == LEGACY_HW_REV:
+            is_legacy = True
+        else:
+            hint = (
+                " (or legacy 0x0000)"
+                if allow_legacy_rev
+                else " (pass --allow-legacy-rev to explicitly permit legacy 0x0000)"
+            )
+            raise AssertionError(
+                f"CSR_HW_REV mismatch for v0.4.1 evidence: got 0x{hw_rev_raw:04X}, "
+                f"expected 0x{V041_HW_REV:04X}{hint}"
+            )
+
+    evidence_class = "LEGACY_COMPAT_PRE_V041" if is_legacy else "V041_EXACT"
+    label_policy = (
+        f"{DISTINCT_FROM_NOTE}; LEGACY_COMPAT_PRE_V041 (not v0.4.1 evidence)"
+        if is_legacy
+        else DISTINCT_FROM_NOTE
+    )
+    return {
+        "hw_rev_raw": int(hw_rev_raw),
+        "hw_rev_hex": f"0x{hw_rev_raw:04X}",
+        "expected_hw_rev": f"0x{expected_hw_rev:04X}" if expected_hw_rev is not None else f"0x{V041_HW_REV:04X}",
+        "allow_legacy_rev": bool(allow_legacy_rev),
+        "is_legacy_rev": is_legacy,
+        "evidence_class": evidence_class,
+        "hw_rev_policy": "allow_legacy_0x0000" if allow_legacy_rev else "strict_v041_0x0401",
+        "label_policy": label_policy,
+    }
 
 # Stage 1 (SPI Mode 0) payload & peer expectations
 SPI_TX_PAYLOAD = [0xA5, 0x3C, 0x7E]
@@ -549,6 +602,7 @@ def run_hardware_bench(
     spi_hz: int,
     out_dir: Path,
     expected_hw_rev: Optional[int],
+    allow_legacy_rev: bool = False,
 ) -> Dict[str, Any]:
     """Execute the full cold-boot + hot-reload bench sequence on physical FPGA hardware."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -561,14 +615,15 @@ def run_hardware_bench(
         bridge.pulse_reset(low_us=200)
         chip_id = loader.verify_chip_id()
         hw_rev_raw = loader.read_reg(L.CSR_BASE + CSR_HW_REV_OFF)
+        rev_meta = validate_hw_rev(
+            hw_rev_raw,
+            expected_hw_rev=expected_hw_rev,
+            allow_legacy_rev=allow_legacy_rev,
+        )
         loader.dma_txn_hold(0)
         txn_held = loader.read_dma_status(0)["txn_held"]
         loader.dma_txn_keep(0)
         txn_cleared = not loader.read_dma_status(0)["txn_held"]
-        if expected_hw_rev is not None and hw_rev_raw != expected_hw_rev:
-            raise AssertionError(f"CSR_HW_REV mismatch: got 0x{hw_rev_raw:04X}, expected 0x{expected_hw_rev:04X}")
-        if hw_rev_raw not in (0x0000, V041_HW_REV) and expected_hw_rev is None:
-            raise AssertionError(f"Unexpected CSR_HW_REV value: 0x{hw_rev_raw:04X}")
         if not (txn_held and txn_cleared):
             raise AssertionError("v0.4 EXT2_DMA_TXN_HOLD capability probe failed")
 
@@ -649,7 +704,9 @@ def run_hardware_bench(
 
         report = {
             "environment": ENVIRONMENT_LABEL,
-            "label_policy": DISTINCT_FROM_NOTE,
+            "label_policy": rev_meta["label_policy"],
+            "hw_rev_evidence_class": rev_meta["evidence_class"],
+            "legacy_compat_mode": rev_meta["is_legacy_rev"],
             "mode": "hardware_rp2350",
             "port": port,
             "host_spi_hz": spi_hz,
@@ -657,6 +714,8 @@ def run_hardware_bench(
                 "chip_id": f"0x{chip_id:04X}",
                 "csr_hw_rev_addr": f"0x{L.CSR_BASE + CSR_HW_REV_OFF:04X}",
                 "csr_hw_rev": f"0x{hw_rev_raw:04X}",
+                "hw_rev_policy": rev_meta["hw_rev_policy"],
+                "hw_rev_evidence_class": rev_meta["evidence_class"],
                 "v04_dma_txn_hold_probe": True,
                 "fpga_bram_smoke_ok": True,
             },
@@ -773,6 +832,7 @@ def run_sim_bench(
     out_dir: Path,
     expected_hw_rev: Optional[int],
     dump_vcd: bool = False,
+    allow_legacy_rev: bool = False,
 ) -> Dict[str, Any]:
     """Compile `top_fpga_bench.v` + `fpga_sram_512x16.v` with `iverilog -g2005 -Wall` and run."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -837,6 +897,7 @@ def run_sim_bench(
         env["FPGA_BENCH_SPI_HZ"] = str(int(spi_hz))
         env["FPGA_BENCH_OUT_DIR"] = str(out_dir.resolve())
         env["FPGA_BENCH_EXPECTED_HW_REV"] = "" if expected_hw_rev is None else str(int(expected_hw_rev))
+        env["FPGA_BENCH_ALLOW_LEGACY_REV"] = "1" if allow_legacy_rev else "0"
         env["PYTHONPATH"] = f"{_FPGA_DIR}:{_SW_DIR}:{_V01_SW_DIR}:{_EXAMPLES_DIR}:{env.get('PYTHONPATH', '')}"
 
         run = subprocess.run(
@@ -1125,6 +1186,7 @@ if os.environ.get("BRAAVOS_FPGA_COCOTB") == "1":
         out_dir = Path(os.environ["FPGA_BENCH_OUT_DIR"])
         exp_rev_env = os.environ.get("FPGA_BENCH_EXPECTED_HW_REV", "").strip()
         expected_hw_rev = int(exp_rev_env) if exp_rev_env else None
+        allow_legacy_rev = os.environ.get("FPGA_BENCH_ALLOW_LEGACY_REV", "0").strip() == "1"
 
         host = SimHostSPI(dut, spi_hz=spi_hz)
         mon_state: Dict[str, Any] = {
@@ -1157,10 +1219,11 @@ if os.environ.get("BRAAVOS_FPGA_COCOTB") == "1":
         assert chip_id == L.CHIP_ID, f"G_ID mismatch: 0x{chip_id:04X} != 0x{L.CHIP_ID:04X}"
 
         hw_rev_raw = await host.read_reg(L.CSR_BASE + CSR_HW_REV_OFF)
-        if expected_hw_rev is not None:
-            assert hw_rev_raw == expected_hw_rev, f"CSR_HW_REV mismatch: 0x{hw_rev_raw:04X} != 0x{expected_hw_rev:04X}"
-        else:
-            assert hw_rev_raw in (0x0000, V041_HW_REV), f"Unexpected CSR_HW_REV: 0x{hw_rev_raw:04X}"
+        rev_meta = validate_hw_rev(
+            hw_rev_raw,
+            expected_hw_rev=expected_hw_rev,
+            allow_legacy_rev=allow_legacy_rev,
+        )
 
         # Live non-destructive v0.4 EXT2_DMA_TXN_HOLD hardware capability probe
         await host.write_reg(L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_HOLD)
@@ -1307,13 +1370,17 @@ if os.environ.get("BRAAVOS_FPGA_COCOTB") == "1":
 
         report = {
             "environment": ENVIRONMENT_LABEL,
-            "label_policy": DISTINCT_FROM_NOTE,
+            "label_policy": rev_meta["label_policy"],
+            "hw_rev_evidence_class": rev_meta["evidence_class"],
+            "legacy_compat_mode": rev_meta["is_legacy_rev"],
             "mode": "sim_iverilog_top_fpga_bench",
             "host_spi_hz": int(round(host.actual_spi_hz)),
             "stage0_cold_boot": {
                 "chip_id": f"0x{chip_id:04X}",
                 "csr_hw_rev_addr": f"0x{L.CSR_BASE + CSR_HW_REV_OFF:04X}",
                 "csr_hw_rev": f"0x{hw_rev_raw:04X}",
+                "hw_rev_policy": rev_meta["hw_rev_policy"],
+                "hw_rev_evidence_class": rev_meta["evidence_class"],
                 "v04_dma_txn_hold_probe": True,
                 "fpga_bram_smoke_ok": True,
                 "rst_led_verified": True,
@@ -1391,7 +1458,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--expected-hw-rev",
         type=lambda s: int(s, 0),
         default=None,
-        help="Optional strict expected CSR_HW_REV (0x80FA) value (e.g. 0x0401).",
+        help="Optional strict expected CSR_HW_REV (0x80FA) value (default requires exact 0x0401).",
+    )
+    ap.add_argument(
+        "--allow-legacy-rev",
+        action="store_true",
+        help="Explicitly allow legacy pre-v0.4.1 CSR_HW_REV=0x0000 and label the report as LEGACY_COMPAT_PRE_V041.",
     )
     ap.add_argument(
         "--vcd",
@@ -1423,6 +1495,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             out_dir=args.out_dir,
             expected_hw_rev=args.expected_hw_rev,
             dump_vcd=args.vcd,
+            allow_legacy_rev=args.allow_legacy_rev,
         )
     else:
         report = run_hardware_bench(
@@ -1431,6 +1504,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             spi_hz=args.spi_hz,
             out_dir=args.out_dir,
             expected_hw_rev=args.expected_hw_rev,
+            allow_legacy_rev=args.allow_legacy_rev,
         )
 
     s0 = report["stage0_cold_boot"]

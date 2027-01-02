@@ -31,10 +31,31 @@ import isa_spec as S  # noqa: E402
 import v02_defs as D  # noqa: E402
 
 from .errors import ResourceError, SemanticError, TimingError
-from .frontend import parse_bproto
-from .ir import ProtocolIR, ThreadIR, lower_protocol, validate_pins
+from .frontend import (
+    MAX_BIT_TIME_NS,
+    MAX_CLOCK_HZ,
+    MAX_CYCLE_COUNT,
+    MIN_CLOCK_HZ,
+    parse_bproto,
+)
+from .ir import (
+    ProtocolIR,
+    ThreadIR,
+    compute_execution_image_digest,
+    compute_hw_od_mask_from_csr_writes,
+    lower_protocol,
+    validate_pins,
+)
 from .lut_synth import FrontEndSynthesis, synthesize_frontend
-from .scheduler import ScheduledThread, VliwBundle, WheelSolution, schedule_thread, solve_tdm_wheel
+from .scheduler import (
+    ScheduledThread,
+    VliwBundle,
+    WheelSolution,
+    schedule_thread,
+    solve_tdm_wheel,
+    validate_wheel,
+    wheel_gap_stats,
+)
 from .timing_verifier import TimingReportEntry, verify_protocol
 
 
@@ -44,9 +65,288 @@ SCHEMA_VERSION = 2
 RELEASE_PROFILE = "v0.4.1"
 _MAX_CSR_OFFSET = 0x1FF
 
+# H1: Strict extension/peripheral CSR allowlist and legal 16-bit write masks.
+# Explicitly excludes G_CTRL (0x080), G_ID (0x081), PINSEL* (0x082..0x08F),
+# CRC0/1 (0x090..0x0AF), MB/IRQ/BE/TDM/TMR/TCAP/PIN_OBS (0x0B0..0x0BF),
+# CLC (0x0C0..0x0CF), TCAM (0x0D0..0x0E9), FIFO_DROP_STAT/HW_REV (0x0F8/0x0FA),
+# all per-thread CSRs (0x000..0x07F), and all read-only status registers.
+_ALLOWED_EXT_CSR_MASKS: Dict[int, int] = {
+    D.PIN_OD_MASK: 0x00FF,
+    D.LA_CTRL: 0x007F,
+    D.LA_TRIG: 0xFFFF,
+    D.EXT1_BYPASS: 0x1FFF,
+    D.EXT1_MAJ3_EN: 0x1FFF,
+    D.EXT1_DEGL_EN: 0x1FFF,
+    D.EXT1_THRESH0: 0x7FFF,
+    D.EXT1_THRESH1: 0x7FFF,
+    D.EXT1_THRESH2: 0x01FF,
+    D.EXT1_GLITCH_CNT: 0x0000,
+    D.EXT1_GLITCH_FLG: 0x1FFF,
+    D.EXT2_XBAR_ROUTE: 0xFFFF,
+    D.EXT2_XBAR_CTRL: 0xFFFF,
+    D.EXT2_DMA_CTRL: 0x0FFF,
+    D.EXT2_DMA_BASE: 0x01FF,
+    D.EXT2_DMA_LEN: 0x03FF,
+    D.EXT2_DMA1_CTRL: 0x0FFF,
+    D.EXT2_DMA1_BASE: 0x01FF,
+    D.EXT2_DMA1_LEN: 0x03FF,
+    D.EXT3_CTRL: 0xFFFF,
+    D.EXT3_TRIG_MASK: 0x03FF,
+    D.EXT3_PIN_MASK: 0xFFFF,
+    D.EXT3_DELAY: 0xFFFF,
+    D.EXT3_WIDTH: 0xFFFF,
+    D.DPLL0_CTRL: 0xFFFF,
+    D.DPLL0_STEP: 0xFFFF,
+    D.DPLL0_PINS: 0xFFFF,
+    D.DPLL0_PHASE: 0xFFFF,
+    D.DPLL0_TRIM: 0xFFFF,
+    D.DPLL0_NUDGE: 0xFFFF,
+    D.DPLL1_CTRL: 0xFFFF,
+    D.DPLL1_STEP: 0xFFFF,
+    D.DPLL1_PINS: 0xFFFF,
+    D.DPLL1_PHASE: 0xFFFF,
+    D.DPLL1_TRIM: 0xFFFF,
+    D.DPLL1_NUDGE: 0xFFFF,
+    D.PAIR_CTRL: 0xFFFF,
+}
+
 # Reverse lookup tables for crisp disassembly in the compile report
 _JFLAG_REV = {v: k.replace("JF_", "") for k, v in S.JFLAG_COND.items()}
 _WAIT_REV = {v: k.replace("WM_", "") for k, v in S.WAIT_MODE.items()}
+
+
+def _describe_forbidden_ext_csr(off: int) -> str:
+    if 0x000 <= off <= 0x07F:
+        return f"per-thread CSR 0x{off:03X} (0x000..0x07F reserved for typed thread configuration)"
+    if off == D.G_CTRL:
+        return f"G_CTRL (0x{off:03X}, reserved for execution control — forbidden in ext_csr_writes)"
+    if off == D.G_ID:
+        return f"G_ID (0x{off:03X}, read-only chip ID)"
+    if D.PINSEL_BASE <= off < D.PINSEL_BASE + D.NUM_OUT_PINS:
+        return f"PINSEL[{off - D.PINSEL_BASE}] (0x{off:03X}, reserved for typed pinsel table)"
+    if off in (D.TDM_CFG, D.TDM_WHEEL0, D.TDM_WHEEL1):
+        return f"TDM wheel CSR 0x{off:03X} (reserved for typed wheel configuration)"
+    if 0x090 <= off <= 0x0AF:
+        return f"CRC CSR 0x{off:03X} (reserved for typed crcs table)"
+    if 0x0C0 <= off <= 0x0CF:
+        return f"CLC CSR 0x{off:03X} (reserved for typed clcs table)"
+    if 0x0D0 <= off <= 0x0E9:
+        return f"TCAM CSR 0x{off:03X} (reserved for typed tcam_rules/tcam_ctrl)"
+    return f"CSR 0x{off:03X} (not an allowed extension configuration register)"
+
+
+def _validate_ext_csr_allowlist(ext_csr_writes: Sequence[Tuple[int, int]]) -> None:
+    """Validate every write in `ext_csr_writes` against the H1 allowlist and legal bit masks."""
+    for idx, (off, val) in enumerate(ext_csr_writes):
+        if off not in _ALLOWED_EXT_CSR_MASKS:
+            raise ValueError(
+                f"ext_csr_writes[{idx}]: forbidden write to {_describe_forbidden_ext_csr(off)}"
+            )
+        mask = _ALLOWED_EXT_CSR_MASKS[off]
+        if val & ~mask:
+            raise ValueError(
+                f"ext_csr_writes[{idx}]: value 0x{val:04X} at CSR 0x{off:03X} sets illegal bits "
+                f"outside legal mask 0x{mask:04X}"
+            )
+
+
+def _derive_expected_la_ctrl_from_metadata(metadata: Dict[str, Any]) -> Optional[int]:
+    """Return expected LA_CTRL arm word if `metadata` declares Lockstep Twins LA arming."""
+    lt = metadata.get("lockstep_twins")
+    if isinstance(lt, dict) and lt.get("enabled") and lt.get("arm_la"):
+        la_mode_4ch = bool(lt.get("la_mode_4ch", False))
+        return (1 << 0) | ((1 << 2) if la_mode_4ch else 0) | (1 << 3) | (1 << 4)
+    return None
+
+
+def _build_expected_ext_csr_writes(
+    *,
+    pin_od_mask: int,
+    glitch_filter: Optional[Dict[str, Any]],
+    xbar_events: Optional[Tuple[int, int]],
+    dmas: Sequence[Dict[str, Any]],
+    auto_fuzzer: Optional[Dict[str, Any]],
+    dplls: Sequence[Dict[str, Any]],
+    pair_compare: Optional[int],
+    la_ctrl_word: Optional[int] = None,
+) -> List[Tuple[int, int]]:
+    """Deterministically derive required `ext_csr_writes` from typed peripheral descriptors (H2)."""
+    expected: List[Tuple[int, int]] = []
+    if pin_od_mask != 0:
+        expected.append((D.PIN_OD_MASK, pin_od_mask & 0xFF))
+
+    if glitch_filter is not None:
+        for req in ("thresh0", "thresh1", "thresh2", "maj3_en", "degl_en", "bypass"):
+            if req not in glitch_filter:
+                raise ValueError(f"glitch_filter missing required field {req!r}")
+        expected.extend(
+            [
+                (D.EXT1_THRESH0, _strict_int(glitch_filter["thresh0"], "glitch_filter.thresh0", allow_hex_str=True, min_val=0, max_val=0x7FFF)),
+                (D.EXT1_THRESH1, _strict_int(glitch_filter["thresh1"], "glitch_filter.thresh1", allow_hex_str=True, min_val=0, max_val=0x7FFF)),
+                (D.EXT1_THRESH2, _strict_int(glitch_filter["thresh2"], "glitch_filter.thresh2", allow_hex_str=True, min_val=0, max_val=0x01FF)),
+                (D.EXT1_MAJ3_EN, _strict_int(glitch_filter["maj3_en"], "glitch_filter.maj3_en", allow_hex_str=True, min_val=0, max_val=0x1FFF)),
+                (D.EXT1_DEGL_EN, _strict_int(glitch_filter["degl_en"], "glitch_filter.degl_en", allow_hex_str=True, min_val=0, max_val=0x1FFF)),
+                (D.EXT1_BYPASS, _strict_int(glitch_filter["bypass"], "glitch_filter.bypass", allow_hex_str=True, min_val=0, max_val=0x1FFF)),
+                (D.EXT1_GLITCH_CNT, 0),
+                (D.EXT1_GLITCH_FLG, 0x1FFF),
+            ]
+        )
+
+    if xbar_events is not None:
+        expected.append((D.EXT2_XBAR_ROUTE, xbar_events[0] & 0xFFFF))
+        expected.append((D.EXT2_XBAR_CTRL, xbar_events[1] & 0xFFFF))
+
+    for idx, dm in enumerate(dmas):
+        for req in ("channel", "base", "length", "ctrl"):
+            if req not in dm:
+                raise ValueError(f"dmas[{idx}] missing required field {req!r}")
+        ch = _strict_int(dm["channel"], f"dmas[{idx}].channel", min_val=0, max_val=1)
+        base = _strict_int(dm["base"], f"dmas[{idx}].base", min_val=0, max_val=511)
+        length = _strict_int(dm["length"], f"dmas[{idx}].length", min_val=0, max_val=512)
+        ctrl = _strict_int(dm["ctrl"], f"dmas[{idx}].ctrl", allow_hex_str=True, min_val=0, max_val=0x0FFF)
+        if ch == 0:
+            expected.extend([(D.EXT2_DMA_BASE, base & 0x1FF), (D.EXT2_DMA_LEN, length & 0x3FF), (D.EXT2_DMA_CTRL, ctrl)])
+        else:
+            expected.extend([(D.EXT2_DMA1_BASE, base & 0x1FF), (D.EXT2_DMA1_LEN, length & 0x3FF), (D.EXT2_DMA1_CTRL, ctrl)])
+
+    if auto_fuzzer is not None:
+        for req in ("trig_mask", "pin_mask", "delay", "width", "ctrl"):
+            if req not in auto_fuzzer:
+                raise ValueError(f"auto_fuzzer missing required field {req!r}")
+        expected.extend(
+            [
+                (D.EXT3_TRIG_MASK, _strict_int(auto_fuzzer["trig_mask"], "auto_fuzzer.trig_mask", allow_hex_str=True, min_val=0, max_val=0x03FF)),
+                (D.EXT3_PIN_MASK, _strict_int(auto_fuzzer["pin_mask"], "auto_fuzzer.pin_mask", allow_hex_str=True, min_val=0, max_val=0xFFFF)),
+                (D.EXT3_DELAY, _strict_int(auto_fuzzer["delay"], "auto_fuzzer.delay", allow_hex_str=True, min_val=0, max_val=0xFFFF)),
+                (D.EXT3_WIDTH, _strict_int(auto_fuzzer["width"], "auto_fuzzer.width", allow_hex_str=True, min_val=0, max_val=0xFFFF)),
+                (D.EXT3_CTRL, _strict_int(auto_fuzzer["ctrl"], "auto_fuzzer.ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)),
+            ]
+        )
+
+    for idx, dp in enumerate(dplls):
+        for req in ("unit", "step", "pins", "ctrl"):
+            if req not in dp:
+                raise ValueError(f"dplls[{idx}] missing required field {req!r}")
+        u = _strict_int(dp["unit"], f"dplls[{idx}].unit", min_val=0, max_val=1)
+        step = _strict_int(dp["step"], f"dplls[{idx}].step", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        pins = _strict_int(dp["pins"], f"dplls[{idx}].pins", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        ctrl = _strict_int(dp["ctrl"], f"dplls[{idx}].ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        phase = (
+            _strict_int(dp["phase"], f"dplls[{idx}].phase", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            if "phase" in dp
+            else 0
+        )
+        dbase = D.DPLL_BASE + u * D.DPLL_STRIDE
+        expected.append((dbase + 1, step))
+        expected.append((dbase + 2, pins))
+        if phase != 0:
+            expected.append((dbase + 3, phase))
+        expected.append((dbase + 0, ctrl))
+
+    if pair_compare is not None:
+        expected.append((D.PAIR_CTRL, pair_compare & 0xFFFF))
+
+    if la_ctrl_word is not None:
+        expected.append((D.LA_CTRL, la_ctrl_word & 0x007F))
+
+    return expected
+
+
+def _normalize_dpll_benign_writes(
+    ext_csr_writes: Sequence[Tuple[int, int]],
+    dplls: Sequence[Dict[str, Any]],
+) -> List[Tuple[int, int]]:
+    """Strip benign explicit DPLL phase=0 or leading ctrl=0 reset writes only for declared DPLL units."""
+    zero_phase_bases: set[int] = set()
+    declared_bases: set[int] = set()
+    for dp in dplls:
+        u = int(dp["unit"])
+        dbase = D.DPLL_BASE + u * D.DPLL_STRIDE
+        declared_bases.add(dbase)
+        phase = _strict_int(dp.get("phase", 0), "dpll.phase", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+        if phase == 0:
+            zero_phase_bases.add(dbase)
+
+    writes = list(ext_csr_writes)
+    out: List[Tuple[int, int]] = []
+    i = 0
+    while i < len(writes):
+        off, val = writes[i]
+        # Allow explicit (DPLL_PHASE, 0) immediately after (DPLL_PINS, ...) when phase == 0
+        if (off - 3) in zero_phase_bases and val == 0 and out and out[-1][0] == off - 1:
+            i += 1
+            continue
+        # Allow leading (DPLL_CTRL, 0) reset immediately before (DPLL_STEP, ...)
+        if off in declared_bases and val == 0 and (i + 1) < len(writes) and writes[i + 1][0] == off + 1:
+            i += 1
+            continue
+        out.append((off, val))
+        i += 1
+    return out
+
+
+def _compute_expected_thread_timing(wheel: Sequence[int], tid: int, div: int) -> Tuple[int, int]:
+    """Return exact `(expected_wheel_period, expected_step_clks)` for thread `tid` on `wheel` (M14)."""
+    d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
+    expected_wp = d_min if d_min == d_max else max(1, len(wheel) // len(gaps))
+    if d_min == d_max:
+        expected_step = d_min * (1 + div)
+    else:
+        d_avg = len(wheel) / float(len(gaps))
+        expected_step = max(1, int(round(d_avg * (1 + div))))
+    return expected_wp, expected_step
+
+
+def _collect_trap_enabled_tids(
+    threads: Dict[int, "CompiledThread"],
+    tcam_rules: Sequence[Tuple[int, int, int, int]],
+    xbar_events: Optional[Tuple[int, int]],
+) -> set[int]:
+    """Return all thread IDs whose `trap_pc` is armed by CLC, TCAM, or Ext2 XBAR (M13)."""
+    armed: set[int] = set()
+    for tid, tb in threads.items():
+        if (tb.lanecfg >> 12) & 0xF:
+            armed.add(tid)
+    for _rule, _val, _mask, act in tcam_rules:
+        en = (act >> 15) & 1
+        trap_en = (act >> 11) & 1
+        trap_tid = (act >> 12) & 0x3
+        if en and trap_en:
+            armed.add(trap_tid)
+    if xbar_events is not None:
+        route, ctrl = xbar_events
+        for dst_tid in range(D.NUM_THREADS):
+            if ((route >> (dst_tid * 4)) & 0xF) != 0 and ((ctrl >> (4 + dst_tid * 2)) & 0x3) == D.EXT2_ACT_TRAP:
+                armed.add(dst_tid)
+    return armed
+
+
+def _validate_thread_pcs(
+    threads: Dict[int, "CompiledThread"],
+    tcam_rules: Sequence[Tuple[int, int, int, int]],
+    xbar_events: Optional[Tuple[int, int]],
+) -> None:
+    """Validate that every `start_pc` and enabled/non-zero `trap_pc` points into initialized words (M13)."""
+    armed_traps = _collect_trap_enabled_tids(threads, tcam_rules, xbar_events)
+    for tid in sorted(armed_traps):
+        if tid not in threads:
+            raise ValueError(f"enabled trap targets undefined thread T{tid}")
+    for tid, tb in sorted(threads.items()):
+        n_words = len(tb.words32)
+        if n_words == 0:
+            if tb.start_pc != 0:
+                raise ValueError(f"thread[{tid}].start_pc ({tb.start_pc}) invalid for empty program")
+            if tb.trap_pc != 0 or tid in armed_traps:
+                raise ValueError(f"thread[{tid}].trap_pc ({tb.trap_pc}) invalid for empty program")
+            continue
+        if not (0 <= tb.start_pc < n_words):
+            raise ValueError(
+                f"thread[{tid}].start_pc ({tb.start_pc}) outside initialized program range [0, {n_words})"
+            )
+        if (tb.trap_pc != 0 or tid in armed_traps) and not (0 <= tb.trap_pc < n_words):
+            raise ValueError(
+                f"thread[{tid}].trap_pc ({tb.trap_pc}) outside initialized program range [0, {n_words})"
+            )
 
 
 def _reject_json_constant(token: str) -> Any:
@@ -437,7 +737,13 @@ class CompiledThread:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "CompiledThread":
+    def from_dict(
+        cls,
+        data: Dict[str, Any],
+        *,
+        expected_wheel_period: Optional[int] = None,
+        expected_step_clks: Optional[int] = None,
+    ) -> "CompiledThread":
         if not isinstance(data, dict):
             raise ValueError(f"CompiledThread JSON must be an object, got {type(data).__name__}")
         for req in ("tid", "role", "words32", "div", "shift", "lanecfg", "lanein0", "lanein1"):
@@ -499,12 +805,44 @@ class CompiledThread:
         trap_pc = _strict_int(
             data.get("trap_pc", 0), f"thread[{tid}].trap_pc", min_val=0, max_val=D.THREAD_CODE - 1
         )
-        wheel_period = _strict_int(
-            data.get("wheel_period", 4), f"thread[{tid}].wheel_period", min_val=1, max_val=D.WHEEL_MAX
-        )
-        step_clks = _strict_int(
-            data.get("step_clks", wheel_period * (1 + div)), f"thread[{tid}].step_clks", min_val=1
-        )
+        # M13: Enforce initialized program bounds on entry and non-zero/CLC-armed trap addresses
+        if len(words32) > 0:
+            if not (0 <= start_pc < len(words32)):
+                raise ValueError(
+                    f"thread[{tid}].start_pc ({start_pc}) outside initialized program range [0, {len(words32)})"
+                )
+            if (trap_pc != 0 or ((lanecfg >> 12) & 0xF) != 0) and not (0 <= trap_pc < len(words32)):
+                raise ValueError(
+                    f"thread[{tid}].trap_pc ({trap_pc}) outside initialized program range [0, {len(words32)})"
+                )
+        elif start_pc != 0 or trap_pc != 0:
+            raise ValueError(
+                f"thread[{tid}] has non-zero PC (start_pc={start_pc}, trap_pc={trap_pc}) with empty program"
+            )
+
+        # M14: Verify or derive wheel_period and step_clks against effective wheel and divider
+        if "wheel_period" in data:
+            wheel_period = _strict_int(
+                data["wheel_period"], f"thread[{tid}].wheel_period", min_val=1, max_val=D.WHEEL_MAX
+            )
+            if expected_wheel_period is not None and wheel_period != expected_wheel_period:
+                raise ValueError(
+                    f"thread[{tid}].wheel_period ({wheel_period}) mismatches effective wheel "
+                    f"(expected {expected_wheel_period})"
+                )
+        else:
+            wheel_period = expected_wheel_period if expected_wheel_period is not None else 4
+
+        if "step_clks" in data:
+            step_clks = _strict_int(data["step_clks"], f"thread[{tid}].step_clks", min_val=1)
+            if expected_step_clks is not None and step_clks != expected_step_clks:
+                raise ValueError(
+                    f"thread[{tid}].step_clks ({step_clks}) mismatches effective wheel and div={div} "
+                    f"(expected {expected_step_clks})"
+                )
+        else:
+            step_clks = expected_step_clks if expected_step_clks is not None else (wheel_period * (1 + div))
+
         dag_edges = _strict_int(data.get("dag_edges", 0), f"thread[{tid}].dag_edges", min_val=0)
         micro_ops_in = _strict_int(
             stats.get("micro_ops_in", len(words32)), f"thread[{tid}].stats.micro_ops_in", min_val=0
@@ -570,6 +908,60 @@ class CompiledProtocol:
     ext_csr_writes: List[Tuple[int, int]] = field(default_factory=list)
     csr_writes: List[Tuple[int, int]] = field(default_factory=list)
     ext_summaries: List[str] = field(default_factory=list)
+    pin_od_mask: int = 0
+
+    def __post_init__(self) -> None:
+        if self.pin_od_mask == 0 and self.ext_csr_writes:
+            self.pin_od_mask = compute_hw_od_mask_from_csr_writes(self.ext_csr_writes)
+
+    def validate(self) -> None:
+        """Validate execution invariants on this CompiledProtocol (H1/H2/H9/M13/M14)."""
+        validate_wheel(self.wheel, active_tids=sorted(self.threads.keys()), field_name="wheel")
+        _validate_thread_pcs(self.threads, self.tcam_rules, self.xbar_events)
+        for tid, tb in sorted(self.threads.items()):
+            exp_wp, exp_step = _compute_expected_thread_timing(self.wheel, tid, tb.div)
+            if tb.wheel_period != exp_wp:
+                raise ValueError(
+                    f"thread[{tid}].wheel_period ({tb.wheel_period}) mismatches wheel {self.wheel} (expected {exp_wp})"
+                )
+            if tb.step_clks != exp_step:
+                raise ValueError(
+                    f"thread[{tid}].step_clks ({tb.step_clks}) mismatches wheel {self.wheel} and div={tb.div} "
+                    f"(expected {exp_step})"
+                )
+        _validate_ext_csr_allowlist(self.ext_csr_writes)
+        la_word = _derive_expected_la_ctrl_from_metadata(self.metadata)
+        expected_ext = _build_expected_ext_csr_writes(
+            pin_od_mask=self.pin_od_mask & 0xFF,
+            glitch_filter=self.glitch_filter,
+            xbar_events=self.xbar_events,
+            dmas=self.dmas,
+            auto_fuzzer=self.auto_fuzzer,
+            dplls=self.dplls,
+            pair_compare=self.pair_compare,
+            la_ctrl_word=la_word,
+        )
+        norm_ext = _normalize_dpll_benign_writes(self.ext_csr_writes, self.dplls)
+        if list(self.ext_csr_writes) != expected_ext and norm_ext != expected_ext:
+            raise ValueError(
+                f"CompiledProtocol 'ext_csr_writes' inconsistent with typed peripheral descriptors "
+                f"(got {len(self.ext_csr_writes)} entries, expected {len(expected_ext)})"
+            )
+        expected_csr = _build_expected_csr_writes(
+            wheel=self.wheel,
+            threads=self.threads,
+            pinsel=self.pinsel,
+            crcs=self.crcs,
+            clcs=self.clcs,
+            tcam_rules=self.tcam_rules,
+            tcam_ctrl=self.tcam_ctrl,
+            ext_csr_writes=self.ext_csr_writes,
+        )
+        if self.csr_writes and list(self.csr_writes) != expected_csr:
+            raise ValueError(
+                f"CompiledProtocol 'csr_writes' inconsistent with typed hardware fields "
+                f"(got {len(self.csr_writes)} entries, expected {len(expected_csr)})"
+            )
 
     @property
     def total_vliw_insns(self) -> int:
@@ -631,6 +1023,7 @@ class CompiledProtocol:
             "glitch_filter": copy.deepcopy(self.glitch_filter) if self.glitch_filter is not None else None,
             "pair_compare": f"0x{self.pair_compare:04X}" if self.pair_compare is not None else None,
             "auto_fuzzer": copy.deepcopy(self.auto_fuzzer) if self.auto_fuzzer is not None else None,
+            "pin_od_mask": f"0x{self.pin_od_mask & 0xFF:02X}",
             "ext_csr_writes": [[f"0x{off:03X}", f"0x{val:04X}"] for off, val in self.ext_csr_writes],
             "csr_writes": [[f"0x{off:03X}", f"0x{val:04X}"] for off, val in self.csr_writes],
             "be_words": list(self.be_words),
@@ -723,14 +1116,7 @@ class CompiledProtocol:
         clock_hz = _strict_float(data["clock_hz"], "clock_hz", positive=True)
 
         raw_wheel = data.get("wheel")
-        if not isinstance(raw_wheel, list):
-            raise ValueError(f"CompiledProtocol 'wheel' must be a JSON list, got {type(raw_wheel).__name__}")
-        if not (1 <= len(raw_wheel) <= D.WHEEL_MAX):
-            raise ValueError(f"CompiledProtocol 'wheel' length {len(raw_wheel)} out of hardware range [1, {D.WHEEL_MAX}]")
-        wheel = [
-            _strict_int(x, f"wheel[{i}]", allow_hex_str=False, min_val=0, max_val=D.NUM_THREADS - 1)
-            for i, x in enumerate(raw_wheel)
-        ]
+        wheel = validate_wheel(raw_wheel, field_name="CompiledProtocol 'wheel'")
 
         raw_threads = data.get("threads")
         if not isinstance(raw_threads, dict):
@@ -742,14 +1128,25 @@ class CompiledProtocol:
             tid = _parse_int_key(rk, "threads", 0, D.NUM_THREADS - 1)
             if tid in threads:
                 raise ValueError(f"CompiledProtocol 'threads': duplicate normalized thread key {tid} (raw key {rk!r})")
-            tb = CompiledThread.from_dict(rv)
+            if tid not in wheel:
+                raise ValueError(f"CompiledProtocol 'threads[{tid}]': thread {tid} is not scheduled in wheel {wheel}")
+            if not isinstance(rv, dict):
+                raise ValueError(f"CompiledThread JSON must be an object, got {type(rv).__name__}")
+            if "div" not in rv:
+                raise ValueError("CompiledThread JSON missing required field 'div'")
+            div_preview = _strict_int(rv["div"], f"thread[{tid}].div", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+            exp_wp, exp_step = _compute_expected_thread_timing(wheel, tid, div_preview)
+            tb = CompiledThread.from_dict(
+                rv,
+                expected_wheel_period=exp_wp,
+                expected_step_clks=exp_step,
+            )
             if tb.tid != tid:
                 raise ValueError(
                     f"CompiledProtocol 'threads[{rk!r}]': inner tid {tb.tid} does not match key {tid}"
                 )
-            if tid not in wheel:
-                raise ValueError(f"CompiledProtocol 'threads[{tid}]': thread {tid} is not scheduled in wheel {wheel}")
             threads[tid] = tb
+        validate_wheel(wheel, active_tids=sorted(threads.keys()), field_name="CompiledProtocol 'wheel'")
 
         computed_mask = 0
         for tid in threads:
@@ -868,6 +1265,9 @@ class CompiledProtocol:
                 _strict_int(xbar_raw[1], "xbar_events[1]", allow_hex_str=True, min_val=0, max_val=0xFFFF),
             )
 
+        # M13: Cross-check entry & TCAM/XBAR/CLC-enabled trap PCs against initialized words32
+        _validate_thread_pcs(threads, tcam_rules, xbar_events)  # type: ignore[arg-type]
+
         pair_raw = data.get("pair_compare")
         pair_compare = (
             _strict_int(pair_raw, "pair_compare", allow_hex_str=True, min_val=0, max_val=0xFFFF)
@@ -911,7 +1311,7 @@ class CompiledProtocol:
             if "length" in dm:
                 _strict_int(dm["length"], f"dmas[{i}].length", min_val=0, max_val=512)
             if "ctrl" in dm:
-                _strict_int(dm["ctrl"], f"dmas[{i}].ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
+                _strict_int(dm["ctrl"], f"dmas[{i}].ctrl", allow_hex_str=True, min_val=0, max_val=0x0FFF)
             dmas.append(copy.deepcopy(dm))
 
         gf_raw = data.get("glitch_filter")
@@ -924,6 +1324,36 @@ class CompiledProtocol:
             raise ValueError(f"auto_fuzzer: expected object or null, got {type(af_raw).__name__}")
         auto_fuzzer = copy.deepcopy(af_raw) if af_raw is not None else None
 
+        # Parse metadata early so lockstep LA arming & legacy v0.3 OD omission markers are visible
+        meta_raw = data.get("metadata", {})
+        if not isinstance(meta_raw, dict):
+            raise ValueError(f"metadata: expected object, got {type(meta_raw).__name__}")
+        metadata = copy.deepcopy(meta_raw)
+
+        # Derive open-drain uio[0..7] mask from per-thread T_LANECFG.od_mask + pinsel
+        derived_lane_od_mask = 0
+        for row in pinsel:
+            pin_idx, en, tid, lane = row[0], row[1], row[2], row[3]
+            if en == 1 and 0 <= pin_idx <= 7 and tid in threads:
+                if (threads[tid].lanecfg >> lane) & 1:
+                    derived_lane_od_mask |= 1 << pin_idx
+
+        v03_od_omitted = bool(metadata.get("v03_od_clamp_omitted", False))
+        if "pin_od_mask" in data and data["pin_od_mask"] is not None:
+            pin_od_mask = _strict_int(data["pin_od_mask"], "pin_od_mask", allow_hex_str=True, min_val=0, max_val=0xFF)
+            if not v03_od_omitted and derived_lane_od_mask != 0 and (pin_od_mask & derived_lane_od_mask) != derived_lane_od_mask:
+                raise ValueError(
+                    f"CompiledProtocol 'pin_od_mask' (0x{pin_od_mask:02X}) omits open-drain pin(s) "
+                    f"declared by T_LANECFG/pinsel (0x{derived_lane_od_mask:02X})"
+                )
+        else:
+            cp_od = 0
+            cp_src = data.get("checked_properties") or metadata.get("checked_properties")
+            if isinstance(cp_src, dict) and "hw_od_mask" in cp_src and cp_src["hw_od_mask"] is not None:
+                cp_od = _strict_int(cp_src["hw_od_mask"], "checked_properties.hw_od_mask", allow_hex_str=True, min_val=0, max_val=0xFF)
+            pin_od_mask = 0 if v03_od_omitted else (derived_lane_od_mask | cp_od)
+
+        raw_ext_present = "ext_csr_writes" in data
         ext_csr_writes = _parse_tuple_list(
             data.get("ext_csr_writes", []),
             "ext_csr_writes",
@@ -944,7 +1374,37 @@ class CompiledProtocol:
             ],
         )
 
-        # 4. Validate CSR consistency against typed fields
+        # 4. H1: Enforce strict extension CSR allowlist & legal bit masks before any reconciliation
+        if raw_ext_present:
+            _validate_ext_csr_allowlist(ext_csr_writes)  # type: ignore[arg-type]
+
+        # H2: Always derive required ext_csr_writes from typed descriptors (even if csr_writes is absent!)
+        la_ctrl_word = _derive_expected_la_ctrl_from_metadata(metadata)
+        expected_ext = _build_expected_ext_csr_writes(
+            pin_od_mask=pin_od_mask,
+            glitch_filter=glitch_filter,
+            xbar_events=xbar_events,
+            dmas=dmas,
+            auto_fuzzer=auto_fuzzer,
+            dplls=dplls,
+            pair_compare=pair_compare,
+            la_ctrl_word=la_ctrl_word,
+        )
+        if raw_ext_present:
+            norm_ext = _normalize_dpll_benign_writes(ext_csr_writes, dplls)  # type: ignore[arg-type]
+            if list(ext_csr_writes) != expected_ext and norm_ext != expected_ext:
+                missing = [w for w in expected_ext if w not in ext_csr_writes]
+                extra = [w for w in norm_ext if w not in expected_ext]
+                raise ValueError(
+                    "CompiledProtocol 'ext_csr_writes' is inconsistent with typed peripheral descriptors "
+                    f"(got {len(ext_csr_writes)} entries, expected {len(expected_ext)}; "
+                    f"missing={[(hex(o), hex(v)) for o, v in missing]}, "
+                    f"extra={[(hex(o), hex(v)) for o, v in extra]})"
+                )
+        else:
+            ext_csr_writes = expected_ext  # type: ignore[assignment]
+
+        # Validate or deterministically reconstruct full csr_writes table
         expected_csr = _build_expected_csr_writes(
             wheel=wheel,
             threads=threads,
@@ -962,46 +1422,7 @@ class CompiledProtocol:
                     f"(got {len(csr_writes)} entries, expected {len(expected_csr)} matching wheel/threads/pinsel/peripherals)"
                 )
         else:
-            csr_writes = expected_csr
-
-        if ext_csr_writes:
-            ext_map = dict(ext_csr_writes)
-            if pair_compare is not None and ext_map.get(D.PAIR_CTRL) != pair_compare:
-                raise ValueError(
-                    f"CompiledProtocol 'ext_csr_writes' PAIR_CTRL (0x{ext_map.get(D.PAIR_CTRL, -1):X}) "
-                    f"mismatches pair_compare (0x{pair_compare:04X})"
-                )
-            if xbar_events is not None and (
-                ext_map.get(D.EXT2_XBAR_ROUTE) != xbar_events[0]
-                or ext_map.get(D.EXT2_XBAR_CTRL) != xbar_events[1]
-            ):
-                raise ValueError("CompiledProtocol 'ext_csr_writes' mismatches xbar_events")
-            for dm in dmas:
-                if all(k in dm for k in ("channel", "base", "length", "ctrl")):
-                    ch = int(dm["channel"])
-                    b_off = D.EXT2_DMA_BASE if ch == 0 else D.EXT2_DMA1_BASE
-                    l_off = D.EXT2_DMA_LEN if ch == 0 else D.EXT2_DMA1_LEN
-                    c_off = D.EXT2_DMA_CTRL if ch == 0 else D.EXT2_DMA1_CTRL
-                    ctrl_v = _strict_int(dm["ctrl"], "dma.ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
-                    if (
-                        ext_map.get(b_off) != (int(dm["base"]) & 0x1FF)
-                        or ext_map.get(l_off) != (int(dm["length"]) & 0x3FF)
-                        or ext_map.get(c_off) != ctrl_v
-                    ):
-                        raise ValueError(f"CompiledProtocol 'ext_csr_writes' mismatches DMA channel {ch} descriptor")
-            for dp in dplls:
-                if all(k in dp for k in ("unit", "step", "pins", "ctrl")):
-                    u = int(dp["unit"])
-                    dbase = D.DPLL_BASE + u * D.DPLL_STRIDE
-                    step_v = _strict_int(dp["step"], "dpll.step", allow_hex_str=True, min_val=0, max_val=0xFFFF)
-                    pins_v = _strict_int(dp["pins"], "dpll.pins", allow_hex_str=True, min_val=0, max_val=0xFFFF)
-                    ctrl_v = _strict_int(dp["ctrl"], "dpll.ctrl", allow_hex_str=True, min_val=0, max_val=0xFFFF)
-                    if (
-                        ext_map.get(dbase + 1) != step_v
-                        or ext_map.get(dbase + 2) != pins_v
-                        or ext_map.get(dbase + 0) != ctrl_v
-                    ):
-                        raise ValueError(f"CompiledProtocol 'ext_csr_writes' mismatches DPLL unit {u} descriptor")
+            csr_writes = expected_csr  # type: ignore[assignment]
 
         # 5. Reconstruct timing_reports, summaries, and metadata losslessly
         tr_raw = data.get("timing_reports", [])
@@ -1019,11 +1440,6 @@ class CompiledProtocol:
         tcam_summaries = _str_list("tcam_summaries")
         ext_summaries = _str_list("ext_summaries")
         wheel_rationale = _strict_str(data.get("wheel_rationale", ""), "wheel_rationale")
-
-        meta_raw = data.get("metadata", {})
-        if not isinstance(meta_raw, dict):
-            raise ValueError(f"metadata: expected object, got {type(meta_raw).__name__}")
-        metadata = copy.deepcopy(meta_raw)
 
         # Preserve top-level audit metadata fields cleanly into metadata if present
         if "warnings" in data:
@@ -1056,7 +1472,7 @@ class CompiledProtocol:
                 raise ValueError(f"source_locations: expected object or null, got {type(sl_raw).__name__}")
             metadata.setdefault("source_locations", copy.deepcopy(sl_raw))
 
-        return cls(
+        proto = cls(
             name=name,
             description=description,
             clock_hz=clock_hz,
@@ -1082,7 +1498,32 @@ class CompiledProtocol:
             ext_csr_writes=ext_csr_writes,  # type: ignore[arg-type]
             csr_writes=csr_writes,          # type: ignore[arg-type]
             ext_summaries=ext_summaries,
+            pin_od_mask=pin_od_mask,
         )
+
+        # M14: Invalidate cached proof metadata if executable fields do not match recorded image digest
+        cp_meta = proto.metadata.get("checked_properties")
+        if isinstance(cp_meta, dict) and isinstance(cp_meta.get("execution_image_sha256"), str):
+            actual_digest = compute_execution_image_digest(proto)
+            recorded_digest = cp_meta["execution_image_sha256"]
+            if recorded_digest != actual_digest:
+                cp_meta["valid"] = False
+                cp_meta["invalidated"] = True
+                cp_meta["expected_image_sha256"] = recorded_digest
+                cp_meta["actual_image_sha256"] = actual_digest
+                cp_meta["invalidation_reason"] = (
+                    "cached proof invalidated: executable image fields changed since verification"
+                )
+                cp_meta["pin_safety_checked"] = False
+                cp_meta["edge_windows_checked"] = False
+                cp_meta["rtc_admitted"] = None
+                if isinstance(cp_meta.get("checks"), dict):
+                    for chk in cp_meta["checks"].values():
+                        if isinstance(chk, dict):
+                            chk["status"] = "skipped"
+                            chk["reason"] = "invalidated: executable image digest mismatch"
+
+        return proto
 
     @classmethod
     def from_json(cls, text: str) -> "CompiledProtocol":
@@ -1394,7 +1835,7 @@ def _assemble_compiled_protocol(
         meta["clocks_per_bit"] = timing_reports[0].achieved_cycles
         meta["achieved_hz"] = timing_reports[0].achieved_hz
 
-    return CompiledProtocol(
+    comp = CompiledProtocol(
         name=ast.name,
         description=f"Compiled from {safe_filename} ({len(compiled_threads)} thread(s), wheel={wheel_sol.wheel})",
         clock_hz=ast.clock_hz,
@@ -1420,7 +1861,10 @@ def _assemble_compiled_protocol(
         ext_csr_writes=list(pir.ext_csr_writes),
         csr_writes=csr_writes,
         ext_summaries=ext_summaries,
+        pin_od_mask=pir.hw_od_mask & 0xFF,
     )
+    comp.metadata["checked_properties"]["execution_image_sha256"] = compute_execution_image_digest(comp)
+    return comp
 
 
 # =============================================================================
@@ -1459,10 +1903,16 @@ def compile_protocol(
                 ast.loc,
                 source,
             )
+        if not (MIN_CLOCK_HZ <= clk <= MAX_CLOCK_HZ):
+            raise SemanticError(
+                f"invalid clock_override {clk:g} Hz: out of supported range [{MIN_CLOCK_HZ:g}, {MAX_CLOCK_HZ:g}] Hz",
+                ast.loc,
+                source,
+            )
         ast.clock_hz = clk
-    if not math.isfinite(ast.clock_hz) or ast.clock_hz <= 0.0:
+    if not math.isfinite(ast.clock_hz) or not (MIN_CLOCK_HZ <= ast.clock_hz <= MAX_CLOCK_HZ):
         raise SemanticError(
-            f"invalid system clock {ast.clock_hz!r} Hz: must be finite and > 0",
+            f"invalid system clock {ast.clock_hz!r} Hz: must be finite and in [{MIN_CLOCK_HZ:g}, {MAX_CLOCK_HZ:g}] Hz",
             ast.loc,
             source,
         )
@@ -1480,12 +1930,34 @@ def compile_protocol(
                 ast.loc,
                 source,
             )
+        bt_ns = 1e9 / br
+        if not math.isfinite(bt_ns) or bt_ns <= 0.0 or bt_ns > MAX_BIT_TIME_NS:
+            raise SemanticError(
+                f"invalid bitrate_override {br:g} Hz: derived bit time {bt_ns!r} ns out of finite range",
+                ast.loc,
+                source,
+            )
         ast.bitrate_hz = br
-        ast.bit_time_ns = 1e9 / ast.bitrate_hz
+        ast.bit_time_ns = bt_ns
     if ast.bitrate_hz is not None:
         if not math.isfinite(ast.bitrate_hz) or ast.bitrate_hz <= 0.0:
             raise SemanticError(
                 f"invalid bitrate {ast.bitrate_hz!r} Hz: must be finite and > 0",
+                ast.loc,
+                source,
+            )
+        bt_ns = 1e9 / ast.bitrate_hz
+        if not math.isfinite(bt_ns) or bt_ns <= 0.0 or bt_ns > MAX_BIT_TIME_NS:
+            raise SemanticError(
+                f"invalid bitrate {ast.bitrate_hz:g} Hz: derived bit time {bt_ns!r} ns out of finite range",
+                ast.loc,
+                source,
+            )
+        clks_per_bit = ast.clock_hz / ast.bitrate_hz
+        if not math.isfinite(clks_per_bit) or clks_per_bit > MAX_CYCLE_COUNT:
+            raise TimingError(
+                f"protocol bitrate {ast.bitrate_hz:g} Hz at clock {ast.clock_hz:g} Hz yields out-of-range "
+                f"bit period ({clks_per_bit:g} cycles > {MAX_CYCLE_COUNT:g})",
                 ast.loc,
                 source,
             )

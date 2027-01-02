@@ -280,32 +280,32 @@ def audit_rtc_front_door() -> Dict[str, Any]:
             if RTC.evaluate_rtc_admission(prof).admitted:
                 failures.append(f"2C horizon truncation false-admit: {n_words}w burst at H={H}")
 
-    # 2D. Shared Host SPI & Shared Byte-Engine multi-flow bandwidth caps
+    # 2D. Shared Host SPI & Shared Byte-Engine multi-flow bandwidth caps (H3: framed 5 MHz board SPI ~99.3 kw/s)
     checks += 1
     prof_host_over = RTC.Sram3WorkloadProfile(
         name="host_2flow_overload",
         horizon_clks=2048,
-        host=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),  # 0.9375 Mw/s
+        host=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=6),  # 5 MHz framed (~0.0993 Mw/s)
         flows=(
-            RTC.ThreadFlowSpec(tid=0, name="f0", direction="tx", word_bits=16, bitrate_hz=10e6, service_agent="host"),
-            RTC.ThreadFlowSpec(tid=1, name="f1", direction="rx", word_bits=16, bitrate_hz=10e6, service_agent="host"),
+            RTC.ThreadFlowSpec(tid=0, name="f0", direction="tx", word_bits=16, bitrate_hz=1.2e6, service_agent="host"),
+            RTC.ThreadFlowSpec(tid=1, name="f1", direction="rx", word_bits=16, bitrate_hz=1.2e6, service_agent="host"),
         ),
     )
     if RTC.evaluate_rtc_admission(prof_host_over).admitted:
-        failures.append("2D shared Host SPI falsely admitted 1.250 Mw/s on 0.938 Mw/s SPI link")
+        failures.append("2D shared Host SPI falsely admitted 0.150 Mw/s on framed 5 MHz (~0.099 Mw/s) SPI link")
 
     checks += 1
     prof_host_ok = RTC.Sram3WorkloadProfile(
         name="host_2flow_safe",
         horizon_clks=2048,
-        host=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=2),
+        host=RTC.HostSpiTrafficProfile(active=True, spi_half_clks=6),
         flows=(
-            RTC.ThreadFlowSpec(tid=0, name="f0", direction="tx", word_bits=16, bitrate_hz=3e6, service_agent="host", prefill_words=3),
-            RTC.ThreadFlowSpec(tid=1, name="f1", direction="rx", word_bits=16, bitrate_hz=3e6, service_agent="host"),
+            RTC.ThreadFlowSpec(tid=0, name="f0", direction="tx", word_bits=16, bitrate_hz=350e3, service_agent="host", prefill_words=3),
+            RTC.ThreadFlowSpec(tid=1, name="f1", direction="rx", word_bits=16, bitrate_hz=350e3, service_agent="host"),
         ),
     )
     if not RTC.evaluate_rtc_admission(prof_host_ok).admitted:
-        failures.append("2D shared Host SPI falsely rejected safe 0.375 Mw/s <= 0.938 Mw/s")
+        failures.append("2D shared Host SPI falsely rejected safe 0.044 Mw/s <= 0.099 Mw/s framed 5 MHz SPI link")
 
     checks += 1
     prof_be_over = RTC.Sram3WorkloadProfile(

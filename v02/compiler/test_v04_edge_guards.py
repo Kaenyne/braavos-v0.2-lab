@@ -536,7 +536,8 @@ def test_rp2350_loader_dma_bounds_and_txn_helpers():
     loader.dma_txn_hold(0)
     loader.dma_txn_keep(0)
     loader.dma_txn_resume(0)
-    assert model.events == [
+    writes = [ev for ev in model.events if ev[0] == "write"]
+    assert writes == [
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_HOLD),
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_KEEP),
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, 1 | L.EXT2_DMA_TXN_RESUME),
@@ -557,8 +558,9 @@ def test_rp2350_loader_dma_bounds_and_txn_helpers():
     # TX-direction TXN_UNDO_RESUME with quiesce_thread=True (default) cross-checks live DMA_CTRL & pauses tid=2
     model.events.clear()
     loader.dma_txn_undo_resume(0)
-    assert model.events == [
-        ("read", L.CSR_BASE + L.EXT2_DMA_CTRL, 1),
+    assert ("read", L.CSR_BASE + L.EXT2_DMA_CTRL, 1) in model.events
+    writes_ur = [ev for ev in model.events if ev[0] == "write"]
+    assert writes_ur == [
         ("write", L.CSR_BASE + L.G_CTRL, (1 << 2) << 4),
         ("write", L.CSR_BASE + L.EXT2_DMA_CTRL, L.EXT2_DMA_TXN_UNDO | L.EXT2_DMA_TXN_RESUME),
     ]

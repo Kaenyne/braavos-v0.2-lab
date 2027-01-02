@@ -27,6 +27,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, U
 from .errors import ResourceError, SourceLoc, TimingError
 from .frontend import Quantity
 from .ir import (
+    D,
     IRNode,
     LabelNode,
     MicroOp,
@@ -62,6 +63,7 @@ class VliwBundle:
     rate_regions: Tuple[int, ...] = ()           # Active enclosing `at_rate` region IDs
     in_rpt_body: bool = False                    # True if bundle belongs to a hardware FLOW_RPT body
     branch_slot_absorbed: bool = False           # One-shot guard for timed-pulse trailing branch dly-=1 (BUG-W13C-01)
+    is_timed_pulse_hold: bool = False            # True if continuation bundle of a timed pulse/shift_out
     loc: Optional[SourceLoc] = None
 
     def is_slot_free(self, slot: str) -> bool:
@@ -467,6 +469,68 @@ class WheelSolution:
     thread_wheel_gaps: Dict[int, List[int]] = field(default_factory=dict)
 
 
+_MAX_FINITE_CYCLES: float = 1e12
+
+
+def _checked_finite_cycles(
+    value: float,
+    context: str,
+    loc: Optional[SourceLoc] = None,
+    source: Optional[str] = None,
+) -> float:
+    """Validate that a derived cycle/slot count is finite and within sane bounds before rounding (L1)."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise TimingError(f"{context}: expected numeric value, got {value!r}", loc, source)
+    fval = float(value)
+    if not math.isfinite(fval) or abs(fval) > _MAX_FINITE_CYCLES:
+        raise TimingError(
+            f"{context}: derived count {fval!r} is non-finite or exceeds bound {_MAX_FINITE_CYCLES:g}",
+            loc,
+            source,
+        )
+    return fval
+
+
+def validate_wheel(
+    wheel: Any,
+    active_tids: Optional[Sequence[int]] = None,
+    *,
+    field_name: str = "wheel",
+) -> List[int]:
+    """Enforce identical hardware TDM wheel legality across scheduler, backend, and RTC (H9).
+
+    Rules:
+      - Must be a sequence (list/tuple), non-empty, length in [1, 8].
+      - Every slot must be an exact `int` in [0, 3] (bool and float strictly rejected).
+      - Every active thread ID in `active_tids` (if provided) must appear at least once.
+    """
+    if isinstance(wheel, (str, bytes)) or not isinstance(wheel, (list, tuple)):
+        raise ValueError(f"{field_name}: expected list/tuple of thread IDs, got {type(wheel).__name__}")
+    if not (1 <= len(wheel) <= D.WHEEL_MAX):
+        raise ValueError(f"{field_name}: length {len(wheel)} out of hardware range [1, {D.WHEEL_MAX}]")
+    out: List[int] = []
+    for idx, s in enumerate(wheel):
+        if isinstance(s, bool) or not isinstance(s, int):
+            raise ValueError(
+                f"{field_name}[{idx}]: expected integer thread ID in [0, {D.NUM_THREADS - 1}], "
+                f"got {type(s).__name__} ({s!r})"
+            )
+        if not (0 <= s < D.NUM_THREADS):
+            raise ValueError(
+                f"{field_name}[{idx}]: thread ID {s} out of hardware range [0, {D.NUM_THREADS - 1}]"
+            )
+        out.append(s)
+    if active_tids is not None:
+        for tid in active_tids:
+            if isinstance(tid, bool) or not isinstance(tid, int) or not (0 <= tid < D.NUM_THREADS):
+                raise ValueError(f"{field_name}: invalid active thread ID {tid!r}")
+            if tid not in out:
+                raise ValueError(
+                    f"{field_name}: active thread T{tid} has no slot in TDM wheel {out}"
+                )
+    return out
+
+
 def wheel_gap_stats(wheel: Sequence[int], tid: int) -> Tuple[int, int, List[int]]:
     """Return circular wheel-gap statistics `(d_min, d_max, gaps)` for thread `tid`.
 
@@ -480,12 +544,9 @@ def wheel_gap_stats(wheel: Sequence[int], tid: int) -> Tuple[int, int, List[int]
     while `d_max = max(gaps)` governs worst-case single-step edge latency
     `t_edge_max = d_max * (1 + div) / f_clk` and wheel jitter `(d_max - d_min) / f_clk`.
     """
-    wlen = len(wheel)
-    if wlen == 0:
-        raise ValueError("wheel must be non-empty")
-    positions = [i for i, s in enumerate(wheel) if s == tid]
-    if not positions:
-        raise ValueError(f"thread {tid} does not appear in wheel {list(wheel)}")
+    clean_wheel = validate_wheel(wheel, active_tids=(tid,), field_name="wheel")
+    wlen = len(clean_wheel)
+    positions = [i for i, s in enumerate(clean_wheel) if s == tid]
     if len(positions) == 1:
         gaps = [wlen]
     else:
@@ -498,12 +559,13 @@ def wheel_gap_stats(wheel: Sequence[int], tid: int) -> Tuple[int, int, List[int]
 
 def _wheel_period_for_tid(wheel: Sequence[int], tid: int) -> Optional[int]:
     """Return nominal integer clock spacing for `tid` in `wheel`, or None if absent."""
-    if tid not in wheel:
+    clean_wheel = validate_wheel(wheel, field_name="wheel")
+    if tid not in clean_wheel:
         return None
-    d_min, d_max, gaps = wheel_gap_stats(wheel, tid)
+    d_min, d_max, gaps = wheel_gap_stats(clean_wheel, tid)
     if d_min == d_max:
         return d_min
-    return len(wheel) // len(gaps)
+    return len(clean_wheel) // len(gaps)
 
 
 def _thread_oversample_target_hz(
@@ -1071,21 +1133,11 @@ def solve_tdm_wheel(
     eff_override = wheel_override if wheel_override is not None else pir.ast.wheel
 
     if eff_override is not None:
-        if not isinstance(eff_override, (list, tuple)) or not (1 <= len(eff_override) <= 8):
-            raise ResourceError(
-                f"wheel length {len(eff_override) if isinstance(eff_override, (list, tuple)) else type(eff_override).__name__} "
-                f"out of hardware range [1, 8]",
-                pir.ast.loc,
-                pir.source,
-            )
-        for slot_idx, s in enumerate(eff_override):
-            if isinstance(s, bool) or not isinstance(s, int) or not (0 <= s <= 3):
-                raise ResourceError(
-                    f"invalid TDM wheel entry {s!r} at slot {slot_idx}: expected integer thread ID in [0, 3]",
-                    pir.ast.loc,
-                    pir.source,
-                )
-        candidates: List[Tuple[List[int], int]] = [(list(eff_override), 0)]
+        try:
+            clean_override = validate_wheel(eff_override, active_tids=active_tids, field_name="wheel_override")
+        except ValueError as exc:
+            raise ResourceError(str(exc), pir.ast.loc, pir.source) from exc
+        candidates: List[Tuple[List[int], int]] = [(clean_override, 0)]
     else:
         # Validate explicit share/gap feasibility upfront for sharp TimingError diagnostics
         seeded_wheel: Optional[List[int]] = None
@@ -1353,9 +1405,20 @@ def solve_tdm_wheel(
                     total_err_ns += err_clks * (1e9 / clock_hz)
 
             for dur_ns in exp_durs:
-                dur_clks = dur_ns * clock_hz / 1e9
+                dur_clks = _checked_finite_cycles(
+                    dur_ns * clock_hz / 1e9,
+                    f"duration {dur_ns:g} ns at clock {clock_hz:g} Hz",
+                    pir.ast.loc,
+                    pir.source,
+                )
                 slot_q = d_avg if divs[tid] == 0 else eff_sc
-                q_clks = max(slot_q, round(dur_clks / slot_q) * slot_q)
+                q_ratio = _checked_finite_cycles(
+                    dur_clks / slot_q,
+                    f"slot count for duration {dur_ns:g} ns",
+                    pir.ast.loc,
+                    pir.source,
+                )
+                q_clks = max(slot_q, round(q_ratio) * slot_q)
                 total_err_ns += abs(q_clks - dur_clks) * (1e9 / clock_hz)
 
         # Rank: hard feasibility first, then wheel tier:
@@ -1379,6 +1442,12 @@ def solve_tdm_wheel(
             wheel_tier = 3
         else:
             wheel_tier = 4
+        if not math.isfinite(total_err_ns):
+            raise TimingError(
+                f"non-finite timing error ({total_err_ns!r} ns) at clock {clock_hz:g} Hz",
+                pir.ast.loc,
+                pir.source,
+            )
         key = (infeasible, wheel_tier, step_infeasible, round(total_err_ns, 6), pref_pen)
         rationale = (
             f"wheel={wheel} selected (infeasible={infeasible}, "
@@ -1420,18 +1489,20 @@ def _resolve_duration_clks(
 ) -> float:
     k = qty.kind
     if k == "time":
-        return qty.to_ns() * clock_hz / 1e9
-    if k == "cycles":
-        return qty.value
-    if k == "slots":
-        return qty.value * wheel_d
-    if k == "ticks":
-        return qty.value * step_clks
-    if k == "bits":
+        val = qty.to_ns() * clock_hz / 1e9
+    elif k == "cycles":
+        val = qty.value
+    elif k == "slots":
+        val = qty.value * wheel_d
+    elif k == "ticks":
+        val = qty.value * step_clks
+    elif k == "bits":
         if bit_clks is None:
             raise ResourceError("cannot resolve 'bits' duration without protocol bitrate", qty.loc)
-        return qty.value * bit_clks
-    raise ResourceError(f"unsupported duration unit {qty.unit!r}", qty.loc)
+        val = qty.value * bit_clks
+    else:
+        raise ResourceError(f"unsupported duration unit {qty.unit!r}", qty.loc)
+    return _checked_finite_cycles(val, f"duration {qty}", qty.loc)
 
 
 def _make_counter_delay(
@@ -1761,20 +1832,61 @@ def _expand_timed_bundle(
     # takes exactly 1 slot on every wheel phase (COMPILER-BUG-MIXED-GAP-DLY-UNDERDELAY).
     dly_flush_varies = dly_flush_min != dly_flush_slots
 
-    def _emit_flush_aware_slots(rem_slots: int, *, hold_tx: str = "TX_NOP", hold_ss: str = "SS_NONE", is_pure: bool = False) -> List[ScheduledItem]:
+    def _emit_flush_aware_slots(
+        rem_slots: int,
+        *,
+        hold_tx: str = "TX_NOP",
+        hold_ss: str = "SS_NONE",
+        is_pure: bool = False,
+        is_pulse_hold: bool = False,
+    ) -> List[ScheduledItem]:
         if dly_flush_varies:
             return [
-                ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=0, is_pure_delay=is_pure, loc=b.loc))
+                ScheduledItem(
+                    "bundle",
+                    bundle=VliwBundle(
+                        tx=hold_tx,
+                        ss=hold_ss,
+                        dly=0,
+                        is_pure_delay=is_pure,
+                        is_timed_pulse_hold=is_pulse_hold,
+                        loc=b.loc,
+                    ),
+                )
                 for _ in range(rem_slots)
             ]
         seq: List[ScheduledItem] = []
         while rem_slots > 0:
             if rem_slots <= 1 + dly_flush_slots:
-                seq.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=0, is_pure_delay=is_pure, loc=b.loc)))
+                seq.append(
+                    ScheduledItem(
+                        "bundle",
+                        bundle=VliwBundle(
+                            tx=hold_tx,
+                            ss=hold_ss,
+                            dly=0,
+                            is_pure_delay=is_pure,
+                            is_timed_pulse_hold=is_pulse_hold,
+                            loc=b.loc,
+                        ),
+                    )
+                )
                 rem_slots -= 1
             else:
                 dv = min(7, rem_slots - 1 - dly_flush_slots)
-                seq.append(ScheduledItem("bundle", bundle=VliwBundle(tx=hold_tx, ss=hold_ss, dly=dv, is_pure_delay=is_pure, loc=b.loc)))
+                seq.append(
+                    ScheduledItem(
+                        "bundle",
+                        bundle=VliwBundle(
+                            tx=hold_tx,
+                            ss=hold_ss,
+                            dly=dv,
+                            is_pure_delay=is_pure,
+                            is_timed_pulse_hold=is_pulse_hold,
+                            loc=b.loc,
+                        ),
+                    )
+                )
                 rem_slots -= 1 + dv + dly_flush_slots
         return seq
 
@@ -1871,7 +1983,9 @@ def _expand_timed_bundle(
         if b.duration.kind in ("slots", "ticks"):
             slots = max(1, int(round(b.duration.value)))
         else:
-            slots = max(1, int(round(target_clks / eff_wd)))
+            ratio = _checked_finite_cycles(target_clks / eff_wd, f"pulse slots for {b.duration}", b.loc)
+            # Break exact .5 ties downward on div==0 pulses so hard-deadline at_rate regions do not overshoot
+            slots = max(1, int(math.ceil(ratio - 0.5 - 1e-9)))
         max_single = 8 + dly_flush_slots
         if slots == 1:
             nb = VliwBundle(
@@ -1904,7 +2018,14 @@ def _expand_timed_bundle(
                     ),
                 )
             ]
-            out.extend(_emit_flush_aware_slots(slots - first_used, hold_tx=hold_tx, hold_ss=hold_ss))
+            out.extend(
+                _emit_flush_aware_slots(
+                    slots - first_used,
+                    hold_tx=hold_tx,
+                    hold_ss=hold_ss,
+                    is_pulse_hold=True,
+                )
+            )
             return out, False
         # Large timed pulse (> 24 slots, e.g. WS2812B 55.2 us reset): 8-slot loop!
         if not free_regs:
@@ -2276,16 +2397,20 @@ def _peephole_merge_adjacent(
                         out.append(cur)
                         i += 2
                         continue
-                    # On zero-bubble div==0 wheels, a trailing pure-flow branch immediately
-                    # after a held timed-pulse `dly>=1` bundle can execute during the final held slot,
-                    # preserving exact pulse/bit timing without stealing ticks from explicit `delay` ops.
+                    # On uniform div==0 wheels (d_min >= 2), a trailing pure-flow branch immediately
+                    # after a held timed-pulse `dly>=1` bundle executes with TX_NOP during the final
+                    # held slots, preserving exact pulse/bit timing without stealing ticks from explicit `delay` ops.
+                    eff_d_min = wheel_d if d_min is None else d_min
                     is_timed_pulse = (
                         not cur.bundle.is_pure_delay
-                        and any(op.duration is not None for op in cur.bundle.ops)
+                        and (
+                            cur.bundle.is_timed_pulse_hold
+                            or any(op.duration is not None for op in cur.bundle.ops)
+                        )
                     )
                     if (
                         div == 0
-                        and (wheel_d if d_min is None else d_min) >= 3
+                        and eff_d_min >= 2
                         and cur.bundle.flow == "FLOW_NEXT"
                         and cur.bundle.dly >= 1
                         and not cur.bundle.branch_slot_absorbed
@@ -2293,12 +2418,52 @@ def _peephole_merge_adjacent(
                         and _is_pure_trailing_branch(nxt.bundle)
                         and nxt.bundle.is_branch()
                     ):
-                        cur.bundle.dly -= 1
-                        cur.bundle.branch_slot_absorbed = True
-                        out.append(cur)
-                        out.append(nxt)
-                        i += 2
-                        continue
+                        if eff_d_min >= 3:
+                            cur.bundle.dly -= 1
+                            cur.bundle.branch_slot_absorbed = True
+                            out.append(cur)
+                            out.append(nxt)
+                            i += 2
+                            continue
+                        # Uniform d_min == 2: branch costs 2 slots (1 + 1 flush), dly>0 bundle costs 2 + dly slots.
+                        # Target remaining slots for cur = (2 + cur.bundle.dly) - 2 = cur.bundle.dly.
+                        rem_slots = cur.bundle.dly
+                        if rem_slots == 1:
+                            cur.bundle.dly = 0
+                            cur.bundle.branch_slot_absorbed = True
+                            out.append(cur)
+                            out.append(nxt)
+                            i += 2
+                            continue
+                        if rem_slots == 2:
+                            # 2 slots on d_min==2 = two dly=0 bundles (dly=0 is 1 slot, dly=1 is 3 slots)
+                            cur.bundle.dly = 0
+                            cur.bundle.branch_slot_absorbed = True
+                            hold_tx = (
+                                "TX_NOP"
+                                if cur.bundle.tx in ("TX_TSR", "TX_TSR_INV", "TX_DIFF_SHIFT")
+                                else cur.bundle.tx
+                            )
+                            pad_b = VliwBundle(
+                                tx=hold_tx,
+                                ss=cur.bundle.ss,
+                                dly=0,
+                                branch_slot_absorbed=True,
+                                is_timed_pulse_hold=True,
+                                loc=cur.bundle.loc,
+                            )
+                            out.append(cur)
+                            out.append(ScheduledItem("bundle", bundle=pad_b))
+                            out.append(nxt)
+                            i += 2
+                            continue
+                        if rem_slots >= 3:
+                            cur.bundle.dly = rem_slots - 2
+                            cur.bundle.branch_slot_absorbed = True
+                            out.append(cur)
+                            out.append(nxt)
+                            i += 2
+                            continue
         out.append(cur)
         i += 1
     return out

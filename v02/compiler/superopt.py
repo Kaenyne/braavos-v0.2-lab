@@ -2318,28 +2318,79 @@ def enumerate_superopt_wheels(
     target_clks_by_tid: Optional[Dict[int, List[float]]] = None,
 ) -> List[List[int]]:
     """Enumerate bounded hardware TDM wheels (`L in 1..8`) including zero-jitter asymmetric wheels."""
-    tids = tuple(sorted(set(int(t) for t in active_tids)))
+    def _req_int(val: Any, label: str, lo: int, hi: Optional[int] = None) -> int:
+        if isinstance(val, bool) or not isinstance(val, int):
+            raise ValueError(f"{label} must be an exact int, got {val!r} ({type(val).__name__})")
+        if val < lo or (hi is not None and val > hi):
+            bound = f"{lo}..{hi}" if hi is not None else f">= {lo}"
+            raise ValueError(f"{label} must be in {bound}, got {val}")
+        return val
+
+    hw_max_len = _req_int(max_len, "max_len", 1, D.WHEEL_MAX)
+    max_wheels_i = _req_int(max_wheels, "max_wheels", 1)
+
+    if isinstance(active_tids, (str, bytes)) or not isinstance(active_tids, Sequence):
+        raise ValueError(f"active_tids must be a sequence of thread IDs, got {type(active_tids).__name__}")
+    validated_tids: List[int] = []
+    for idx, t in enumerate(active_tids):
+        validated_tids.append(_req_int(t, f"active_tids[{idx}]", 0, D.NUM_THREADS - 1))
+    tids = tuple(sorted(set(validated_tids)))
     n = len(tids)
-    if n == 0:
-        return []
+
+    shares: Dict[int, float] = {}
+    if explicit_shares is not None:
+        for k_tid, req_s in explicit_shares.items():
+            kt = _req_int(k_tid, "explicit_shares key", 0, D.NUM_THREADS - 1)
+            if isinstance(req_s, bool) or not isinstance(req_s, (int, float)) or not math.isfinite(float(req_s)):
+                raise ValueError(f"explicit_shares[{kt}] must be a finite number in 0..1, got {req_s!r}")
+            rs_f = float(req_s)
+            if rs_f < 0.0 or rs_f > 1.0:
+                raise ValueError(f"explicit_shares[{kt}] must be in 0..1, got {rs_f}")
+            shares[kt] = rs_f
+
+    max_gap: Dict[int, int] = {}
+    if explicit_max_gap is not None:
+        for k_tid, req_g in explicit_max_gap.items():
+            kt = _req_int(k_tid, "explicit_max_gap key", 0, D.NUM_THREADS - 1)
+            max_gap[kt] = _req_int(req_g, f"explicit_max_gap[{kt}]", 1)
+
+    def _constraint_violation(w: Sequence[int]) -> Optional[str]:
+        L = len(w)
+        if not (1 <= L <= hw_max_len):
+            return f"wheel length {L} outside 1..{hw_max_len}"
+        for t in tids:
+            if t not in w:
+                return f"active thread {t} missing from wheel {list(w)}"
+            _, dx, gaps = wheel_gap_stats(w, t)
+            actual_share = len(gaps) / L
+            if t in shares and actual_share + 1e-9 < shares[t]:
+                return f"thread {t} share {actual_share:.4f} < explicit_shares[{t}]={shares[t]}"
+            if t in max_gap and dx > max_gap[t]:
+                return f"thread {t} max_gap {dx} > explicit_max_gap[{t}]={max_gap[t]}"
+        return None
 
     if wheel_override is not None:
-        w = [int(x) for x in wheel_override]
-        if not (1 <= len(w) <= max_len):
+        if isinstance(wheel_override, (str, bytes)) or not isinstance(wheel_override, Sequence):
+            raise ValueError(f"wheel_override must be a sequence of thread IDs, got {type(wheel_override).__name__}")
+        w: List[int] = []
+        for idx, x in enumerate(wheel_override):
+            w.append(_req_int(x, f"wheel_override[{idx}]", 0, D.NUM_THREADS - 1))
+        if n == 0:
+            if not (1 <= len(w) <= hw_max_len):
+                raise ValueError(f"wheel_override length {len(w)} outside 1..{hw_max_len}")
             return []
-        if any(x < 0 or x >= D.NUM_THREADS for x in w):
-            return []
-        if any(t not in w for t in tids):
-            return []
+        violation = _constraint_violation(w)
+        if violation is not None:
+            raise ValueError(f"wheel_override {w} violates constraint: {violation}")
         return [w]
 
-    shares = explicit_shares or {}
-    max_gap = explicit_max_gap or {}
+    if n == 0:
+        return []
 
     seen: Set[Tuple[int, ...]] = set()
     catalog: List[List[int]] = []
     # Allow generating a slightly richer catalog before rate-guided ranking trims to `max_wheels`
-    catalog_cap = max(max_wheels * 3, 128)
+    catalog_cap = max(max_wheels_i * 3, 128)
 
     def _canonical_rot(w: Sequence[int]) -> Tuple[int, ...]:
         wt = tuple(w)
@@ -2351,18 +2402,7 @@ def enumerate_superopt_wheels(
         return best
 
     def _ok_constraints(w: Sequence[int]) -> bool:
-        L = len(w)
-        if not (1 <= L <= max_len):
-            return False
-        for t in tids:
-            if t not in w:
-                return False
-            _, dx, gaps = wheel_gap_stats(w, t)
-            if t in shares and (len(gaps) / L) + 1e-9 < shares[t]:
-                return False
-            if t in max_gap and dx > max_gap[t]:
-                return False
-        return True
+        return _constraint_violation(w) is None
 
     def _add(w: Sequence[int]) -> None:
         if len(catalog) >= catalog_cap:
@@ -4606,15 +4646,24 @@ def superopt_protocol(
 
     eff_override = wheel_override if wheel_override is not None else pir.ast.wheel
     target_clks_by_tid = _collect_protocol_target_clks(pir)
-    wheel_cands = enumerate_superopt_wheels(
-        active_tids,
-        max_len=cfg.max_wheel_len,
-        max_wheels=cfg.max_wheels,
-        wheel_override=eff_override,
-        explicit_shares=explicit_shares or None,
-        explicit_max_gap=explicit_max_gap or None,
-        target_clks_by_tid=target_clks_by_tid,
-    )
+    try:
+        wheel_cands = enumerate_superopt_wheels(
+            active_tids,
+            max_len=cfg.max_wheel_len,
+            max_wheels=cfg.max_wheels,
+            wheel_override=eff_override,
+            explicit_shares=explicit_shares or None,
+            explicit_max_gap=explicit_max_gap or None,
+            target_clks_by_tid=target_clks_by_tid,
+        )
+    except ValueError as exc:
+        if eff_override is not None:
+            raise ResourceError(
+                f"invalid wheel override {eff_override!r} for active threads {active_tids}: {exc}",
+                pir.ast.loc,
+                pir.source,
+            ) from exc
+        raise
     if eff_override is not None and not wheel_cands and baseline_compiled is None:
         raise ResourceError(
             f"invalid wheel override {eff_override!r} for active threads {active_tids}",
@@ -4997,13 +5046,22 @@ def superopt_multigear_protocol(
     baseline_shared_ok = best_base_admitted == len(gear_specs)
 
     # 3. Enumerate shared wheels prioritized by joint rate-fit across ALL gears!
-    wheel_cands = enumerate_superopt_wheels(
-        active_tids,
-        max_len=cfg.max_wheel_len,
-        max_wheels=cfg.max_wheels,
-        wheel_override=wheel_override,
-        target_clks_by_tid=joint_target_clks,
-    )
+    try:
+        wheel_cands = enumerate_superopt_wheels(
+            active_tids,
+            max_len=cfg.max_wheel_len,
+            max_wheels=cfg.max_wheels,
+            wheel_override=wheel_override,
+            target_clks_by_tid=joint_target_clks,
+        )
+    except ValueError as exc:
+        if wheel_override is not None:
+            raise ResourceError(
+                f"invalid wheel_override {wheel_override!r} for active threads {active_tids}: {exc}",
+                gear_pirs[0][1].ast.loc,
+                gear_specs[0][1],
+            ) from exc
+        raise
     if wheel_override is not None and not wheel_cands:
         raise ResourceError(
             f"invalid wheel_override {wheel_override!r} for active threads {active_tids}",

@@ -15,6 +15,17 @@ from .errors import ParseError, SourceLoc
 
 
 # =============================================================================
+# Parser Complexity & Numeric Sanity Bounds (L1 / L2)
+# =============================================================================
+MAX_NESTING_DEPTH: int = 64
+MAX_STMT_COUNT: int = 8192
+MIN_CLOCK_HZ: float = 1.0
+MAX_CLOCK_HZ: float = 1e12
+MAX_BIT_TIME_NS: float = 1e15
+MAX_CYCLE_COUNT: float = 1e12
+
+
+# =============================================================================
 # Units & Physical Quantities
 # =============================================================================
 RATE_UNITS: Dict[str, float] = {
@@ -105,7 +116,7 @@ class Quantity:
     def __str__(self) -> str:
         if self.unit in ("protocol_bitrate", "protocol_bit_time"):
             return self.unit.replace("protocol_", "")
-        if self.value == int(self.value):
+        if math.isfinite(self.value) and self.value == math.trunc(self.value) and abs(self.value) < 1e18:
             return f"{int(self.value)} {self.unit}"
         return f"{self.value:g} {self.unit}"
 
@@ -759,6 +770,9 @@ class Parser:
         self.filename = filename
         self.tokens = tokenize(source, filename)
         self.pos = 0
+        self._block_depth = 0
+        self._expr_depth = 0
+        self._stmt_count = 0
 
     def _cur(self) -> Token:
         return self.tokens[self.pos]
@@ -800,10 +814,19 @@ class Parser:
         tok = self._cur()
         if tok.kind == "INT":
             self._advance()
-            return float(int(tok.value.replace("_", ""), 0)), tok.loc
+            try:
+                val = float(int(tok.value.replace("_", ""), 0))
+            except OverflowError as exc:
+                raise self._error(f"numeric literal {tok.value!r} overflows finite float range", tok.loc) from exc
+            if not math.isfinite(val):
+                raise self._error(f"numeric literal {tok.value!r} is not finite", tok.loc)
+            return val, tok.loc
         if tok.kind == "FLOAT":
             self._advance()
-            return float(tok.value.replace("_", "")), tok.loc
+            val = float(tok.value.replace("_", ""))
+            if not math.isfinite(val):
+                raise self._error(f"numeric literal {tok.value!r} overflows finite float range", tok.loc)
+            return val, tok.loc
         raise self._error(f"expected number, got {tok.value or tok.kind!r}", tok.loc)
 
     def _parse_quantity(self, allow_symbolic: bool = True) -> Quantity:
@@ -907,23 +930,48 @@ class Parser:
                 self._advance()
                 q = self._parse_quantity(allow_symbolic=False)
                 self._expect("SEMI")
-                proto.clock_hz = q.to_hz()
+                clk = q.to_hz()
+                if not (MIN_CLOCK_HZ <= clk <= MAX_CLOCK_HZ):
+                    raise self._error(
+                        f"system clock {clk:g} Hz out of supported range [{MIN_CLOCK_HZ:g}, {MAX_CLOCK_HZ:g}] Hz",
+                        q.loc or kw.loc,
+                    )
+                proto.clock_hz = clk
             elif kw.value == "bitrate":
                 self._record_singleton(seen_top, "rate", "bitrate", kw.loc, ctx)
                 proto.decl_locs["bitrate"] = kw.loc
                 self._advance()
                 q = self._parse_quantity(allow_symbolic=False)
                 self._expect("SEMI")
-                proto.bitrate_hz = q.to_hz()
-                proto.bit_time_ns = 1e9 / proto.bitrate_hz
+                br = q.to_hz()
+                bt_ns = 1e9 / br
+                if not math.isfinite(bt_ns) or bt_ns <= 0.0 or bt_ns > MAX_BIT_TIME_NS:
+                    raise self._error(
+                        f"bitrate {br:g} Hz yields out-of-range bit time ({bt_ns:g} ns)",
+                        q.loc or kw.loc,
+                    )
+                proto.bitrate_hz = br
+                proto.bit_time_ns = bt_ns
             elif kw.value == "bit_time":
                 self._record_singleton(seen_top, "rate", "bit_time", kw.loc, ctx)
                 proto.decl_locs["bit_time"] = kw.loc
                 self._advance()
                 q = self._parse_quantity(allow_symbolic=False)
                 self._expect("SEMI")
-                proto.bit_time_ns = q.to_ns()
-                proto.bitrate_hz = 1e9 / proto.bit_time_ns
+                bt_ns = q.to_ns()
+                if not math.isfinite(bt_ns) or bt_ns <= 0.0 or bt_ns > MAX_BIT_TIME_NS:
+                    raise self._error(
+                        f"bit_time {bt_ns:g} ns out of supported finite range (0, {MAX_BIT_TIME_NS:g}] ns",
+                        q.loc or kw.loc,
+                    )
+                br = 1e9 / bt_ns
+                if not math.isfinite(br) or br <= 0.0 or br > MAX_CLOCK_HZ:
+                    raise self._error(
+                        f"bit_time {bt_ns:g} ns yields out-of-range bitrate ({br:g} Hz)",
+                        q.loc or kw.loc,
+                    )
+                proto.bit_time_ns = bt_ns
+                proto.bitrate_hz = br
             elif kw.value == "wheel":
                 self._record_singleton(seen_top, "wheel", "wheel", kw.loc, ctx)
                 proto.decl_locs["wheel"] = kw.loc
@@ -1550,14 +1598,32 @@ class Parser:
     def _parse_bool_unary(self) -> BoolExpr:
         if self._cur().kind in ("BANG", "TILDE") or (self._cur().kind == "IDENT" and self._cur().value == "not"):
             tok = self._advance()
-            return UnaryNot(self._parse_bool_unary(), tok.loc)
+            if self._expr_depth >= MAX_NESTING_DEPTH:
+                raise self._error(
+                    f"boolean expression nesting depth exceeds limit of {MAX_NESTING_DEPTH}",
+                    tok.loc,
+                )
+            self._expr_depth += 1
+            try:
+                return UnaryNot(self._parse_bool_unary(), tok.loc)
+            finally:
+                self._expr_depth -= 1
         return self._parse_bool_atom()
 
     def _parse_bool_atom(self) -> BoolExpr:
         tok = self._cur()
         if tok.kind == "LPAREN":
+            if self._expr_depth >= MAX_NESTING_DEPTH:
+                raise self._error(
+                    f"boolean expression nesting depth exceeds limit of {MAX_NESTING_DEPTH}",
+                    tok.loc,
+                )
             self._advance()
-            e = self._parse_bool_or()
+            self._expr_depth += 1
+            try:
+                e = self._parse_bool_or()
+            finally:
+                self._expr_depth -= 1
             self._expect("RPAREN")
             return e
         if tok.kind == "INT":
@@ -1837,14 +1903,23 @@ class Parser:
         return TrapBlock(label=label, body=body, loc=loc)
 
     def _parse_block(self) -> List[Stmt]:
-        self._expect("LBRACE")
-        stmts: List[Stmt] = []
-        while self._cur().kind != "RBRACE":
-            if self._cur().kind == "EOF":
-                raise self._error("unexpected end of file inside block")
-            stmts.append(self._parse_stmt())
-        self._expect("RBRACE")
-        return stmts
+        lbrace = self._expect("LBRACE")
+        if self._block_depth >= MAX_NESTING_DEPTH:
+            raise self._error(
+                f"block nesting depth exceeds limit of {MAX_NESTING_DEPTH}",
+                lbrace.loc,
+            )
+        self._block_depth += 1
+        try:
+            stmts: List[Stmt] = []
+            while self._cur().kind != "RBRACE":
+                if self._cur().kind == "EOF":
+                    raise self._error("unexpected end of file inside block")
+                stmts.append(self._parse_stmt())
+            self._expect("RBRACE")
+            return stmts
+        finally:
+            self._block_depth -= 1
 
     # -------------------------------------------------------------------------
     # Statements
@@ -1890,6 +1965,12 @@ class Parser:
         tok = self._cur()
         if tok.kind != "IDENT":
             raise self._error(f"expected statement, got {tok.value or tok.kind!r}", tok.loc)
+        self._stmt_count += 1
+        if self._stmt_count > MAX_STMT_COUNT:
+            raise self._error(
+                f"statement count exceeds parser complexity budget of {MAX_STMT_COUNT}",
+                tok.loc,
+            )
         kw = tok.value
 
         if kw == "drive":
@@ -2210,9 +2291,18 @@ class Parser:
             then_body = self._parse_block()
             else_body: List[Stmt] = []
             if self._cur().kind == "IDENT" and self._cur().value == "else":
-                self._advance()
+                else_tok = self._advance()
                 if self._cur().kind == "IDENT" and self._cur().value == "if":
-                    else_body = [self._parse_stmt()]
+                    if self._block_depth >= MAX_NESTING_DEPTH:
+                        raise self._error(
+                            f"else-if nesting depth exceeds limit of {MAX_NESTING_DEPTH}",
+                            else_tok.loc,
+                        )
+                    self._block_depth += 1
+                    try:
+                        else_body = [self._parse_stmt()]
+                    finally:
+                        self._block_depth -= 1
                 else:
                     else_body = self._parse_block()
             return IfStmt(cond, then_body, else_body, tok.loc)

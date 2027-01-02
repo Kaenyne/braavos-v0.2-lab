@@ -172,7 +172,7 @@ def test_stage5_deselection_recovery_clears_cache_and_stale_state():
     assert board.chip.deselect_count == 1
     assert len(board.chip.reset_events) >= 3  # init + stage1 + stage5 recovery
     assert rep["stage5_recovery"]["fault_injected_and_caught"] is True
-    assert rep["stage5_recovery"]["replacement"]["protocol_name"] == "SPI_MODE0"
+    assert rep["stage5_recovery"]["replacement"]["protocol_name"] == "UART_FD"
     assert board.loader.read_fifo_drop_status()["raw"] == 0
     assert board.loader.read_pin_od_mask() == 0x00
     assert board.loader._dma_cfg == {}

@@ -1285,22 +1285,6 @@ def _compute_region_cycle_bounds(
     return min_c, max_c, max_s
 
 
-def _compute_region_cycles(
-    sub_items: List[ScheduledItem],
-    wheel_d: int,
-    div: int,
-    *,
-    d_min: Optional[int] = None,
-    gaps: Optional[Sequence[int]] = None,
-    init_reg_env: Optional[_RegEnv] = None,
-) -> int:
-    """Compute exact worst-case per-path cycle count of a scheduled `at_rate` span."""
-    _, max_cycles, _ = _compute_region_cycle_bounds(
-        sub_items, wheel_d, div, d_min=d_min, gaps=gaps, init_reg_env=init_reg_env
-    )
-    return max_cycles
-
-
 def _resolve_target_rate(
     rinfo: RateRegionInfo,
     clock_hz: float,

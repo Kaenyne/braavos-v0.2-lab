@@ -50,23 +50,59 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FROZEN_REF = "5c15dbb"
+DEFAULT_EXPECTED_REPO_SLUG = "Kaenyne/braavos-v0.2-lab"
 STA_CORNERS = [
     ("slow", "nom_slow_1p08V_125C"),
     ("typ", "nom_typ_1p20V_25C"),
     ("fast", "nom_fast_1p32V_m40C"),
 ]
+
+FROZEN_IDENTITY_PATHS: Tuple[str, ...] = (
+    "src/",
+    "v02/rtl/",
+    "info.yaml",
+    "test/Makefile",
+    "v02/spec/isa_spec.py",
+    "v02/sw/v02_defs.py",
+    "librelane_plugin_sram_pdn.py",
+    "odb_stripes.py",
+    "odb_buffer_sram_inputs.py",
+    "repair_sram_slew_postgrt.tcl",
+    "irdrop_lef.py",
+    "irdrop_db.tcl",
+)
+
+SRAM_MACRO_EXACT_PATHS: FrozenSet[str] = frozenset({
+    "u_core.u_code_sram_lo",
+    "u_core.u_code_sram_hi",
+    "u_be_sram",
+    "u_la_fuzz.u_la_sram",
+    # Flattened leaf names (without parent hierarchy prefix)
+    "u_code_sram_lo",
+    "u_code_sram_hi",
+    "u_la_sram",
+})
+
+SRAM_MACRO_QUALIFIED_SUFFIXES: Tuple[str, ...] = (
+    ".u_core.u_code_sram_lo",
+    ".u_core.u_code_sram_hi",
+    ".u_be_sram",
+    ".u_la_fuzz.u_la_sram",
+)
 
 EXPECTED_PRECHECK_TESTS: FrozenSet[str] = frozenset({
     "KLayout pin label overlapping drawing",
@@ -112,30 +148,23 @@ def run_git(repo_root: Path, args: List[str]) -> Tuple[int, str, str]:
 
 
 def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
-    rc_head, head_sha, _ = run_git(repo_root, ["rev-parse", "HEAD"])
-    rc_ref, ref_sha, ref_err = run_git(repo_root, ["rev-parse", f"{frozen_ref}^{{commit}}"])
+    rc_head, head_sha, _ = run_git(repo_root, ["rev-parse", "--verify", "HEAD^{commit}"])
+    rc_ref, ref_sha, ref_err = run_git(repo_root, ["rev-parse", "--verify", f"{frozen_ref}^{{commit}}"])
 
-    # Full tapeout-identity path set: RTL, headers, source lists, config, and LibreLane plugins.
-    identity_paths = [
-        "src/",
-        "v02/rtl/",
-        "info.yaml",
-        "test/Makefile",
-        "v02/spec/isa_spec.py",
-        "v02/sw/v02_defs.py",
-        "librelane_plugin_sram_pdn.py",
-        "odb_stripes.py",
-        "odb_buffer_sram_inputs.py",
-        "repair_sram_slew_postgrt.tcl",
-        "irdrop_lef.py",
-        "irdrop_db.tcl",
-    ]
+    # Full 12-path tapeout-identity set: RTL, headers, source lists, config, and LibreLane plugins.
+    identity_paths = list(FROZEN_IDENTITY_PATHS)
+    missing_identity_paths = [p for p in identity_paths if not (repo_root / p).exists()]
     existing_identity_paths = [p for p in identity_paths if (repo_root / p).exists()]
     rc_diff, diff_out, diff_err = run_git(
-        repo_root, ["diff", "--stat", frozen_ref, "--", *existing_identity_paths]
+        repo_root, ["diff", "--stat", frozen_ref, "--", *identity_paths]
     )
 
-    rtl_diff_empty = (rc_ref == 0 and rc_diff == 0 and diff_out == "")
+    rtl_diff_empty = (
+        rc_ref == 0
+        and rc_diff == 0
+        and diff_out == ""
+        and len(missing_identity_paths) == 0
+    )
 
     config_files = [
         "info.yaml",
@@ -182,6 +211,7 @@ def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
         "frozen_ref_requested": frozen_ref,
         "frozen_ref_sha": ref_sha if rc_ref == 0 else f"ERROR: {ref_err}",
         "identity_paths_checked": existing_identity_paths,
+        "missing_identity_paths": missing_identity_paths,
         "git_diff_src_and_v02_rtl_empty": rtl_diff_empty,
         "git_diff_output": diff_out if diff_out else (diff_err if rc_diff != 0 else ""),
         "v02_rtl_vs_src_parity_clean": len(parity_mismatches) == 0,
@@ -197,51 +227,145 @@ def audit_frozen_rtl(repo_root: Path, frozen_ref: str) -> Dict[str, Any]:
 
 
 def parse_metrics_csv(path: Path) -> Dict[str, str]:
+    """Strictly parse LibreLane metrics.csv, rejecting malformed/short rows and duplicate keys (M7)."""
     metrics: Dict[str, str] = {}
     with path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
         header = next(reader, None)
-        if not header or header[0].strip() != "Metric":
-            raise ValueError(f"Unexpected metrics.csv header: {header}")
-        for row in reader:
-            if len(row) >= 2:
-                metrics[row[0].strip()] = row[1].strip()
+        if not header or len(header) < 2 or header[0].strip() != "Metric":
+            raise ValueError(f"Unexpected metrics.csv header in {path.name} (row 1): {header!r}")
+        for row_num, row in enumerate(reader, start=2):
+            if not row:
+                continue
+            if len(row) != 2:
+                raise ValueError(
+                    f"Malformed metrics.csv row {row_num} in {path.name}: "
+                    f"expected 2 columns, got {len(row)} ({row!r})"
+                )
+            key = row[0].strip()
+            val = row[1].strip()
+            if not key:
+                raise ValueError(
+                    f"Malformed metrics.csv row {row_num} in {path.name}: empty metric key ({row!r})"
+                )
+            if key in metrics:
+                raise ValueError(
+                    f"Duplicate metric key {key!r} at row {row_num} in {path.name}: "
+                    f"previous={metrics[key]!r}, duplicate={val!r}"
+                )
+            metrics[key] = val
     return metrics
 
 
+def _parse_strict_float(raw: Any, key: str) -> Tuple[Optional[float], Optional[str]]:
+    """Parse a finite float metric value without accepting NaN/inf/booleans."""
+    if raw is None:
+        return None, None
+    if isinstance(raw, bool):
+        return None, f"Metric {key!r} has boolean value {raw!r} (expected finite float)"
+    s = str(raw).strip()
+    if s == "":
+        return None, None
+    try:
+        val = float(s)
+    except ValueError:
+        return None, f"Metric {key!r} has non-numeric float value {raw!r}"
+    if not math.isfinite(val):
+        return None, f"Metric {key!r} has non-finite float value {raw!r}"
+    return val, None
+
+
+def _parse_strict_nonneg_int(raw: Any, key: str) -> Tuple[Optional[int], Optional[str]]:
+    """Parse a non-negative exact integer count metric (rejecting fractions, negatives, NaN/inf)."""
+    if raw is None:
+        return None, None
+    if isinstance(raw, bool):
+        return None, f"Metric {key!r} has boolean value {raw!r} (expected non-negative integer)"
+    s = str(raw).strip()
+    if s == "":
+        return None, None
+    try:
+        dec = Decimal(s)
+    except InvalidOperation:
+        return None, f"Metric {key!r} has malformed integer value {raw!r}"
+    if not dec.is_finite():
+        return None, f"Metric {key!r} has non-finite integer value {raw!r}"
+    if dec != dec.to_integral_value():
+        return None, f"Metric {key!r} has fractional integer count {raw!r}"
+    ival = int(dec)
+    if ival < 0:
+        return None, f"Metric {key!r} has negative integer count {raw!r}"
+    return ival, None
+
+
 def m_float(metrics: Dict[str, str], key: str) -> Optional[float]:
-    val = metrics.get(key)
-    if val is None or val == "":
-        return None
-    return float(val)
+    val, err = _parse_strict_float(metrics.get(key), key)
+    if err is not None:
+        raise ValueError(err)
+    return val
 
 
 def m_int(metrics: Dict[str, str], key: str) -> Optional[int]:
-    val = metrics.get(key)
-    if val is None or val == "":
-        return None
-    return int(round(float(val)))
+    val, err = _parse_strict_nonneg_int(metrics.get(key), key)
+    if err is not None:
+        raise ValueError(err)
+    return val
 
 
 def _is_sram_macro_pin(pin_name: str) -> bool:
-    """Return True if `pin_name` belongs to an SRAM macro instance (library max_transition)."""
-    low = pin_name.lower()
-    return ("sram" in low) or ("rm_ihpsg13" in low)
+    """Return True iff `pin_name` belongs to one of the 4 exact SRAM macro instances."""
+    if "/" not in pin_name:
+        return False
+    inst_path, _pin = pin_name.rsplit("/", 1)
+    norm = (
+        inst_path.replace("\\.", ".")
+        .replace("\\/", "/")
+        .replace("/", ".")
+        .lstrip("\\")
+    )
+    if norm in SRAM_MACRO_EXACT_PATHS:
+        return True
+    return norm.endswith(SRAM_MACRO_QUALIFIED_SUFFIXES)
+
+
+_SLEW_ROW_RE = re.compile(
+    r"^(?P<pin>\S+)\s+"
+    r"(?P<limit>[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s+"
+    r"(?P<slew>[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s+"
+    r"(?P<slack>[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s+"
+    r"\(VIOLATED\)\s*$"
+)
+_SLEW_HEADER_RE = re.compile(r"^Pin\s+Limit\s+Slew\s+Slack$")
+_SLEW_RULE_RE = re.compile(r"^-{5,}$")
+_SLEW_COUNT_RE = re.compile(r"(?m)^\s*max slew violation count\s+([^\s]+)\s*$")
+_REPORT_CHECK_TYPES_RE = re.compile(r"(?m)^\s*report_check_types\b.*-max_slew\b")
 
 
 def parse_checks_rpt_slew(chk_path: Path) -> Dict[str, Any]:
-    """Parse OpenSTA `checks.rpt` max_slew section into SRAM macro violations vs stdcell advisories."""
+    """Strictly parse OpenSTA `checks.rpt` max_slew section into SRAM macro violations vs stdcell advisories (H6)."""
     txt = chk_path.read_text(encoding="utf-8", errors="replace")
     lines = txt.splitlines()
 
+    parse_errors: List[str] = []
+    malformed_rows: List[Dict[str, Any]] = []
     violators: List[Dict[str, Any]] = []
+
+    has_report_check_types = bool(_REPORT_CHECK_TYPES_RE.search(txt))
+    has_max_slew_section = False
+    has_table_header = False
+    has_table_rule = False
+
     in_max_slew = False
-    for line in lines:
+    in_slew_rows = False
+    for line_no, line in enumerate(lines, start=1):
         stripped = line.strip()
         if not in_max_slew:
             if stripped == "max slew":
+                has_max_slew_section = True
                 in_max_slew = True
+                in_slew_rows = False
             continue
+
         # Stop when reaching the next OpenSTA report section
         if (
             stripped.startswith("====")
@@ -250,34 +374,100 @@ def parse_checks_rpt_slew(chk_path: Path) -> Dict[str, Any]:
             or stripped.startswith("max slew violation count")
         ):
             in_max_slew = False
+            in_slew_rows = False
             continue
-        if "(VIOLATED)" in line or "VIOLATED" in line:
-            parts = line.split()
-            if len(parts) >= 4:
-                try:
-                    pin_name = parts[0]
-                    limit_ns = float(parts[1])
-                    actual_ns = float(parts[2])
-                    slack_ns = float(parts[3])
-                except ValueError:
-                    continue
-                violators.append({
-                    "pin": pin_name,
-                    "limit_ns": limit_ns,
-                    "actual_ns": actual_ns,
-                    "slack_ns": slack_ns,
-                    "is_sram_pin": _is_sram_macro_pin(pin_name),
-                })
 
+        if not stripped:
+            continue
+
+        if not has_table_header:
+            if _SLEW_HEADER_RE.match(stripped):
+                has_table_header = True
+                continue
+            malformed_rows.append({"line": line_no, "text": stripped, "reason": "unexpected line before Pin/Limit/Slew/Slack header"})
+            continue
+
+        if not has_table_rule:
+            if _SLEW_RULE_RE.match(stripped):
+                has_table_rule = True
+                in_slew_rows = True
+                continue
+            malformed_rows.append({"line": line_no, "text": stripped, "reason": "expected dashed rule after header"})
+            continue
+
+        if in_slew_rows:
+            m_row = _SLEW_ROW_RE.match(stripped)
+            if not m_row:
+                malformed_rows.append({"line": line_no, "text": stripped, "reason": "malformed max_slew violation row"})
+                continue
+            pin_name = m_row.group("pin")
+            limit_ns = float(m_row.group("limit"))
+            actual_ns = float(m_row.group("slew"))
+            slack_ns = float(m_row.group("slack"))
+            if not (math.isfinite(limit_ns) and math.isfinite(actual_ns) and math.isfinite(slack_ns)):
+                malformed_rows.append({"line": line_no, "text": stripped, "reason": "non-finite slew measurement"})
+                continue
+            violators.append({
+                "pin": pin_name,
+                "limit_ns": limit_ns,
+                "actual_ns": actual_ns,
+                "slack_ns": slack_ns,
+                "is_sram_pin": _is_sram_macro_pin(pin_name),
+            })
+
+    # Parse explicit `max slew violation count N`
     reported_count: Optional[int] = None
-    m_cnt = re.search(r"max slew violation count\s+(\d+)", txt)
-    if m_cnt:
-        reported_count = int(m_cnt.group(1))
+    count_matches = _SLEW_COUNT_RE.findall(txt)
+    if len(count_matches) == 0:
+        parse_errors.append("missing explicit 'max slew violation count <N>' summary line")
+    elif len(count_matches) > 1:
+        parse_errors.append(f"multiple 'max slew violation count' lines found: {count_matches!r}")
+    else:
+        raw_cnt = count_matches[0]
+        cnt_val, cnt_err = _parse_strict_nonneg_int(raw_cnt, "max slew violation count")
+        if cnt_err is not None or cnt_val is None:
+            parse_errors.append(f"invalid 'max slew violation count' value: {raw_cnt!r}")
+        else:
+            reported_count = cnt_val
+
+    if malformed_rows:
+        parse_errors.append(
+            f"{len(malformed_rows)} malformed row(s) in max slew section (first at line {malformed_rows[0]['line']}: {malformed_rows[0]['text']!r})"
+        )
+
+    if reported_count is not None:
+        if reported_count == 0:
+            if not (has_report_check_types or has_max_slew_section):
+                parse_errors.append(
+                    "zero-violation checks.rpt missing recognized OpenSTA 'report_check_types -max_slew' or 'max slew' section header"
+                )
+            if has_max_slew_section and not (has_table_header and has_table_rule) and len(violators) > 0:
+                parse_errors.append("max slew section missing standard 'Pin Limit Slew Slack' table header")
+        else:
+            if not has_max_slew_section:
+                parse_errors.append(
+                    f"missing 'max slew' section header despite declared count={reported_count}"
+                )
+            elif not (has_table_header and has_table_rule):
+                parse_errors.append(
+                    "missing recognized 'Pin Limit Slew Slack' header / dashed separator in 'max slew' section"
+                )
+
+        if len(violators) != reported_count:
+            parse_errors.append(
+                f"parsed max slew rows ({len(violators)}) != declared max slew violation count ({reported_count})"
+            )
 
     sram_vios = [v for v in violators if v["is_sram_pin"]]
     stdcell_vios = [v for v in violators if not v["is_sram_pin"]]
     return {
         "checks_rpt_path": chk_path.name,
+        "valid": len(parse_errors) == 0,
+        "parse_errors": parse_errors,
+        "malformed_rows": malformed_rows,
+        "has_report_check_types": has_report_check_types,
+        "has_max_slew_section": has_max_slew_section,
+        "has_table_header": has_table_header and has_table_rule,
         "reported_max_slew_count": reported_count,
         "total_violators": len(violators),
         "sram_pin_violators": len(sram_vios),
@@ -316,13 +506,36 @@ def audit_metrics(
 ) -> Dict[str, Any]:
     checks: List[Dict[str, Any]] = []
 
-    def add_check(name: str, observed: Any, requirement: str, passed: bool) -> None:
-        checks.append({
+    def add_check(
+        name: str,
+        observed: Any,
+        requirement: str,
+        passed: bool,
+        diagnostic: Optional[str] = None,
+    ) -> None:
+        entry: Dict[str, Any] = {
             "check": name,
             "observed": observed,
             "requirement": requirement,
             "pass": bool(passed),
-        })
+        }
+        if diagnostic:
+            entry["diagnostic"] = diagnostic
+        checks.append(entry)
+
+    def get_int(key: str) -> Tuple[Optional[int], Optional[str]]:
+        return _parse_strict_nonneg_int(metrics.get(key), key)
+
+    def get_float(key: str) -> Tuple[Optional[float], Optional[str]]:
+        return _parse_strict_float(metrics.get(key), key)
+
+    def safe_advisory_int(key: str) -> Optional[int]:
+        v, err = get_int(key)
+        return v if err is None else None
+
+    def safe_advisory_float(key: str) -> Optional[float]:
+        v, err = get_float(key)
+        return v if err is None else None
 
     # 1. Synthesis & Lint cleanliness
     for k in [
@@ -333,64 +546,159 @@ def audit_metrics(
         "design__instance_unmapped__count",
         "synthesis__check_error__count",
     ]:
-        v = m_int(metrics, k)
-        add_check(k, v, "== 0", v == 0)
+        v, err = get_int(k)
+        if err is not None:
+            add_check(k, metrics.get(k), "== 0", False, diagnostic=err)
+        else:
+            add_check(k, v, "== 0", v == 0)
 
     # 2. All 3 STA corners
     corners_summary: Dict[str, Any] = {}
     sram_slew_by_corner: Dict[str, Optional[int]] = {}
     stdcell_slew_by_corner: Dict[str, Optional[int]] = {}
     sram_violators_all: Dict[str, List[Dict[str, Any]]] = {}
+    sram_corner_valid: Dict[str, bool] = {}
 
     for short_name, corner in STA_CORNERS:
-        setup_ws = m_float(metrics, f"timing__setup__ws__corner:{corner}")
-        setup_wns = m_float(metrics, f"timing__setup__wns__corner:{corner}")
-        setup_tns = m_float(metrics, f"timing__setup__tns__corner:{corner}")
-        setup_vio = m_int(metrics, f"timing__setup_vio__count__corner:{corner}")
-        hold_ws = m_float(metrics, f"timing__hold__ws__corner:{corner}")
-        hold_wns = m_float(metrics, f"timing__hold__wns__corner:{corner}")
-        hold_tns = m_float(metrics, f"timing__hold__tns__corner:{corner}")
-        hold_vio = m_int(metrics, f"timing__hold_vio__count__corner:{corner}")
-        fmax = m_float(metrics, f"timing__clock__fmax__corner:{corner}__clock:clk")
-        max_cap = m_int(metrics, f"design__max_cap_violation__count__corner:{corner}")
-        max_fanout = m_int(metrics, f"design__max_fanout_violation__count__corner:{corner}")
-        max_slew = m_int(metrics, f"design__max_slew_violation__count__corner:{corner}")
+        setup_ws, err_sws = get_float(f"timing__setup__ws__corner:{corner}")
+        setup_wns, err_swns = get_float(f"timing__setup__wns__corner:{corner}")
+        setup_tns, err_stns = get_float(f"timing__setup__tns__corner:{corner}")
+        setup_vio, err_svio = get_int(f"timing__setup_vio__count__corner:{corner}")
+        hold_ws, err_hws = get_float(f"timing__hold__ws__corner:{corner}")
+        hold_wns, err_hwns = get_float(f"timing__hold__wns__corner:{corner}")
+        hold_tns, err_htns = get_float(f"timing__hold__tns__corner:{corner}")
+        hold_vio, err_hvio = get_int(f"timing__hold_vio__count__corner:{corner}")
+        fmax = safe_advisory_float(f"timing__clock__fmax__corner:{corner}__clock:clk")
+        max_cap, err_cap = get_int(f"design__max_cap_violation__count__corner:{corner}")
+        max_fanout, err_fan = get_int(f"design__max_fanout_violation__count__corner:{corner}")
+        max_slew, err_slew = get_int(f"design__max_slew_violation__count__corner:{corner}")
 
-        add_check(f"sta_{short_name}_setup_ws_ns", setup_ws, "> 0.0", setup_ws is not None and setup_ws > 0.0)
-        add_check(f"sta_{short_name}_setup_wns_ns", setup_wns, "== 0.0", setup_wns is not None and setup_wns == 0.0)
-        add_check(f"sta_{short_name}_setup_tns_ns", setup_tns, "== 0.0", setup_tns is not None and setup_tns == 0.0)
-        add_check(f"sta_{short_name}_setup_vio_count", setup_vio, "== 0", setup_vio == 0)
-        add_check(f"sta_{short_name}_hold_ws_ns", hold_ws, "> 0.0", hold_ws is not None and hold_ws > 0.0)
-        add_check(f"sta_{short_name}_hold_wns_ns", hold_wns, "== 0.0", hold_wns is not None and hold_wns == 0.0)
-        add_check(f"sta_{short_name}_hold_tns_ns", hold_tns, "== 0.0", hold_tns is not None and hold_tns == 0.0)
-        add_check(f"sta_{short_name}_hold_vio_count", hold_vio, "== 0", hold_vio == 0)
-        add_check(f"sta_{short_name}_max_cap_vio", max_cap, "== 0", max_cap == 0)
-        add_check(f"sta_{short_name}_max_fanout_vio", max_fanout, "== 0", max_fanout == 0)
+        add_check(
+            f"sta_{short_name}_setup_ws_ns",
+            metrics.get(f"timing__setup__ws__corner:{corner}") if err_sws else setup_ws,
+            "> 0.0",
+            err_sws is None and setup_ws is not None and setup_ws > 0.0,
+            diagnostic=err_sws,
+        )
+        add_check(
+            f"sta_{short_name}_setup_wns_ns",
+            metrics.get(f"timing__setup__wns__corner:{corner}") if err_swns else setup_wns,
+            "== 0.0",
+            err_swns is None and setup_wns is not None and setup_wns == 0.0,
+            diagnostic=err_swns,
+        )
+        add_check(
+            f"sta_{short_name}_setup_tns_ns",
+            metrics.get(f"timing__setup__tns__corner:{corner}") if err_stns else setup_tns,
+            "== 0.0",
+            err_stns is None and setup_tns is not None and setup_tns == 0.0,
+            diagnostic=err_stns,
+        )
+        add_check(
+            f"sta_{short_name}_setup_vio_count",
+            metrics.get(f"timing__setup_vio__count__corner:{corner}") if err_svio else setup_vio,
+            "== 0",
+            err_svio is None and setup_vio == 0,
+            diagnostic=err_svio,
+        )
+        add_check(
+            f"sta_{short_name}_hold_ws_ns",
+            metrics.get(f"timing__hold__ws__corner:{corner}") if err_hws else hold_ws,
+            "> 0.0",
+            err_hws is None and hold_ws is not None and hold_ws > 0.0,
+            diagnostic=err_hws,
+        )
+        add_check(
+            f"sta_{short_name}_hold_wns_ns",
+            metrics.get(f"timing__hold__wns__corner:{corner}") if err_hwns else hold_wns,
+            "== 0.0",
+            err_hwns is None and hold_wns is not None and hold_wns == 0.0,
+            diagnostic=err_hwns,
+        )
+        add_check(
+            f"sta_{short_name}_hold_tns_ns",
+            metrics.get(f"timing__hold__tns__corner:{corner}") if err_htns else hold_tns,
+            "== 0.0",
+            err_htns is None and hold_tns is not None and hold_tns == 0.0,
+            diagnostic=err_htns,
+        )
+        add_check(
+            f"sta_{short_name}_hold_vio_count",
+            metrics.get(f"timing__hold_vio__count__corner:{corner}") if err_hvio else hold_vio,
+            "== 0",
+            err_hvio is None and hold_vio == 0,
+            diagnostic=err_hvio,
+        )
+        add_check(
+            f"sta_{short_name}_max_cap_vio",
+            metrics.get(f"design__max_cap_violation__count__corner:{corner}") if err_cap else max_cap,
+            "== 0",
+            err_cap is None and max_cap == 0,
+            diagnostic=err_cap,
+        )
+        add_check(
+            f"sta_{short_name}_max_fanout_vio",
+            metrics.get(f"design__max_fanout_violation__count__corner:{corner}") if err_fan else max_fanout,
+            "== 0",
+            err_fan is None and max_fanout == 0,
+            diagnostic=err_fan,
+        )
 
         sb_corner = slew_breakdown.get(short_name) if slew_breakdown else None
         if sb_corner is not None:
-            sram_cnt = int(sb_corner["sram_pin_violators"])
-            stdcell_cnt = int(sb_corner["stdcell_pin_violators"])
-            sram_slew_by_corner[short_name] = sram_cnt
-            stdcell_slew_by_corner[short_name] = stdcell_cnt
-            sram_violators_all[short_name] = list(sb_corner.get("all_sram_violators", []))
-            # HARD PASS/FAIL GATE: Zero SRAM macro pins may exceed their .lib max_transition!
+            slew_diags: List[str] = []
+            if not isinstance(sb_corner, dict):
+                slew_diags.append(f"invalid slew_breakdown entry for {short_name}: {sb_corner!r}")
+                sram_cnt = None
+                stdcell_cnt = None
+                sram_violators_all[short_name] = []
+                corner_slew_ok = False
+            else:
+                if sb_corner.get("valid") is not True:
+                    errs = sb_corner.get("parse_errors") or ["slew report did not pass parser validation"]
+                    slew_diags.extend(str(e) for e in errs)
+                rep_cnt = sb_corner.get("reported_max_slew_count")
+                tot_vios = sb_corner.get("total_violators")
+                if not isinstance(rep_cnt, int) or isinstance(rep_cnt, bool) or rep_cnt < 0:
+                    slew_diags.append(f"missing/invalid reported_max_slew_count: {rep_cnt!r}")
+                elif not isinstance(tot_vios, int) or isinstance(tot_vios, bool) or tot_vios != rep_cnt:
+                    slew_diags.append(
+                        f"checks.rpt row count mismatch: parsed={tot_vios!r} != declared={rep_cnt!r}"
+                    )
+                if err_slew is not None:
+                    slew_diags.append(err_slew)
+                elif max_slew is not None and isinstance(rep_cnt, int) and rep_cnt != max_slew:
+                    slew_diags.append(
+                        f"checks.rpt declared count ({rep_cnt}) != metrics.csv max_slew count ({max_slew}) for {corner}"
+                    )
+                sram_cnt = int(sb_corner["sram_pin_violators"]) if "sram_pin_violators" in sb_corner and sb_corner["sram_pin_violators"] is not None else None
+                stdcell_cnt = int(sb_corner["stdcell_pin_violators"]) if "stdcell_pin_violators" in sb_corner and sb_corner["stdcell_pin_violators"] is not None else None
+                sram_violators_all[short_name] = list(sb_corner.get("all_sram_violators", []))
+                corner_slew_ok = (len(slew_diags) == 0) and (sram_cnt == 0)
+
+            sram_slew_by_corner[short_name] = sram_cnt if len(slew_diags) == 0 else None
+            stdcell_slew_by_corner[short_name] = stdcell_cnt if len(slew_diags) == 0 else None
+            sram_corner_valid[short_name] = corner_slew_ok
+            # HARD PASS/FAIL GATE: Validated checks.rpt + zero SRAM macro pins exceeding .lib max_transition!
             add_check(
                 f"sta_{short_name}_sram_pin_slew_vio",
-                sram_cnt,
-                "== 0 (SRAM macro .lib max_transition)",
-                sram_cnt == 0,
+                sram_cnt if len(slew_diags) == 0 else None,
+                "== 0 (SRAM macro .lib max_transition, verified checks.rpt)",
+                corner_slew_ok,
+                diagnostic="; ".join(slew_diags) if slew_diags else None,
             )
         else:
             sram_slew_by_corner[short_name] = None
             stdcell_slew_by_corner[short_name] = None
             sram_violators_all[short_name] = []
+            sram_corner_valid[short_name] = False
             if require_sram_slew_reports:
                 add_check(
                     f"sta_{short_name}_sram_pin_slew_vio",
                     None,
-                    "== 0 (missing 59-openroad-stapostpnr checks.rpt)",
+                    "== 0 (missing openroad-stapostpnr checks.rpt)",
                     False,
+                    diagnostic=f"missing checks.rpt for corner {corner}",
                 )
 
         corners_summary[short_name] = {
@@ -413,6 +721,7 @@ def audit_metrics(
 
     # Aggregate SRAM macro pin slew gate across all 3 corners
     all_sram_corners_checked = all(sram_slew_by_corner[s] is not None for s, _ in STA_CORNERS)
+    all_sram_corners_valid = all(sram_corner_valid[s] for s, _ in STA_CORNERS)
     total_sram_slew_vios: Optional[int] = (
         sum(int(sram_slew_by_corner[s] or 0) for s, _ in STA_CORNERS)
         if all_sram_corners_checked
@@ -423,7 +732,7 @@ def audit_metrics(
             "sta_all_corners_sram_pin_slew_vio",
             total_sram_slew_vios,
             "== 0 across slow/typ/fast",
-            all_sram_corners_checked and total_sram_slew_vios == 0,
+            all_sram_corners_checked and all_sram_corners_valid and total_sram_slew_vios == 0,
         )
 
     # 3. Physical DRC / Antenna / LVS / Critical Disconnected Pins
@@ -443,10 +752,15 @@ def audit_metrics(
         "flow__errors__count",
     ]
     for k in strict_zero_keys:
-        v = m_int(metrics, k)
-        add_check(k, v, "== 0", v == 0)
+        v, err = get_int(k)
+        if err is not None:
+            add_check(k, metrics.get(k), "== 0", False, diagnostic=err)
+        else:
+            add_check(k, v, "== 0", v == 0)
 
     # 4. Honest non-zero / advisory physical metrics (clearly separating hard SRAM limits vs stdcell targets)
+    vpwr_drop = safe_advisory_float("design_powergrid__drop__worst__net:VPWR__corner:nom_typ_1p20V_25C")
+    vgnd_drop = safe_advisory_float("design_powergrid__drop__worst__net:VGND__corner:nom_typ_1p20V_25C")
     advisories = {
         "sram_macro_slew_hard_gate": {
             "checked_all_3_corners": all_sram_corners_checked,
@@ -454,7 +768,7 @@ def audit_metrics(
             "typ": sram_slew_by_corner["typ"],
             "fast": sram_slew_by_corner["fast"],
             "total": total_sram_slew_vios,
-            "pass": (all_sram_corners_checked and total_sram_slew_vios == 0)
+            "pass": (all_sram_corners_checked and all_sram_corners_valid and total_sram_slew_vios == 0)
             if (require_sram_slew_reports or all_sram_corners_checked)
             else None,
             "violators": sram_violators_all,
@@ -467,46 +781,38 @@ def audit_metrics(
             "note": "Stdcell design-target slew advisories (0.75 ns target), tracked separately from hard SRAM macro .lib max_transition limits.",
         },
         "max_slew_violations": {
-            "slow": m_int(metrics, "design__max_slew_violation__count__corner:nom_slow_1p08V_125C"),
-            "typ": m_int(metrics, "design__max_slew_violation__count__corner:nom_typ_1p20V_25C"),
-            "fast": m_int(metrics, "design__max_slew_violation__count__corner:nom_fast_1p32V_m40C"),
-            "worst_aggregate": m_int(metrics, "design__max_slew_violation__count"),
+            "slow": safe_advisory_int("design__max_slew_violation__count__corner:nom_slow_1p08V_125C"),
+            "typ": safe_advisory_int("design__max_slew_violation__count__corner:nom_typ_1p20V_25C"),
+            "fast": safe_advisory_int("design__max_slew_violation__count__corner:nom_fast_1p32V_m40C"),
+            "worst_aggregate": safe_advisory_int("design__max_slew_violation__count"),
             "configured_constraint_ns": 0.75,
         },
-        "magic_illegal_overlap_count": m_int(metrics, "magic__illegal_overlap__count"),
-        "disconnected_pin_count": m_int(metrics, "design__disconnected_pin__count"),
-        "critical_disconnected_pin_count": m_int(metrics, "design__critical_disconnected_pin__count"),
-        "pre_extend_power_grid_violation_count": m_int(metrics, "design__power_grid_violation__count"),
-        "final_ir_drop_vpwr_mv": (
-            round(m_float(metrics, "design_powergrid__drop__worst__net:VPWR__corner:nom_typ_1p20V_25C") * 1000.0, 4)
-            if m_float(metrics, "design_powergrid__drop__worst__net:VPWR__corner:nom_typ_1p20V_25C") is not None
-            else None
-        ),
-        "final_ir_drop_vgnd_mv": (
-            round(m_float(metrics, "design_powergrid__drop__worst__net:VGND__corner:nom_typ_1p20V_25C") * 1000.0, 4)
-            if m_float(metrics, "design_powergrid__drop__worst__net:VGND__corner:nom_typ_1p20V_25C") is not None
-            else None
-        ),
+        "magic_illegal_overlap_count": safe_advisory_int("magic__illegal_overlap__count"),
+        "disconnected_pin_count": safe_advisory_int("design__disconnected_pin__count"),
+        "critical_disconnected_pin_count": safe_advisory_int("design__critical_disconnected_pin__count"),
+        "pre_extend_power_grid_violation_count": safe_advisory_int("design__power_grid_violation__count"),
+        "final_ir_drop_vpwr_mv": round(vpwr_drop * 1000.0, 4) if vpwr_drop is not None else None,
+        "final_ir_drop_vgnd_mv": round(vgnd_drop * 1000.0, 4) if vgnd_drop is not None else None,
     }
 
+    util_tot = safe_advisory_float("design__instance__utilization")
+    util_std = safe_advisory_float("design__instance__utilization__stdcell")
+    pwr_tot = safe_advisory_float("power__total")
     design_summary = {
         "die_bbox_um": metrics.get("design__die__bbox"),
         "core_bbox_um": metrics.get("design__core__bbox"),
-        "die_area_um2": m_float(metrics, "design__die__area"),
-        "core_area_um2": m_float(metrics, "design__core__area"),
-        "total_instances": m_int(metrics, "design__instance__count"),
-        "stdcell_instances": m_int(metrics, "design__instance__count__stdcell"),
-        "sequential_cells": m_int(metrics, "design__instance__count__class:sequential_cell"),
-        "macro_instances": m_int(metrics, "design__instance__count__macros"),
-        "antenna_diodes_inserted": m_int(metrics, "antenna_diodes_count"),
-        "utilization_total_pct": round(m_float(metrics, "design__instance__utilization") * 100.0, 3)
-        if m_float(metrics, "design__instance__utilization") is not None else None,
-        "utilization_stdcell_pct": round(m_float(metrics, "design__instance__utilization__stdcell") * 100.0, 3)
-        if m_float(metrics, "design__instance__utilization__stdcell") is not None else None,
-        "route_wirelength_um": m_int(metrics, "route__wirelength"),
-        "route_vias": m_int(metrics, "route__vias"),
-        "power_total_mw_typ": round(m_float(metrics, "power__total") * 1000.0, 3)
-        if m_float(metrics, "power__total") is not None else None,
+        "die_area_um2": safe_advisory_float("design__die__area"),
+        "core_area_um2": safe_advisory_float("design__core__area"),
+        "total_instances": safe_advisory_int("design__instance__count"),
+        "stdcell_instances": safe_advisory_int("design__instance__count__stdcell"),
+        "sequential_cells": safe_advisory_int("design__instance__count__class:sequential_cell"),
+        "macro_instances": safe_advisory_int("design__instance__count__macros"),
+        "antenna_diodes_inserted": safe_advisory_int("antenna_diodes_count"),
+        "utilization_total_pct": round(util_tot * 100.0, 3) if util_tot is not None else None,
+        "utilization_stdcell_pct": round(util_std * 100.0, 3) if util_std is not None else None,
+        "route_wirelength_um": safe_advisory_int("route__wirelength"),
+        "route_vias": safe_advisory_int("route__vias"),
+        "power_total_mw_typ": round(pwr_tot * 1000.0, 3) if pwr_tot is not None else None,
     }
 
     failed_checks = [c for c in checks if not c["pass"]]
@@ -716,6 +1022,177 @@ def inspect_gds_logs_forensics(gds_logs_dir: Path) -> Optional[Dict[str, Any]]:
     return forensics
 
 
+_FULL_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_WORKFLOW_URL_RE = re.compile(
+    r"^https://github\.com/(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/(?P<run_id>\d+)(?:/.*)?$"
+)
+_NUMERIC_RUN_ID_RE = re.compile(r"^\d+$")
+
+
+def _normalize_repo_slug(raw_repo: Any) -> Optional[str]:
+    if not isinstance(raw_repo, str):
+        return None
+    s = raw_repo.strip().rstrip("/")
+    if not s:
+        return None
+    for prefix in ("https://github.com/", "http://github.com/", "git@github.com:"):
+        if s.startswith(prefix):
+            s = s[len(prefix):]
+            break
+    if s.endswith(".git"):
+        s = s[:-4]
+    if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", s):
+        return s
+    return None
+
+
+def validate_release_provenance(
+    commit_id_metadata: Any,
+    *,
+    expected_repo_slug: str,
+    explicit_ci_run_id: Optional[str],
+    rtl_audit: Dict[str, Any],
+    repo_root: Path = REPO_ROOT,
+    gds_commit_id_metadata: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Validate CI artifact provenance strictly against release policy (M8)."""
+    failures: List[str] = []
+    expected_slug = _normalize_repo_slug(expected_repo_slug)
+    if expected_slug is None:
+        failures.append(f"invalid expected repository slug: {expected_repo_slug!r}")
+
+    if not isinstance(commit_id_metadata, dict) or not commit_id_metadata:
+        failures.append("missing or empty commit_id.json metadata")
+        return {
+            "valid": False,
+            "failures": failures,
+            "repo_slug": None,
+            "workflow_url": None,
+            "inferred_run_id": None,
+            "resolved_run_id": None,
+            "commit_sha": None,
+            "commit_matches_frozen_inputs": False,
+        }
+
+    # 1. Expected repository slug
+    raw_repo = commit_id_metadata.get("repo")
+    repo_slug = _normalize_repo_slug(raw_repo)
+    if repo_slug is None:
+        failures.append(f"missing or unparseable commit_id.json 'repo': {raw_repo!r}")
+    elif expected_slug is not None and repo_slug != expected_slug:
+        failures.append(
+            f"commit_id.json repository mismatch: got {repo_slug!r}, expected {expected_slug!r}"
+        )
+
+    # 2. Parseable GitHub Actions workflow run URL & valid positive numeric run ID
+    wf_url = commit_id_metadata.get("workflow_url")
+    inferred_run_id: Optional[str] = None
+    url_repo_slug: Optional[str] = None
+    if not isinstance(wf_url, str) or not wf_url.strip():
+        failures.append("missing commit_id.json 'workflow_url'")
+    else:
+        m_url = _WORKFLOW_URL_RE.match(wf_url.strip())
+        if not m_url:
+            failures.append(f"unparseable commit_id.json 'workflow_url': {wf_url!r}")
+        else:
+            url_repo_slug = m_url.group("repo")
+            cand_id = m_url.group("run_id")
+            if int(cand_id) <= 0:
+                failures.append(f"non-positive workflow run ID in 'workflow_url': {cand_id!r}")
+            else:
+                inferred_run_id = cand_id
+            if expected_slug is not None and url_repo_slug != expected_slug:
+                failures.append(
+                    f"workflow_url repository mismatch: got {url_repo_slug!r}, expected {expected_slug!r}"
+                )
+
+    # 3. Cross-check explicit --ci-run-id vs workflow_url run ID (never silently skip when one is missing!)
+    resolved_run_id: Optional[str] = None
+    if explicit_ci_run_id is not None:
+        exp_str = str(explicit_ci_run_id).strip()
+        if not _NUMERIC_RUN_ID_RE.match(exp_str) or int(exp_str) <= 0:
+            failures.append(f"invalid non-numeric or non-positive --ci-run-id: {explicit_ci_run_id!r}")
+        elif inferred_run_id is None:
+            failures.append(
+                f"cannot verify --ci-run-id={exp_str}: commit_id.json workflow_url run ID is missing/unparseable"
+            )
+        elif exp_str != inferred_run_id:
+            failures.append(
+                f"CI run ID mismatch: explicit --ci-run-id={exp_str} != commit_id.json workflow run {inferred_run_id}"
+            )
+        else:
+            resolved_run_id = exp_str
+    else:
+        if inferred_run_id is None:
+            failures.append("missing valid numeric CI run ID (neither workflow_url nor --ci-run-id resolved)")
+        else:
+            resolved_run_id = inferred_run_id
+
+    # 4. Full 40-char commit SHA bound to frozen silicon build or verified empty diff on all 12 frozen paths
+    raw_commit = commit_id_metadata.get("commit")
+    commit_sha: Optional[str] = None
+    commit_matches_frozen = False
+    if not isinstance(raw_commit, str) or not _FULL_SHA_RE.match(raw_commit.strip()):
+        failures.append(
+            f"missing or non-40-char commit SHA in commit_id.json 'commit': {raw_commit!r}"
+        )
+    else:
+        commit_sha = raw_commit.strip().lower()
+        frozen_sha = str(rtl_audit.get("frozen_ref_sha", "")).strip().lower()
+        if _FULL_SHA_RE.match(frozen_sha) and commit_sha == frozen_sha:
+            commit_matches_frozen = bool(rtl_audit.get("git_diff_src_and_v02_rtl_empty"))
+            if not commit_matches_frozen:
+                failures.append(
+                    f"commit_id.json commit {commit_sha} matches frozen_ref, but frozen 12-path diff is non-empty"
+                )
+        else:
+            rc_c, resolved_c, c_err = run_git(repo_root, ["rev-parse", "--verify", f"{commit_sha}^{{commit}}"])
+            if rc_c != 0 or resolved_c.lower() != commit_sha:
+                failures.append(
+                    f"commit_id.json commit {commit_sha} is not a resolvable commit in repository ({c_err})"
+                )
+            else:
+                rc_d1, d1_out, d1_err = run_git(
+                    repo_root, ["diff", "--stat", commit_sha, "HEAD", "--", *FROZEN_IDENTITY_PATHS]
+                )
+                rc_d2, d2_out, d2_err = (0, "", "")
+                if _FULL_SHA_RE.match(frozen_sha):
+                    rc_d2, d2_out, d2_err = run_git(
+                        repo_root, ["diff", "--stat", commit_sha, frozen_sha, "--", *FROZEN_IDENTITY_PATHS]
+                    )
+                if rc_d1 == 0 and d1_out == "" and rc_d2 == 0 and d2_out == "":
+                    commit_matches_frozen = True
+                else:
+                    detail = d1_out or d2_out or d1_err or d2_err
+                    failures.append(
+                        f"commit_id.json commit {commit_sha} differs from frozen 12-path inputs: {detail}"
+                    )
+
+    # 5. Cross-check GDS_logs final/commit_id.json if present (mixed-run guard)
+    if gds_commit_id_metadata is not None:
+        if not isinstance(gds_commit_id_metadata, dict):
+            failures.append("GDS_logs/runs/wokwi/final/commit_id.json is malformed")
+        else:
+            for field in ("repo", "commit", "workflow_url"):
+                if gds_commit_id_metadata.get(field) != commit_id_metadata.get(field):
+                    failures.append(
+                        f"mixed-run metadata mismatch on '{field}': "
+                        f"tt_submission={commit_id_metadata.get(field)!r} != "
+                        f"GDS_logs={gds_commit_id_metadata.get(field)!r}"
+                    )
+
+    return {
+        "valid": len(failures) == 0,
+        "failures": failures,
+        "repo_slug": repo_slug,
+        "workflow_url": wf_url.strip() if isinstance(wf_url, str) and wf_url.strip() else None,
+        "inferred_run_id": inferred_run_id,
+        "resolved_run_id": resolved_run_id,
+        "commit_sha": commit_sha,
+        "commit_matches_frozen_inputs": commit_matches_frozen,
+    }
+
+
 def audit_artifact_bundle(
     repo_root: Path,
     artifact_dir: Path,
@@ -730,8 +1207,24 @@ def audit_artifact_bundle(
     gds_logs_dir = artifact_dir / "GDS_logs"
     gds_run_dir = gds_logs_dir / "runs/wokwi"
 
-    commit_id_json = json.loads((tt_sub_inner / "commit_id.json").read_text(encoding="utf-8"))
-    pdk_json = json.loads((tt_sub_inner / "pdk.json").read_text(encoding="utf-8"))
+    commit_id_path = tt_sub_inner / "commit_id.json"
+    commit_id_json: Dict[str, Any] = (
+        json.loads(commit_id_path.read_text(encoding="utf-8"))
+        if commit_id_path.exists()
+        else {}
+    )
+    gds_commit_id_path = gds_run_dir / "final/commit_id.json"
+    gds_commit_id_json: Optional[Dict[str, Any]] = (
+        json.loads(gds_commit_id_path.read_text(encoding="utf-8"))
+        if gds_commit_id_path.exists()
+        else None
+    )
+    pdk_path = tt_sub_inner / "pdk.json"
+    pdk_json: Dict[str, Any] = (
+        json.loads(pdk_path.read_text(encoding="utf-8"))
+        if pdk_path.exists()
+        else {}
+    )
 
     sub_info_sha = sha256_file(tt_sub_outer / "info.yaml")
     sub_cfg_sha = sha256_file(tt_sub_outer / "src/config.json")
@@ -807,6 +1300,7 @@ def audit_artifact_bundle(
 
     return {
         "commit_id_metadata": commit_id_json,
+        "gds_commit_id_metadata": gds_commit_id_json,
         "pdk_metadata": pdk_json,
         "submission_matches_repo": {
             "info_yaml_exact_match": info_matches_repo,
@@ -845,10 +1339,13 @@ def print_summary(manifest: Dict[str, Any]) -> None:
             if sram_s is not None
             else f"slew={c['max_slew_vio']}"
         )
+        sws = f"{c['setup_ws_ns']:+.3f}ns" if isinstance(c.get("setup_ws_ns"), (int, float)) else "n/a"
+        hws = f"{c['hold_ws_ns']:+.3f}ns" if isinstance(c.get("hold_ws_ns"), (int, float)) else "n/a"
+        fmx = f"{c['fmax_mhz']:.2f}MHz" if isinstance(c.get("fmax_mhz"), (int, float)) else "n/a"
         print(
             f"  STA {short_name:4s} ({c['corner']}): "
-            f"setup_ws=+{c['setup_ws_ns']:.3f}ns hold_ws=+{c['hold_ws_ns']:.3f}ns "
-            f"fmax={c['fmax_mhz']:.2f}MHz cap={c['max_cap_vio']} fanout={c['max_fanout_vio']} {slew_detail}"
+            f"setup_ws={sws} hold_ws={hws} "
+            f"fmax={fmx} cap={c['max_cap_vio']} fanout={c['max_fanout_vio']} {slew_detail}"
         )
 
     pc = manifest.get("precheck_audit")
@@ -904,6 +1401,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--artifact-dir", type=Path, default=None, help="Directory containing downloaded CI artifacts (tt_submission, precheck_reports, gatelevel_test_results, GDS_logs)")
     ap.add_argument("--metrics-csv", type=Path, default=None, help="Path to metrics.csv (for --mode metrics-only)")
     ap.add_argument("--ci-run-id", "--run-id", dest="ci_run_id", default=None, help="CI run ID being audited (cross-checked against commit_id.json in release mode)")
+    ap.add_argument("--expected-repo", default=DEFAULT_EXPECTED_REPO_SLUG, help=f"Expected GitHub repository slug for release provenance validation (default: {DEFAULT_EXPECTED_REPO_SLUG})")
     ap.add_argument("--out", type=Path, default=None, help="Output JSON manifest path")
     args = ap.parse_args(argv)
 
@@ -918,6 +1416,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     rtl_audit = audit_frozen_rtl(REPO_ROOT, args.frozen_ref)
     release_gate_failures: List[str] = []
+    provenance_audit: Optional[Dict[str, Any]] = None
 
     if args.artifact_dir is not None:
         bundle = audit_artifact_bundle(
@@ -929,16 +1428,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         metrics_audit = bundle["metrics_audit"]
         precheck_audit = bundle["precheck_audit"]
         gl_audit = bundle["gatelevel_test_audit"]
-        inferred_run_id = None
-        wf_url = bundle["commit_id_metadata"].get("workflow_url", "")
-        m_run = re.search(r"/actions/runs/(\d+)", wf_url)
-        if m_run:
-            inferred_run_id = m_run.group(1)
-        if args.ci_run_id and inferred_run_id and str(args.ci_run_id) != str(inferred_run_id):
-            release_gate_failures.append(
-                f"CI run ID mismatch: explicit --ci-run-id={args.ci_run_id} != commit_id.json workflow run {inferred_run_id}"
-            )
-        ci_run_id = args.ci_run_id or inferred_run_id or "unknown"
+        provenance_audit = validate_release_provenance(
+            bundle["commit_id_metadata"],
+            expected_repo_slug=args.expected_repo,
+            explicit_ci_run_id=args.ci_run_id,
+            rtl_audit=rtl_audit,
+            repo_root=REPO_ROOT,
+            gds_commit_id_metadata=bundle.get("gds_commit_id_metadata"),
+        )
+        if eff_mode == "release":
+            if not provenance_audit["valid"]:
+                release_gate_failures.extend(provenance_audit["failures"])
+        else:
+            # Even in non-release bundle mode, never ignore explicit run ID conflicts
+            if (
+                args.ci_run_id is not None
+                and provenance_audit["inferred_run_id"] is not None
+                and str(args.ci_run_id).strip() != provenance_audit["inferred_run_id"]
+            ):
+                release_gate_failures.append(
+                    f"CI run ID mismatch: explicit --ci-run-id={args.ci_run_id} != "
+                    f"commit_id.json workflow run {provenance_audit['inferred_run_id']}"
+                )
+        ci_run_id = provenance_audit["resolved_run_id"] or provenance_audit["inferred_run_id"] or args.ci_run_id or "unresolved"
     else:
         bundle = None
         metrics_audit = audit_metrics(
@@ -962,6 +1474,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             release_gate_failures.append("tt_submission config/RTL does not match repository byte-for-byte")
         if sub_ok.get("gds_logs_metrics_matches_submission") is False:
             release_gate_failures.append("GDS_logs/final/metrics.csv does not match tt_submission/stats/metrics.csv (cross-run mismatch)")
+        elif eff_mode == "release" and sub_ok.get("gds_logs_metrics_matches_submission") is not True:
+            release_gate_failures.append("missing GDS_logs/runs/wokwi/final/metrics.csv for cross-run verification")
 
         if eff_mode == "release":
             if precheck_audit is None:
@@ -1014,6 +1528,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "commit_id": bundle["commit_id_metadata"],
             "pdk": bundle["pdk_metadata"],
             "submission_matches_repo": bundle["submission_matches_repo"],
+            "provenance_audit": provenance_audit,
         }
         manifest["deliverable_digests"] = bundle["deliverable_digests"]
         manifest["precheck_audit"] = precheck_audit

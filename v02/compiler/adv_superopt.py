@@ -85,6 +85,62 @@ NUM_CLCS: int = 4
 NUM_TCAM_RULES: int = 6
 VALID_HW_REVS: Tuple[str, ...] = ("v0.3", "v0.4")
 
+
+class CandidateInfeasibleError(ValueError):
+    """Raised when a synthesized VLIW candidate schedule is infeasible/unsatisfiable."""
+
+
+class SolverTimeoutError(RuntimeError):
+    """Raised when an optimizer or SMT verification step exceeds its timeout."""
+
+
+class SolverUnavailableError(RuntimeError):
+    """Raised when a required external solver backend is unavailable."""
+
+
+def _require_finite_positive(value: Any, name: str) -> float:
+    """Validate that `value` is a finite, strictly positive real number (rejecting bool/NaN/inf/<=0)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite positive number, got {value!r} ({type(value).__name__})")
+    val = float(value)
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"{name} must be finite and > 0, got {value!r}")
+    return val
+
+
+def _require_finite_range(
+    value: Any,
+    name: str,
+    *,
+    lo: float,
+    hi: float,
+    lo_inclusive: bool = True,
+    hi_inclusive: bool = True,
+) -> float:
+    """Validate that `value` is a finite real number within `[lo, hi]` (rejecting bool/NaN/inf)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number, got {value!r} ({type(value).__name__})")
+    val = float(value)
+    if not math.isfinite(val):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    too_low = (val < lo) if lo_inclusive else (val <= lo)
+    too_high = (val > hi) if hi_inclusive else (val >= hi)
+    if too_low or too_high:
+        lb = "[" if lo_inclusive else "("
+        rb = "]" if hi_inclusive else ")"
+        raise ValueError(f"{name} must be in {lb}{lo}, {hi}{rb}, got {value!r}")
+    return val
+
+
+def _require_exact_int(value: Any, name: str, lo: int, hi: Optional[int] = None) -> int:
+    """Validate that `value` is an exact int (rejecting bool/float) within `[lo, hi]`."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an exact int, got {value!r} ({type(value).__name__})")
+    if value < lo or (hi is not None and value > hi):
+        bound = f"{lo}..{hi}" if hi is not None else f">= {lo}"
+        raise ValueError(f"{name} must be in {bound}, got {value}")
+    return value
+
 # TX_OP [31:28]
 TX_NOP = 0x0
 TX_TSR = 0x1
@@ -1170,7 +1226,7 @@ def extract_rx_sample_schedule(
         probe_clks = max(4 * L * (div + 1) + 16, 48)
         probe = idle_sim.run(probe_clks, ext_in_fn=lambda _c: idle_mask, stop_on_halt=False)
         if len(probe.wait_polls) < 2:
-            raise ValueError("RX program did not reach start-bit FLOW_WAIT polling loop")
+            raise CandidateInfeasibleError("RX program did not reach start-bit FLOW_WAIT polling loop")
 
         # Find a poll cycle whose fetch wheel slot equals `p_slot` (EX is 2 clks after IF)
         chosen_poll: Optional[Tuple[int, int]] = None  # (t_poll, g_prev)
@@ -1195,7 +1251,7 @@ def extract_rx_sample_schedule(
             )
             probe2 = sim_alt.run(probe_clks, ext_in_fn=lambda _c: idle_mask, stop_on_halt=False)
             if len(probe2.wait_polls) < 2:
-                raise ValueError("RX program did not poll start bit on alternate phase")
+                raise CandidateInfeasibleError("RX program did not poll start bit on alternate phase")
             t_cur = probe2.wait_polls[1][0]
             t_prev = probe2.wait_polls[0][0]
             init_widx = p_slot
@@ -1223,10 +1279,10 @@ def extract_rx_sample_schedule(
         )
         tr = sim.run(cap, ext_in_fn=_wave, stop_on_rx_samples=n_bits, stop_on_halt=True)
         if not tr.wait_commits:
-            raise ValueError(f"RX program never committed start-bit wait at phase {p_slot}")
+            raise CandidateInfeasibleError(f"RX program never committed start-bit wait at phase {p_slot}")
         t_commit = tr.wait_commits[0][0]
         if len(tr.rx_samples) < n_bits:
-            raise ValueError(
+            raise CandidateInfeasibleError(
                 f"RX program produced only {len(tr.rx_samples)}/{n_bits} samples at phase {p_slot}"
             )
         offsets = [s[0] - t_commit for s in tr.rx_samples[:n_bits]]
@@ -1281,7 +1337,7 @@ def extract_tx_edge_schedule(
         )
         tr = sim.run(cap, stop_on_tx_events=expected_events, stop_on_halt=True)
         if len(tr.tx_events) < expected_events:
-            raise ValueError(
+            raise CandidateInfeasibleError(
                 f"TX program produced only {len(tr.tx_events)}/{expected_events} drive events at phase {p_slot}"
             )
         t0 = tr.tx_events[0][0]
@@ -1727,6 +1783,7 @@ class AdversarialRxResult:
     z3_proof: Optional[Z3EyeProof]
     candidates_summary: List[Dict[str, Any]]
     search_time_ms: float
+    rejected_candidates: Dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -1747,6 +1804,7 @@ class AdversarialRxResult:
             "z3_proof": self.z3_proof.to_dict() if self.z3_proof is not None else None,
             "candidates_summary": self.candidates_summary,
             "search_time_ms": round(self.search_time_ms, 3),
+            "rejected_candidates": dict(self.rejected_candidates),
         }
 
 
@@ -1781,6 +1839,7 @@ def synthesize_adversarial_rx(
     via Z3 SMT (`verify_rx_eye_bound_z3`).
     """
     t_start = time.perf_counter()
+    period_clks = _require_finite_positive(period_clks, "period_clks")
     wheel_t = tuple(int(x) for x in wheel)
     pos = wheel_positions(wheel_t, tid)
     if not pos:
@@ -2037,6 +2096,11 @@ def synthesize_adversarial_rx(
     }
     best_by_kind: Dict[str, Dict[str, Any]] = {}
     best_overall: Optional[Dict[str, Any]] = None
+    rejected_counts: Dict[str, int] = {
+        "infeasible": 0,
+        "timeout": 0,
+        "solver_unavailable": 0,
+    }
 
     for kind, d_val, wlist in raw_candidates:
         sig = (d_val, tuple(wlist))
@@ -2054,7 +2118,14 @@ def synthesize_adversarial_rx(
                 )
                 disp, per_ppm, drift_ppm = _eval_rx_schedules(scheds, period_clks)
                 sched_cache[sig] = (scheds, disp, per_ppm, drift_ppm)
-            except Exception:
+            except (CandidateInfeasibleError, ValueError):
+                rejected_counts["infeasible"] += 1
+                sched_cache[sig] = None
+            except (SolverTimeoutError, TimeoutError):
+                rejected_counts["timeout"] += 1
+                sched_cache[sig] = None
+            except SolverUnavailableError:
+                rejected_counts["solver_unavailable"] += 1
                 sched_cache[sig] = None
         cached = sched_cache[sig]
         if cached is None:
@@ -2085,8 +2156,9 @@ def synthesize_adversarial_rx(
             best_overall = rec
 
     if best_overall is None:
-        raise ValueError(
-            f"No feasible VLIW RX structure found for period={period_clks} clks on wheel={wheel_t} tid={tid}"
+        raise CandidateInfeasibleError(
+            f"No feasible VLIW RX structure found for period={period_clks} clks on wheel={wheel_t} tid={tid} "
+            f"(rejected={rejected_counts})"
         )
 
     # Build Z3 formal eye-margin certificate on the winning independently decoded schedule
@@ -2135,6 +2207,7 @@ def synthesize_adversarial_rx(
         z3_proof=z3_proof,
         candidates_summary=summary_rows,
         search_time_ms=dt_ms,
+        rejected_candidates=rejected_counts,
     )
 
 
@@ -2161,6 +2234,7 @@ class AdversarialTxResult:
     z3_proof: Optional[Z3TxProof]
     candidates_summary: List[Dict[str, Any]]
     search_time_ms: float
+    rejected_candidates: Dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -2181,6 +2255,7 @@ class AdversarialTxResult:
             "z3_proof": self.z3_proof.to_dict() if self.z3_proof is not None else None,
             "candidates_summary": self.candidates_summary,
             "search_time_ms": round(self.search_time_ms, 3),
+            "rejected_candidates": dict(self.rejected_candidates),
         }
 
 
@@ -2208,6 +2283,8 @@ def synthesize_adversarial_tx(
     symmetric period error, and verifies via Z3 SMT.
     """
     t_start = time.perf_counter()
+    period_clks = _require_finite_positive(period_clks, "period_clks")
+    duty_ratio = _require_finite_range(duty_ratio, "duty_ratio", lo=0.0, hi=1.0, lo_inclusive=False, hi_inclusive=False)
     if family not in ("async", "nrz", "manch", "pwm"):
         raise ValueError(f"Unsupported TX family {family!r}")
     wheel_t = tuple(int(x) for x in wheel)
@@ -2341,6 +2418,11 @@ def synthesize_adversarial_tx(
     seen = set()
     best_by_kind: Dict[str, Dict[str, Any]] = {}
     best_overall: Optional[Dict[str, Any]] = None
+    rejected_counts: Dict[str, int] = {
+        "infeasible": 0,
+        "timeout": 0,
+        "solver_unavailable": 0,
+    }
 
     for kind, d_val, wlist in raw_cands:
         sig = (d_val, tuple(wlist))
@@ -2360,7 +2442,14 @@ def synthesize_adversarial_tx(
                 autopull=True,
                 init_out=(0xF if idle_level == 1 else 0x0),
             )
-        except Exception:
+        except (CandidateInfeasibleError, ValueError):
+            rejected_counts["infeasible"] += 1
+            continue
+        except (SolverTimeoutError, TimeoutError):
+            rejected_counts["timeout"] += 1
+            continue
+        except SolverUnavailableError:
+            rejected_counts["solver_unavailable"] += 1
             continue
 
         max_abs_err = 0.0
@@ -2407,8 +2496,9 @@ def synthesize_adversarial_tx(
             best_overall = rec
 
     if best_overall is None:
-        raise ValueError(
-            f"No feasible VLIW TX structure found for family={family}, period={period_clks} on wheel={wheel_t}"
+        raise CandidateInfeasibleError(
+            f"No feasible VLIW TX structure found for family={family}, period={period_clks} on wheel={wheel_t} "
+            f"(rejected={rejected_counts})"
         )
 
     z3_proof: Optional[Z3TxProof] = None
@@ -2446,6 +2536,7 @@ def synthesize_adversarial_tx(
         z3_proof=z3_proof,
         candidates_summary=summary_rows,
         search_time_ms=dt_ms,
+        rejected_candidates=rejected_counts,
     )
 
 
@@ -3030,14 +3121,38 @@ class LaneSpec:
     name: str = ""
 
     def __post_init__(self) -> None:
+        self.period_clks = _require_finite_positive(self.period_clks, "period_clks")
+        self.rx_jitter_budget = _require_finite_range(
+            self.rx_jitter_budget,
+            "rx_jitter_budget",
+            lo=0.0,
+            hi=1.0,
+            lo_inclusive=True,
+            hi_inclusive=False,
+        )
+        self.duty_ratio = _require_finite_range(
+            self.duty_ratio,
+            "duty_ratio",
+            lo=0.0,
+            hi=1.0,
+            lo_inclusive=False,
+            hi_inclusive=False,
+        )
+        self.n_bits = _require_exact_int(self.n_bits, "n_bits", 1)
+        self.m_words = _require_exact_int(self.m_words, "m_words", 1)
+        self.idle_level = _require_exact_int(self.idle_level, "idle_level", 0, 1)
+        self.pol = _require_exact_int(self.pol, "pol", 0, 1)
+        self.spi_mode = _require_exact_int(self.spi_mode, "spi_mode", 0, 3)
+
         clk_ns = 1e9 / CLOCK_HZ_DEFAULT
         if self.shortest_ns is None:
             if self.family in ("manch", "sync", "sync2", "spi_target"):
-                self.shortest_ns = 0.5 * self.period_clks * clk_ns
+                derived_ns = 0.5 * self.period_clks * clk_ns
             else:
-                self.shortest_ns = self.period_clks * clk_ns
-        if self.period_clks <= 0:
-            raise ValueError(f"period_clks must be > 0, got {self.period_clks}")
+                derived_ns = self.period_clks * clk_ns
+            self.shortest_ns = _require_finite_positive(derived_ns, "shortest_ns")
+        else:
+            self.shortest_ns = _require_finite_positive(self.shortest_ns, "shortest_ns")
 
     @property
     def shortest_clks(self) -> float:
@@ -3052,23 +3167,32 @@ class LaneSpec:
         if isinstance(obj, cls):
             return obj
         if isinstance(obj, dict):
+            if "period_clks" in obj:
+                raw_period = _require_finite_positive(obj["period_clks"], "period_clks")
+            elif "T_ns" in obj:
+                raw_period = _require_finite_positive(obj["T_ns"], "T_ns") * CLOCK_HZ_DEFAULT / 1e9
+            elif "shortest_ns" in obj:
+                raw_period = _require_finite_positive(obj["shortest_ns"], "shortest_ns") * CLOCK_HZ_DEFAULT / 1e9
+            else:
+                raise ValueError("LaneSpec dict must supply 'period_clks', 'T_ns', or 'shortest_ns'")
+            raw_shortest = (
+                _require_finite_positive(obj["shortest_ns"], "shortest_ns")
+                if obj.get("shortest_ns") is not None
+                else None
+            )
             return cls(
                 family=str(obj.get("family", obj.get("fam", "async"))),
                 direction=str(obj.get("direction", obj.get("dir", "rx"))),
-                period_clks=float(
-                    obj["period_clks"]
-                    if "period_clks" in obj
-                    else (float(obj["T_ns"]) * CLOCK_HZ_DEFAULT / 1e9 if "T_ns" in obj else float(obj["shortest_ns"]) * CLOCK_HZ_DEFAULT / 1e9)
-                ),
-                shortest_ns=float(obj["shortest_ns"]) if obj.get("shortest_ns") is not None else None,
-                rx_jitter_budget=float(obj.get("rx_jitter_budget", 0.05)),
-                n_bits=int(obj.get("n_bits", obj.get("W", 8))),
-                m_words=int(obj.get("m_words", obj.get("m", 1))),
-                idle_level=int(obj.get("idle_level", obj.get("idle", 1))),
+                period_clks=raw_period,
+                shortest_ns=raw_shortest,
+                rx_jitter_budget=obj.get("rx_jitter_budget", 0.05),
+                n_bits=obj.get("n_bits", obj.get("W", 8)),
+                m_words=obj.get("m_words", obj.get("m", 1)),
+                idle_level=obj.get("idle_level", obj.get("idle", 1)),
                 lsb_first=bool(obj.get("lsb_first", True)),
-                pol=int(obj.get("pol", 0)),
-                spi_mode=int(obj.get("spi_mode", 0)),
-                duty_ratio=float(obj.get("duty_ratio", 0.5)),
+                pol=obj.get("pol", 0),
+                spi_mode=obj.get("spi_mode", 0),
+                duty_ratio=obj.get("duty_ratio", 0.5),
                 needs_turnaround_reflex=bool(obj.get("needs_turnaround_reflex", False)),
                 uses_dma=bool(obj.get("uses_dma", False)),
                 dma_ch=obj.get("dma_ch"),
@@ -3777,13 +3901,38 @@ def synthesize_joint_4thread_bundle(
                     "shift": pack_shift_csr(tx_bits=sp.n_bits, rx_bits=sp.n_bits, lsb_first=sp.lsb_first),
                     "slot_feasible": ok_slot,
                 }
-        except Exception as exc:
+        except (CandidateInfeasibleError, ValueError) as exc:
             all_threads_ok = False
             fail_reasons.append(f"t{tid}: {exc}")
             thread_programs[tid] = {
                 "tid": tid,
                 "name": sp.name or f"t{tid}_{sp.family}_{sp.direction}",
                 "mode": "infeasible",
+                "failure_reason": "infeasible",
+                "words32": [],
+                "word_count": 0,
+                "error": str(exc),
+            }
+        except (SolverTimeoutError, TimeoutError) as exc:
+            all_threads_ok = False
+            fail_reasons.append(f"t{tid} timeout: {exc}")
+            thread_programs[tid] = {
+                "tid": tid,
+                "name": sp.name or f"t{tid}_{sp.family}_{sp.direction}",
+                "mode": "timeout",
+                "failure_reason": "timeout",
+                "words32": [],
+                "word_count": 0,
+                "error": str(exc),
+            }
+        except SolverUnavailableError as exc:
+            all_threads_ok = False
+            fail_reasons.append(f"t{tid} solver_unavailable: {exc}")
+            thread_programs[tid] = {
+                "tid": tid,
+                "name": sp.name or f"t{tid}_{sp.family}_{sp.direction}",
+                "mode": "solver_unavailable",
+                "failure_reason": "solver_unavailable",
                 "words32": [],
                 "word_count": 0,
                 "error": str(exc),
@@ -3826,6 +3975,9 @@ def synthesize_joint_4thread_bundle(
 __all__ = [
     "CLOCK_HZ_DEFAULT",
     "VALID_HW_REVS",
+    "CandidateInfeasibleError",
+    "SolverTimeoutError",
+    "SolverUnavailableError",
     "DecodedVliwWord",
     "CleanRoomSimTrace",
     "CleanRoomBarrelSim",

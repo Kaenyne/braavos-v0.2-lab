@@ -87,6 +87,31 @@ LA_CTRL_SRC_UO = 1 << 5
 LA_CTRL_WRAP = 1 << 6
 
 
+# Launch strategy identifier encoded in CompiledProtocol.metadata["launch_strategy"]
+LAUNCH_STRATEGY_LOCKSTEP_TWINS = "lockstep_twins_phase_locked"
+
+
+def _require_exact_int(value: Any, name: str, lo: Optional[int] = None, hi: Optional[int] = None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an exact int (not bool/float), got {value!r} ({type(value).__name__})")
+    if lo is not None and value < lo:
+        raise ValueError(f"{name}={value} out of range [{lo}, {hi}]")
+    if hi is not None and value > hi:
+        raise ValueError(f"{name}={value} out of range [{lo}, {hi}]")
+    return value
+
+
+def _circular_thread_gaps(wheel: Sequence[Any], tid: int) -> Tuple[int, ...]:
+    """Return all circular issue gaps (in system clocks at div=0) for `tid` on `wheel`."""
+    n = len(wheel)
+    if n == 0:
+        return ()
+    idxs = [i for i, slot in enumerate(wheel) if not isinstance(slot, bool) and slot == tid]
+    if not idxs:
+        return ()
+    return tuple(((idxs[(k + 1) % len(idxs)] - idxs[k]) % n) or n for k in range(len(idxs)))
+
+
 @dataclass
 class TwinThreadImage:
     """Cloned thread context compatible with `rp2350_loader.BraavosV02Loader`."""
@@ -136,6 +161,7 @@ class LockstepTwinBundle:
     be_words: List[int] = field(default_factory=list)
     ext_csr_writes: List[Tuple[int, int]] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    timing_reports: List[Any] = field(default_factory=list)
 
     # Lockstep Twin topology metadata
     primary_tid: int = 0
@@ -180,13 +206,18 @@ class LockstepTwinBundle:
             | LA_CTRL_TRIG_CLC
         )
 
-    def to_compiled_protocol(self, *, clock_hz: float = 60_000_000.0) -> Any:
+    def to_compiled_protocol(
+        self,
+        *,
+        clock_hz: float = 60_000_000.0,
+        timing_reports: Optional[Sequence[Any]] = None,
+    ) -> Any:
         """Convert this LockstepTwinBundle into a validated `CompiledProtocol` image.
 
-        The resulting image round-trips cleanly through `CompiledProtocol.to_json()`
-        / `from_json()` and stages inertly with `BraavosV02Loader.load_protocol(..., start=False)`.
-        Note: for cycle-0 +1-clock staggered twin startup on live hardware, launch via
-        `start_twins_phase_locked()` or `BraavosV02Loader.load_lockstep_twins()`.
+        The resulting image encodes `metadata["launch_strategy"] = "lockstep_twins_phase_locked"`,
+        round-trips cleanly through `CompiledProtocol.to_json()` / `from_json()`, and launches
+        with exact cycle-0 +1-clock stagger through `BraavosV02Loader.load_protocol(..., start=False)`
+        + `commit_staged_protocol()` (as well as `start_twins_phase_locked()`).
         """
         repo_root = os.path.dirname(os.path.dirname(_SW_DIR))
         if repo_root not in sys.path:
@@ -199,6 +230,12 @@ class LockstepTwinBundle:
 
         threads_out: Dict[int, CompiledThread] = {}
         for tid, tb in sorted(self.threads.items()):
+            gaps = _circular_thread_gaps(self.wheel, tid)
+            if not gaps:
+                raise ValueError(f"Twin thread T{tid} has no slots in wheel {self.wheel}")
+            if len(set(gaps)) != 1:
+                raise ValueError(f"Twin thread T{tid} has nonuniform circular gaps {gaps} in wheel {self.wheel}")
+            eff_step_clks = gaps[0] * (tb.div + 1)
             threads_out[tid] = CompiledThread(
                 tid=tb.tid,
                 role=tb.role,
@@ -212,8 +249,8 @@ class LockstepTwinBundle:
                 lanein1=tb.lanein1,
                 start_pc=tb.start_pc,
                 trap_pc=tb.trap_pc,
-                wheel_period=len(self.wheel),
-                step_clks=2,
+                wheel_period=gaps[0],
+                step_clks=eff_step_clks,
                 micro_ops_in=len(tb.words32),
             )
 
@@ -233,6 +270,7 @@ class LockstepTwinBundle:
         )
 
         meta = dict(self.metadata)
+        meta["launch_strategy"] = LAUNCH_STRATEGY_LOCKSTEP_TWINS
         meta["lockstep_twins"] = {
             "enabled": True,
             "primary_tid": self.primary_tid,
@@ -246,6 +284,10 @@ class LockstepTwinBundle:
             "la_mode_4ch": self.la_mode_4ch,
         }
 
+        preserved_reports = (
+            list(timing_reports) if timing_reports is not None else list(self.timing_reports)
+        )
+
         return CompiledProtocol(
             name=self.name,
             description=self.description,
@@ -258,6 +300,7 @@ class LockstepTwinBundle:
             tcam_ctrl=self.tcam_ctrl,
             crcs=list(self.crcs),
             be_words=list(self.be_words),
+            timing_reports=preserved_reports,
             metadata=meta,
             ext_csr_writes=ext_writes,
             csr_writes=csr_writes,
@@ -268,7 +311,10 @@ class LockstepTwinBundle:
                 f"TCAM R{self.rule_base}: 1-clk Hi-Z release on primary pin + trap T{self.primary_tid} + TCAP timestamp",
                 f"TCAM R{self.rule_base + 1}: follow-on Hi-Z release + trap T{self.shadow_tid} (terminal state 2)",
             ],
-            wheel_rationale="Symmetric [0, 1, 0, 1] wheel enforces exact +1-clock temporal stagger between twins.",
+            wheel_rationale=(
+                f"Symmetric {list(self.wheel)} wheel (T{self.primary_tid} primary, T{self.shadow_tid} shadow) "
+                f"enforces exact +1-clock temporal stagger between twins."
+            ),
         )
 
 
@@ -547,6 +593,7 @@ def build_twin_bundle(
     release_shadow_on_1wire: bool = True,
     arm_la: bool = True,
     la_mode_4ch: bool = False,
+    allow_untimed_wheel_change: bool = False,
     name: Optional[str] = None,
     description: Optional[str] = None,
 ) -> LockstepTwinBundle:
@@ -569,7 +616,8 @@ def build_twin_bundle(
     lanes : sequence[int], optional
         Thread lane index per wire (inferred from `pinsel` if omitted).
     wheel : sequence[int], optional
-        Symmetric alternating TDM wheel; defaults to `[primary_tid, shadow_tid, primary_tid, shadow_tid]`.
+        Symmetric alternating TDM wheel of even length 2..8; defaults to
+        `[primary_tid, shadow_tid, primary_tid, shadow_tid]`.
     clc_idx : int
         Pin-CLC comparator index (0 or 1; default 0).
     rule_base : int
@@ -584,11 +632,15 @@ def build_twin_bundle(
         If True, `configure_twins_on_loader` arms the RLE LA on `clc_tcam_event`.
     la_mode_4ch : bool
         Use 4-ch / 12-bit RLE LA mode instead of 8-ch / 8-bit RLE mode.
+    allow_untimed_wheel_change : bool
+        Allow changing a compiled untimed protocol's wheel gap when it has no
+        `timing_reports`. Always rejected if `source_bundle` has timed regions.
     """
+    _require_exact_int(source_tid, "source_tid", 0, D.NUM_THREADS - 1)
+    _require_exact_int(primary_tid, "primary_tid", 0, D.NUM_THREADS - 1)
+    _require_exact_int(shadow_tid, "shadow_tid", 0, D.NUM_THREADS - 1)
     if primary_tid == shadow_tid:
         raise ValueError("primary_tid and shadow_tid must be distinct")
-    if not (0 <= primary_tid < D.NUM_THREADS and 0 <= shadow_tid < D.NUM_THREADS):
-        raise ValueError(f"TIDs must be in 0..{D.NUM_THREADS - 1}")
 
     src_thr, p_pins, p_lanes = _extract_source_thread_and_pins(
         source_bundle, source_tid, primary_pins, lanes
@@ -598,19 +650,25 @@ def build_twin_bundle(
     if len(p_lanes) != len(p_pins):
         raise ValueError(f"lanes length ({len(p_lanes)}) must match primary_pins ({len(p_pins)})")
     for ln in p_lanes:
-        if not (0 <= ln <= 3):
-            raise ValueError(f"lane must be in 0..3, got {ln}")
+        _require_exact_int(ln, "lane", 0, 3)
 
     s_pins = _pick_shadow_pins(p_pins, shadow_pins)
     pin_pairs = tuple(zip(p_pins, s_pins))
 
-    twin_wheel = (
-        list(wheel)
-        if wheel is not None
-        else [primary_tid, shadow_tid, primary_tid, shadow_tid]
-    )
-    if len(twin_wheel) < 2 or (len(twin_wheel) % 2) != 0:
-        raise ValueError(f"Twin TDM wheel must have even length >= 2, got {twin_wheel}")
+    # M12: Validate twin TDM wheel length (even, 2..WHEEL_MAX), exact int entries in 0..3,
+    # and strict [primary_tid, shadow_tid, ...] alternation BEFORE building a bundle.
+    if wheel is not None:
+        raw_wheel = list(wheel)
+    else:
+        raw_wheel = [primary_tid, shadow_tid, primary_tid, shadow_tid]
+
+    if len(raw_wheel) < 2 or len(raw_wheel) > D.WHEEL_MAX or (len(raw_wheel) % 2) != 0:
+        raise ValueError(
+            f"Twin TDM wheel must have even length in 2..{D.WHEEL_MAX}, got length {len(raw_wheel)} ({raw_wheel})"
+        )
+    twin_wheel: List[int] = []
+    for idx, slot in enumerate(raw_wheel):
+        twin_wheel.append(_require_exact_int(slot, f"wheel[{idx}]", 0, D.NUM_THREADS - 1))
     for i in range(0, len(twin_wheel), 2):
         if twin_wheel[i] != primary_tid or twin_wheel[i + 1] != shadow_tid:
             raise ValueError(
@@ -618,7 +676,40 @@ def build_twin_bundle(
                 f"got {twin_wheel}"
             )
 
-    base_words = [int(w) & 0xFFFFFFFF for w in src_thr.words32]
+    # H10: Guard against silently changing a protocol's per-thread TDM issue gap
+    # (e.g. [0,1,2] gap=3 -> [0,1,0,1] gap=2 speeds up wire timing by 1.5x!).
+    src_wheel = list(getattr(source_bundle, "wheel", []) or [])
+    src_timing_reports = list(getattr(source_bundle, "timing_reports", None) or [])
+    is_compiled_proto = (
+        type(source_bundle).__name__ == "CompiledProtocol"
+        or hasattr(source_bundle, "timing_reports")
+    )
+    preserved_timing_reports: List[Any] = []
+    if src_wheel:
+        src_gaps = _circular_thread_gaps(src_wheel, source_tid)
+        twin_gaps = _circular_thread_gaps(twin_wheel, primary_tid)
+        if set(src_gaps) != set(twin_gaps):
+            if src_timing_reports:
+                raise ValueError(
+                    f"Cannot change timed protocol wheel from {src_wheel} (T{source_tid} issue gap={sorted(set(src_gaps))}) "
+                    f"to twin wheel {twin_wheel} (T{primary_tid} issue gap={sorted(set(twin_gaps))}): "
+                    f"changing wheel issue gap alters wire timing and invalidates {len(src_timing_reports)} timed region(s). "
+                    f"Schedule/compile the protocol on the twin wheel first (or retime) before wrapping into lockstep twins."
+                )
+            if is_compiled_proto and not allow_untimed_wheel_change:
+                raise ValueError(
+                    f"Compiled protocol wheel {src_wheel} (T{source_tid} issue gap={sorted(set(src_gaps))}) "
+                    f"differs from target twin wheel {twin_wheel} (T{primary_tid} issue gap={sorted(set(twin_gaps))}): "
+                    f"schedule on the target twin wheel first (or pass allow_untimed_wheel_change=True for untimed images)."
+                )
+        else:
+            preserved_timing_reports = list(src_timing_reports)
+
+    # L6: Strictly validate source 32-bit instruction words (no bools, floats, negatives, or > 0xFFFFFFFF)
+    base_words: List[int] = []
+    for idx, w in enumerate(src_thr.words32):
+        base_words.append(_require_exact_int(w, f"source words32[{idx}]", 0, 0xFFFFFFFF))
+
     trap_handler = build_fault_trap_handler(raise_host_irq=raise_host_irq)
     if len(base_words) + len(trap_handler) > D.THREAD_CODE:
         raise ValueError(
@@ -631,30 +722,37 @@ def build_twin_bundle(
     src_labels = dict(getattr(src_thr, "labels", {}) or {})
     src_labels["__lockstep_trap__"] = trap_pc
 
+    src_start_pc = _require_exact_int(getattr(src_thr, "start_pc", 0), "source start_pc", 0, D.THREAD_CODE - 1)
+    src_div = _require_exact_int(getattr(src_thr, "div", 0), "source div", 0, 511)
+    src_shift = _require_exact_int(getattr(src_thr, "shift", 0x077), "source shift", 0, 0xFFFF)
+    src_lanecfg = _require_exact_int(getattr(src_thr, "lanecfg", 0), "source lanecfg", 0, 0xFFFF)
+    src_lanein0 = _require_exact_int(getattr(src_thr, "lanein0", 0), "source lanein0", 0, 0xFFFF)
+    src_lanein1 = _require_exact_int(getattr(src_thr, "lanein1", 0), "source lanein1", 0, 0xFFFF)
+
     t_primary = TwinThreadImage(
         tid=primary_tid,
         role=f"{getattr(src_thr, 'role', 'proto')}_primary_t{primary_tid}",
         words32=list(twin_words),
-        start_pc=int(getattr(src_thr, "start_pc", 0)),
+        start_pc=src_start_pc,
         trap_pc=trap_pc,
-        div=int(getattr(src_thr, "div", 0)),
-        shift=int(getattr(src_thr, "shift", 0x077)),
-        lanecfg=int(getattr(src_thr, "lanecfg", 0)),
-        lanein0=int(getattr(src_thr, "lanein0", 0)),
-        lanein1=int(getattr(src_thr, "lanein1", 0)),
+        div=src_div,
+        shift=src_shift,
+        lanecfg=src_lanecfg,
+        lanein0=src_lanein0,
+        lanein1=src_lanein1,
         labels=dict(src_labels),
     )
     t_shadow = TwinThreadImage(
         tid=shadow_tid,
         role=f"{getattr(src_thr, 'role', 'proto')}_shadow_t{shadow_tid}",
         words32=list(twin_words),
-        start_pc=int(getattr(src_thr, "start_pc", 0)),
+        start_pc=src_start_pc,
         trap_pc=trap_pc,
-        div=int(getattr(src_thr, "div", 0)),
-        shift=int(getattr(src_thr, "shift", 0x077)),
-        lanecfg=int(getattr(src_thr, "lanecfg", 0)),
-        lanein0=int(getattr(src_thr, "lanein0", 0)),
-        lanein1=int(getattr(src_thr, "lanein1", 0)),
+        div=src_div,
+        shift=src_shift,
+        lanecfg=src_lanecfg,
+        lanein0=src_lanein0,
+        lanein1=src_lanein1,
         labels=dict(src_labels),
     )
 
@@ -687,9 +785,9 @@ def build_twin_bundle(
 
     src_name = getattr(source_bundle, "name", "protocol")
     src_desc = getattr(source_bundle, "description", "")
-    src_wheel = list(getattr(source_bundle, "wheel", []))
     meta = dict(getattr(source_bundle, "metadata", {}) or {})
     meta.update({
+        "launch_strategy": LAUNCH_STRATEGY_LOCKSTEP_TWINS,
         "lockstep_twins": True,
         "wire_count": len(pin_pairs),
         "pin_pairs": [list(pair) for pair in pin_pairs],
@@ -722,6 +820,7 @@ def build_twin_bundle(
         be_words=list(getattr(source_bundle, "be_words", []) or []),
         ext_csr_writes=ext_csr_writes,
         metadata=meta,
+        timing_reports=preserved_timing_reports,
         primary_tid=primary_tid,
         shadow_tid=shadow_tid,
         pin_pairs=pin_pairs,
@@ -788,11 +887,9 @@ def start_twins_phase_locked(
     # 6. Atomically enable TDM wheel -> wheel_idx <= 0, wheel_en <= 1 on same posedge!
     loader.write_reg(D.CSR_BASE + D.TDM_CFG, tdm_cfg_en)
 
-    # Clear any staged commit state left by load_protocol(..., start=False)
-    if hasattr(loader, "_staged_commit_writes"):
-        loader._staged_commit_writes = []
-        loader._staged_start_mask = 0
-        loader._staged_start_be = False
+    # A12: Clear any staged commit state via the loader's public API (never mutate private _staged_* fields)
+    if hasattr(loader, "clear_staged_state"):
+        loader.clear_staged_state()
 
     return {
         "wheel": list(twin_bundle.wheel),
@@ -955,6 +1052,7 @@ __all__ = [
     "LA_CTRL_TRIG_CLC",
     "LA_CTRL_SRC_UO",
     "LA_CTRL_WRAP",
+    "LAUNCH_STRATEGY_LOCKSTEP_TWINS",
     "TwinThreadImage",
     "LockstepTwinBundle",
     "clc_pin_source",

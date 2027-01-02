@@ -14,16 +14,21 @@ setup/hold slacks, DRV slew/fanout/cap counts, top-3 worst setup + top-2 worst
 hold paths, DRC/KLayout/antenna/LVS/Magic-overlap/PDN/IR-drop sign-off status).
 
 Status semantics:
-  - [FAIL] : Missing STA metrics, flow/synthesis check errors, negative setup or
-             hold slack, Route/KLayout DRC > 0, antenna > 0, LVS > 0, or IR-drop
-             connectivity failure/error.
-  - [WARN] : Timing, DRC, LVS, and IR-drop are clean, but DRV violations
-             (max-slew / max-fanout / max-cap > 0) remain or KLayout DRC was skipped.
-  - [PASS] : All timing, DRV, KLayout/Route DRC, antenna, LVS, and IR-drop checks
-             are present and cleanly zero/met.
+  - [FAIL]       : Flow/synthesis check errors, negative setup or hold slack,
+                   Route/KLayout DRC > 0, antenna > 0, LVS > 0, IR-drop
+                   connectivity failure/error, or malformed metric values.
+  - [INCOMPLETE] : Missing, empty, or null mandatory schema fields (expected
+                   slow/typ/fast corners with setup & hold slacks, flow/route/
+                   antenna/LVS counts, or non-empty IR-drop evidence).
+  - [WARN]       : Complete schema with clean timing, DRC, LVS, and IR-drop,
+                   but DRV violations (max-slew / max-fanout / max-cap > 0)
+                   remain or KLayout DRC was skipped.
+  - [PASS]       : Complete schema with all timing, DRV, KLayout/Route DRC,
+                   antenna, LVS, and IR-drop checks present and cleanly met.
 """
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -336,21 +341,170 @@ def parse_log_file(log_path: Path):
     return summary
 
 
-def evaluate_status(s: dict) -> str:
-    """Return 'FAIL', 'WARN', or 'PASS' with strict missing-metric protection."""
-    missing_core = (not s.get("has_metrics")) or (not s["corners"])
-    flow_fail = (s.get("flow_errors") or 0) > 0 or (s.get("synth_check_errors") or 0) > 0
-    setup_fail = any((c.get("setup_wns") or 0.0) < 0.0 for c in s["corners"].values())
-    hold_fail = any((c.get("hold_wns") or 0.0) < 0.0 for c in s["corners"].values())
-    signoff_fail = any(
-        (s.get(k) or 0) > 0 for k in ("drc_route", "drc_klayout", "antenna_vios", "lvs_errors")
-    ) or s["irdrop"].get("errors", 0) > 0 or s["irdrop"].get("connected") is False
+EXPECTED_CORNER_GROUPS = ("slow", "typ", "fast")
 
-    if missing_core or flow_fail or setup_fail or hold_fail or signoff_fail:
+
+def _parse_nonneg_int_state(val):
+    """Return ('missing', None), ('ok', int), or ('malformed', None)."""
+    if val is None:
+        return "missing", None
+    if isinstance(val, bool):
+        return "malformed", None
+    if isinstance(val, int):
+        return ("ok", val) if val >= 0 else ("malformed", None)
+    if isinstance(val, float):
+        if math.isfinite(val) and val >= 0.0 and val.is_integer():
+            return "ok", int(val)
+        return "malformed", None
+    return "malformed", None
+
+
+def _parse_finite_float_state(val):
+    """Return ('missing', None), ('ok', float), or ('malformed', None)."""
+    if val is None:
+        return "missing", None
+    if isinstance(val, bool):
+        return "malformed", None
+    if isinstance(val, (int, float)):
+        fval = float(val)
+        return ("ok", fval) if math.isfinite(fval) else ("malformed", None)
+    return "malformed", None
+
+
+def _corner_matches_group(corner_name: str, group: str) -> bool:
+    low = str(corner_name).strip().lower()
+    return (
+        low == group
+        or f"_{group}_" in low
+        or low.startswith(f"{group}_")
+        or low.endswith(f"_{group}")
+    )
+
+
+def evaluate_status(s: dict) -> str:
+    """Return 'FAIL', 'INCOMPLETE', 'WARN', or 'PASS' with strict schema completeness checks."""
+    if not isinstance(s, dict):
+        return "INCOMPLETE"
+
+    malformed = False
+    incomplete = False
+
+    # 1. Explicit flow / synthesis failure checks
+    flow_st, flow_val = _parse_nonneg_int_state(s.get("flow_errors"))
+    synth_st, synth_val = _parse_nonneg_int_state(s.get("synth_check_errors"))
+    if flow_st == "malformed" or synth_st == "malformed":
+        malformed = True
+    if (flow_val is not None and flow_val > 0) or (synth_val is not None and synth_val > 0):
         return "FAIL"
 
-    drv_warn = any((s.get(k) or 0) > 0 for k in ("max_slew_vios", "max_fanout_vios", "max_cap_vios"))
-    klayout_skipped = s.get("drc_klayout") is None
+    # 2. Corner timing checks (explicit negative slacks fail; missing corners/slacks are incomplete)
+    corners = s.get("corners")
+    if corners is None:
+        incomplete = True
+        corners_dict = {}
+    elif not isinstance(corners, dict):
+        return "FAIL"
+    else:
+        corners_dict = corners
+
+    matched_groups = {g: False for g in EXPECTED_CORNER_GROUPS}
+    for cname, cdata in corners_dict.items():
+        if not isinstance(cdata, dict):
+            malformed = True
+            continue
+        sw_st, sw_val = _parse_finite_float_state(cdata.get("setup_wns"))
+        hw_st, hw_val = _parse_finite_float_state(cdata.get("hold_wns"))
+        if sw_st == "malformed" or hw_st == "malformed":
+            malformed = True
+        if (sw_val is not None and sw_val < 0.0) or (hw_val is not None and hw_val < 0.0):
+            return "FAIL"
+        if sw_st == "missing" or hw_st == "missing":
+            incomplete = True
+        else:
+            for g in EXPECTED_CORNER_GROUPS:
+                if _corner_matches_group(cname, g):
+                    matched_groups[g] = True
+
+    # 3. Sign-off & DRV numeric counts
+    mandatory_counts = ("flow_errors", "drc_route", "antenna_vios", "lvs_errors")
+    parsed_counts = {}
+    for k in ("drc_route", "drc_klayout", "antenna_vios", "lvs_errors"):
+        st, val = _parse_nonneg_int_state(s.get(k))
+        if st == "malformed":
+            malformed = True
+        elif val is not None and val > 0:
+            return "FAIL"
+        parsed_counts[k] = (st, val)
+    parsed_counts["flow_errors"] = (flow_st, flow_val)
+
+    drv_values = {}
+    for k in ("max_slew_vios", "max_fanout_vios", "max_cap_vios"):
+        st, val = _parse_nonneg_int_state(s.get(k))
+        if st == "malformed":
+            malformed = True
+        drv_values[k] = val
+
+    # 4. IR-drop checks
+    ir = s.get("irdrop")
+    if ir is None:
+        incomplete = True
+        ir_dict = {}
+    elif not isinstance(ir, dict):
+        return "FAIL"
+    else:
+        ir_dict = ir
+
+    if ir_dict:
+        ir_err_st, ir_err_val = _parse_nonneg_int_state(ir_dict.get("errors"))
+        if ir_err_st == "malformed":
+            malformed = True
+        elif ir_err_val is not None and ir_err_val > 0:
+            return "FAIL"
+        conn = ir_dict.get("connected")
+        if conn is False:
+            return "FAIL"
+        if conn is not None and not isinstance(conn, bool):
+            malformed = True
+        vdd_st, vdd_val = _parse_finite_float_state(ir_dict.get("vdd_mv"))
+        gnd_st, gnd_val = _parse_finite_float_state(ir_dict.get("gnd_mv"))
+        if (
+            vdd_st == "malformed"
+            or gnd_st == "malformed"
+            or (vdd_val is not None and vdd_val < 0.0)
+            or (gnd_val is not None and gnd_val < 0.0)
+        ):
+            malformed = True
+    else:
+        ir_err_st, ir_err_val = "missing", None
+        conn = None
+        vdd_st, gnd_st = "missing", "missing"
+
+    if malformed:
+        return "FAIL"
+
+    # 5. Complete schema enforcement: absent, empty, or null mandatory evidence -> INCOMPLETE
+    has_metrics = s.get("has_metrics") is True
+    all_expected_corners = bool(corners_dict) and all(matched_groups.values())
+    all_mandatory_counts = all(parsed_counts[k][0] == "ok" for k in mandatory_counts)
+    irdrop_complete = (
+        bool(ir_dict)
+        and conn is True
+        and ir_err_st == "ok"
+        and ir_err_val == 0
+        and vdd_st == "ok"
+        and gnd_st == "ok"
+    )
+    if (
+        incomplete
+        or not has_metrics
+        or not all_expected_corners
+        or not all_mandatory_counts
+        or not irdrop_complete
+    ):
+        return "INCOMPLETE"
+
+    drv_warn = any((drv_values[k] or 0) > 0 for k in ("max_slew_vios", "max_fanout_vios", "max_cap_vios"))
+    klayout_skipped = parsed_counts["drc_klayout"][0] == "missing"
     if drv_warn or klayout_skipped:
         return "WARN"
 
@@ -362,31 +516,40 @@ def format_compact_report(s: dict) -> str:
     lines = []
     overall = evaluate_status(s)
 
-    lines.append(f"=== LIBRELANE PHYSICAL SUMMARY [{overall}] :: {s['design']} ===")
-    util_s = f"{s['util_pct']:.1f}%" if s["util_pct"] is not None else "n/a"
-    std_s = f"{s['stdcell_util_pct']:.1f}%" if s["stdcell_util_pct"] is not None else "n/a"
-    inst_s = f"{s['inst_count']:,}" if s["inst_count"] is not None else "n/a"
-    wl_s = f"{s['wirelength_um']:.0f} um" if s["wirelength_um"] is not None else "n/a"
+    lines.append(f"=== LIBRELANE PHYSICAL SUMMARY [{overall}] :: {s.get('design', 'unknown')} ===")
+    util_s = f"{s['util_pct']:.1f}%" if s.get("util_pct") is not None else "n/a"
+    std_s = f"{s['stdcell_util_pct']:.1f}%" if s.get("stdcell_util_pct") is not None else "n/a"
+    inst_s = f"{s['inst_count']:,}" if s.get("inst_count") is not None else "n/a"
+    wl_s = f"{s['wirelength_um']:.0f} um" if s.get("wirelength_um") is not None else "n/a"
     lines.append(f"Area/Route : util={util_s} (stdcell={std_s}) | insts={inst_s} | WL={wl_s}")
 
     # Corner timing table (up to 4 corners)
     lines.append("Timing (STA):")
-    if s["corners"]:
-        for cname in sorted(s["corners"].keys())[:4]:
-            c = s["corners"][cname]
-            sw = _fmt_ns(c.get("setup_wns"))
+    corners = s.get("corners") or {}
+    if corners:
+        for cname in sorted(corners.keys())[:4]:
+            c = corners[cname] or {}
+            sw_v = c.get("setup_wns")
+            hw_v = c.get("hold_wns")
+            sw = _fmt_ns(sw_v)
             st = _fmt_ns(c.get("setup_tns"))
-            hw = _fmt_ns(c.get("hold_wns"))
+            hw = _fmt_ns(hw_v)
             ht = _fmt_ns(c.get("hold_tns"))
-            tag = "VIO" if ((c.get("setup_wns") or 0) < 0 or (c.get("hold_wns") or 0) < 0) else "MET"
+            if (isinstance(sw_v, (int, float)) and sw_v < 0) or (isinstance(hw_v, (int, float)) and hw_v < 0):
+                tag = "VIO"
+            elif sw_v is None or hw_v is None:
+                tag = "INC"
+            else:
+                tag = "MET"
             lines.append(f"  [{tag}] {cname:<22} setup WNS={sw} TNS={st} | hold WNS={hw} TNS={ht}")
     else:
         lines.append("  (no STA corner metrics found — run incomplete or failed early)")
 
     # Top-5 timing paths split across worst setup (max, up to 3) + worst hold (min, up to 2)
     lines.append("Top-5 Timing Paths (Setup + Hold):")
-    if s["top_paths"]:
-        for i, p in enumerate(s["top_paths"][:5], 1):
+    top_paths = s.get("top_paths") or []
+    if top_paths:
+        for i, p in enumerate(top_paths[:5], 1):
             lines.append(
                 f"  {i}. [{p['status']:<8}] {p['slack_ns']:+.3f}ns ({p['corner']}/{p['type']}) "
                 f"{p['start']} -> {p['end']}"
@@ -397,25 +560,25 @@ def format_compact_report(s: dict) -> str:
     def _cnt(v):
         return "n/a" if v is None else str(v)
 
-    kl_s = "SKIPPED" if s["drc_klayout"] is None else str(s["drc_klayout"])
-    ir = s["irdrop"]
-    vdd_s = f"{ir['vdd_mv']:.2f}mV" if ir["vdd_mv"] is not None else "n/a"
-    gnd_s = f"{ir['gnd_mv']:.2f}mV" if ir["gnd_mv"] is not None else "n/a"
-    conn_s = "OK" if ir["connected"] is True else ("FAIL" if ir["connected"] is False else "n/a")
+    kl_s = "SKIPPED" if s.get("drc_klayout") is None else str(s.get("drc_klayout"))
+    ir = s.get("irdrop") or {}
+    vdd_s = f"{ir['vdd_mv']:.2f}mV" if ir.get("vdd_mv") is not None else "n/a"
+    gnd_s = f"{ir['gnd_mv']:.2f}mV" if ir.get("gnd_mv") is not None else "n/a"
+    conn_s = "OK" if ir.get("connected") is True else ("FAIL" if ir.get("connected") is False else "n/a")
 
     lines.append(
-        f"DRV/Checks : FlowErr={_cnt(s['flow_errors'])} | SynthChk={_cnt(s['synth_check_errors'])} | "
-        f"MaxSlew={_cnt(s['max_slew_vios'])} | MaxFanout={_cnt(s['max_fanout_vios'])} | "
-        f"MaxCap={_cnt(s['max_cap_vios'])}"
+        f"DRV/Checks : FlowErr={_cnt(s.get('flow_errors'))} | SynthChk={_cnt(s.get('synth_check_errors'))} | "
+        f"MaxSlew={_cnt(s.get('max_slew_vios'))} | MaxFanout={_cnt(s.get('max_fanout_vios'))} | "
+        f"MaxCap={_cnt(s.get('max_cap_vios'))}"
     )
     lines.append(
-        f"Sign-Off   : RouteDRC={_cnt(s['drc_route'])} | KLayoutDRC={kl_s} | "
-        f"Antenna={_cnt(s['antenna_vios'])} | LVS={_cnt(s['lvs_errors'])} | "
-        f"MagicOvlp={_cnt(s['magic_overlaps'])}"
+        f"Sign-Off   : RouteDRC={_cnt(s.get('drc_route'))} | KLayoutDRC={kl_s} | "
+        f"Antenna={_cnt(s.get('antenna_vios'))} | LVS={_cnt(s.get('lvs_errors'))} | "
+        f"MagicOvlp={_cnt(s.get('magic_overlaps'))}"
     )
     lines.append(
-        f"PDN/IR-Drop: Stripes={s['sram_stripes'] or 'n/a'} | "
-        f"VDD={vdd_s} GND={gnd_s} | Conn={conn_s} (errs={ir['errors']})"
+        f"PDN/IR-Drop: Stripes={s.get('sram_stripes') or 'n/a'} | "
+        f"VDD={vdd_s} GND={gnd_s} | Conn={conn_s} (errs={_cnt(ir.get('errors'))})"
     )
 
     assert len(lines) <= 25, f"Summary exceeded 25 lines ({len(lines)})"

@@ -25,6 +25,8 @@ class TestParseLibreLaneSummary(unittest.TestCase):
             "design__instance__utilization__stdcell": 0.398,
             "design__instance__count": 33760,
             "route__wirelength": 1945230.0,
+            "flow__errors__count": 0,
+            "synthesis__check_error__count": 0,
             "route__drc_errors": 2 if failing else 0,
             "klayout__drc_error__count": 0,
             "route__antenna_violation__count": 3 if failing else 0,
@@ -128,13 +130,20 @@ Path Type: max
                 "Design utilization: 55.2%\n"
                 "design__instance__count: 33756\n"
                 "Total wire length: 1820400 um\n"
+                "flow__errors__count = 0\n"
+                "synthesis__check_error__count = 0\n"
                 "timing__setup__ws__corner:nom_slow_1p08V_125C = 1.120\n"
+                "timing__hold__ws__corner:nom_slow_1p08V_125C = 0.410\n"
+                "timing__setup__ws__corner:nom_typ_1p20V_25C = 4.250\n"
+                "timing__hold__ws__corner:nom_typ_1p20V_25C = 0.250\n"
+                "timing__setup__ws__corner:nom_fast_1p32V_m40C = 7.100\n"
                 "timing__hold__ws__corner:nom_fast_1p32V_m40C = 0.145\n"
                 "Number of violations = 0\n"
                 "klayout__drc_error__count = 0\n"
                 "Found 0 pin violations\n"
                 "Total errors = 0\n"
                 "Net: VPWR\nWorstcase IR drop: 0.95 mV\nAll shapes on net VPWR are connected.\n"
+                "Net: VGND\nWorstcase IR drop: 0.90 mV\nAll shapes on net VGND are connected.\n"
                 "Startpoint: u_core.t_out[3][1]\nEndpoint: u_core.t_rpt_cnt[0][5]\n"
                 "Path Group: clk\nPath Type: max\n  1.120 slack (MET)\n",
                 encoding="utf8",

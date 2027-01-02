@@ -55,11 +55,18 @@ def validate_csr_addr(addr: int, *, strict_csr: bool = False, context: str = "")
     (`b_addr[15:9] == 7'b1000_000`). Addresses in `0x8200..0x8FFF` decode unmapped
     (reads return `0x0000`, writes have zero effect).
 
-    By default emits a `UserWarning`; when `strict_csr=True`, raises `AsmError`.
+    Rejects booleans and non-integer values (e.g. floats) before range checking.
+    By default emits a `UserWarning` on `0x8200..0x8FFF`; when `strict_csr=True`,
+    raises `AsmError`.
     """
-    a = int(addr)
+    prefix = f"{context}: " if context else ""
+    if isinstance(addr, bool) or not isinstance(addr, int):
+        raise AsmError(
+            f"{prefix}CSR address must be an exact int (not bool/float), "
+            f"got {addr!r} ({type(addr).__name__})"
+        )
+    a = addr
     if CSR_UNMAPPED_ALIAS_START <= a <= CSR_UNMAPPED_ALIAS_END:
-        prefix = f"{context}: " if context else ""
         msg = (
             f"{prefix}CSR address 0x{a:04X} is in unmapped mirror range 0x8200..0x8FFF "
             f"(outside BRAAVOS v0.4.1 strict CSR decode window 0x8000..0x81FF; "
@@ -389,8 +396,8 @@ def assemble(
         CSR constant/address targets the unmapped mirror range `0x8200..0x8FFF`
         outside BRAAVOS v0.4.1's strict `0x8000..0x81FF` CSR decode window.
     """
-    if not (0 <= origin < D.THREAD_CODE):
-        raise AsmError(f"origin {origin} out of range [0, {D.THREAD_CODE - 1}]")
+    if isinstance(origin, bool) or not isinstance(origin, int) or not (0 <= origin < D.THREAD_CODE):
+        raise AsmError(f"origin {origin!r} out of range [0, {D.THREAD_CODE - 1}]")
 
     sym_consts: Dict[str, int] = dict(consts or {})
     for cname, cval in sym_consts.items():
@@ -439,7 +446,7 @@ def assemble(
         )
 
     # Pass 2: parse each VLIW statement and emit via V02Asm
-    asm = V02Asm(origin=origin)
+    asm = V02Asm(origin=origin, strict_csr=strict_csr)
     asm.labels = dict(labels)
 
     for lineno, _pc, line in items:

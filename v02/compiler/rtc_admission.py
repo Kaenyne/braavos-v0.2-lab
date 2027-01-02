@@ -47,6 +47,7 @@ Thiele & Le Boudec Network Calculus formulation) over 60 MHz system clock horizo
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 import math
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -55,6 +56,28 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 # Verified BRAAVOS v0.3 Silicon Constants (Extracted Directly from RTL)
 # =============================================================================
 DEFAULT_CLOCK_HZ: float = 60_000_000.0
+
+# Real RP2350 board Host SPI operating envelope (docs/PHYSICAL_TIMING_AND_PMODS.md)
+DEFAULT_HOST_SPI_HZ: float = 5_000_000.0
+MAX_BOARD_HOST_SPI_HZ: float = 7_500_000.0
+DEFAULT_HOST_SPI_HALF_CLKS: int = 6  # 5 MHz SCK at 60 MHz sys_clk
+
+
+class RtcViolationCode(str, Enum):
+    """Typed machine-readable RTC admission violation codes (H3)."""
+
+    NO_CONFIGURED_FIFO_SERVICER = "NO_CONFIGURED_FIFO_SERVICER"
+    UNSTABLE_FLOW_RATE = "UNSTABLE_FLOW_RATE"
+    FIFO_BACKLOG_EXCEEDED = "FIFO_BACKLOG_EXCEEDED"
+    HARD_DEADLINE_TX_MISS = "HARD_DEADLINE_TX_MISS"
+    DMA_DESCRIPTOR_SHORT = "DMA_DESCRIPTOR_SHORT"
+    DMA_OUT_OF_BOUNDS = "DMA_OUT_OF_BOUNDS"
+    PAIR_MODE_RX_DMA_ILLEGAL = "PAIR_MODE_RX_DMA_ILLEGAL"
+    HORIZON_TRUNCATED = "HORIZON_TRUNCATED"
+    IMEM_STEAL_STARVATION = "IMEM_STEAL_STARVATION"
+    CRC_MUTEX_CONFLICT = "CRC_MUTEX_CONFLICT"
+    FIFO_OWNERSHIP_CONFLICT = "FIFO_OWNERSHIP_CONFLICT"
+
 
 # src/braavos_fifo.v: 4-word FWFT FIFO with `do_push = push && (cnt != 3'd4)`
 FIFO_DEPTH: int = 4
@@ -619,17 +642,34 @@ def delay_bound(alpha: DiscreteCurve, beta: DiscreteCurve) -> Tuple[Optional[int
 # =============================================================================
 @dataclass(frozen=True)
 class HostSpiTrafficProfile:
-    """Host SPI Master (Priority 0 on SRAM #3 and shared 16-bit bus)."""
+    """Host SPI Master (Priority 0 on SRAM #3 and shared 16-bit bus).
+
+    Models both worst-case contiguous SRAM #3 bus contention (arrival curve) and
+    realistic per-word CSR FIFO transaction service overhead (command byte + 2-byte
+    address + dummy/turnaround byte + CS framing + MCU/bus contention clocks).
+    Defaults to the real RP2350 board rate (`spi_half_clks=6` => 5 MHz at 60 MHz).
+    """
 
     active: bool = False
-    spi_half_clks: int = 2               # SCK = clk / (2 * half); half=2 => 64 clks/16b word
-    burst_words: Optional[int] = None    # None = continuous streaming
-    targets_sram3: bool = True           # False = CSR/Code/LA only (stalls BE, not SRAM #3 DMA)
-    explicit_burst_clks: int = 0         # Optional contiguous bus-blocking burst
+    spi_half_clks: int = DEFAULT_HOST_SPI_HALF_CLKS  # SCK = clk / (2 * half); half=6 => 5 MHz @ 60 MHz
+    host_spi_hz: Optional[float] = None              # Optional explicit SCK rate in Hz
+    burst_words: Optional[int] = None                # None = continuous streaming
+    targets_sram3: bool = True                       # False = CSR/Code/LA only (stalls BE, not SRAM #3 DMA)
+    explicit_burst_clks: int = 0                     # Optional contiguous bus-blocking burst
     explicit_period_clks: Optional[int] = None
+    # Realistic SPI transaction framing overhead (BRAAVOS 0x02/0x03 wire protocol)
+    cmd_bytes: int = 1
+    addr_bytes: int = 2
+    dummy_bytes: int = 1
+    cs_framing_sck_cycles: int = 2
+    words_per_txn: int = 1
+    contention_overhead_clks: int = 4
+    include_protocol_overhead: bool = True
 
     def __post_init__(self) -> None:
         _validate_positive_int(self.spi_half_clks, "spi_half_clks")
+        if self.host_spi_hz is not None:
+            _validate_positive_finite_float(self.host_spi_hz, "host_spi_hz")
         if self.burst_words is not None:
             _validate_nonneg_int(self.burst_words, "burst_words")
         _validate_nonneg_int(self.explicit_burst_clks, "explicit_burst_clks")
@@ -640,6 +680,83 @@ class HostSpiTrafficProfile:
                     f"explicit_period_clks ({self.explicit_period_clks}) must be >= "
                     f"explicit_burst_clks ({self.explicit_burst_clks})"
                 )
+        _validate_nonneg_int(self.cmd_bytes, "cmd_bytes")
+        _validate_nonneg_int(self.addr_bytes, "addr_bytes")
+        _validate_nonneg_int(self.dummy_bytes, "dummy_bytes")
+        _validate_nonneg_int(self.cs_framing_sck_cycles, "cs_framing_sck_cycles")
+        _validate_positive_int(self.words_per_txn, "words_per_txn")
+        _validate_nonneg_int(self.contention_overhead_clks, "contention_overhead_clks")
+
+    @classmethod
+    def from_spi_hz(
+        cls,
+        host_spi_hz: float = DEFAULT_HOST_SPI_HZ,
+        *,
+        clock_hz: float = DEFAULT_CLOCK_HZ,
+        active: bool = True,
+        **kwargs: Any,
+    ) -> "HostSpiTrafficProfile":
+        """Construct a HostSpiTrafficProfile from an explicit Host SPI clock rate in Hz."""
+        clk = _validate_positive_finite_float(clock_hz, "clock_hz")
+        spi_hz = _validate_positive_finite_float(host_spi_hz, "host_spi_hz")
+        if spi_hz > clk / 2.0 + 1e-6:
+            raise ValueError(
+                f"host_spi_hz ({spi_hz:g} Hz) exceeds half system clock ({clk / 2.0:g} Hz)"
+            )
+        half = max(1, int(math.ceil(clk / (2.0 * spi_hz) - 1e-12)))
+        return cls(active=active, spi_half_clks=half, host_spi_hz=spi_hz, **kwargs)
+
+    def effective_spi_half_clks(self, clock_hz: float = DEFAULT_CLOCK_HZ) -> int:
+        if self.host_spi_hz is not None:
+            clk = _validate_positive_finite_float(clock_hz, "clock_hz")
+            return max(1, int(math.ceil(clk / (2.0 * self.host_spi_hz) - 1e-12)))
+        return self.spi_half_clks
+
+    def effective_spi_hz(self, clock_hz: float = DEFAULT_CLOCK_HZ) -> float:
+        eff_half = self.effective_spi_half_clks(clock_hz)
+        return float(clock_hz) / float(2 * eff_half)
+
+    def service_clks_per_word(self, clock_hz: float = DEFAULT_CLOCK_HZ) -> int:
+        """Return system clocks required per serviced 16-bit FIFO word including SPI framing overhead."""
+        eff_half = self.effective_spi_half_clks(clock_hz)
+        if not self.include_protocol_overhead:
+            return max(1, 32 * eff_half)
+        header_sck = 8 * (self.cmd_bytes + self.addr_bytes + self.dummy_bytes) + self.cs_framing_sck_cycles
+        total_sck_per_txn = header_sck + 16 * self.words_per_txn
+        total_clks_per_txn = total_sck_per_txn * (2 * eff_half) + self.contention_overhead_clks
+        return max(1, int(math.ceil(total_clks_per_txn / float(self.words_per_txn))))
+
+    def effective_words_per_sec(self, clock_hz: float = DEFAULT_CLOCK_HZ) -> float:
+        """Return sustained 16-bit FIFO words/second deliverable by Host SPI under this profile."""
+        cpw = self.service_clks_per_word(clock_hz)
+        return float(clock_hz) / float(cpw)
+
+    def service_metadata(self, clock_hz: float = DEFAULT_CLOCK_HZ) -> Dict[str, Any]:
+        """Serialize Host SPI service assumptions for `compiled.metadata['host_service']`."""
+        eff_half = self.effective_spi_half_clks(clock_hz)
+        eff_spi_hz = self.effective_spi_hz(clock_hz)
+        cpw = self.service_clks_per_word(clock_hz)
+        eff_wps = float(clock_hz) / float(cpw)
+        return {
+            "active": bool(self.active),
+            "host_spi_hz": float(self.host_spi_hz if self.host_spi_hz is not None else eff_spi_hz),
+            "effective_host_spi_hz": float(eff_spi_hz),
+            "spi_half_clks": int(eff_half),
+            "clks_per_word": int(cpw),
+            "effective_words_per_sec": round(eff_wps, 3),
+            "board_default_spi_hz": DEFAULT_HOST_SPI_HZ,
+            "board_max_spi_hz": MAX_BOARD_HOST_SPI_HZ,
+            "exceeds_board_cap": bool(eff_spi_hz > MAX_BOARD_HOST_SPI_HZ + 1e-6),
+            "overhead_model": {
+                "mode": "framed_csr" if self.include_protocol_overhead else "ideal_wire",
+                "cmd_bytes": int(self.cmd_bytes),
+                "addr_bytes": int(self.addr_bytes),
+                "dummy_bytes": int(self.dummy_bytes),
+                "cs_framing_sck_cycles": int(self.cs_framing_sck_cycles),
+                "words_per_txn": int(self.words_per_txn),
+                "contention_overhead_clks": int(self.contention_overhead_clks),
+            },
+        }
 
     def sram3_arrival_curve(self, horizon: int) -> DiscreteCurve:
         if not self.active or not self.targets_sram3:
@@ -1002,6 +1119,7 @@ class FlowAdmissionResult:
     reason: str
     hard_deadline_tx: bool = False
     hard_deadline_ok: Optional[bool] = None
+    violation_codes: Tuple[str, ...] = ()
 
     def to_dict(self) -> Dict[str, Any]:
         d: Dict[str, Any] = {
@@ -1024,6 +1142,7 @@ class FlowAdmissionResult:
             "stable": self.stable,
             "admitted": self.admitted,
             "reason": self.reason,
+            "violation_codes": list(self.violation_codes),
         }
         if self.hard_deadline_tx:
             d["hard_deadline_tx"] = True
@@ -1160,6 +1279,7 @@ class RtcAdmissionReport:
     violations: Tuple[str, ...]
     hw_rev: str = "v0.3"
     imem_steal: Optional[ImemStealReport] = None
+    violation_codes: Tuple[str, ...] = ()
 
     @property
     def max_b_max(self) -> int:
@@ -1188,6 +1308,7 @@ class RtcAdmissionReport:
             "crc_mutex": self.crc_mutex.to_dict(),
             "flows": [f.to_dict() for f in self.flows],
             "violations": list(self.violations),
+            "violation_codes": list(self.violation_codes),
         }
         if self.imem_steal is not None:
             d["imem_steal"] = self.imem_steal.to_dict()
@@ -1596,25 +1717,47 @@ def evaluate_rtc_admission(
     clk_ns = 1e9 / f_clk
     mcps = f_clk / 1e6
 
+    # H9: Validate any provided TDM wheel strictly BEFORE any RTC computation
+    def _validate_rtc_wheel(raw_wheel: Any, req_tids: Optional[Sequence[int]] = None) -> Tuple[int, ...]:
+        try:
+            from .scheduler import validate_wheel as _vw
+        except ImportError:
+            import os
+            import sys
+            repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            if repo_root not in sys.path:
+                sys.path.insert(0, repo_root)
+            from v02.compiler.scheduler import validate_wheel as _vw
+        return tuple(_vw(raw_wheel, active_tids=req_tids, field_name="wheel"))
+
+    explicit_wheel_raw = wheel if wheel is not None else profile.wheel
+    if explicit_wheel_raw is not None:
+        if profile.active_threads is not None:
+            req_active_tids: Optional[Tuple[int, ...]] = tuple(sorted(set(profile.active_threads)))
+        elif profile.flows:
+            req_active_tids = tuple(sorted({fl.tid for fl in profile.flows}))
+        else:
+            req_active_tids = None
+        _validated_wheel: Optional[Tuple[int, ...]] = _validate_rtc_wheel(
+            explicit_wheel_raw, req_tids=req_active_tids
+        )
+    else:
+        _validated_wheel = None
+
     # Optional periodic code-SRAM steal analysis & per-thread fetch-slot service curves
     imem_steal_report: Optional[ImemStealReport] = None
     imem_steal_analysis: Any = None
     thread_slot_curves: Dict[int, DiscreteCurve] = {}
     imem_steal_ok = True
     if eff_imem_steal_period is not None:
-        eff_wheel = (
-            tuple(_validate_nonneg_int(s, "wheel slot") for s in wheel)
-            if wheel is not None
-            else (tuple(profile.wheel) if profile.wheel is not None else (0, 1, 2, 3))
-        )
-        if not eff_wheel:
-            raise ValueError("wheel must be non-empty when imem_steal_period is specified")
+        eff_wheel = _validated_wheel if _validated_wheel is not None else (0, 1, 2, 3)
         if profile.active_threads is not None:
             active_tids = tuple(sorted(set(profile.active_threads)))
         elif profile.flows:
             active_tids = tuple(sorted({fl.tid for fl in profile.flows}))
         else:
             active_tids = tuple(sorted(set(eff_wheel)))
+        _validate_rtc_wheel(eff_wheel, req_tids=active_tids)
         analyzer = _import_analyze_wheel_under_code_steals()
         imem_steal_analysis = analyzer(eff_wheel, eff_imem_steal_period, active_threads=active_tids)
         per_thr_rows: List[Dict[str, Any]] = []
@@ -1902,10 +2045,11 @@ def evaluate_rtc_admission(
     # 5. Evaluate each thread flow against its exact service curve and FIFO limit
     flow_results: List[FlowAdmissionResult] = []
     violations: List[str] = []
+    violation_codes: List[str] = []
     dma_static_guards_ok = True
 
     # Precompute Host SPI & Byte-Engine shared word-service pools for multi-flow sharing
-    host_cpw = max(1, 32 * profile.host.spi_half_clks)
+    host_cpw = profile.host.service_clks_per_word(f_clk)
     host_flow_indices = [i for i, f in enumerate(profile.flows) if f.service_agent == "host"]
     be_flow_indices = [i for i, f in enumerate(profile.flows) if f.service_agent == "be"]
 
@@ -2170,10 +2314,13 @@ def evaluate_rtc_admission(
             and (fl.direction == "rx")
         )
 
+        flow_codes: List[str] = []
         if dma_oob:
             violations.append(f"T{fl.tid} ({fl.name}): {dma_oob_reason}")
+            flow_codes.append(RtcViolationCode.DMA_OUT_OF_BOUNDS.value)
         if pair_mode_illegal:
             violations.append(f"T{fl.tid} ({fl.name}): {pair_mode_reason}")
+            flow_codes.append(RtcViolationCode.PAIR_MODE_RX_DMA_ILLEGAL.value)
 
         if admitted_flow:
             hd_tag = ", hard-deadline pre-edge supply verified" if fl.hard_deadline_tx else ""
@@ -2181,6 +2328,7 @@ def evaluate_rtc_admission(
         elif flow_imem_starved:
             reason = flow_imem_reason
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.IMEM_STEAL_STARVATION.value)
         elif dma_oob:
             reason = dma_oob_reason
         elif pair_mode_illegal:
@@ -2194,6 +2342,7 @@ def evaluate_rtc_admission(
                 f"(note: hardware wrap only wraps SRAM address, dma_issue_rem still halts after len words)"
             )
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.DMA_DESCRIPTOR_SHORT.value)
         elif horizon_truncated:
             reason = (
                 f"REJECT: evaluation horizon H={H} clks covers only {alpha[H]}/{fl.total_words} words "
@@ -2201,25 +2350,32 @@ def evaluate_rtc_admission(
                 f"increase horizon_clks for a complete-transfer certificate"
             )
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.HORIZON_TRUNCATED.value)
         elif not stable and fl.service_agent in ("none", "prefill_only"):
             reason = (
                 f"REJECT: unbounded {fl.direction.upper()} stream with no configured reader/feeder "
                 f"(arrival {active_arr_rate * mcps:.3f} Mw/s, service=0.000 Mw/s, B_max={b_max} over H={H})"
             )
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.NO_CONFIGURED_FIFO_SERVICER.value)
         elif not stable:
             reason = (
                 f"REJECT: unstable rate (arrival {active_arr_rate * mcps:.3f} Mw/s > "
                 f"residual service {srv_rate * mcps:.3f} Mw/s, B_max={b_max} over H={H})"
             )
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.UNSTABLE_FLOW_RATE.value)
         elif hard_deadline_ok is False:
             reason = hd_reason
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.HARD_DEADLINE_TX_MISS.value)
         else:
             extra = " [braavos_fifo.v full&&pop drops push at cnt==4!]" if b_max == 4 and fl.direction == "rx" else ""
             reason = f"REJECT: B_max={b_max} > safe limit {safe_thresh} @ t={b_t_star}{extra}"
             violations.append(f"T{fl.tid} ({fl.name}): {reason}")
+            flow_codes.append(RtcViolationCode.FIFO_BACKLOG_EXCEEDED.value)
+
+        violation_codes.extend(flow_codes)
 
         reported_srv_rate = (
             uncapped_srv_rate
@@ -2249,17 +2405,20 @@ def evaluate_rtc_admission(
                 reason=reason,
                 hard_deadline_tx=fl.hard_deadline_tx,
                 hard_deadline_ok=hard_deadline_ok,
+                violation_codes=tuple(flow_codes),
             )
         )
 
     # 5b. Whole-wheel code-SRAM steal starvation check (catches starved active threads even with 0 FIFO flows)
     if imem_steal_report is not None and not imem_steal_report.admitted:
         violations.append(imem_steal_report.reason)
+        violation_codes.append(RtcViolationCode.IMEM_STEAL_STARVATION.value)
 
     # 6. CRC0/CRC1 2-unit hardware mutex verification
     crc_report = verify_crc_mutex(profile.crc_claims)
     if not crc_report.admitted:
         violations.extend(crc_report.conflicts)
+        violation_codes.extend([RtcViolationCode.CRC_MUTEX_CONFLICT.value] * len(crc_report.conflicts))
 
     # 6b. Per-FIFO (tid, direction) exclusive-ownership contract check:
     # `braavos_v02_barrel_core.v` muxes Host/BE CSR TX push / RX pop with DMA TX push / RX pop
@@ -2285,6 +2444,7 @@ def evaluate_rtc_admission(
                 f"FIFO ownership conflict on T{tid} {direction.upper()}: concurrent active masters "
                 f"[{agents}] violate exclusive (tid, dir) FIFO ownership contract{dma_clobber_note}"
             )
+            violation_codes.append(RtcViolationCode.FIFO_OWNERSHIP_CONFLICT.value)
 
     # 7. Compute active-window SRAM #3 bus utilization across all 4 masters
     def _eff_rate(c: DiscreteCurve) -> float:
@@ -2341,6 +2501,7 @@ def evaluate_rtc_admission(
         violations=tuple(violations),
         hw_rev=eff_hw_rev,
         imem_steal=imem_steal_report,
+        violation_codes=tuple(violation_codes),
     )
 
 
@@ -2348,11 +2509,23 @@ def evaluate_rtc_admission(
 # Seamless Integration Helper for `v02/compiler/backend.py:CompiledProtocol`
 # =============================================================================
 def _wheel_gaps_for_tid(wheel: Sequence[int], tid: int) -> Tuple[int, int]:
-    """Compute exact circular `(d_min, d_max)` slot gap for `tid` on TDM `wheel`."""
-    positions = [i for i, x in enumerate(wheel) if x == tid]
-    if not positions:
-        return (len(wheel) or 4, len(wheel) or 4)
-    wlen = len(wheel)
+    """Compute exact circular `(d_min, d_max)` slot gap for `tid` on TDM `wheel` (H9).
+
+    Raises `ValueError` if `wheel` is illegal or `tid` does not appear in `wheel`
+    (never substitutes a fictitious default gap).
+    """
+    try:
+        from .scheduler import validate_wheel as _vw
+    except ImportError:
+        import os
+        import sys
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from v02.compiler.scheduler import validate_wheel as _vw
+    clean_wheel = _vw(wheel, active_tids=(tid,), field_name="wheel")
+    positions = [i for i, x in enumerate(clean_wheel) if x == tid]
+    wlen = len(clean_wheel)
     gaps: List[int] = []
     for i, pos in enumerate(positions):
         nxt = positions[(i + 1) % len(positions)]
@@ -2695,8 +2868,19 @@ def analyze_compiled_protocol(
         rx_burst_words = _validate_nonneg_int(rx_burst_words, "rx_burst_words")
     if tx_burst_words is not None:
         tx_burst_words = _validate_nonneg_int(tx_burst_words, "tx_burst_words")
-    wheel = list(getattr(comp, "wheel", [0, 1, 2, 3]))
     threads = getattr(comp, "threads", {})
+    raw_wheel = getattr(comp, "wheel", [0, 1, 2, 3])
+    try:
+        from .scheduler import validate_wheel as _vw
+    except ImportError:
+        import os
+        import sys
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from v02.compiler.scheduler import validate_wheel as _vw
+    active_thread_ids = sorted(threads.keys()) if isinstance(threads, dict) else []
+    wheel = _vw(raw_wheel, active_tids=active_thread_ids, field_name="wheel")
     timing_reports = getattr(comp, "timing_reports", [])
     dmas = getattr(comp, "dmas", [])
     crcs = getattr(comp, "crcs", [])
@@ -3120,6 +3304,8 @@ __all__ = [
     "CrcClaim",
     "CrcMutexReport",
     "DEFAULT_CLOCK_HZ",
+    "DEFAULT_HOST_SPI_HALF_CLKS",
+    "DEFAULT_HOST_SPI_HZ",
     "DMA_RX_CYCLES_PER_WORD",
     "DMA_RX_STARTUP_CLKS",
     "DMA_TX_CYCLES_PER_WORD",
@@ -3132,10 +3318,12 @@ __all__ = [
     "FlowAdmissionResult",
     "HardDeadlineTxSupplyReport",
     "HostSpiTrafficProfile",
+    "MAX_BOARD_HOST_SPI_HZ",
     "NUM_CRC_UNITS",
     "NUM_DMA_CHANNELS",
     "NUM_THREADS",
     "RtcAdmissionReport",
+    "RtcViolationCode",
     "Sram3BusSummary",
     "Sram3WorkloadProfile",
     "ThreadFlowSpec",
