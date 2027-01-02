@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BRAAVOS v0.3.4 — Exhaustive Reserved/Illegal Opcode Sweep + Formal Non-Vacuity Suite (Test 5).
+"""BRAAVOS v0.4.1 — Exhaustive Reserved/Illegal Opcode Sweep + Formal Non-Vacuity Suite (Test 5).
 
 Part 5A — Exhaustive Reserved/Illegal Opcode Check on Live `iverilog` RTL:
   - Sweeps 500+ VLIW field combinations (all 128 TX x OE pairs under od_mask=0 and od_mask=F,
@@ -15,7 +15,7 @@ Part 5A — Exhaustive Reserved/Illegal Opcode Check on Live `iverilog` RTL:
     100% deterministic NOP/HALT behavior.
 
 Part 5B — Formal-Proof Non-Vacuity Mutation Suite (10 Targeted Planted Bugs):
-  - Copies unmodified RTL & formal harnesses to `/tmp/v034_nonvacuity/` (NEVER touches repo RTL!).
+  - Copies unmodified RTL & formal harnesses into an isolated scratch sandbox (NEVER touches repo RTL!).
   - Verifies 100% of unmodified baselines PASS (PROVEN / UNSAT / ADMITTED).
   - Plants 10 targeted bugs across:
       * Yosys MiniSAT RTL safety proofs (M1..M4)
@@ -26,14 +26,13 @@ Part 5B — Formal-Proof Non-Vacuity Mutation Suite (10 Targeted Planted Bugs):
   - Proves 10/10 (100%) planted bugs are CAUGHT (FAIL / SAT / CEX / REJECTED) — zero vacuous proofs!
 
 Dual-mode execution:
-  - `pytest v02/verif/test_formal_nonvacuity.py`
-  - `python3 v02/verif/test_formal_nonvacuity.py`
-
-Structured JSON report saved to `v02/verif/results/formal_nonvacuity.json`.
+  - `pytest v02/verif/test_formal_nonvacuity.py` (isolated in tmp_path; never writes tracked JSON)
+  - `python3 v02/verif/test_formal_nonvacuity.py --write-results` (publishes tracked receipt)
 """
 
 from __future__ import annotations
 
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import json
@@ -43,8 +42,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _THIS_FILE = Path(__file__).resolve()
 _THIS_DIR = _THIS_FILE.parent
@@ -66,29 +66,48 @@ from v02.compiler.rtc_admission import (  # noqa: E402
 from v02.compiler.scheduler import ScheduledItem, VliwBundle  # noqa: E402
 import smt_timed_tv as tv  # noqa: E402
 
-WORK_DIR = Path("/tmp/v034_nonvacuity")
+WORK_DIR = Path("/tmp/v041_nonvacuity")
 RESULTS_DIR = _THIS_DIR / "results"
 RESULTS_JSON = RESULTS_DIR / "formal_nonvacuity.json"
 
-_REPORT: Dict[str, Any] = {}
 
+def build_formal_nonvacuity_report(
+    opcode_sweep: Optional[Dict[str, Any]],
+    mutations: Optional[Dict[str, Any]],
+    *,
+    sandbox_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Assemble a fresh formal non-vacuity receipt strictly from the current complete campaign.
 
-def _save_report() -> None:
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    existing: Dict[str, Any] = {}
-    if RESULTS_JSON.exists():
-        try:
-            existing = dict(json.loads(RESULTS_JSON.read_text()))
-        except Exception:
-            existing = {}
-    payload = {
-        **existing,
-        "suite": "BRAAVOS v0.3.4 Exhaustive Illegal Opcode & Formal Non-Vacuity Suite",
-        "rtl_target": "v02/rtl/ and src/ (frozen v0.3.3, zero repo RTL modifications)",
-        "mutation_sandbox": str(WORK_DIR),
-        **_REPORT,
+    Rejects partial campaigns (missing Part 5A or Part 5B) and never merges stale
+    JSON from disk (ECR T9).
+    """
+    if not isinstance(opcode_sweep, dict) or not opcode_sweep:
+        raise ValueError("Cannot publish partial formal non-vacuity report: missing Part 5A opcode sweep")
+    if not isinstance(mutations, dict) or not mutations:
+        raise ValueError("Cannot publish partial formal non-vacuity report: missing Part 5B mutation suite")
+    return {
+        "suite": "BRAAVOS v0.4.1 Exhaustive Illegal Opcode & Formal Non-Vacuity Suite",
+        "release_profile": "v0.4.1",
+        "rtl_target": "v02/rtl/ and src/ (frozen v0.4.1, zero repo RTL modifications)",
+        "mutation_sandbox": str(sandbox_dir if sandbox_dir is not None else WORK_DIR),
+        "test_05a_illegal_opcode_sweep": opcode_sweep,
+        "test_05b_formal_nonvacuity_mutations": mutations,
     }
-    RESULTS_JSON.write_text(json.dumps(payload, indent=2) + "\n")
+
+
+def write_formal_nonvacuity_report(
+    opcode_sweep: Optional[Dict[str, Any]],
+    mutations: Optional[Dict[str, Any]],
+    *,
+    out_path: Path,
+    sandbox_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Validate completeness and write the fresh formal non-vacuity report to ``out_path``."""
+    payload = build_formal_nonvacuity_report(opcode_sweep, mutations, sandbox_dir=sandbox_dir)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return payload
 
 
 # =============================================================================
@@ -491,9 +510,10 @@ endmodule
 """
 
 
-def run_illegal_opcode_sweep() -> Dict[str, Any]:
+def run_illegal_opcode_sweep(work_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Compile and execute exhaustive VLIW + Byte-Engine illegal/reserved opcode sweeps on live RTL."""
-    sweep_dir = WORK_DIR / "opcode_sweep"
+    base_dir = Path(work_dir) if work_dir is not None else WORK_DIR
+    sweep_dir = base_dir / "opcode_sweep"
     sweep_dir.mkdir(parents=True, exist_ok=True)
     v02_rtl = _REPO_ROOT / "v02" / "rtl"
     v01_src = _REPO_ROOT / "src"
@@ -649,9 +669,10 @@ def _run_dma_smtbmc(rtl_dir: Path, props_sv: Path, out_smt2: Path, depth: int = 
     }
 
 
-def _stage_sandbox(name: str) -> Tuple[Path, Path, Path, Path]:
-    """Copy RTL + formal files into an isolated subdir under `/tmp/v034_nonvacuity/<name>`."""
-    sb = WORK_DIR / name
+def _stage_sandbox(name: str, work_dir: Optional[Path] = None) -> Tuple[Path, Path, Path, Path]:
+    """Copy RTL + formal files into an isolated subdir under ``work_dir/<name>``."""
+    base_dir = Path(work_dir) if work_dir is not None else WORK_DIR
+    sb = base_dir / name
     if sb.exists():
         shutil.rmtree(sb)
     rtl_d = sb / "rtl"
@@ -680,9 +701,9 @@ def _mutate_file(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new, 1))
 
 
-def _eval_mutant(mid: str) -> Dict[str, Any]:
+def _eval_mutant(mid: str, work_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Run baseline (must PASS) and mutated proof (must FAIL/SAT) for one mutant ID."""
-    sb, rtl, v01, frm = _stage_sandbox(mid)
+    sb, rtl, v01, frm = _stage_sandbox(mid, work_dir=work_dir)
     inc = f"-I{rtl}"
     stub = frm / "sram_formal_stub.v"
     fifo_v = v01 / "braavos_fifo.v"
@@ -933,9 +954,10 @@ def _eval_mutant(mid: str) -> Dict[str, Any]:
     raise ValueError(f"Unknown mutant ID: {mid}")
 
 
-def run_formal_nonvacuity_mutations() -> Dict[str, Any]:
+def run_formal_nonvacuity_mutations(work_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Run all 10 planted-bug non-vacuity mutations across Yosys SAT, Z3 k-induction, Z3 TV, and RTC."""
-    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    base_dir = Path(work_dir) if work_dir is not None else WORK_DIR
+    base_dir.mkdir(parents=True, exist_ok=True)
     mutant_ids = [
         "M01_od_core_interlock",
         "M02_od_pinfe_tcam_mux",
@@ -950,7 +972,7 @@ def run_formal_nonvacuity_mutations() -> Dict[str, Any]:
     ]
     t0 = time.monotonic()
     with ThreadPoolExecutor(max_workers=4) as ex:
-        results = list(ex.map(_eval_mutant, mutant_ids))
+        results = list(ex.map(lambda m: _eval_mutant(m, work_dir=base_dir), mutant_ids))
 
     baselines_ok = sum(1 for r in results if r["baseline_passed"])
     caught = sum(1 for r in results if r["mutant_caught"])
@@ -968,10 +990,8 @@ def run_formal_nonvacuity_mutations() -> Dict[str, Any]:
 # =============================================================================
 # Pytest Entrypoints & Standalone Orchestrator
 # =============================================================================
-def test_05a_exhaustive_illegal_opcode_sweep() -> None:
-    res = run_illegal_opcode_sweep()
-    _REPORT["test_05a_illegal_opcode_sweep"] = res
-    _save_report()
+def test_05a_exhaustive_illegal_opcode_sweep(tmp_path: Path) -> None:
+    res = run_illegal_opcode_sweep(work_dir=tmp_path / "nonvacuity_5a")
     assert res["status"] == "PASS"
     v = res["vliw_barrel_core_sweep"]
     b = res["byte_engine_sweep"]
@@ -985,26 +1005,51 @@ def test_05a_exhaustive_illegal_opcode_sweep() -> None:
     assert b["halt_errors"] == 0
 
 
-def test_05b_formal_nonvacuity_mutation_suite() -> None:
-    res = run_formal_nonvacuity_mutations()
-    _REPORT["test_05b_formal_nonvacuity_mutations"] = res
-    _save_report()
+def test_05b_formal_nonvacuity_mutation_suite(tmp_path: Path) -> None:
+    res = run_formal_nonvacuity_mutations(work_dir=tmp_path / "nonvacuity_5b")
     assert res["status"] == "PASS"
     assert res["total_mutants"] >= 8
     assert res["baselines_passed"] == res["total_mutants"]
     assert res["mutants_caught"] == res["total_mutants"]
 
 
-def main() -> int:
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="BRAAVOS v0.4.1 Exhaustive Illegal Opcode & Formal Non-Vacuity Suite"
+    )
+    ap.add_argument(
+        "--write-results",
+        action="store_true",
+        help="Publish the fresh complete campaign receipt to v02/verif/results/formal_nonvacuity.json",
+    )
+    ap.add_argument(
+        "--out-json",
+        type=Path,
+        default=None,
+        help="Optional explicit path to write the fresh complete campaign receipt JSON",
+    )
+    ap.add_argument(
+        "--work-dir",
+        type=Path,
+        default=None,
+        help="Scratch sandbox directory (defaults to a fresh temporary directory)",
+    )
+    args = ap.parse_args(argv)
+
     t0 = time.monotonic()
-    r5a = run_illegal_opcode_sweep()
-    _REPORT["test_05a_illegal_opcode_sweep"] = r5a
-    r5b = run_formal_nonvacuity_mutations()
-    _REPORT["test_05b_formal_nonvacuity_mutations"] = r5b
-    _save_report()
+    with tempfile.TemporaryDirectory(prefix="braavos_v041_nonvacuity_") as tmp_dir:
+        sandbox = args.work_dir if args.work_dir is not None else Path(tmp_dir)
+        r5a = run_illegal_opcode_sweep(work_dir=sandbox)
+        r5b = run_formal_nonvacuity_mutations(work_dir=sandbox)
+
+        out_path: Optional[Path] = args.out_json
+        if out_path is None and args.write_results:
+            out_path = RESULTS_JSON
+        if out_path is not None:
+            write_formal_nonvacuity_report(r5a, r5b, out_path=out_path, sandbox_dir=sandbox)
 
     wall = round(time.monotonic() - t0, 2)
-    print(f"=== v0.3.4 Illegal Opcode & Formal Non-Vacuity Suite COMPLETE in {wall}s ===")
+    print(f"=== v0.4.1 Illegal Opcode & Formal Non-Vacuity Suite COMPLETE in {wall}s ===")
     v = r5a["vliw_barrel_core_sweep"]
     b = r5a["byte_engine_sweep"]
     print(
@@ -1021,7 +1066,8 @@ def main() -> int:
             f"    [{m['id']}] {m['engine']}: base={'PASS' if m['baseline_passed'] else 'FAIL'} -> "
             f"mutant={'CAUGHT' if m['mutant_caught'] else 'MISSED'} ({m['elapsed_s']}s)"
         )
-    print(f"Results saved to: {RESULTS_JSON.relative_to(_REPO_ROOT)}")
+    if out_path is not None:
+        print(f"Results saved to: {out_path}")
     if r5a["status"] != "PASS" or r5b["status"] != "PASS":
         return 1
     return 0

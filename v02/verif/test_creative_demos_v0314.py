@@ -91,7 +91,7 @@ _RTL_DIR = _V02_DIR / "rtl"
 _V01_SRC = _REPO_ROOT / "src"
 _SRAM_DIR = _REPO_ROOT / "test" / "sram_model"
 
-for _p in (str(_THIS_DIR), str(_SW_DIR), str(_V01_SW_DIR)):
+for _p in (str(_REPO_ROOT), str(_THIS_DIR), str(_SW_DIR), str(_V01_SW_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -99,6 +99,10 @@ from braavos.byteasm import assemble as byte_assemble  # noqa: E402
 import rp2350_loader as L  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
+from v02.verif.support.host_inactivity import (  # noqa: E402
+    assert_host_spi_inactive,
+    verify_zero_host_spi_from_vcd,
+)
 
 WORK_DIR = Path(tempfile.gettempdir()) / "v0314_creative_demos"
 RESULTS_JSON = _THIS_DIR / "results" / "creative_demos_v0314.json"
@@ -2419,35 +2423,8 @@ def parse_vcd_external_pins(vcd_path: Path) -> Dict[str, List[int]]:
     return samples
 
 
-def verify_zero_host_spi_from_vcd(samples: Dict[str, List[int]]) -> Dict[str, int]:
-    """Verify purely from external ui_in[7:6] pins that Host SPI stayed 100% idle during session."""
-    ui = samples["ui_in"]
-    sess = samples["session_active"]
-    session_cycles = 0
-    csn_low_cycles = 0
-    sck_high_cycles = 0
-    spi_txns = 0
-    prev_csn = 1
-    for v, s in zip(ui, sess):
-        if not s:
-            prev_csn = (v >> 6) & 1
-            continue
-        session_cycles += 1
-        csn = (v >> 6) & 1
-        sck = (v >> 7) & 1
-        if csn == 0:
-            csn_low_cycles += 1
-            if prev_csn == 1:
-                spi_txns += 1
-        if sck == 1:
-            sck_high_cycles += 1
-        prev_csn = csn
-    return {
-        "session_cycles": session_cycles,
-        "host_spi_transactions_during_session": spi_txns,
-        "csn_low_cycles_during_session": csn_low_cycles,
-        "sck_high_cycles_during_session": sck_high_cycles,
-    }
+# Shared `verify_zero_host_spi_from_vcd` and `assert_host_spi_inactive`
+# imported from `v02.verif.support.host_inactivity`.
 
 
 def extract_session_slice(samples: Dict[str, List[int]]) -> Dict[str, List[int]]:
@@ -2634,7 +2611,7 @@ def _write_summary_json() -> None:
     RESULTS_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-atexit.register(_write_summary_json)
+# Note: tracked RESULTS_JSON is written only when CLI main() is invoked explicitly.
 
 
 # =============================================================================

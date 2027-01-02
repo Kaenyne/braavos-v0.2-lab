@@ -30,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 from collections import Counter
+import copy
 import hashlib
 import itertools
 import json
@@ -40,6 +41,8 @@ import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import pytest
 
 _VERIF_DIR = Path(__file__).resolve().parent
 _V02_DIR = _VERIF_DIR.parent
@@ -947,8 +950,8 @@ def run_live_rtl_verification_suite() -> Dict[str, Any]:
     }
 
 
-def write_receipt_json(sweep: Dict[str, Any], rtl: Dict[str, Any], out_path: Path = RESULTS_JSON) -> Path:
-    """Persist complete verification receipt JSON."""
+def write_receipt_json(sweep: Dict[str, Any], rtl: Dict[str, Any], out_path: Path) -> Path:
+    """Persist complete verification receipt JSON to an explicit destination path."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     receipt = {
         "suite": "braavos_v041_waveform_classifier",
@@ -960,6 +963,32 @@ def write_receipt_json(sweep: Dict[str, Any], rtl: Dict[str, Any], out_path: Pat
     }
     out_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return out_path
+
+
+_SWEEP_256_FROZEN_JSON: Optional[str] = None
+_SWEEP_256_RUN_COUNT: int = 0
+
+
+def get_cached_256_alphabet_sweep() -> Dict[str, Any]:
+    """Run the 256-alphabet sweep at most once per process and return an isolated copy."""
+    global _SWEEP_256_FROZEN_JSON, _SWEEP_256_RUN_COUNT
+    if _SWEEP_256_FROZEN_JSON is None:
+        sweep = run_256_alphabet_sweep()
+        _SWEEP_256_FROZEN_JSON = json.dumps(sweep, sort_keys=True)
+        _SWEEP_256_RUN_COUNT += 1
+    return json.loads(_SWEEP_256_FROZEN_JSON)
+
+
+@pytest.fixture(scope="module")
+def sweep_256_snapshot() -> str:
+    """Module-scoped immutable JSON snapshot of the 256-alphabet sweep (runs once per session)."""
+    return json.dumps(get_cached_256_alphabet_sweep(), sort_keys=True)
+
+
+@pytest.fixture()
+def sweep_256(sweep_256_snapshot: str) -> Dict[str, Any]:
+    """Per-test deep-copied view of the cached 256-alphabet sweep preventing cross-test mutation."""
+    return copy.deepcopy(json.loads(sweep_256_snapshot))
 
 
 # =============================================================================
@@ -1088,9 +1117,9 @@ def test_imem_and_issue_slot_budget_checks() -> None:
     assert c_bad_wheel.budget.symbolic_verified
 
 
-def test_256_alphabet_sha256_analytical_sweep() -> None:
-    """Run full 256-alphabet SHA-256 sweep and validate exact sample counts and witnesses."""
-    sweep = run_256_alphabet_sweep()
+def test_256_alphabet_sha256_analytical_sweep(sweep_256: Dict[str, Any]) -> None:
+    """Validate cached 256-alphabet SHA-256 sweep sample counts and ambiguity witnesses."""
+    sweep = sweep_256
     assert sweep["total_alphabets"] == 256
     assert sweep["symbolic_verified_total"] == 256
     assert sweep["solved_3_samples"] > 0
@@ -1108,9 +1137,9 @@ def test_256_alphabet_sha256_analytical_sweep() -> None:
     assert sweep["imem_words_max"] <= IMEM_WORD_LIMIT
 
 
-def test_live_v041_rtl_iverilog_and_write_receipt() -> None:
-    """Run 256-alphabet sweep + live v0.4.1 RTL (iverilog) verification and save JSON receipt."""
-    sweep = run_256_alphabet_sweep()
+def test_live_v041_rtl_iverilog_and_write_receipt(tmp_path: Path, sweep_256: Dict[str, Any]) -> None:
+    """Run live v0.4.1 RTL (iverilog) verification and validate receipt serialization in tmp_path."""
+    sweep = sweep_256
     rtl = run_live_rtl_verification_suite()
 
     agg = rtl["aggregate"]
@@ -1124,7 +1153,7 @@ def test_live_v041_rtl_iverilog_and_write_receipt() -> None:
     assert agg["both_valid_and_erasure_glitches"] == 0
     assert agg["clear_failures"] == 0
 
-    out = write_receipt_json(sweep, rtl)
+    out = write_receipt_json(sweep, rtl, out_path=tmp_path / "waveform_classifier_v041.json")
     assert out.is_file()
     loaded = json.loads(out.read_text(encoding="utf-8"))
     assert loaded["analytical_sweep_256"]["total_alphabets"] == 256
@@ -1134,7 +1163,7 @@ def test_live_v041_rtl_iverilog_and_write_receipt() -> None:
 def main() -> int:
     sweep = run_256_alphabet_sweep()
     rtl = run_live_rtl_verification_suite()
-    out = write_receipt_json(sweep, rtl)
+    out = write_receipt_json(sweep, rtl, out_path=RESULTS_JSON)
     agg = rtl["aggregate"]
     print(
         f"256-Alphabet Sweep: k=3:{sweep['solved_3_samples']}, k=4:{sweep['solved_4_samples']}, "

@@ -65,7 +65,7 @@ _COMPILER_DIR = _V02_DIR / "compiler"
 _SRC_DIR = _REPO_ROOT / "src"
 _SRAM_DIR = _REPO_ROOT / "test" / "sram_model"
 
-for _p in (str(_THIS_DIR), str(_SW_DIR), str(_V01_SW_DIR), str(_COMPILER_DIR)):
+for _p in (str(_REPO_ROOT), str(_THIS_DIR), str(_SW_DIR), str(_V01_SW_DIR), str(_COMPILER_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -74,184 +74,19 @@ import rp2350_loader as L  # noqa: E402
 import rtc_admission as RTC  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
+from v02.verif.support.verilator_build import (  # noqa: E402
+    DEFAULT_CACHE_ROOT as WORK_DIR,
+    VerilatorDut,
+    ensure_verilator_so,
+)
 
 SYS_CLK_HZ = 60_000_000
 CLK_NS = 1_000_000_000.0 / SYS_CLK_HZ  # 16.6666667 ns
-WORK_DIR = Path("/tmp/v041_k4_verilator_shared")
 RESULTS_JSON = _THIS_DIR / "results" / "concurrency_admission_curves_v041.json"
 
-_VERILATOR_SO_CACHE: Optional[Path] = None
 
-
-def ensure_verilator_so() -> Path:
-    """Compile unmodified full-chip v0.4 RTL + IHP SRAM models into a shared library."""
-    global _VERILATOR_SO_CACHE
-    if _VERILATOR_SO_CACHE is not None and _VERILATOR_SO_CACHE.is_file():
-        return _VERILATOR_SO_CACHE
-
-    WORK_DIR.mkdir(parents=True, exist_ok=True)
-    lock_path = WORK_DIR / ".build.lock"
-    so_path = WORK_DIR / "libbraavos_v04.so"
-
-    with open(lock_path, "w", encoding="utf-8") as lf:
-        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
-        if not so_path.is_file():
-            rtl_files = [
-                _SRC_DIR / "braavos_v02_top.v",
-                _SRC_DIR / "braavos_v02_barrel_core.v",
-                _SRC_DIR / "braavos_v02_pin_fe.v",
-                _SRC_DIR / "braavos_v02_la_fuzzer.v",
-                _SRC_DIR / "braavos_v02_dpll.v",
-                _SRC_DIR / "ext1_pin_glitch_filter.v",
-                _SRC_DIR / "ext2_thread_xbar_dma.v",
-                _SRC_DIR / "ext3_tcam_auto_fuzzer.v",
-                _SRC_DIR / "braavos_pair.v",
-                _SRC_DIR / "braavos_host_spi.v",
-                _SRC_DIR / "braavos_byte_engine.v",
-                _SRC_DIR / "braavos_crc.v",
-                _SRC_DIR / "braavos_fifo.v",
-                _SRAM_DIR / "RM_IHPSG13_1P_512x16_c2_bm_bist.v",
-                _SRAM_DIR / "RM_IHPSG13_1P_core_behavioral_bm_bist.v",
-            ]
-            bridge_cpp = _THIS_DIR / "v03_verilator_bridge.cpp"
-            cmd = [
-                "verilator",
-                "--cc",
-                "--build",
-                "-j",
-                "4",
-                "-DFUNCTIONAL",
-                "--no-timing",
-                "-Wno-STMTDLY",
-                "-Wno-WIDTH",
-                "-Wno-UNUSED",
-                "-Wno-BLKSEQ",
-                "-Wno-INITIALDLY",
-                "-Wno-CASEINCOMPLETE",
-                "-Wno-LATCH",
-                "-Wno-COMBDLY",
-                "-Wno-PINMISSING",
-                "-Wno-TIMESCALEMOD",
-                "-Wno-UNOPTFLAT",
-                f"-I{_SRC_DIR}",
-                "--top-module",
-                "tt_um_lucasew0_braavos_v02",
-                "--Mdir",
-                str(WORK_DIR),
-                "--CFLAGS",
-                "-fPIC -O2",
-                "--LDFLAGS",
-                "-shared",
-                "--exe",
-                str(bridge_cpp),
-                "-o",
-                "libbraavos_v04.so",
-                *[str(p) for p in rtl_files],
-            ]
-            proc = subprocess.run(cmd, capture_output=True, text=True)
-            if proc.returncode != 0:
-                raise RuntimeError(
-                    f"Verilator build failed (rc={proc.returncode}):\n"
-                    f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
-                )
-        fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
-
-    _VERILATOR_SO_CACHE = so_path
-    return so_path
-
-
-class VerilatorDut:
-    """Thin ctypes wrapper over full-chip Verilator simulation of `tt_um_lucasew0_braavos_v02`."""
-
-    def __init__(self, so_path: Path):
-        self.lib = ctypes.CDLL(str(so_path))
-        self.lib.dut_create.restype = ctypes.c_void_p
-        self.lib.dut_destroy.argtypes = [ctypes.c_void_p]
-        self.lib.dut_reset.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        self.lib.dut_step.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-        ]
-        self.lib.dut_step.restype = ctypes.c_uint32
-        self.lib.dut_step_n.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_int,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-        ]
-        self.lib.dut_step_n.restype = ctypes.c_uint32
-        self.lib.dut_spi_xfer.argtypes = [
-            ctypes.c_void_p,
-            ctypes.POINTER(ctypes.c_uint8),
-            ctypes.POINTER(ctypes.c_uint8),
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-        ]
-        self.lib.dut_get_cycles.argtypes = [ctypes.c_void_p]
-        self.lib.dut_get_cycles.restype = ctypes.c_uint64
-        self.lib.dut_get_contention.argtypes = [ctypes.c_void_p]
-        self.lib.dut_get_contention.restype = ctypes.c_uint64
-
-        self.h = self.lib.dut_create()
-        self.reset()
-
-    def reset(self) -> None:
-        self.lib.dut_reset(self.h, 8)
-
-    def close(self) -> None:
-        if self.h:
-            self.lib.dut_destroy(self.h)
-            self.h = None
-
-    @property
-    def cycles(self) -> int:
-        return int(self.lib.dut_get_cycles(self.h))
-
-    def step(
-        self,
-        ui_in: int = 0x40,
-        uio_ext_low: int = 0,
-        uio_ext_oe: int = 0,
-        uio_ext_val: int = 0,
-    ) -> Tuple[int, int, int, int]:
-        obs = self.lib.dut_step(
-            self.h,
-            ui_in & 0xFF,
-            uio_ext_low & 0xFF,
-            uio_ext_oe & 0xFF,
-            uio_ext_val & 0xFF,
-        )
-        return (obs >> 24) & 0xFF, (obs >> 16) & 0xFF, (obs >> 8) & 0xFF, obs & 0xFF
-
-    def spi_xfer(self, tx_bytes: Sequence[int], half: int = 2) -> List[int]:
-        n = len(tx_bytes)
-        tx_arr = (ctypes.c_uint8 * n)(*tx_bytes)
-        rx_arr = (ctypes.c_uint8 * n)()
-        self.lib.dut_spi_xfer(self.h, tx_arr, rx_arr, n, half, 0, 0, 0)
-        return list(rx_arr)
-
-    def write(self, addr: int, words: Any, half: int = 2) -> None:
-        if isinstance(words, int):
-            words = [words]
-        self.spi_xfer(L.encode_write_frame(addr, list(words)), half=half)
-
-    def read(self, addr: int, n: int = 1, half: int = 4) -> Any:
-        rx = self.spi_xfer(L.encode_read_frame(addr, n), half=max(4, half))
-        words = L.decode_read_frame(rx, n)
-        return words[0] if n == 1 else words
-
-    def set_wheel(self, wheel: Sequence[int]) -> None:
-        tdm_cfg, w0, w1 = D.pack_wheel(list(wheel))
-        self.write(D.csr_addr(D.TDM_WHEEL0), [w0, w1])
-        self.write(D.csr_addr(D.TDM_CFG), tdm_cfg)
+# Shared `ensure_verilator_so` and `VerilatorDut` imported from
+# `v02.verif.support.verilator_build`.
 
 
 # =============================================================================
@@ -1096,7 +931,7 @@ def run_live_imem_load_impact(dut: VerilatorDut) -> Dict[str, Any]:
     }
 
 
-def run_all_curves() -> Dict[str, Any]:
+def run_all_curves(out_path: Optional[Path] = None) -> Dict[str, Any]:
     t0 = time.perf_counter()
     so_path = ensure_verilator_so()
     dut = VerilatorDut(so_path)
@@ -1153,20 +988,23 @@ def run_all_curves() -> Dict[str, Any]:
         "overall_pass": True,
     }
 
-    RESULTS_JSON.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_JSON.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
 
-def test_concurrency_admission_and_host_contention_curves() -> None:
-    report = run_all_curves()
+def test_concurrency_admission_and_host_contention_curves(tmp_path: Path) -> None:
+    scratch_json = tmp_path / "concurrency_admission_curves_v041.json"
+    report = run_all_curves(out_path=scratch_json)
+    assert scratch_json.is_file()
     assert report["overall_pass"] is True
     assert report["part2c_live_imem_load_impact"]["turbo_1slot_wheel"]["stall_per_16b_imem_write_exact"] == 1
     assert report["part2c_live_imem_load_impact"]["round_robin_4slot_wheel"]["mean_stall_per_16b_imem_write"] == 1.0
 
 
 def main() -> int:
-    report = run_all_curves()
+    report = run_all_curves(out_path=RESULTS_JSON)
     print("=" * 84)
     print("BRAAVOS v0.4 CONCURRENCY ADMISSION/FAILURE CURVES & HOST-CONTENTION SERVICE CURVES")
     print("=" * 84)

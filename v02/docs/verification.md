@@ -1,13 +1,17 @@
 # BRAAVOS v0.2 / v0.3 / v0.4.1 Verification Report
 
-> **Active Release (`v0.4.1`, frozen silicon `734b7c4`, tag `v0.4.1-silicon`, CI `53101752250`, `CSR_HW_REV = 0x0401`):** See **Section 13** below,
-> [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md), and
-> [`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) Section 3.6 for the authoritative,
-> artifact-bound `v0.4.1` receipts (`53/53` strict sign-off, `93,446/93,446` `100%` 3-corner SDF,
-> `4,433/4,433` routed PDK `RTL === GL`, `16/16` routed CDC, `41/41` + `9/9` formal SAT,
-> `1,040/1,040` hostile + niche + deep fuzzing, `540/540` `.bproto` diff-fuzz, `1,200`-flip
-> software Lockstep Twins, `fastTri` `84/160`, `5/5` headline suite parity, and FPGA peer-bench
-> `--sim`). Sections 1–12 preserve the historical `v0.2`/`v0.3` verification baseline.
+> **Active Release (`v0.4.1`, `CSR_HW_REV = 0x0401`):** Frozen silicon `v0.4.1-silicon` → `734b7c4`
+> (original Cloud CI GDS Run `53101752250` `53/53` PASS; historical release tag `v0.4.1` at
+> `95842ac` never moved; GDS reverification Run `53217822005` on `6b52869`, `4/4` green). See
+> **Section 13** below, [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md),
+> [`docs/EVIDENCE_LEDGER.md`](../../docs/EVIDENCE_LEDGER.md) Section 3.6,
+> [`docs/KNOWN_LIMITATIONS.md`](../../docs/KNOWN_LIMITATIONS.md), and
+> [`docs/HISTORY.md`](../../docs/HISTORY.md) for the authoritative, artifact-bound `v0.4.1`
+> receipts (`53/53` strict sign-off, `93,446/93,446` `100%` 3-corner SDF, `4,433/4,433` routed
+> PDK `RTL === GL`, `16/16` routed CDC, `41/41` + `9/9` formal SAT, `1,040/1,040` hostile + niche
+> + deep fuzzing, `540/540` `.bproto` diff-fuzz, `1,200`-flip software Lockstep Twins, `fastTri`
+> `84/160`, `5/5` headline suite parity, and FPGA peer-bench `--sim`). Sections 1–12 preserve the
+> historical `v0.2`/`v0.3` verification baseline.
 
 Historical `v0.2`/`v0.3` baseline status: RTL simulation (`69` CI cocotb tests covering core protocols, 10 non-list/HFT real
 protocols, 4-thread concurrency, 5 third-party MIT Verilog IP interop tests, and 15 compiled
@@ -442,13 +446,15 @@ equivalence proof can be executed directly on LibreLane Run 4's routed PDK netli
      the initial 4-SRAM floorplan (`60 MHz` 3-corner closure, `+0.893 ns` slow setup, `+0.035 ns`
      fast hold, `0` KLayout SG13CMOS5L DRC, `0` IHP antenna, `0` router DRC/LVS, `0.28 mV` VPWR /
      `0.24 mV` VGND IR drop, `10/10` Tiny Tapeout precheck, `8/8` post-layout PDK `GATES=yes` PASS).
-   - **Active `v0.4.1` (`734b7c4`, CI `53101752250` & `main` CI `53123364828`, `53/53` PASS) physical recipe:**
+   - **Active `v0.4.1` (`v0.4.1-silicon` `734b7c4`, original GDS CI `53101752250` & reverification CI `53217822005` on `6b52869`, `53/53` PASS) physical recipe:**
      `src/config.json` + surgical `buf_2` post-resizer SRAM-input slew repair plugin
-     (`Project.RepairSramSlewPostGRT`, `odb_buffer_sram_inputs.py`, audited by
-     `v02/spec/source_manifest.json`). Authoritative `v0.4.1` physical sign-off, 3-corner STA, and
-     board-level timing receipts live in [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md),
-     [`v02/docs/physical.md`](physical.md), and
-     [`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md).
+     (`Project.RepairSramSlewPostGRT`, `odb_buffer_sram_inputs.py`, `repair_sram_slew_postgrt.tcl`,
+     audited by `v02/spec/source_manifest.json`). Authoritative `v0.4.1` physical sign-off, 3-corner
+     STA, and board-level timing receipts live in
+     [`docs/RELEASE_MANIFEST.md`](../../docs/RELEASE_MANIFEST.md),
+     [`v02/docs/physical.md`](physical.md),
+     [`docs/PHYSICAL_TIMING_AND_PMODS.md`](../../docs/PHYSICAL_TIMING_AND_PMODS.md), and
+     [`docs/KNOWN_LIMITATIONS.md`](../../docs/KNOWN_LIMITATIONS.md).
 2. **FPGA bench kit & no fabricated silicon measurement yet:** `v02/fpga/run_fpga_peer_bench.py --sim`
    verifies the FPGA bench wrapper (`v02/fpga/top_fpga_bench.v` + `v02/fpga/fpga_sram_512x16.v`)
    in simulation (`ENVIRONMENT = FPGA_BENCH`, explicitly distinct from `ROUTED_ASIC_SDF` and

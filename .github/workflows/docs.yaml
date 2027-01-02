@@ -2,6 +2,7 @@ name: docs
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -12,6 +13,26 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        shell: bash
+        run: pip install pytest==8.4.2
+
+      - name: Validate documentation hygiene & release manifest (CI9)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pytest -v v02/verif/test_repo_hygiene_guard.py
+          python3 v02/verif/generate_release_manifest.py \
+            --check \
+            --frozen-ref v0.4.1-silicon \
+            --ci-run-id 53101752250
 
       - name: Build docs
         uses: TinyTapeout/tt-gds-action/docs@ttihp27a

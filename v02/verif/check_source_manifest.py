@@ -10,6 +10,10 @@ Enforces single-source-of-truth consistency across:
      `src/config.json <-> v02/physical/config_4sram.json` pair
   5. Complete accounting of every `.v`/`.vh` file in `src/` (zero unlisted files)
   6. Presence of all LibreLane plugin & helper files
+  7. Byte-for-byte SHA-256 parity for staged testing software copies
+     (`v02/spec/isa_spec.py <-> test/isa_spec.py`,
+      `v02/sw/v02_asm.py <-> test/v02_asm.py`,
+      `v02/sw/v02_defs.py <-> test/v02_defs.py`)
 """
 
 from __future__ import annotations
@@ -22,6 +26,12 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "v02/spec/source_manifest.json"
+
+STAGED_TEST_SW_PAIRS: tuple[tuple[str, str], ...] = (
+    ("v02/spec/isa_spec.py", "test/isa_spec.py"),
+    ("v02/sw/v02_asm.py", "test/v02_asm.py"),
+    ("v02/sw/v02_defs.py", "test/v02_defs.py"),
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -132,14 +142,35 @@ def check_manifest(repo_root: Path = REPO_ROOT) -> dict:
     except Exception as exc:
         errors.append(f"gen_artifacts header check failed: {exc}")
 
+    # 7. Staged testing software SHA-256 parity (B10)
+    staged_test_pairs = manifest.get("staged_test_sw_pairs", STAGED_TEST_SW_PAIRS)
+    staged_test_hashes = {}
+    for left, right in staged_test_pairs:
+        lp = repo_root / left
+        rp = repo_root / right
+        if not lp.exists():
+            errors.append(f"Missing staged-test canonical source: {left}")
+            continue
+        if not rp.exists():
+            errors.append(f"Missing staged-test helper copy: {right}")
+            continue
+        lh, rh = sha256_file(lp), sha256_file(rp)
+        staged_test_hashes[f"{left} == {right}"] = lh
+        if lh != rh:
+            errors.append(
+                f"Staged test helper parity mismatch: {left} ({lh[:12]}) != {right} ({rh[:12]})"
+            )
+
     return {
         "verdict": "PASS" if not errors else "FAIL",
         "release": manifest["release"],
         "tapeout_verilog_count": len(expected_v),
         "mirrored_pair_count": len(manifest["mirrored_rtl_pairs"]),
+        "staged_test_sw_pair_count": len(staged_test_pairs),
         "excluded_legacy_v01_in_src": sorted(excluded_v),
         "errors": errors,
         "plugin_sha256": plugin_hashes,
+        "staged_test_sw_sha256": staged_test_hashes,
     }
 
 

@@ -2,7 +2,7 @@
 
 - **Revision:** **BRAAVOS `v0.4.1`** (`tt_um_lucasew0_braavos_v02`, `G_ID = 0xC402`, `CSR_HW_REV = 0x0401`)
 - **Target:** Tiny Tapeout `ttihp27a`, IHP `sg13cmos5l` (`130 nm`, 5-metal), 8×4 tiles (`1724.16 × 710.64 µm` = `1.225 mm²`), `60 MHz` (`16.667 ns`), `4× RM_IHPSG13_1P_512x16_c2_bm_bist` (`4 KiB`) hard SRAM macros.
-- **Physical Status:** Authoritative **`v0.4.1`** frozen silicon (`734b7c4`, tag `v0.4.1-silicon`, Cloud CI Run `53101752250` & `main` Run `53123364828`, **`53/53` strict sign-off PASS**) closed 60 MHz 3-corner STA at **`+1.167 ns` slow setup (`64.52 MHz` internal Fmax)**, **`+0.109 ns` fast hold**, **`0/0/0` SRAM `.lib` slew**, **`0/0/0` max-fanout**, **`0` max-cap / DRC / LVS / Antenna / latches / `negedge clk`**, **`0.272 mV` static IR drop**, `10/10` precheck, `8/8` hosted GL, **`93,446/93,446` (`100%`) 3-corner full-interconnect SDF**, **`4,433/4,433` routed PDK `RTL === GL` equivalence**, and **`16/16` routed 2-FF CDC** (`docs/RELEASE_MANIFEST.md`). Fabricated silicon measurements remain unmeasured until tapeout delivery.
+- **Physical Status:** Authoritative **`v0.4.1`** frozen silicon (`v0.4.1-silicon` → `734b7c45bb6913c10018d6523ed5374cde5020d2`, original Cloud CI GDS Run `53101752250` **`53/53` strict sign-off PASS**; historical release tag `v0.4.1` at `95842ac` kept immutable; GDS reverification Run `53217822005` on `6b52869` green with `0` diff across all 12 frozen paths) closed 60 MHz 3-corner STA (`EXTRACTED (OpenSTA/RCX)`) at **`+1.167 ns` slow setup (`64.52 MHz` internal Fmax)**, **`+0.109 ns` fast hold**, **`0/0/0` SRAM `.lib` slew**, **`0/0/0` max-fanout**, **`0` max-cap / DRC / LVS / Antenna / latches / `negedge clk`**, **`0.272 mV` static IR drop**, `10/10` precheck, `8/8` hosted GL, **`93,446/93,446` (`100%`) 3-corner full-interconnect SDF**, **`4,433/4,433` routed PDK `RTL === GL` equivalence**, and **`16/16` routed 2-FF CDC** ([`RELEASE_MANIFEST.md`](RELEASE_MANIFEST.md)). Physical silicon measurements remain `UNMEASURED` until tapeout delivery; see [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) and [`HISTORY.md`](HISTORY.md).
 
 ---
 
@@ -80,7 +80,7 @@ feeding back into the crossbar input mux, preventing combinational pad-to-pad lo
 External hardware: none required for push-pull 3.3V CMOS protocols (UART, SPI, ARM SWD, JTAG,
 WS2812B, AETHER-16); pull-up resistors (`2.2–4.7 kΩ`) for open-drain buses (I2C, 1-Wire, PS/2);
 external transceiver or magnetics Pmod for physical CAN, USB 1.1 LS, or 10BASE-T wire links
-(see [`docs/PHYSICAL_TIMING_AND_PMODS.md`](https://github.com/Kaenyne/braavos-v0.2-lab/blob/main/docs/PHYSICAL_TIMING_AND_PMODS.md)).
+(see [`PHYSICAL_TIMING_AND_PMODS.md`](PHYSICAL_TIMING_AND_PMODS.md) and [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md)).
 
 ---
 
@@ -413,13 +413,13 @@ Official Tiny Tapeout `ttihp27a` Cloud CI hardening (`LibreLane 3.1.0`, `IHP-Ope
 | DRC / LVS / Antenna / Precheck / GL | `0` / `0` / `0` / `10/10` / `8/8` | `0` / `0` / `0` / `10/10` / `8/8` + `42/42` 3-corner SDF | **`0` / `0` / `0` / `10/10` / `8/8` + `100%` (`93,446/93,446`) 3-corner SDF + `4,433/4,433` routed `RTL===GL`** |
 | IR drop & typ power | `0.345 mV` / `0.444 mV`, `22.44 mW` | `0.318 mV` / `0.329 mV`, `22.75 mW` | **`0.272 mV` worst static (`100%` `VPWR`/`VGND`), `22.70 mW`** |
 
-Full provenance, slew footnotes, and physical/board modeling budgets are documented in
-[`docs/EVIDENCE_LEDGER.md`](https://github.com/Kaenyne/braavos-v0.2-lab/blob/main/docs/EVIDENCE_LEDGER.md) and
-[`docs/PHYSICAL_TIMING_AND_PMODS.md`](https://github.com/Kaenyne/braavos-v0.2-lab/blob/main/docs/PHYSICAL_TIMING_AND_PMODS.md).
+Full provenance, slew footnotes, limitations, and physical/board modeling budgets are documented in
+[`EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md), [`PHYSICAL_TIMING_AND_PMODS.md`](PHYSICAL_TIMING_AND_PMODS.md),
+[`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md), and [`HISTORY.md`](HISTORY.md).
 
 ---
 
-## 12. Integrated Hardware Extensions and Standalone Archive
+## 12. Integrated Hardware Extensions, Legacy `src/` Files, and Standalone Archive
 
 In `v0.4.1`, the following hardware modules are **instantiated and active** inside
 `v02/rtl/braavos_v02_top.v` (and mirrored byte-for-byte in `src/`):
@@ -436,12 +436,16 @@ In `v0.4.1`, the following hardware modules are **instantiated and active** insi
 - **`u_pair` (`braavos_pair.v`, CSRs `0x8150..0x8154`):** Two-device lockstep stream comparator
   comparing Thread 0 and Thread 1 RX streams on-chip and returning a 12-byte SPI verdict burst.
 
-> **Honest Note on Unused Diagnostic Wires:** Auxiliary top-level status wires
-> `ext1_glitch_evt`, `ext3_fuzz_active`, `xbar_doorbell_pend`, and internal CSR hit signals are
-> explicitly tied to `_unused_top` in `v02/rtl/braavos_v02_top.v:670-672` (alongside `ena`). All
-> corresponding subsystems remain fully observable via software CSRs (`CSR_EXT1_GLITCH_CNT` `0x8116`,
-> `CSR_EXT1_GLITCH_FLG` `0x8117`, `CSR_EXT2_XBAR_STAT` `0x8122`, and `CSR_EXT3_STAT` `0x8135`).
+> **Honest Note on Unused Diagnostic Wires & Inactive Legacy `v0.1` Files:**
+> - Auxiliary top-level status wires `ext1_glitch_evt`, `ext3_fuzz_active`, `xbar_doorbell_pend`,
+>   and internal CSR hit signals are explicitly tied to `_unused_top` in
+>   `v02/rtl/braavos_v02_top.v:670-672` (alongside `ena`). All corresponding subsystems remain
+>   fully observable via software CSRs (`CSR_EXT1_GLITCH_CNT` `0x8116`, `CSR_EXT1_GLITCH_FLG`
+>   `0x8117`, `CSR_EXT2_XBAR_STAT` `0x8122`, and `CSR_EXT3_STAT` `0x8135`).
+> - Three legacy `v0.1` Verilog files (`src/project.v`, `src/braavos_bit_engine.v`, and
+>   `src/braavos_store.v`) are **inactive** and excluded by `info.yaml` `source_files`; they remain
+>   untouched in `src/` solely to preserve the frozen `v0.4.1-silicon` tree.
 
 `v02/extensions/` retains standalone reference copies of `ext1`–`ext3` plus the optional
 `ext4_stream_codec_lut.v` (4B/5B + LUT codec), which is **not** instantiated in `braavos_v02_top.v`.
-See `v02/extensions/README.md`.
+See [`v02/extensions/README.md`](../v02/extensions/README.md).

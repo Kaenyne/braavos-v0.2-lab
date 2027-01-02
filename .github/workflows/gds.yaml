@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  group: gds-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   gds:
     runs-on: ubuntu-26.04
@@ -45,3 +49,67 @@ jobs:
       id-token: write # to verify the deployment originates from an appropriate source
     steps:
       - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
+
+  signoff_audit:
+    needs: [gds, precheck, gl_test]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Download tt_submission artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: tt_submission
+          path: /tmp/gds_signoff_artifacts/tt_submission
+
+      - name: Download GDS_logs artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: GDS_logs
+          path: /tmp/gds_signoff_artifacts/GDS_logs
+
+      - name: Download precheck_reports artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: precheck_reports
+          path: /tmp/gds_signoff_artifacts/precheck_reports
+
+      - name: Download gatelevel_test_results artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: gatelevel_test_results
+          path: /tmp/gds_signoff_artifacts/gatelevel_test_results
+
+      - name: Run release sign-off audit on exact run artifacts (CI8)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Workflow: ${{ github.workflow }} (run_id=${{ github.run_id }})"
+          echo "Action revision: TinyTapeout/tt-gds-action@ttihp27a | PDK: ihp-sg13cmos5l"
+          python3 --version
+          freeze=734b7c45bb6913c10018d6523ed5374cde5020d2
+          test "$(git rev-parse 'v0.4.1-silicon^{commit}')" = "$freeze"
+          python3 v02/verif/signoff_audit.py \
+            --mode release \
+            --frozen-ref v0.4.1-silicon \
+            --artifact-dir /tmp/gds_signoff_artifacts \
+            --ci-run-id "${{ github.run_id }}" \
+            --expected-repo "${{ github.repository }}" \
+            --out /tmp/gds_signoff_audit.json
+
+      - name: Upload sign-off audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: signoff_audit_report
+          path: /tmp/gds_signoff_audit.json
+          if-no-files-found: ignore

@@ -1,24 +1,32 @@
 #!/usr/bin/env python3
 """
-Unit test suite for BRAAVOS v0.2 multi-SRAM PDN & IR-drop scripts:
-  - odb_stripes_v02.py (corridor grouping, stacked SRAM alignment, rail-via guards,
-    via deduplication, upfront orientation checks, 4-SRAM & 3-SRAM end-to-end runs)
-  - irdrop_lef_v02.py (LEF PIN rect parsing, compact `LAYER Metal4;` handling,
-    OBS rewriting)
+Unit test suite for BRAAVOS multi-SRAM PDN, IR-drop & LibreLane plugin scripts:
+  - odb_stripes.py (frozen root: corridor grouping, stacked SRAM alignment, rail-via
+    guards, via deduplication, upfront orientation checks, 4-SRAM & 3-SRAM runs)
+  - irdrop_lef.py (frozen root: LEF PIN rect parsing, compact `LAYER Metal4;`
+    handling, OBS rewriting)
+  - librelane_plugin_sram_pdn.py (frozen root: custom step registration and root
+    helper resolution)
 
 Runs cleanly with standard Python 3 (no OpenROAD/KLayout installation required).
 """
+import importlib
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import odb_stripes_v02 as stripes
-import irdrop_lef_v02 as irdrop_lef
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+import odb_stripes as stripes
+import irdrop_lef as irdrop_lef
 
 
 # ---------------------------------------------------------------------------
-# Lightweight OpenDB (`odb`) mock implementing the exact API used by odb_stripes_v02
+# Lightweight OpenDB (`odb`) mock implementing the exact API used by odb_stripes
 # ---------------------------------------------------------------------------
 class MockRect:
     def __init__(self, x0, y0, x1, y1):
@@ -390,6 +398,109 @@ class TestMultiSramPdnV02(unittest.TestCase):
         self.assertIn("LAYER Metal3 ;", out)
         self.assertIn("RECT 5.0 1.0 8.0 9.0 ;", out)
         self.assertNotIn("LAYER Metal4;\n      RECT 0.0 0.0 10.0 10.0 ;", out)
+
+    def test_frozen_root_plugin_registration_and_helper_resolution(self):
+        """Verify frozen root librelane_plugin_sram_pdn.py registers all 3 steps and resolves root helpers."""
+        self.assertEqual(Path(stripes.__file__).resolve(), (REPO_ROOT / "odb_stripes.py").resolve())
+        self.assertEqual(Path(irdrop_lef.__file__).resolve(), (REPO_ROOT / "irdrop_lef.py").resolve())
+
+        registered = {}
+
+        class _Factory:
+            @staticmethod
+            def register():
+                def _dec(cls):
+                    registered[cls.id] = cls
+                    return cls
+                return _dec
+
+        class _Step:
+            factory = _Factory
+
+        class _StepException(Exception):
+            pass
+
+        class _Variable:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+                self.kwargs = kwargs
+
+        class _DesignFormat:
+            DEF = "DEF"
+            ODB = "ODB"
+
+        class _State:
+            def __init__(self, *args, **kwargs):
+                pass
+
+        class _BaseStep(_Step):
+            config_vars = []
+
+        stub_librelane = types.ModuleType("librelane")
+        stub_common = types.ModuleType("librelane.common")
+        stub_common.get_script_dir = lambda: str(REPO_ROOT)
+        stub_config = types.ModuleType("librelane.config")
+        stub_config.Variable = _Variable
+        stub_state = types.ModuleType("librelane.state")
+        stub_state.DesignFormat = _DesignFormat
+        stub_state.State = _State
+        stub_steps = types.ModuleType("librelane.steps")
+        stub_steps.Step = _Step
+        stub_steps.StepException = _StepException
+        stub_klayout = types.ModuleType("librelane.steps.klayout")
+        stub_klayout.KLayoutStep = _BaseStep
+        stub_odb = types.ModuleType("librelane.steps.odb")
+        stub_odb.OdbpyStep = _BaseStep
+        stub_openroad = types.ModuleType("librelane.steps.openroad")
+        stub_openroad.IRDropReport = _BaseStep
+        stub_openroad.RepairDesignPostGRT = _BaseStep
+
+        fake_mods = {
+            "librelane": stub_librelane,
+            "librelane.common": stub_common,
+            "librelane.config": stub_config,
+            "librelane.state": stub_state,
+            "librelane.steps": stub_steps,
+            "librelane.steps.klayout": stub_klayout,
+            "librelane.steps.odb": stub_odb,
+            "librelane.steps.openroad": stub_openroad,
+        }
+        with mock.patch.dict(sys.modules, fake_mods):
+            sys.modules.pop("librelane_plugin_sram_pdn", None)
+            plugin = importlib.import_module("librelane_plugin_sram_pdn")
+            try:
+                self.assertEqual(
+                    Path(plugin.__file__).resolve(),
+                    (REPO_ROOT / "librelane_plugin_sram_pdn.py").resolve(),
+                )
+                self.assertEqual(
+                    set(registered.keys()),
+                    {
+                        "Project.ExtendPowerStripes",
+                        "Project.IRDropReport",
+                        "Project.RepairSramSlewPostGRT",
+                    },
+                )
+                for v02_name, root_name in (
+                    ("odb_stripes_v02.py", "odb_stripes.py"),
+                    ("irdrop_lef_v02.py", "irdrop_lef.py"),
+                    ("irdrop_db_v02.tcl", "irdrop_db.tcl"),
+                    ("odb_buffer_sram_inputs.py", "odb_buffer_sram_inputs.py"),
+                    ("repair_sram_slew_postgrt.tcl", "repair_sram_slew_postgrt.tcl"),
+                ):
+                    resolved = Path(plugin._resolve_helper(v02_name, root_name)).resolve()
+                    self.assertEqual(resolved, (REPO_ROOT / root_name).resolve())
+                    self.assertTrue(resolved.is_file(), f"Missing frozen root helper: {resolved}")
+                self.assertEqual(
+                    Path(plugin.ExtendPowerStripes().get_script_path()).resolve(),
+                    (REPO_ROOT / "odb_stripes.py").resolve(),
+                )
+                self.assertEqual(
+                    Path(plugin.RepairSramSlewPostGRT().get_script_path()).resolve(),
+                    (REPO_ROOT / "repair_sram_slew_postgrt.tcl").resolve(),
+                )
+            finally:
+                sys.modules.pop("librelane_plugin_sram_pdn", None)
 
 
 if __name__ == "__main__":

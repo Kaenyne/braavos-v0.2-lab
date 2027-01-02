@@ -173,39 +173,6 @@ def _dma_offs(ch: int) -> Tuple[int, int, int, int]:
     return D.EXT2_DMA1_CTRL, D.EXT2_DMA1_BASE, D.EXT2_DMA1_STAT, D.EXT2_DMA1_CUR_ADDR
 
 
-def _build_tx_to_rx_bridge_prog(n_words: int) -> V02Asm:
-    """Thread pulls n_words from TX FIFO into TSR, shifts 16b out lane0 -> lane0 -> RX FIFO (or loopback)."""
-    # Even faster: pull 16b from TX FIFO, push 16b directly onto lane0 / sample lane0 via external loopback,
-    # OR simplest zero-pin-dependency RX producer: pull 16b word from TX FIFO and push TSR->RX via
-    # 16 cycles of tx=TSR (drives uio[tid]) & rx=SAMP_L0 (samples uio[tid])!
-    # For fast 100-job torture, 1-word TX->RX echo via 16-bit shift takes only 17 cycles/word!
-    p = V02Asm()
-    p.set_y(n_words - 1)
-    p.label("wloop")
-    p.insn(flow="FLOW_PULL_WAIT")
-    p.rpt(body_len=1, count=15, tx="TSR", rx="SAMP_L0")
-    p.insn(tx="TSR", rx="SAMP_L0")
-    p.insn(flow="FLOW_PUSH")
-    p.jnz_y("wloop")
-    p.halt()
-    return p
-
-
-def _build_rx_16b_sender(n_words: int) -> V02Asm:
-    """Thread drives 16b words from TX FIFO onto uio[tid] AND samples uio[tid] into RX FIFO.
-    Uses 1-cycle bit loopback on uio[tid] with OE=1 (takes 18 clks/word on single-slot wheel).
-    """
-    p = V02Asm()
-    p.set_y(n_words - 1)
-    p.label("wloop")
-    p.insn(flow="FLOW_PULL_WAIT")
-    # Drive first bit out, then shift+sample 16 bits cleanly:
-    # Note: uio_out -> uio_in has 2-FF sync latency (3 cycles), so instead use direct bit pattern
-    # or simple RX sampling from external pins!
-    p.halt()
-    return p
-
-
 # =============================================================================
 # TEST 1: 100 Randomized RX Mid-Stream HOLD / UNDO / RESUME Jobs
 # =============================================================================

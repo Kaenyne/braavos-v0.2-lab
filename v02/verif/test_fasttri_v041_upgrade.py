@@ -517,40 +517,122 @@ def test_wait60_phase_aligner_all_rotations_live_rtl() -> None:
         assert v[2]["ok"], f"WAIT_60 aligner failed on rotation {rot} ({rot_wh}): {v[2]}"
 
 
+ARCHITECTURAL_MIN_LANES_RTL = 80
+PUBLISHED_BASELINE_LANES_RTL = 84
+MIN_ALL4_GROUPS_RTL = 2
+MIN_CONCURRENT_ACTIVE_LANES_OBSERVED = 3
+FOUR_WAY_OVERLAP_MIN_LANES = 4
+
+
+def evaluate_fasttri_upgrade_verdict(
+    report: Dict[str, Any],
+    *,
+    min_lanes_rtl: int = PUBLISHED_BASELINE_LANES_RTL,
+    architectural_floor_lanes: int = ARCHITECTURAL_MIN_LANES_RTL,
+    min_all4_groups: int = MIN_ALL4_GROUPS_RTL,
+    require_four_way_overlap: bool = False,
+) -> Tuple[bool, List[str]]:
+    """Evaluate canonical pass/fail criteria shared between pytest and CLI ``main()`` (ECR T10).
+
+    Separates the architectural minimum (80/160) from the published baseline
+    (84/160), requires zero live RTL false admissions, at least 2 full 4/4
+    groups, and enforces ``max_simultaneous_active_lanes >= 4`` whenever a
+    4-way simultaneous wire-overlap claim is requested.
+    """
+    failures: List[str] = []
+    if report.get("descriptor_sha256") != EXPECTED_FASTTRI_SHA256:
+        failures.append(
+            f"Descriptor SHA-256 mismatch: {report.get('descriptor_sha256')} != {EXPECTED_FASTTRI_SHA256}"
+        )
+    msg_audit = report.get("message_independence_audit", {})
+    if msg_audit.get("pass") is not True:
+        failures.append(f"Message independence audit failed: {msg_audit}")
+
+    s = report.get("summary", {})
+    lanes_failed = int(s.get("lanes_failed_rtl", -1))
+    lanes_passed = int(s.get("lanes_passed_rtl", -1))
+    groups_4of4 = int(s.get("groups_passed_4of4_rtl", -1))
+
+    if lanes_failed != 0:
+        failures.append(f"Expected 0 live RTL false admissions, got {lanes_failed}")
+    if lanes_passed < architectural_floor_lanes:
+        failures.append(
+            f"Below architectural floor: {lanes_passed}/160 < {architectural_floor_lanes}/160"
+        )
+    if lanes_passed < min_lanes_rtl:
+        failures.append(
+            f"Below published baseline: {lanes_passed}/160 < {min_lanes_rtl}/160"
+        )
+    if groups_4of4 < min_all4_groups:
+        failures.append(
+            f"Expected >= {min_all4_groups}/40 all-4 groups, got {groups_4of4}"
+        )
+
+    min_overlap = FOUR_WAY_OVERLAP_MIN_LANES if require_four_way_overlap else MIN_CONCURRENT_ACTIVE_LANES_OBSERVED
+    for aud in report.get("winning_4of4_audits", []):
+        gi = aud.get("group_idx")
+        if aud.get("concurrent_pass_4of4") is not True:
+            failures.append(f"G{gi}: concurrent_pass_4of4 is not True")
+        if aud.get("interference_regressions", -1) != 0:
+            failures.append(f"G{gi}: interference_regressions={aud.get('interference_regressions')} != 0")
+        sim_lanes = int(aud.get("max_simultaneous_active_lanes", 0))
+        if sim_lanes < min_overlap:
+            claim_label = "4-way simultaneous wire overlap" if require_four_way_overlap else "multi-lane wire overlap"
+            failures.append(
+                f"G{gi}: max_simultaneous_active_lanes={sim_lanes} < {min_overlap} required for {claim_label}"
+            )
+
+    return len(failures) == 0, failures
+
+
 def test_winning_all4_groups_concurrent_overlap_and_isolation() -> None:
-    """Verify G20 and G25 pass 4/4 on live RTL with 0 interference and genuine on-wire overlap."""
+    """Verify G20 and G25 pass 4/4 on live RTL with 0 interference and >= 3 simultaneous active lanes."""
     groups, _ = FT.generate_40_groups()
     for gi in (20, 25):
         audit = audit_winning_group_isolation_and_overlap(gi, groups[gi]["tasks"])
         assert audit["concurrent_pass_4of4"], f"G{gi:02d} failed 4/4 concurrent RTL: {audit}"
         assert audit["solo_pass_all4"], f"G{gi:02d} solo check failed: {audit}"
         assert audit["interference_regressions"] == 0
-        assert audit["max_simultaneous_active_lanes"] >= 3, f"Expected multi-lane wire overlap: {audit}"
+        # G20 and G25 achieve 3 simultaneous active lanes on-wire (all 4 lanes pass concurrently
+        # in the same simulation with 0 interference; 4-way simultaneous overlap is NOT claimed).
+        assert audit["max_simultaneous_active_lanes"] >= MIN_CONCURRENT_ACTIVE_LANES_OBSERVED, (
+            f"Expected >= {MIN_CONCURRENT_ACTIVE_LANES_OBSERVED} simultaneous active lanes: {audit}"
+        )
 
 
-def test_full_40_group_fasttri_v041_upgrade_live_rtl() -> None:
+def test_full_40_group_fasttri_v041_upgrade_live_rtl(tmp_path: Any) -> None:
     """Run all 40 groups (160 lanes) on live frozen v0.4.1 Verilog RTL and verify strong upgrade."""
     workers = min(4, os.cpu_count() or 1)
-    report = run_full_benchmark(workers=workers, out_path=DEFAULT_RESULTS_PATH)
-    s = report["summary"]
-    assert report["descriptor_sha256"] == EXPECTED_FASTTRI_SHA256
-    assert report["message_independence_audit"]["pass"] is True
-    assert s["lanes_failed_rtl"] == 0, f"Expected 0 live RTL false admissions, got {s['lanes_failed_rtl']}"
-    assert s["lanes_passed_rtl"] >= 80, f"Expected >= 80/160 live RTL passes, got {s['lanes_passed_rtl']}"
-    assert s["groups_passed_4of4_rtl"] >= 2, f"Expected >= 2/40 all-4 groups, got {s['groups_passed_4of4_rtl']}"
-    assert s["lanes_passed_rtl"] > 49, "Must beat adv_superopt_v0313 baseline (49/160)"
-    for aud in report["winning_4of4_audits"]:
-        assert aud["concurrent_pass_4of4"] is True
-        assert aud["interference_regressions"] == 0
+    scratch_json = os.path.join(str(tmp_path), "fasttri_v041_upgrade.json")
+    report = run_full_benchmark(workers=workers, out_path=scratch_json)
+    assert os.path.isfile(scratch_json)
+    ok, failures = evaluate_fasttri_upgrade_verdict(report)
+    assert ok, "fastTri v0.4.1 upgrade verdict failed:\n  - " + "\n  - ".join(failures)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run BRAAVOS v0.4.1 fastTri 40-group live RTL upgrade benchmark.")
     ap.add_argument("--out", default=DEFAULT_RESULTS_PATH, help="Output JSON report path")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1), help="Parallel worker processes")
+    ap.add_argument(
+        "--min-lanes",
+        type=int,
+        default=PUBLISHED_BASELINE_LANES_RTL,
+        help=f"Minimum passing lanes required (default published baseline: {PUBLISHED_BASELINE_LANES_RTL})",
+    )
+    ap.add_argument(
+        "--require-4way-overlap",
+        action="store_true",
+        help="Require >= 4 simultaneous active wire lanes on every winning 4/4 group",
+    )
     args = ap.parse_args()
 
     report = run_full_benchmark(workers=args.workers, out_path=args.out)
+    ok, failures = evaluate_fasttri_upgrade_verdict(
+        report,
+        min_lanes_rtl=args.min_lanes,
+        require_four_way_overlap=args.require_4way_overlap,
+    )
     s = report["summary"]
     d = report["baseline_comparison"]["delta_vs_adv_superopt_v0313"]
     print(f"fastTri v0.4.1 Upgrade Live Frozen RTL Summary (wall={s['total_wall_s']}s, workers={args.workers}):")
@@ -561,7 +643,12 @@ def main() -> int:
     print(f"  Solo Ceiling       : {s['solo_feasible_ceiling_lanes']}/160 lanes")
     print(f"  Message Indep.     : {report['message_independence_audit']['pass']} (all 8 families)")
     print(f"  Saved JSON         : {args.out}")
-    return 0 if (s["lanes_failed_rtl"] == 0 and s["lanes_passed_rtl"] >= 80) else 1
+    if not ok:
+        print("VERDICT: FAIL", file=sys.stderr)
+        for msg in failures:
+            print(f"  - {msg}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

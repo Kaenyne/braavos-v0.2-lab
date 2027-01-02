@@ -524,6 +524,11 @@ def _get_live_rtl_vvp() -> Path:
     iverilog = shutil.which("iverilog")
     vvp = shutil.which("vvp")
     if not iverilog or not vvp:
+        strict = os.environ.get("CI", "").strip().lower() in ("1", "true", "yes") or (
+            os.environ.get("BRAAVOS_REQUIRE_RTL", "").strip().lower() in ("1", "true", "yes")
+        )
+        if strict:
+            pytest.fail("FAIL-CLOSED (release/CI requires RTL simulator): iverilog/vvp not installed")
         pytest.skip("iverilog/vvp not installed")
 
     import hashlib
@@ -866,7 +871,9 @@ def decode_i2c_od_from_trace(
 # =============================================================================
 def test_default_compile_100pct_unchanged() -> None:
     """Default `compile_file(..., superopt=False)` must remain bit-for-bit unchanged."""
-    for path in sorted(glob.glob(str(_EX_DIR / "*.bproto"))):
+    example_paths = sorted(glob.glob(str(_EX_DIR / "*.bproto")))
+    assert len(example_paths) >= 10, f"Required committed .bproto examples missing under {_EX_DIR}"
+    for path in example_paths:
         c_default = compile_file(path)
         c_explicit = compile_file(path, superopt=False)
         assert c_default.wheel == c_explicit.wheel

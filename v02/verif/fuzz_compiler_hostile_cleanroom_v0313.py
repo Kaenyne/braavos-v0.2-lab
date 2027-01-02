@@ -196,21 +196,6 @@ def _min_clks_for_k_slots(wheel: Sequence[int], tid: int, k: int) -> int:
     return best
 
 
-def _max_clks_for_k_slots(wheel: Sequence[int], tid: int, k: int) -> int:
-    if k <= 0:
-        return 0
-    gaps = wheel_gap_profile(tuple(wheel), tid)
-    m = len(gaps)
-    best = 0
-    for start in range(m):
-        s = 0
-        for j in range(k):
-            s += gaps[(start + j) % m]
-        if s > best:
-            best = s
-    return best
-
-
 # =============================================================================
 # Axis 1: Mixed-Gap & Non-Uniform Wheels (`L=3..8`, `d_min < 3 <= d_max`, `div=0..7`)
 # =============================================================================

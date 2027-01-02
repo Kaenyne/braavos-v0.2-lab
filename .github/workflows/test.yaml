@@ -1,5 +1,5 @@
 name: test
-on: [push, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-26.04
@@ -23,13 +23,51 @@ jobs:
         shell: bash
         run: pip install -r test/requirements.txt
 
-      - name: Run tests
+      - name: Verify source manifest, staged helper parity & record toolchain (CI7)
+        shell: bash
         run: |
+          set -euo pipefail
+          iverilog -V | head -n1
+          python3 --version
+          python3 -c "import cocotb; print('cocotb:', cocotb.__version__)"
+          python3 v02/verif/check_source_manifest.py
+          cmp -s test/isa_spec.py v02/spec/isa_spec.py
+          cmp -s test/v02_asm.py v02/sw/v02_asm.py
+          cmp -s test/v02_defs.py v02/sw/v02_defs.py
+          echo "Staged helper parity verified: test/{isa_spec,v02_asm,v02_defs}.py match canonical v02/ sources"
+
+      - name: Run tests
+        shell: bash
+        run: |
+          set -euo pipefail
           cd test
           make clean
           make
           # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
+          python3 -c "
+          import xml.etree.ElementTree as ET
+          expected = {
+              'test_01_host_spi_sram_and_csrs',
+              'test_02_10baset_full_duplex_3slot',
+              'test_03_half_duplex_turnaround_and_pin_clc_trap',
+              'test_04_tcam_wildcard_1cycle_reflex',
+              'test_05_rle_la_capture_and_deterministic_glitch_fuzzer',
+              'test_06_turbo_60mhz_rpt_and_4thread_concurrency',
+              'test_07_pin_clc_steady_high_no_wrap',
+              'test_08_rpt_wait_delay_single_inst_all_wheels',
+          }
+          root = ET.parse('results.xml').getroot()
+          cases = list(root.iter('testcase'))
+          names = [tc.attrib.get('name', '') for tc in cases]
+          assert len(names) == len(set(names)), f'Duplicate testcase names: {names}'
+          assert set(names) == expected, f'Unexpected testcase set: got={sorted(names)}, expected={sorted(expected)}'
+          for tc in cases:
+              assert tc.find('failure') is None, f'Failed testcase: {tc.attrib.get(\"name\")}'
+              assert tc.find('error') is None, f'Errored testcase: {tc.attrib.get(\"name\")}'
+              assert tc.find('skipped') is None, f'Unexpected skip: {tc.attrib.get(\"name\")}'
+          print(f'Tiny Tapeout smoke XML verified: {len(cases)}/8 expected unique tests executed, 0 skips, 0 failures')
+          "
 
       - name: Test Summary
         uses: test-summary/action@v2.6

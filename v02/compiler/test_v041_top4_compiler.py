@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -57,7 +58,21 @@ _COMPILER_DIR = Path(__file__).resolve().parent
 _V02_DIR = _COMPILER_DIR.parent
 _REPO_ROOT = _V02_DIR.parent
 _SW_DIR = _V02_DIR / "sw"
+_EXAMPLES_DIR = _COMPILER_DIR / "examples"
 _PROOF_JSON_PATH = _V02_DIR / "verif" / "results" / "v041_compiler_wheel_and_pwm_proof.json"
+
+
+def _require_rtl_simulators() -> None:
+    """Require iverilog/vvp; fail closed in CI or release runs, skip only on minimal dev setups."""
+    if shutil.which("iverilog") and shutil.which("vvp"):
+        return
+    strict = os.environ.get("CI", "").strip().lower() in ("1", "true", "yes") or (
+        os.environ.get("BRAAVOS_REQUIRE_RTL", "").strip().lower() in ("1", "true", "yes")
+    )
+    msg = "iverilog/vvp not installed"
+    if strict:
+        pytest.fail(f"FAIL-CLOSED (release/CI requires RTL simulator): {msg}")
+    pytest.skip(msg)
 
 for _p in (str(_REPO_ROOT), str(_SW_DIR), str(_COMPILER_DIR)):
     if _p not in sys.path:
@@ -617,8 +632,7 @@ def test_cumulative_pulse_40_case_benchmark() -> None:
 
 def test_cumulative_pulse_live_v041_rtl_pwm_and_ppm() -> None:
     """Run live v0.4.1 RTL (iverilog) on representative compiled PWM & PPM frames."""
-    if not shutil.which("iverilog") or not shutil.which("vvp"):
-        pytest.skip("iverilog/vvp not installed")
+    _require_rtl_simulators()
 
     pwm_res = _run_pulse_live_rtl_case(
         "fast_asym_pwm",
@@ -729,8 +743,7 @@ def test_verify_boundary_certificate_pair_static() -> None:
 
 def test_boundary_certificate_pair_live_v041_rtl() -> None:
     """Confirm admitted build passes on live v0.4.1 RTL while forced 1-clk-tighter build misses."""
-    if not shutil.which("iverilog") or not shutil.which("vvp"):
-        pytest.skip("iverilog/vvp not installed")
+    _require_rtl_simulators()
 
     nu_rtl = _run_boundary_live_rtl_proof("nonuniform_wheel_13_vs_12")
     assert nu_rtl["live_rtl"]["legal_rtl_pass"] is True
@@ -958,15 +971,22 @@ def generate_proof_receipt(write_to: Optional[Path] = None) -> Dict[str, Any]:
     return receipt
 
 
-def test_proof_receipt_artifact_generated_and_hygiene_clean() -> None:
-    """Verify the saved JSON receipt exists, passes all proofs, and has zero path leaks."""
-    if not _PROOF_JSON_PATH.exists():
-        if not shutil.which("iverilog") or not shutil.which("vvp"):
-            pytest.skip("iverilog/vvp not installed and proof receipt not pre-generated")
-        generate_proof_receipt(write_to=_PROOF_JSON_PATH)
+_REQUIRED_COMMITTED_EXAMPLES = (
+    "arm_swd.bproto",
+    "asym_4thr_wheel.bproto",
+    "dpll_eth_rx.bproto",
+    "eth_10baset_fd.bproto",
+    "i2c_tcam_clc.bproto",
+    "pair_lockstep_rx.bproto",
+    "spi_mode0.bproto",
+    "uart_fd.bproto",
+    "ws2812b.bproto",
+    "xbar_dma_bridge.bproto",
+)
 
-    raw = _PROOF_JSON_PATH.read_text(encoding="utf-8")
-    # Zero hardcoded home paths (matches repo hygiene guard)
+
+def validate_proof_receipt_schema_and_hygiene(raw: str) -> Dict[str, Any]:
+    """Validate receipt hygiene, release schema identity, check inventory, and proof invariants."""
     sep = chr(47)
     forbidden = re.compile(
         r"(?:(?<![A-Za-z0-9_])" + re.escape(sep + "home" + sep)
@@ -975,6 +995,7 @@ def test_proof_receipt_artifact_generated_and_hygiene_clean() -> None:
     assert not forbidden.search(raw), "Found hardcoded home path in proof receipt JSON"
 
     data = json.loads(raw)
+    assert data.get("schema") == "braavos.v041.compiler_wheel_and_pwm_proof.v1"
     assert data["overall_pass"] is True
     assert data["interference_aware_wheel"]["baseline_0123_p4"]["starved"] is True
     assert data["interference_aware_wheel"]["optimal_4thread_p4"]["wheel"] == [0, 1, 2, 3, 1, 0, 3, 2]
@@ -985,9 +1006,68 @@ def test_proof_receipt_artifact_generated_and_hygiene_clean() -> None:
     assert summary["total_cases"] == 40
     assert summary["cumulative_certified_count"] == 40
     assert summary["independent_certified_count"] < summary["cumulative_certified_count"]
+    assert len(data["cumulative_pulse_scheduler"]["benchmark_cases"]) == 40
+    assert len(data["cumulative_pulse_scheduler"]["live_v041_rtl_verification"]) >= 3
+    assert all(r["rtl_pass"] for r in data["cumulative_pulse_scheduler"]["live_v041_rtl_verification"])
     assert data["timing_boundary_certificates"]["all_boundary_tight"] is True
     assert data["timing_boundary_certificates"]["all_legal_rtl_passed"] is True
     assert data["timing_boundary_certificates"]["all_too_tight_rtl_missed"] is True
+    return data
+
+
+def normalize_proof_receipt(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a canonical normalized view of a proof receipt for freshness comparisons (ECR T8)."""
+    return json.loads(json.dumps(data, sort_keys=True, allow_nan=False))
+
+
+def compare_normalized_proof_receipts(live: Dict[str, Any], committed: Dict[str, Any]) -> None:
+    """Assert that a freshly regenerated proof receipt matches the committed receipt."""
+    norm_live = normalize_proof_receipt(live)
+    norm_committed = normalize_proof_receipt(committed)
+    if norm_live != norm_committed:
+        live_keys = set(norm_live.keys())
+        comm_keys = set(norm_committed.keys())
+        diff_keys = sorted(
+            k for k in (live_keys | comm_keys)
+            if norm_live.get(k) != norm_committed.get(k)
+        )
+        raise AssertionError(
+            f"Committed compiler proof receipt is stale relative to live generation "
+            f"(diverging top-level keys: {diff_keys}). Re-run "
+            f"`python3 v02/compiler/test_v041_top4_compiler.py` to refresh."
+        )
+
+
+def test_committed_bproto_examples_present() -> None:
+    """Fail closed (never skip) if any committed `.bproto` example is missing (ECR T11)."""
+    for fname in _REQUIRED_COMMITTED_EXAMPLES:
+        ex_path = _EXAMPLES_DIR / fname
+        assert ex_path.is_file(), f"Required committed example missing: {ex_path}"
+
+
+def test_proof_receipt_committed_schema_and_hygiene() -> None:
+    """Validate committed JSON receipt independently without mutating tracked files (ECR T8, T9)."""
+    assert _PROOF_JSON_PATH.is_file(), (
+        f"Committed proof receipt missing: {_PROOF_JSON_PATH} "
+        "(generate explicitly via `python3 v02/compiler/test_v041_top4_compiler.py`)"
+    )
+    raw = _PROOF_JSON_PATH.read_text(encoding="utf-8")
+    validate_proof_receipt_schema_and_hygiene(raw)
+
+
+def test_proof_receipt_live_generation_matches_committed(tmp_path: Path) -> None:
+    """Always regenerate proof receipt live into tmp_path and verify freshness vs committed receipt (ECR T8, T9)."""
+    _require_rtl_simulators()
+    scratch_receipt = tmp_path / "v041_compiler_wheel_and_pwm_proof.json"
+    generate_proof_receipt(write_to=scratch_receipt)
+    assert scratch_receipt.is_file()
+
+    live_raw = scratch_receipt.read_text(encoding="utf-8")
+    live_data = validate_proof_receipt_schema_and_hygiene(live_raw)
+
+    assert _PROOF_JSON_PATH.is_file(), f"Committed proof receipt missing: {_PROOF_JSON_PATH}"
+    committed_data = json.loads(_PROOF_JSON_PATH.read_text(encoding="utf-8"))
+    compare_normalized_proof_receipts(live_data, committed_data)
 
 
 if __name__ == "__main__":

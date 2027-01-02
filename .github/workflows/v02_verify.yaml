@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 0'
 
 jobs:
   verify:
@@ -29,93 +31,90 @@ jobs:
       - name: Install Python test dependencies
         shell: bash
         run: |
-          pip install -r test/requirements.txt pytest z3-solver
+          pip install -r test/requirements.txt "z3-solver>=4.12,<6.0"
 
-      - name: Strict RTL lint (Verilator -Wall & Icarus -Wall)
+      - name: Record simulator, toolchain & Git versions (CI1)
         shell: bash
         run: |
-          verilator --lint-only -Wall -Wno-DECLFILENAME -Iv02/rtl \
-            --top-module tt_um_lucasew0_braavos_v02 \
-            v02/rtl/braavos_v02_top.v \
-            v02/rtl/braavos_v02_barrel_core.v \
-            v02/rtl/braavos_v02_pin_fe.v \
-            v02/rtl/braavos_v02_la_fuzzer.v \
-            v02/rtl/braavos_v02_dpll.v \
-            v02/rtl/ext1_pin_glitch_filter.v \
-            v02/rtl/ext2_thread_xbar_dma.v \
-            v02/rtl/ext3_tcam_auto_fuzzer.v \
-            v02/rtl/braavos_pair.v \
-            src/braavos_host_spi.v \
-            src/braavos_fifo.v \
-            src/braavos_crc.v \
-            src/braavos_byte_engine.v \
-            src/sram_bb.v
+          set -euo pipefail
+          echo "HEAD: $(git rev-parse HEAD)"
+          echo "v0.4.1-silicon: $(git rev-parse 'v0.4.1-silicon^{commit}')"
+          verilator --version
+          iverilog -V | head -n1
+          yosys -V
+          python3 --version
+          pytest --version
+          python3 -c "import cocotb, z3; print('cocotb:', cocotb.__version__, 'z3:', z3.get_version_string())"
 
-          iverilog_warn=$(iverilog -g2005 -Wall -I v02/rtl -o /tmp/v02_lint.vvp \
-            v02/rtl/braavos_v02_top.v \
-            v02/rtl/braavos_v02_barrel_core.v \
-            v02/rtl/braavos_v02_pin_fe.v \
-            v02/rtl/braavos_v02_la_fuzzer.v \
-            v02/rtl/braavos_v02_dpll.v \
-            v02/rtl/ext1_pin_glitch_filter.v \
-            v02/rtl/ext2_thread_xbar_dma.v \
-            v02/rtl/ext3_tcam_auto_fuzzer.v \
-            v02/rtl/braavos_pair.v \
-            src/braavos_host_spi.v \
-            src/braavos_fifo.v \
-            src/braavos_crc.v \
-            src/braavos_byte_engine.v \
-            src/sram_bb.v 2>&1)
+      - name: Validate source manifest & strict RTL lint (Verilator -Wall & Icarus -Wall)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 v02/verif/check_source_manifest.py
+          RTL_SRCS=$(python3 -c "import json; m=json.load(open('v02/spec/source_manifest.json')); print(' '.join('src/' + f for f in m['tapeout_verilog_sources']))")
+          verilator --lint-only -Wall -Wno-DECLFILENAME -Isrc \
+            --top-module tt_um_lucasew0_braavos_v02 \
+            $RTL_SRCS
+
+          iverilog_warn=$(iverilog -g2005 -Wall -Isrc -o /tmp/v02_lint.vvp $RTL_SRCS 2>&1)
           rm -f /tmp/v02_lint.vvp
           if [ -n "$iverilog_warn" ]; then
             echo "$iverilog_warn"
             exit 1
           fi
 
-      - name: Run v0.2/v0.3 cocotb RTL suites (core, protocols, novel, dpll_ext, chaos, paired_dpll, hft_real, interop, compiler)
+      - name: Run v0.2/v0.3/v0.4 cocotb RTL suites (core, protocols, novel, dpll_ext, chaos, paired_dpll, hft_real, interop, compiler)
         shell: bash
         run: |
-          cd v02/test
-          make clean
-          make WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make protocols WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make novel WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make dpll_ext WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make chaos WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make paired_dpll WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make hft_real WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make ouch_itch WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          PYTHONPATH="$PWD/../verif:$PWD/../compiler:$PWD/../sw:$PWD/../spec:$PWD/../../sw:$PWD/../.." \
-            make COCOTB_TEST_MODULES=test_rtc_admission_rtl WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make COCOTB_TEST_MODULES=test_v04_upgrades WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make COCOTB_TEST_MODULES=test_v04_txn_packet_filter WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make COCOTB_TEST_MODULES=test_v041_rtl_safety WAVES=0
-          python -m cocotb_tools.check_results results.xml
-          make interop WAVES=0
-          python -m cocotb_tools.check_results sim_build/interop_rtl/results.xml
-          cd ../compiler
-          make clean
-          make WAVES=0
-          python -m cocotb_tools.check_results results.xml
+          set -euo pipefail
+          run_cocotb_suite() {
+            local label="$1"
+            local xml_path="$2"
+            shift 2
+            echo "==> Running cocotb suite: ${label}"
+            "$@"
+            python -m cocotb_tools.check_results "${xml_path}"
+          }
 
-      - name: Run Python unit, compiler, superoptimizer, RTC & physical floorplan/PDN tests
+          (
+            cd v02/test
+            make clean
+            run_cocotb_suite "core (test_v02)" results.xml make WAVES=0
+            run_cocotb_suite "protocols" results.xml make protocols WAVES=0
+            run_cocotb_suite "novel" results.xml make novel WAVES=0
+            run_cocotb_suite "dpll_ext" results.xml make dpll_ext WAVES=0
+            run_cocotb_suite "chaos" results.xml make chaos WAVES=0
+            run_cocotb_suite "paired_dpll" results.xml make paired_dpll WAVES=0
+            run_cocotb_suite "hft_real" results.xml make hft_real WAVES=0
+            run_cocotb_suite "ouch_itch" results.xml make ouch_itch WAVES=0
+            run_cocotb_suite "rtc_admission_rtl" results.xml \
+              env PYTHONPATH="$PWD/../verif:$PWD/../compiler:$PWD/../sw:$PWD/../spec:$PWD/../../sw:$PWD/../.." \
+              make COCOTB_TEST_MODULES=test_rtc_admission_rtl WAVES=0
+            run_cocotb_suite "v04_upgrades" results.xml make COCOTB_TEST_MODULES=test_v04_upgrades WAVES=0
+            run_cocotb_suite "v04_txn_packet_filter" results.xml make COCOTB_TEST_MODULES=test_v04_txn_packet_filter WAVES=0
+            run_cocotb_suite "v041_rtl_safety" results.xml make COCOTB_TEST_MODULES=test_v041_rtl_safety WAVES=0
+            run_cocotb_suite "interop" sim_build/interop_rtl/results.xml make interop WAVES=0
+            make clean
+            rm -rf sim_build results.xml
+          )
+
+          (
+            cd v02/compiler
+            make clean
+            run_cocotb_suite "compiler_rtl" results.xml make WAVES=0
+            make clean
+            rm -rf sim_build results.xml
+          )
+
+      - name: Run Python unit, compiler, superoptimizer, RTC, ECR hardening & physical floorplan/PDN tests
         shell: bash
         run: |
+          set -euo pipefail
           pytest -v \
             v02/sw/test_v02_asm.py \
             v02/sw/test_rp2350_loader.py \
             v02/sw/test_rp2350_bringup_minimal.py \
+            v02/sw/test_ecr_phase1_loader_twins.py \
             v02/compiler/test_compiler_unit.py \
             v02/compiler/test_wait_first.py \
             v02/compiler/test_v04_edge_guards.py \
@@ -123,21 +122,41 @@ jobs:
             v02/compiler/test_v041_top4_compiler.py \
             v02/compiler/test_rtc_admission.py \
             v02/compiler/test_superopt.py \
+            v02/compiler/test_ecr_phase1_compiler.py \
+            v02/compiler/test_ecr_phase1_opt_wf.py \
             v02/physical/test_pdn_v02.py \
             v02/physical/test_parse_librelane_summary.py \
             v02/test/test_sram_slew_buffer_plugin.py \
             v02/test/test_source_manifest.py \
             v02/test/test_v041_rtl_safety.py \
-            v02/verif/test_repo_hygiene_guard.py
+            v02/verif/test_repo_hygiene_guard.py \
+            v02/verif/test_ecr_phase1_release_phys.py \
+            v02/verif/test_ecr_phase2_support.py
           python3 v02/verif/check_source_manifest.py
           sha256sum -c v02/verif/blind_stranger_bench/specs.sha256 v02/verif/blind_stranger_bench/attempt1.sha256 v02/verif/blind_stranger_bench/attempt2.sha256 v02/verif/blind_stranger_bench/final.sha256
           python3 v02/verif/redteam_software_audit.py --skip-smt --out /tmp/ci_redteam_audit.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_4sram.json
           python3 v02/physical/validate_floorplan.py v02/physical/config_3sram.json --allow-subset
+          rm -rf /tmp/ci_stage_4sram
+          python3 v02/physical/stage_tapeout.py --mode 4sram --out /tmp/ci_stage_4sram --skip-compile
+          rm -rf /tmp/ci_stage_4sram
 
       - name: Run compiler mutation suite (30/30 killed)
         shell: bash
-        run: python3 v02/verif/mutate_compiler.py --json-out /tmp/ci_mutation_compiler.json
+        run: |
+          set -euo pipefail
+          python3 v02/verif/mutate_compiler.py --json-out /tmp/ci_mutation_compiler.json
+          python3 -c "
+          import json
+          doc = json.load(open('/tmp/ci_mutation_compiler.json'))
+          assert doc['total_mutants'] == 30, doc['total_mutants']
+          assert doc['killed'] == 30, doc['killed']
+          assert doc['survived'] == 0, doc['survived']
+          assert doc['survived_ids'] == [], doc['survived_ids']
+          assert len(doc['mutants']) == 30, len(doc['mutants'])
+          assert all(m.get('killed') is True for m in doc['mutants'])
+          print(f\"Compiler mutation inventory verified: {doc['killed']}/{doc['total_mutants']} killed, 0 survivors\")
+          "
 
       - name: Run Yosys synthesis check
         shell: bash
@@ -150,25 +169,56 @@ jobs:
       - name: Sign-Off Audit Parser Fixture Regression (archived v0.3 CSV)
         shell: bash
         run: |
+          set -euo pipefail
           python3 v02/verif/signoff_audit.py \
             --mode metrics-only \
             --frozen-ref HEAD \
             --metrics-csv v02/physical/results/2026-12-27_v033_ci_52161333861/metrics.csv \
             --out /tmp/ci_signoff_audit.json
-          git diff --exit-code v0.4.1-silicon -- \
+          freeze=734b7c45bb6913c10018d6523ed5374cde5020d2
+          test "$(git rev-parse 'v0.4.1-silicon^{commit}')" = "$freeze"
+          git diff --exit-code "$freeze" HEAD -- \
             src/ v02/rtl/ info.yaml test/Makefile \
             v02/spec/isa_spec.py v02/sw/v02_defs.py \
             librelane_plugin_sram_pdn.py odb_stripes.py odb_buffer_sram_inputs.py \
             repair_sram_slew_postgrt.tcl irdrop_lef.py irdrop_db.tcl
-          python3 -c "import json; d=json.load(open('v02/verif/results/v041_release_signoff_audit.json')); assert d['verdict']=='PASS', d['verdict']; print('v041_release_signoff_audit verdict:', d['verdict'])"
+          python3 -c "
+          import json
+          freeze = '734b7c45bb6913c10018d6523ed5374cde5020d2'
+          d = json.load(open('v02/verif/results/v041_release_signoff_audit.json'))
+          assert d['verdict'] == 'PASS', d['verdict']
+          assert d['audit_mode'] == 'release', d['audit_mode']
+          assert d['release_ready'] is True, d['release_ready']
+          assert d['ci_run_id'] == '53101752250', d['ci_run_id']
+          assert d['release_gate_failures'] == [], d['release_gate_failures']
+          assert d['frozen_rtl_identity']['frozen_ref_sha'] == freeze
+          assert d['frozen_rtl_identity']['git_diff_src_and_v02_rtl_empty'] is True
+          assert d['frozen_rtl_identity']['v02_rtl_vs_src_parity_clean'] is True
+          assert d['metrics_audit']['all_strict_thresholds_passed'] is True
+          assert d['metrics_audit']['strict_checks_failed'] == 0
+          assert d['metrics_audit']['strict_checks_passed'] == d['metrics_audit']['strict_checks_total'] >= 53
+          assert d['precheck_audit']['all_10_passed'] is True
+          assert d['precheck_audit']['klayout_drc_all_zero'] is True
+          assert d['gatelevel_test_audit']['all_8_passed'] is True
+          assert len(d['deliverable_digests']) >= 10
+          print('v041_release_signoff_audit verdict:', d['verdict'], 'release_ready:', d['release_ready'])
+          "
+          python3 v02/verif/generate_release_manifest.py \
+            --check \
+            --frozen-ref v0.4.1-silicon \
+            --ci-run-id 53101752250
 
-      - name: Run formal SAT verification (41/41 Q.E.D. incl. post-mux OD clamp)
+      - name: Run formal SAT verification (41/41 Q.E.D. incl. post-mux OD clamp) & formal non-vacuity
         shell: bash
-        run: python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json
+        run: |
+          set -euo pipefail
+          python3 v02/verif/formal/run_formal_v02.py --json-out /tmp/ci_formal_v02.json
+          pytest -v v02/verif/test_formal_nonvacuity.py
 
       - name: Run v0.3.5–v0.4.1 external-decoder, 59-protocol sigrok --spoil pack, on-chip 10BASE-T, HFT risk bridge, AETHER-16 ablation, waveform classifier, 4-port host-disconnected challenge, quickstart & fault-diagnosis demos
         shell: bash
         run: |
+          set -euo pipefail
           pytest -v v02/verif/test_external_decoders.py
           pytest -v v02/verif/test_eth10_onchip_responder.py
           pytest -v v02/verif/real_protocol_catalog/test_real_protocol_catalog.py
@@ -184,3 +234,113 @@ jobs:
           pytest -v v02/verif/sigrok_50_pack/test_sigrok_50_pack.py
           bash v02/examples/quickstart_unfamiliar_proto.sh
           python3 v02/verif/drand_blind_pack/draw.py --verify --offline
+
+      - name: Verify clean checkout after tests (CI6)
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C v02/test clean || true
+          make -C v02/compiler clean || true
+          rm -rf v02/test/sim_build v02/test/results.xml v02/compiler/sim_build v02/compiler/results.xml
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+  release_campaigns:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install HDL toolchain & external decoders
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y verilator iverilog yosys sigrok-cli tshark
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        shell: bash
+        run: |
+          pip install -r test/requirements.txt "z3-solver>=4.12,<6.0"
+
+      - name: Record campaign revision & toolchain metadata (CI4/CI5)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci_release_campaigns
+          {
+            echo "HEAD=$(git rev-parse HEAD)"
+            echo "FROZEN_TAG=$(git rev-parse 'v0.4.1-silicon^{commit}')"
+            echo "VERILATOR=$(verilator --version)"
+            echo "IVERILOG=$(iverilog -V | head -n1)"
+            echo "YOSYS=$(yosys -V)"
+            echo "PYTHON=$(python3 --version)"
+            echo "PYTEST=$(pytest --version)"
+            python3 -c "import cocotb, z3; print(f'COCOTB={cocotb.__version__}\nZ3={z3.get_version_string()}')"
+          } | tee /tmp/ci_release_campaigns/toolchain.txt
+
+      - name: Run full 1,200-bit Lockstep Twins campaign (CI4)
+        shell: bash
+        run: pytest -v v02/verif/test_lockstep_twins_v041.py | tee /tmp/ci_release_campaigns/lockstep_twins.log
+
+      - name: Run full bproto RTL differential fuzzer (CI4)
+        shell: bash
+        run: pytest -v v02/verif/test_bproto_rtl_diff_fuzzer.py | tee /tmp/ci_release_campaigns/bproto_rtl_diff_fuzzer.log
+
+      - name: Run full 40-group fastTri campaign (CI4)
+        shell: bash
+        run: pytest -v v02/verif/test_fasttri_v041_upgrade.py | tee /tmp/ci_release_campaigns/fasttri_40group.log
+
+      - name: Run full v0.4 bulletproofing cocotb RTL torture suite (CI5)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd v02/test
+          make clean
+          make COCOTB_TEST_MODULES=test_v04_bulletproof WAVES=0
+          python -m cocotb_tools.check_results results.xml
+          cp results.xml /tmp/ci_release_campaigns/v04_bulletproof_results.xml
+          make clean
+          rm -rf sim_build results.xml
+
+      - name: Run concurrency & host-contention admission curves (CI5)
+        shell: bash
+        run: pytest -v v02/verif/test_concurrency_admission_curves_v041.py | tee /tmp/ci_release_campaigns/concurrency_admission_curves.log
+
+      - name: Run deep hostile & niche edge RTL fuzzers (CI5)
+        shell: bash
+        run: |
+          set -euo pipefail
+          pytest -v v02/verif/test_v041_deep_hostile_fuzzer.py | tee /tmp/ci_release_campaigns/deep_hostile_fuzzer.log
+          pytest -v v02/verif/test_v04_niche_edge_fuzzer.py | tee /tmp/ci_release_campaigns/niche_edge_fuzzer.log
+
+      - name: Run full SMT red-team software audit (CI2/CI5)
+        shell: bash
+        run: python3 v02/verif/redteam_software_audit.py --out /tmp/ci_release_campaigns/redteam_smt_audit.json
+
+      - name: Verify clean checkout after release campaigns (CI6)
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C v02/test clean || true
+          rm -rf v02/test/sim_build v02/test/results.xml
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+      - name: Upload release campaign logs & receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v02-release-campaigns-${{ github.run_id }}
+          path: /tmp/ci_release_campaigns/
+          if-no-files-found: ignore

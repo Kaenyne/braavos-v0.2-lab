@@ -148,19 +148,71 @@ All ten example specifications in `v02/compiler/examples/` are compiled and veri
 
 ## Usage
 
-### Command Line (`--hw-rev v0.4` and `--rtc` Enabled by Default)
+### Command Line (`--hw-rev v0.4`, `--rtc`, and `--host-spi-hz 5000000` Enabled by Default)
 
 ```bash
-# Default v0.4 compilation + RTC resource admission + checked-properties report
-python3 -m v02.compiler.cli v02/compiler/examples/dpll_eth_rx.bproto --report
+# 1. Successful default v0.4 compilation + RTC resource admission + checked-properties report
+python3 -m v02.compiler.cli v02/compiler/examples/arm_swd.bproto --report
+python3 -m v02.compiler.cli v02/compiler/examples/uart_fd.bproto --report --json /tmp/uart_fd.json
 
-# Bounded adversarial superoptimizer & atomic validated JSON output
-python3 -m v02.compiler.cli v02/compiler/examples/asym_4thr_wheel.bproto --superopt --json asym.json
+# 2. Bounded adversarial superoptimizer & atomic validated JSON output
+python3 -m v02.compiler.cli v02/compiler/examples/asym_4thr_wheel.bproto --superopt --json /tmp/asym.json
 
-# Optional flags: --adv-superopt, --uart-abs-edge, --uart-4rx-dpll, --abs-edge, --strict-rate-tol PCT, --no-rtc, --hw-rev {v0.3,v0.4}
-# Hardware-monitored Lockstep Twins (1-thread, 1- or 2-wire uio[0..5] -> T0+T1 [0,1,0,1] + CLC0 XOR + TCAM Hi-Z release)
-python3 -m v02.compiler.cli v02/compiler/examples/ws2812b.bproto --lockstep-twins --no-rtc --json ws2812b_twins.json
+# 3. Hardware-monitored Lockstep Twins (eligible 1-thread, 1- or 2-wire uio[0..5] protocol)
+#    Schedules natively on [0, 1, 0, 1], re-validates timing/pin-safety/RTC on the final twin
+#    image, and encodes metadata["launch_strategy"] = "lockstep_twins_phase_locked".
+python3 -m v02.compiler.cli v02/compiler/examples/ws2812b.bproto --lockstep-twins --no-rtc --report --json /tmp/ws2812b_twins.json
+
+# 4. Optional flags:
+#    --host-spi-hz HZ (default 5000000, board max 7500000), --hw-rev {v0.3,v0.4}, --no-rtc,
+#    --strict-rate-tol PCT, --superopt, --adv-superopt, --abs-edge, --uart-abs-edge, --uart-4rx-dpll
 ```
+
+#### Honest RTC Rejection Under RP2350 Host SPI Limits (`--host-spi-hz`)
+
+By default, RTC admission (`--rtc`) evaluates DMA-less streaming protocols against the RP2350
+Demo Board's real framed Host SPI Mode 0 service curve (`--host-spi-hz 5000000`, documented
+board maximum `7500000` Hz; values above `7.5 MHz` are rejected statically). Modeling command,
+2-byte address, dummy turnaround, CS framing, and bus contention overhead (`604` clocks/word at
+`5 MHz`, `404` clocks/word at `7.5 MHz`), Host SPI sustains:
+
+- **`5.0 MHz` default (`--host-spi-hz 5000000`):** **`~99.3 kw/s`** (`99,337.7` words/s)
+- **`7.5 MHz` board cap (`--host-spi-hz 7500000`):** **`~148.5 kw/s`** (`148,514.9` words/s)
+
+Consequently, DMA-less high-rate examples such as `dpll_eth_rx.bproto` (arrival `1.250 Mw/s` >
+`0.099 Mw/s` framed host service) and `spi_mode0.bproto` (bidirectional `0.469 Mw/s` per FIFO
+direction) are **honestly rejected** under default `--rtc` (exit code `1`, no JSON emitted):
+
+```bash
+# Expected fail-closed RTC rejection under default 5 MHz RP2350 Host SPI service:
+python3 -m v02.compiler.cli v02/compiler/examples/dpll_eth_rx.bproto --report
+# -> error: RTC admission rejected (v0.4): T0 (eth_rx_rx): REJECT: unstable rate (arrival 1.250 Mw/s > residual service 0.099 Mw/s, ...)
+
+# For finite pre-filled bursts or on-chip DMA/Byte-Engine integration without sustained Host SPI:
+python3 -m v02.compiler.cli v02/compiler/examples/dpll_eth_rx.bproto --no-rtc --report
+```
+
+Every emitted JSON image records its `host_service` assumptions, `release_profile`,
+`checked_properties` (bound to `execution_image_sha256` after all transformations), and
+`launch_strategy`. `rp2350_loader.py` verifies `release_profile`, `host_service`, initialized
+PC/trap bounds, and strict `ext_csr_writes` allowlists **before** issuing the first SPI bus write.
+
+#### Hardware Lockstep Twins (`--lockstep-twins` & `launch_strategy`)
+
+When `--lockstep-twins` is passed for an eligible single-thread (`1`- or `2`-wire `uio[0..5]`)
+protocol:
+
+1. The compiler enforces single-thread eligibility upfront and **schedules natively on the final
+   twin wheel `[0, 1, 0, 1]`** (2-clock issue interval per twin, exact `+1`-clock stagger) rather
+   than copying instructions from a different source wheel.
+2. `build_twin_bundle()` constructs the duplicated `T0` + `T1` program, `60 MHz` `Pin-CLC 0` XOR
+   comparator, `TCAM` 1-clock Hi-Z release rules, and `LA` trigger, then re-validates timing
+   reports, `wheel_period`/`step_clks`, pin safety, and RTC constraints on the final twin image.
+3. The serialized JSON image records **`metadata["launch_strategy"] = "lockstep_twins_phase_locked"`**.
+   When loaded through `BraavosV02Loader.load_protocol()` + `commit_staged_protocol()`, the loader
+   automatically executes the exact phase-locked commit sequence (disable wheel `wheel_en=0` →
+   simultaneous `T0`+`T1` start → arm Pin-CLC/TCAM/LA → enable wheel resetting `wheel_idx=0`),
+   and refuses generic out-of-phase launch paths.
 
 ### Python API and RP2350 Loader Integration
 
@@ -174,20 +226,43 @@ from v02.compiler import (
 )
 from v02.sw.rp2350_loader import BraavosV02Loader
 
+# 1. Multi-thread DMA bridge (2 threads -> standard launch_strategy)
 wheel = synthesize_tdm_wheel([0, 1, 2, 3], min_shares={0: 0.5, 1: 0.25, 2: 0.125, 3: 0.125})
-compiled = compile_file("v02/compiler/examples/xbar_dma_bridge.bproto")
-print(compiled.format_report())
+bridge = compile_file("v02/compiler/examples/xbar_dma_bridge.bproto")
+print(bridge.format_report())
 
 loader = BraavosV02Loader()
-loader.load_protocol(compiled, start=True)
-# Or launch a single-thread 1-/2-wire protocol with software-configured hardware Lockstep Twins:
-# loader.load_lockstep_twins(compiled, start=True)
+loader.load_protocol(bridge, start=True)
+
+# 2. Hardware Lockstep Twins requires an eligible single-thread 1-/2-wire protocol (e.g. ws2812b.bproto)
+#    scheduled on the twin wheel [0, 1, 0, 1] and launched phase-locked:
+ws_single = compile_file("v02/compiler/examples/ws2812b.bproto", wheel_override=[0, 1, 0, 1])
+loader.load_lockstep_twins(ws_single, start=True)
 ```
 
+#### Bring-Up Verified-Byte Semantics & Physical Summary `INCOMPLETE` Behavior
+
+- **Verified-byte bring-up (`v02/examples/rp2350_bringup_minimal.py`):** `load_verify_and_execute_image()`
+  reads the JSON image **once into a single in-memory byte buffer**, verifies its SHA-256 digest
+  against that exact buffer (eliminating TOCTOU path-swap races), decodes `CompiledProtocol` from
+  the same verified bytes, validates `verify_profile()`, stages inertly (`start=False`, OD-safe
+  hot-reload ordering), verifies bit-exact VLIW/BE SRAM readback, clears `CSR_FIFO_DROP_STAT`,
+  commits execution according to `launch_strategy`, and confirms `running_mask` and zero drops.
+- **Physical summary `INCOMPLETE` reporting (`v02/physical/parse_librelane_summary.py`):**
+  When summarizing LibreLane runs, missing, empty, or null mandatory schema fields (expected
+  3-corner STA setup/hold, IR-drop, DRC, LVS, or antenna metrics) evaluate to **`INCOMPLETE`**
+  rather than silently coercing absent fields to `0` and reporting `PASS`.
+
 Additional `v0.4.1` compiler modules exported from `v02.compiler`:
-- `waveform_classifier.py`: Exact branch-and-bound sparse-sampling mask solver (`min_distance >= 3`), fail-closed `AmbiguityWitness` generation, and ROBDD VLIW compilation.
-- `fast_parallel_solver.py`: Software-only fast concurrent solver combining cumulative fractional TX, exhaustive `L <= 8` asymmetric wheels + `FLOW_WAIT_60` phase alignment, 2x PI-DPLL offload, and 60 MHz Pin-CLC sustain-counter RX offload.
-- `v02/sw/lockstep_twins.py`: Zero-RTL-edit hardware Lockstep Twins wrapper (`build_twin_bundle`, `LockstepTwinBundle.to_compiled_protocol`, `start_twins_phase_locked`, `read_twin_fault_report`).
+- `waveform_classifier.py`: Exact branch-and-bound sparse-sampling mask solver (`min_distance >= 3`,
+  general radius `(d-1)//2` error enumeration), fail-closed `AmbiguityWitness` generation, and
+  ROBDD VLIW compilation with independent CSR/timing decoding checks.
+- `fast_parallel_solver.py`: Software-only fast concurrent solver combining cumulative fractional
+  TX, `L <= 8` asymmetric wheels + `FLOW_WAIT_60` phase alignment, 2x PI-DPLL offload, and 60 MHz
+  Pin-CLC sustain-counter RX offload. Explicitly honors `max_wheels` budgets and reports
+  `termination_reason` and `optimality_status` (`bounded_feasible` vs `exhaustive_optimal`).
+- `v02/sw/lockstep_twins.py`: Zero-RTL-edit hardware Lockstep Twins wrapper (`build_twin_bundle`,
+  `LockstepTwinBundle.to_compiled_protocol`, `start_twins_phase_locked`, `read_twin_fault_report`).
 
 ### Running Tests
 

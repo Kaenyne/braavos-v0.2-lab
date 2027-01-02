@@ -69,12 +69,22 @@ from typing import Dict, List, Optional, Tuple
 _THIS_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _THIS_DIR.parents[1]
 _V02_DIR = _REPO_ROOT / "v02"
-for _p in (_V02_DIR / "sw", _V02_DIR / "spec", _V02_DIR / "examples", _REPO_ROOT / "sw"):
+for _p in (_REPO_ROOT, _V02_DIR / "sw", _V02_DIR / "spec", _V02_DIR / "examples", _REPO_ROOT / "sw"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
+from v02.verif.support.gl_sdf_common import (  # noqa: E402
+    discover_gl_artifacts,
+    discover_iverilog13 as _discover_iverilog13_common,
+    fmt_writes_verilog as _fmt_writes_verilog,
+    get_iverilog_version as _get_iverilog_version,
+    normalize_escaped_dot_identifiers,
+    normalize_sdf_header_and_names,
+    parse_sim_output as _parse_sim_output_common,
+    sha256_file as _sha256_file,
+)
 
 
 CORNER_SPECS = {
@@ -119,57 +129,22 @@ TIMINGCHECKS_STRIPPED_REASON = (
 
 
 # =============================================================================
-# Tool & Artifact Discovery
+# Tool & Artifact Discovery (delegated to v02.verif.support.gl_sdf_common)
 # =============================================================================
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _get_iverilog_version(ivl_bin: str) -> Tuple[int, str]:
-    try:
-        r = subprocess.run([ivl_bin, "-V"], capture_output=True, text=True, timeout=5)
-        txt = r.stdout + r.stderr
-        m = re.search(r"Icarus Verilog version\s+(\d+)\.(\d+[^\n]*)", txt)
-        if m:
-            return int(m.group(1)), f"{m.group(1)}.{m.group(2).strip()}"
-        return 0, ""
-    except Exception:
-        return 0, ""
-
-
 def discover_iverilog13(
     ivl_bin: Optional[str] = None,
     vvp_bin: Optional[str] = None,
     ivl_lib: Optional[str] = None,
 ) -> Optional[Tuple[str, str, Optional[str], str]]:
     """Locate an Icarus Verilog >= 13.0 toolchain."""
-    candidates: List[Tuple[str, str, Optional[str]]] = []
-    if ivl_bin:
-        candidates.append((ivl_bin, vvp_bin or str(Path(ivl_bin).with_name("vvp")), ivl_lib))
-    env_dir = os.environ.get("BRAAVOS_IVERILOG13_DIR")
-    if env_dir:
-        base = Path(env_dir)
-        candidates.append((str(base / "usr/bin/iverilog"), str(base / "usr/bin/vvp"), str(base / "usr/lib/ivl")))
-        candidates.append((str(base / "bin/iverilog"), str(base / "bin/vvp"), str(base / "lib/ivl")))
-    for base in (Path("/tmp/v034_sdf/ivl13"), Path("/usr/local")):
-        candidates.append((str(base / "usr/bin/iverilog"), str(base / "usr/bin/vvp"), str(base / "usr/lib/ivl")))
-        candidates.append((str(base / "bin/iverilog"), str(base / "bin/vvp"), str(base / "lib/ivl")))
-    sys_ivl = shutil.which("iverilog")
-    sys_vvp = shutil.which("vvp")
-    if sys_ivl and sys_vvp:
-        candidates.append((sys_ivl, sys_vvp, None))
-
-    for ib, vb, lib in candidates:
-        if Path(ib).is_file() and Path(vb).is_file():
-            major, ver_str = _get_iverilog_version(ib)
-            if major >= 13:
-                lib_use = lib if (lib and Path(lib).is_dir()) else None
-                return (ib, vb, lib_use, ver_str)
-    return None
+    res = _discover_iverilog13_common(
+        ivl_bin=ivl_bin,
+        vvp_bin=vvp_bin,
+        ivl_lib=ivl_lib,
+        include_version=True,
+        extra_bases=(Path("/usr/local"),),
+    )
+    return res  # type: ignore[return-value]
 
 
 def discover_artifacts(
@@ -177,47 +152,13 @@ def discover_artifacts(
     pdk_dir: Optional[str] = None,
 ) -> Tuple[Optional[Path], Optional[Path]]:
     """Locate routed CI GDS_logs run directory and IHP sg13cmos5l Verilog stdcell directory."""
-    gds_candidates: List[Path] = []
-    if artifact_dir:
-        gds_candidates.append(Path(artifact_dir))
-    elif os.environ.get("BRAAVOS_GDS_LOGS_DIR"):
-        gds_candidates.append(Path(os.environ["BRAAVOS_GDS_LOGS_DIR"]))
-    else:
-        gds_candidates.append(Path("/tmp/v04_ci_52624177553/GDS_logs"))
-
-    found_run: Optional[Path] = None
-    for cand in gds_candidates:
-        for sub in (cand / "runs/wokwi", cand / "GDS_logs/runs/wokwi", cand):
-            nl = sub / "final/nl/tt_um_lucasew0_braavos_v02.nl.v"
-            sdfs_ok = all(
-                (sub / f"final/sdf/{spec['subdir']}/tt_um_lucasew0_braavos_v02__{spec['subdir']}.sdf").is_file()
-                for spec in CORNER_SPECS.values()
-            )
-            if nl.is_file() and sdfs_ok:
-                found_run = sub
-                break
-        if found_run:
-            break
-
-    pdk_candidates: List[Path] = []
-    if pdk_dir:
-        pdk_candidates.append(Path(pdk_dir))
-    elif os.environ.get("BRAAVOS_IHP_PDK_DIR"):
-        pdk_candidates.append(Path(os.environ["BRAAVOS_IHP_PDK_DIR"]))
-    else:
-        if os.environ.get("PDK_ROOT"):
-            pdk_candidates.append(
-                Path(os.environ["PDK_ROOT"]) / "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog"
-            )
-        pdk_candidates.append(Path("/tmp/v034_sdf/pdk"))
-
-    found_pdk: Optional[Path] = None
-    for cand in pdk_candidates:
-        if (cand / "sg13cmos5l_stdcell.v").is_file() and (cand / "sg13cmos5l_udp.v").is_file():
-            found_pdk = cand
-            break
-
-    return found_run, found_pdk
+    return discover_gl_artifacts(
+        artifact_dir=artifact_dir,
+        pdk_dir=pdk_dir,
+        default_gds_dirs=(Path("/tmp/v04_ci_52624177553/GDS_logs"),),
+        require_all_corners=True,
+        corner_specs=CORNER_SPECS,
+    )
 
 
 # =============================================================================
@@ -663,44 +604,17 @@ def _build_rx_clocked_vliw(origin: int = 0) -> V02Asm:
     return p
 
 
-def _fmt_writes_verilog(writes: List[Tuple[int, int]], indent: str = "    ") -> str:
-    """Emit Host SPI writes, coalescing contiguous addresses into native 0x02 bursts."""
-    lines: List[str] = []
-    i, n = 0, len(writes)
-    while i < n:
-        start_addr = writes[i][0]
-        vals = [writes[i][1]]
-        j = i + 1
-        while j < n and writes[j][0] == start_addr + len(vals):
-            vals.append(writes[j][1])
-            j += 1
-        if len(vals) == 1:
-            lines.append(f"{indent}spi_write16(16'h{start_addr:04x}, 16'h{vals[0]:04x});")
-        else:
-            lines.append(f"{indent}spi_burst_begin(16'h{start_addr:04x});")
-            for v in vals:
-                lines.append(f"{indent}spi_burst_word(16'h{v:04x});")
-            lines.append(f"{indent}spi_burst_end();")
-        i = j
-    return "\n".join(lines)
+# Shared `_fmt_writes_verilog` imported from `v02.verif.support.gl_sdf_common`.
 
 
 # =============================================================================
 # 4-Scenario Full-Interconnect + Per-Bit SRAM Verilog Testbench Generator
 # =============================================================================
-def generate_full_interconnect_tb(
-    out_tb_path: Path,
-    flop_paths: List[str],
-    is_gl: bool = True,
-) -> None:
-    """Generate a self-checking Verilog-2005 testbench covering S1..S4 with 64-bit
-    per-bit SRAM timing probes, live wire capture, and TCAM pin-to-pin delay measurement.
-    """
-    # S2: SRAM-to-Pin Burst (4 words exercising all 16 bits 0->1 and 1->0 twice)
+def _build_s2_sram_burst_writes() -> Tuple[List[int], List[Tuple[int, int]]]:
+    """Build S2 SRAM-to-Pin burst Host SPI configuration writes."""
     s2_payload = [0x0000, 0xFFFF, 0xA55A, 0x5AA5]
     s2_tx_vliw = _build_tx_pull_clocked_vliw(len(s2_payload), origin=0, dly=1).to_u16_words()
     s2_rx_vliw = _build_rx_clocked_vliw(origin=0).to_u16_words()
-
     tdm_cfg2, w0_2, w1_2 = D.pack_wheel([0, 1])
 
     s2_writes: List[Tuple[int, int]] = [
@@ -722,13 +636,11 @@ def generate_full_interconnect_tb(
         s2_writes.append((D.code_addr_lo(0, 0) + idx, w))
     for idx, w in enumerate(s2_rx_vliw):
         s2_writes.append((D.code_addr_lo(1, 0) + idx, w))
-    # Source payload at SRAM #3 0x040..0x043 (+ adjacent 0x044) and cleared RX dest 0x050..0x054
     for idx, w in enumerate(s2_payload):
         s2_writes.append((D.BE_SRAM_BASE + 0x040 + idx, w))
     s2_writes.append((D.BE_SRAM_BASE + 0x040 + len(s2_payload), 0x0000))
     for idx in range(len(s2_payload) + 1):
         s2_writes.append((D.BE_SRAM_BASE + 0x050 + idx, 0x0000))
-    # Pre-init LA SRAM #4 prefetch words
     for idx in range(4):
         s2_writes.append((D.LA_SRAM_BASE + idx, 0x0000))
     s2_writes += [
@@ -759,15 +671,11 @@ def generate_full_interconnect_tb(
         (D.csr_addr(D.EXT2_DMA_CTRL), (1 << 0) | (0 << 2) | (0 << 3)),
         (D.csr_addr(D.EXT2_DMA1_CTRL), (1 << 0) | (1 << 2) | (1 << 3)),
     ]
+    return s2_payload, s2_writes
 
-    # S3: TX TXN_UNDO at the exact 4-word FIFO boundary
-    # 8 words total: 2 pre-HOLD words + 6 post-HOLD words.
-    # After 2 pre-HOLD words finish and T0 halts, DMA CH0 autonomously fills the
-    # 4-word TX FIFO (words 2,3,4,5) + 1 skid word (word 6), putting cur_addr at 0x087
-    # and TX FIFO full (4 words, exact 4-word boundary!).
-    # We issue TXN_HOLD, overwrite SRAM words 2 & 3 with fresh values (0x33A5, 0x445A)
-    # while stale (0x3333, 0x4444) sit in the TX FIFO, issue TXN_UNDO (1-cycle rollback +
-    # synchronous FIFO flush), verify cur_addr==0x082 & txf_empty==1, then START|TXN_RESUME!
+
+def _build_s3_txn_undo_writes() -> Tuple[List[int], List[Tuple[int, int]]]:
+    """Build S3 TX TXN_UNDO at the exact 4-word FIFO boundary configuration writes."""
     s3_init_payload = [0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777, 0x8888]
     s3_tx_pre = _build_tx_pull_clocked_vliw(2, origin=0, dly=1).to_u16_words()
     s3_tx_post = _build_tx_pull_clocked_vliw(6, origin=32, dly=1).to_u16_words()
@@ -795,12 +703,14 @@ def generate_full_interconnect_tb(
         (D.csr_addr(D.EXT2_DMA_LEN), len(s3_init_payload)),
         (D.csr_addr(D.EXT2_DMA1_BASE), 0x0090),
         (D.csr_addr(D.EXT2_DMA1_LEN), len(s3_init_payload)),
-        # Start RX DMA + TX DMA (T1 RX code & PINSEL 4..5 already configured from S2!)
         (D.csr_addr(D.EXT2_DMA1_CTRL), (1 << 0) | (1 << 2) | (1 << 3)),
         (D.csr_addr(D.EXT2_DMA_CTRL), (1 << 0) | (0 << 2) | (0 << 3)),
     ]
+    return s3_init_payload, s3_writes
 
-    # S4: 6-Rule TCAM Hardware Reflex Override (all 6 rules armed; Rule 5 fires on uio[3] falling edge!)
+
+def _build_s4_tcam_reflex_writes() -> List[Tuple[int, int]]:
+    """Build S4 6-Rule TCAM Hardware Reflex Override configuration writes."""
     tcam_t0 = V02Asm()
     tcam_t0.label("tx_loop")
     tcam_t0.insn(tx="C1", oe="L0_DRV")
@@ -825,7 +735,6 @@ def generate_full_interconnect_tb(
         (D.thr_csr(0, D.T_LANECFG), (1 << 8) | (1 << 4)),  # L0 OE=1, OUT=1
         (D.csr_addr(D.PINSEL_BASE + 0), D.pinsel_val(1, 0, 0)),
     ]
-    # Arm all 6 TCAM rules (0..4 non-matching guards in states 1..3 / other pins; Rule 5 matches state==0 & prev_uio[3]==1 & uio_s2[3]==0!)
     guard_rules = [
         (0, (1 << 12) | (0 << 3), (3 << 12) | (1 << 3), D.pack_tcam_act(pin=1, drv_en=1, out_val=0, oe_val=1, en=1)),
         (1, (2 << 12) | (0 << 3), (3 << 12) | (1 << 3), D.pack_tcam_act(pin=1, drv_en=1, out_val=0, oe_val=1, en=1)),
@@ -847,23 +756,27 @@ def generate_full_interconnect_tb(
         s4_writes.append((D.tcam_csr(r_idx, 1), r_mask))
         s4_writes.append((D.tcam_csr(r_idx, 2), r_act))
     s4_writes.append((D.csr_addr(D.TCAM_CTRL), 0x0009))  # en=1, set_state=1, state=0
+    return s4_writes
 
-    # Randomized FF power-up task for ALL 4,283 real IHP dfrbpq flops
-    def gen_randinit_task(seed: int, task_name: str) -> str:
-        if not is_gl or not flop_paths:
-            return f"  task {task_name}; begin repeat (2) @(negedge clk); end endtask\n"
-        rng = random.Random(seed)
-        forces = [f"      force user_project.{fp}.Q = 1'b{rng.getrandbits(1)};" for fp in flop_paths]
-        releases = [f"      release user_project.{fp}.Q;" for fp in flop_paths]
-        return (
-            f"  task {task_name};\n    begin\n"
-            + "\n".join(forces)
-            + "\n      repeat (2) @(negedge clk);\n"
-            + "\n".join(releases)
-            + "\n    end\n  endtask\n"
-        )
 
-    # 64-bit Per-Bit SRAM A_DOUT_0..A_DOUT_15 timing probes across all 4 SRAM macros!
+def _build_randinit_task(flop_paths: List[str], is_gl: bool, seed: int, task_name: str) -> str:
+    """Emit randomized FF power-up Verilog task for all IHP dfrbpq flops."""
+    if not is_gl or not flop_paths:
+        return f"  task {task_name}; begin repeat (2) @(negedge clk); end endtask\n"
+    rng = random.Random(seed)
+    forces = [f"      force user_project.{fp}.Q = 1'b{rng.getrandbits(1)};" for fp in flop_paths]
+    releases = [f"      release user_project.{fp}.Q;" for fp in flop_paths]
+    return (
+        f"  task {task_name};\n    begin\n"
+        + "\n".join(forces)
+        + "\n      repeat (2) @(negedge clk);\n"
+        + "\n".join(releases)
+        + "\n    end\n  endtask\n"
+    )
+
+
+def _build_sram_timing_probes(is_gl: bool) -> Tuple[List[str], List[str], str]:
+    """Emit 64-bit per-bit SRAM A_DOUT_0..15 timing probes across all 4 SRAM macros."""
     sram_probe_decls: List[str] = []
     sram_probe_prints: List[str] = []
     if is_gl:
@@ -916,6 +829,22 @@ def generate_full_interconnect_tb(
     else:
         sram_probe_decls.append("  integer sram_probe_en = 0;")
         sram_init_loop = ""
+    return sram_probe_decls, sram_probe_prints, sram_init_loop
+
+
+def generate_full_interconnect_tb(
+    out_tb_path: Path,
+    flop_paths: List[str],
+    is_gl: bool = True,
+) -> None:
+    """Generate a self-checking Verilog-2005 testbench covering S1..S4 with 64-bit
+    per-bit SRAM timing probes, live wire capture, and TCAM pin-to-pin delay measurement.
+    """
+    _s2_payload, s2_writes = _build_s2_sram_burst_writes()
+    _s3_init_payload, s3_writes = _build_s3_txn_undo_writes()
+    s4_writes = _build_s4_tcam_reflex_writes()
+    gen_randinit_task = lambda seed, task_name: _build_randinit_task(flop_paths, is_gl, seed, task_name)
+    sram_probe_decls, sram_probe_prints, sram_init_loop = _build_sram_timing_probes(is_gl)
 
     sdf_call = (
         '    $sdf_annotate(`SDF_PATH, user_project);\n    $display("SDF_ANNOTATED_OK");\n    $fflush;'
@@ -1451,62 +1380,12 @@ endmodule
 # Compilation, Execution, and Output Parsing
 # =============================================================================
 def _parse_sim_output(stdout: str, stderr: str) -> Dict:
-    sdf_errors = [l for l in stdout.splitlines() if "SDF ERROR" in l]
-    sdf_warnings = [l for l in stdout.splitlines() if "SDF WARNING" in l]
-    vpi_errors = [l for l in stderr.splitlines() if "VPI error" in l]
-    sdf_annotated = any("SDF_ANNOTATED_OK" in l for l in stdout.splitlines())
-
-    tests: Dict[str, Dict] = {}
-    sram_bits: Dict[str, Dict[str, List[float]]] = {}
-    for line in stdout.splitlines():
-        if line.startswith("TEST "):
-            toks = line.split()
-            tname = toks[1]
-            kv = {}
-            for t in toks[2:]:
-                if "=" in t:
-                    k, v = t.split("=", 1)
-                    kv[k] = v
-            tests[tname] = {"passed": kv.get("pass") == "1", "raw": kv}
-        elif line.startswith("SRAM_BIT "):
-            kv = dict(t.split("=", 1) for t in line.split()[1:] if "=" in t)
-            macro = kv["macro"]
-            bit = int(kv["bit"])
-            entry = sram_bits.setdefault(
-                macro,
-                {
-                    "sim_measured_rise_ns": [0.0] * 16,
-                    "sim_measured_fall_ns": [0.0] * 16,
-                    "rise_edge_counts": [0] * 16,
-                    "fall_edge_counts": [0] * 16,
-                },
-            )
-            entry["sim_measured_rise_ns"][bit] = round(float(kv["rise_ns"]), 3)
-            entry["sim_measured_fall_ns"][bit] = round(float(kv["fall_ns"]), 3)
-            entry["rise_edge_counts"][bit] = int(kv["rcnt"])
-            entry["fall_edge_counts"][bit] = int(kv["fcnt"])
-
-    summary: Dict = {}
-    for line in stdout.splitlines():
-        if line.startswith("SUMMARY "):
-            for t in line.split()[1:]:
-                if "=" in t:
-                    k, v = t.split("=", 1)
-                    try:
-                        summary[k] = float(v) if "." in v else int(v)
-                    except ValueError:
-                        summary[k] = v
-
-    return {
-        "sdf_annotated": sdf_annotated,
-        "sdf_error_count": len(sdf_errors),
-        "sdf_warning_count": len(sdf_warnings),
-        "vpi_error_count": len(vpi_errors),
-        "sdf_sample_messages": (sdf_errors + sdf_warnings + vpi_errors)[:5],
-        "tests": tests,
-        "sram_per_bit_measured": sram_bits,
-        "summary": summary,
-    }
+    return _parse_sim_output_common(
+        stdout,
+        stderr,
+        parse_sram_bits=True,
+        include_vpi_errors=True,
+    )
 
 
 def _verify_sram_per_bit(measured: Dict, sdf_expected: Dict) -> Dict:

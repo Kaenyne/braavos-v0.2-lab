@@ -68,13 +68,29 @@ import protocols as P  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02.compiler import compile_protocol  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
-from test_gl_sdf_3corner import (  # noqa: E402
+from v02.verif.support.gl_sdf_common import (  # noqa: E402
     CORNER_SPECS,
-    discover_artifacts,
+    discover_gl_artifacts,
     discover_iverilog13,
+    emit_bundle_writes as _emit_bundle_writes,
+    fmt_writes_verilog as _fmt_writes_verilog,
+    parse_sim_output as _parse_sim_output,
     prepare_bucketed_netlist,
     prepare_corner_sdf,
 )
+
+
+def discover_artifacts(
+    artifact_dir: Optional[str] = None,
+    pdk_dir: Optional[str] = None,
+) -> Tuple[Optional[Path], Optional[Path]]:
+    return discover_gl_artifacts(
+        artifact_dir=artifact_dir,
+        pdk_dir=pdk_dir,
+        default_gds_dirs=(Path("/tmp/v034_sdf/gds_logs"),),
+        require_all_corners=False,
+        corner_specs=CORNER_SPECS,
+    )
 
 WORK_DIR = Path("/tmp/track_e6/gl_sdf")
 DEFAULT_OUT_JSON = Path("/tmp/track_e6/gl_sdf_family_matrix_v0312.json")
@@ -231,88 +247,8 @@ protocol PWM_PulseTiming_GL {
 # =============================================================================
 # Host SPI Write Serialization Helpers
 # =============================================================================
-def _emit_bundle_writes(bundle: Any) -> List[Tuple[int, int]]:
-    writes: List[Tuple[int, int]] = []
-    writes.append((D.csr_addr(D.G_CTRL), (0xF << 4) | (1 << 9)))
-    for pin in range(6):
-        writes.append((D.csr_addr(D.PINSEL_BASE + pin), 0))
-    writes.append((D.csr_addr(D.TCAM_CTRL), (1 << 4) | (1 << 5)))
-    for i in range(D.NUM_CLCS):
-        writes.append((D.clc_csr(i, 2), 0))
-
-    tdm_cfg, w0, w1 = D.pack_wheel(bundle.wheel)
-    writes.append((D.csr_addr(D.TDM_WHEEL0), w0))
-    writes.append((D.csr_addr(D.TDM_WHEEL1), w1))
-    writes.append((D.csr_addr(D.TDM_CFG), tdm_cfg))
-
-    for tid, tb in sorted(bundle.threads.items()):
-        writes.append((D.thr_csr(tid, D.T_CTRL), 0x0018))
-        for idx, w in enumerate(tb.words_u16):
-            writes.append((D.code_addr_lo(tid, 0) + idx, w))
-        writes.append((D.thr_csr(tid, D.T_PC_CFG), ((tb.trap_pc & 0x7F) << 8) | (tb.start_pc & 0x7F)))
-        writes.append((D.thr_csr(tid, D.T_DIV), tb.div))
-        writes.append((D.thr_csr(tid, D.T_SHIFT), tb.shift))
-        writes.append((D.thr_csr(tid, D.T_LANECFG), tb.lanecfg))
-        writes.append((D.thr_csr(tid, D.T_LANEIN0), tb.lanein0))
-        writes.append((D.thr_csr(tid, D.T_LANEIN1), tb.lanein1))
-
-    for pin_idx, en, tid, lane in bundle.pinsel:
-        writes.append((D.csr_addr(D.PINSEL_BASE + pin_idx), D.pinsel_val(en, tid, lane)))
-
-    for crc_idx, cfg, poly, init in getattr(bundle, "crcs", ()):
-        base = D.CRC0_BASE if crc_idx == 0 else D.CRC1_BASE
-        writes.append((D.csr_addr(base + 0), cfg & 0xFFFF))
-        writes.append((D.csr_addr(base + 1), poly & 0xFFFF))
-        writes.append((D.csr_addr(base + 2), (poly >> 16) & 0xFFFF))
-        writes.append((D.csr_addr(base + 3), init & 0xFFFF))
-        writes.append((D.csr_addr(base + 4), (init >> 16) & 0xFFFF))
-        writes.append((D.csr_addr(base + 5), init & 0xFFFF))
-        writes.append((D.csr_addr(base + 6), (init >> 16) & 0xFFFF))
-
-    be_words = getattr(bundle, "be_words", ())
-    if be_words:
-        writes.append((D.csr_addr(D.G_CTRL), 1 << 10))
-        for idx, w in enumerate(be_words):
-            writes.append((D.BE_SRAM_BASE + idx, w))
-
-    for idx, lut, in_cfg, cfg in getattr(bundle, "clcs", ()):
-        writes.append((D.clc_csr(idx, 0), lut))
-        writes.append((D.clc_csr(idx, 1), in_cfg))
-        writes.append((D.clc_csr(idx, 2), cfg))
-
-    for rule, val, mask, act in getattr(bundle, "tcam_rules", ()):
-        writes.append((D.tcam_csr(rule, 0), val))
-        writes.append((D.tcam_csr(rule, 1), mask))
-        writes.append((D.tcam_csr(rule, 2), act))
-
-    if getattr(bundle, "tcam_ctrl", None) is not None:
-        writes.append((D.csr_addr(D.TCAM_CTRL), bundle.tcam_ctrl))
-
-    for csr_off, csr_val in getattr(bundle, "ext_csr_writes", ()):
-        writes.append((D.csr_addr(csr_off), csr_val & 0xFFFF))
-
-    return writes
-
-
-def _fmt_writes_verilog(writes: List[Tuple[int, int]], indent: str = "    ") -> str:
-    lines: List[str] = []
-    i, n = 0, len(writes)
-    while i < n:
-        start_addr = writes[i][0]
-        vals = [writes[i][1]]
-        j = i + 1
-        while j < n and writes[j][0] == start_addr + len(vals):
-            vals.append(writes[j][1])
-            j += 1
-        if len(vals) == 1:
-            lines.append(f"{indent}spi_write16(16'h{start_addr:04x}, 16'h{vals[0]:04x});")
-        else:
-            lines.append(f"{indent}spi_burst_begin(16'h{start_addr:04x});")
-            for v in vals:
-                lines.append(f"{indent}spi_burst_word(16'h{v:04x});")
-            lines.append(f"{indent}spi_burst_end();")
-        i = j
-    return "\n".join(lines)
+# Shared `_emit_bundle_writes` and `_fmt_writes_verilog` imported from
+# `v02.verif.support.gl_sdf_common`.
 
 
 def _build_dma_tcam_writes() -> List[Tuple[int, int]]:
@@ -1032,43 +968,7 @@ endmodule
 # =============================================================================
 # Output Parser, Aggregation & Cached Runners
 # =============================================================================
-def _parse_sim_output(stdout: str, stderr: str) -> Dict[str, Any]:
-    sdf_errors = [l for l in stdout.splitlines() if "SDF ERROR" in l]
-    sdf_warnings = [l for l in stdout.splitlines() if "SDF WARNING" in l]
-    sdf_annotated = any("SDF_ANNOTATED_OK" in l for l in stdout.splitlines())
-
-    tests: Dict[str, Dict[str, Any]] = {}
-    for line in stdout.splitlines():
-        if line.startswith("TEST "):
-            toks = line.split()
-            tname = toks[1]
-            kv = {}
-            for t in toks[2:]:
-                if "=" in t:
-                    k, v = t.split("=", 1)
-                    kv[k] = v
-            tests[tname] = {"passed": kv.get("pass") == "1", "raw": kv}
-
-    summary: Dict[str, Any] = {}
-    for line in stdout.splitlines():
-        if line.startswith("SUMMARY "):
-            for t in line.split()[1:]:
-                if "=" in t:
-                    k, v = t.split("=", 1)
-                    try:
-                        summary[k] = float(v) if "." in v else int(v)
-                    except ValueError:
-                        summary[k] = v
-
-    return {
-        "sdf_annotated": sdf_annotated,
-        "sdf_error_count": len(sdf_errors),
-        "sdf_warning_count": len(sdf_warnings),
-        "sdf_sample_messages": (sdf_errors + sdf_warnings)[:5],
-        "tests": tests,
-        "summary": summary,
-        "stderr_head": stderr.strip()[:300],
-    }
+# Shared `_parse_sim_output` imported from `v02.verif.support.gl_sdf_common`.
 
 
 def _aggregate_groups(group_results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
@@ -1541,9 +1441,12 @@ def run_suite(
     return all_pass, report
 
 
-def test_gl_sdf_family_matrix_v0312():
+def test_gl_sdf_family_matrix_v0312(tmp_path: Path):
     """Pytest entrypoint verifying RTL + Functional GL + 3-corner SDF family matrix."""
-    ok, rep = run_suite(snapshot="frozen_5c15dbb", out_json=DEFAULT_OUT_JSON)
+    ok, rep = run_suite(
+        snapshot="frozen_5c15dbb",
+        out_json=tmp_path / "gl_sdf_family_matrix_v0312.json",
+    )
     if rep.get("skipped"):
         import pytest
         pytest.skip(rep["reason"])

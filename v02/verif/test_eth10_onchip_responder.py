@@ -68,13 +68,17 @@ _RTL_DIR = _V02_DIR / "rtl"
 _V01_SRC = _REPO_ROOT / "src"
 _SRAM_DIR = _REPO_ROOT / "test" / "sram_model"
 
-for _p in (str(_THIS_DIR), str(_SW_DIR), str(_V01_SW_DIR)):
+for _p in (str(_REPO_ROOT), str(_THIS_DIR), str(_SW_DIR), str(_V01_SW_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
 from braavos.byteasm import assemble as byte_assemble  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm, assemble  # noqa: E402
+from v02.verif.support.host_inactivity import (  # noqa: E402
+    assert_host_spi_inactive,
+    verify_zero_host_spi_from_vcd,
+)
 
 WORK_DIR = Path(tempfile.gettempdir()) / "v035_eth10"
 RESULTS_JSON = _THIS_DIR / "results" / "eth10_onchip_responder_v035.json"
@@ -1013,35 +1017,8 @@ def decode_tx_manchester_frames(samples: Dict[str, List[int]]) -> List[Dict[str,
     return decoded
 
 
-def verify_zero_host_spi_from_vcd(samples: Dict[str, List[int]]) -> Dict[str, int]:
-    """Verify purely from external ui_in[6:7] pins that Host SPI stayed 100% idle during session."""
-    ui = samples["ui_in"]
-    sess = samples["session_active"]
-    session_cycles = 0
-    csn_low_cycles = 0
-    sck_high_cycles = 0
-    spi_txns = 0
-    prev_csn = 1
-    for v, s in zip(ui, sess):
-        if not s:
-            prev_csn = (v >> 6) & 1
-            continue
-        session_cycles += 1
-        csn = (v >> 6) & 1
-        sck = (v >> 7) & 1
-        if csn == 0:
-            csn_low_cycles += 1
-            if prev_csn == 1:
-                spi_txns += 1
-        if sck == 1:
-            sck_high_cycles += 1
-        prev_csn = csn
-    return {
-        "session_cycles": session_cycles,
-        "host_spi_transactions_during_session": spi_txns,
-        "csn_low_cycles_during_session": csn_low_cycles,
-        "sck_high_cycles_during_session": sck_high_cycles,
-    }
+# Shared `verify_zero_host_spi_from_vcd` and `assert_host_spi_inactive`
+# imported from `v02.verif.support.host_inactivity`.
 
 
 def write_pcap_ethernet_multi(pcap_path: Path, frames: Sequence[bytes]) -> None:
@@ -1310,7 +1287,7 @@ def _write_summary_json() -> None:
     RESULTS_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-atexit.register(_write_summary_json)
+# Note: tracked RESULTS_JSON is written only when CLI main() is invoked explicitly.
 
 
 # =============================================================================
@@ -1319,11 +1296,11 @@ atexit.register(_write_summary_json)
 def test_zero_host_spi_and_nlp_rejection():
     """Verify 0 host SPI transactions during session, 0 contention, and 5 NLPs cleanly ignored."""
     data = _ensure_live_sim()
-    spi = data["spi_stats"]
-    assert spi["session_cycles"] > 10_000, f"Unexpectedly short session: {spi}"
-    assert spi["host_spi_transactions_during_session"] == 0, f"Host SPI active during session: {spi}"
-    assert spi["csn_low_cycles_during_session"] == 0, f"CSN went low during session: {spi}"
-    assert spi["sck_high_cycles_during_session"] == 0, f"SCK toggled during session: {spi}"
+    spi = assert_host_spi_inactive(
+        data["spi_stats"],
+        min_session_cycles=10_001,
+        context="eth10_onchip_responder",
+    )
     assert data["contention_cycles"] == 0, f"Bus contention on {data['contention_cycles']} cycles"
     assert len(data["nlp_windows"]) == 5, f"Expected 5 NLPs on RX pins, saw {len(data['nlp_windows'])}"
     assert len(data["eth_rx_windows"]) == 4, (

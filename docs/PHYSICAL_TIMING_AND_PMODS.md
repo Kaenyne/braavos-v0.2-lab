@@ -8,14 +8,16 @@ post-route EDA sign-off forensics for **BRAAVOS `v0.4.1` (`tt_um_lucasew0_braavo
 `52624177553`) and archived `v0.3.3` (`5c15dbb`, CI Run `52182769925`).
 
 > ### Provenance Classification Legend (Used Throughout This Document)
-> Every physical quantity below is explicitly tagged by its evidence source:
+> Every physical quantity below is explicitly tagged by its evidence source (see also
+> [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) and [`HISTORY.md`](HISTORY.md)):
 > - **`EXTRACTED (OpenSTA/RCX)`** — Measured directly from post-route RC-extracted netlists,
 >   3-corner OpenSTA/OpenROAD reports, KLayout DRC, Netgen LVS, and back-annotated SDF post-layout
->   simulation on routed layouts (`v0.4.1` frozen `734b7c4` CI `53101752250` & `main` CI `53123364828`;
->   historical baselines `v0.4.0` CI `52624177553` and `v0.3.3` CI `52182769925`).
+>   simulation on routed layouts (`v0.4.1-silicon` frozen `734b7c4` original GDS CI `53101752250`
+>   & GDS reverification CI `53217822005` on `6b52869`; historical baselines `v0.4.0` CI
+>   `52624177553` and `v0.3.3` CI `52182769925`).
 > - **`MODELED (board/pad budget)`** — Analytical or simulation-derived system budget for Tiny
 >   Tapeout mux/pad round-trip delay, output jitter, PCB skew, pull-up RC rise time, external
->   transceiver loop delay, and RP2350 crystal accuracy.
+>   transceiver loop delay, framed Host SPI service curves, and RP2350 crystal accuracy.
 > - **`UNMEASURED (pending fabricated silicon)`** — True on-bench electrical measurements on
 >   fabricated `ttihp27a` dies (real wafer PVT Fmax, pad drive/slew/jitter on PCB, quiescent/dynamic
 >   supply current, ESD/EMI noise floor).
@@ -35,7 +37,7 @@ post-route EDA sign-off forensics for **BRAAVOS `v0.4.1` (`tt_um_lucasew0_braavo
 | 2-FF input synchronizer latency (`ui[7:0]`, `uio[7:0]`) | `2–3` clks (`33.3–50.0 ns`) | `EXTRACTED (OpenSTA/RCX)` | Verified `16/16` routed 2-FF CDC clean on post-layout netlists (`v02/verif/results/cdc_audit_gl_v041.json`, `v02/verif/results/cdc_audit_v034.json`). |
 | **Short-pulse observability floor (edge-latched)** | **`≥ 16.67 ns` (`1 clk`)** | `MODELED (board/pad budget)` | External pulses wider than `1 T_clk + t_su + t_h` (`> 16.67 ns`) are guaranteed to cross the 2-FF synchronizer and be captured by `60 MHz` edge latches (`WM_EDGE_RISE`/`WM_EDGE_FALL`), Pin-CLC, TCAM, or the `60 MHz` RLE LA. |
 | **Short-pulse observability floor (unlatched TDM poll)** | **`≥ 16.67 × N ns` (`N` clks)** | `MODELED (board/pad budget)` | Unlatched level polling (`FLOW_JPIN`, `WM_PIN_0`/`WM_PIN_1`) samples only on the thread's TDM slot spacing `N = d_max` (e.g. `66.67 ns` at `N = 4` balanced wheel `[0,1,2,3]`, `50.0 ns` at `N = 3`). Use edge latches or Pin-CLC for narrower pulses. |
-| Host SPI conservative startup speed | **`4–6 MHz` (`5 MHz` default)** | `MODELED (board/pad budget)` | Hard 2-FF + pad ceiling is `≤ 7.5 MHz` (`clk/8`, `66.7 ns` half-SCK vs `43–60 ns` RT+sync). `5 MHz` (`100 ns` half-SCK) leaves `≥ 40 ns` setup margin. |
+| **Host SPI conservative startup & framed rate (`H3`)** | **`5 MHz` default (`~99.3 kw/s`) / `≤ 7.5 MHz` max (`~148.5 kw/s`)** | `MODELED (board/pad budget)` | Hard 2-FF + pad ceiling is `≤ 7.5 MHz` (`clk/8`, `66.7 ns` half-SCK vs `43–60 ns` RT+sync). `5 MHz` (`100 ns` half-SCK) leaves `≥ 40 ns` setup margin. Modeling full CSR framing (1 cmd + 2 addr + 1 dummy + 2 CS SCK cycles + 4-clk contention = `604` clks/word @ `5 MHz`, `404` clks/word @ `7.5 MHz`) gives `99,338 w/s` (`5 MHz`) and `148,515 w/s` (`7.5 MHz`). |
 | `rst_n` assert & release pulse width | **Min `≥ 2` clks (`33.4 ns`), Rec `≥ 16` clks (`266.7 ns`)** | `EXTRACTED (OpenSTA/RCX)` (RTL) / `MODELED (board/pad budget)` (board) | Synchronous 2-FF reset (`rst_a <= ~rst_n; rst <= rst_a`) requires `≥ 2` rising `clk` edges low and `≥ 2` high before `CS_n` falls; `≥ 16` clocks guarantees clean margin across RP2350 GPIO skew. |
 | True wafer PVT Fmax, pad slew, pin jitter, and supply current | *Awaiting fabricated dies* | `UNMEASURED (pending fabricated silicon)` | Replace modeled budgets with oscilloscope/VNA bench measurements once `ttihp27a` chips return. |
 
@@ -126,26 +128,41 @@ end
    release `_tt.reset_project(False)` for **`≥ 16` clock cycles**. Never drive `GPIO 0/1/2`
    directly (those are the Tiny Tapeout shuttle project selector pins).
 2. Initialize Host SPI Mode 0 (`ui[7]=SCK=GPIO 24`, `ui[6]=CS_n=GPIO 23`, `ui[5]=MOSI=GPIO 22`,
-   `uo[7]=MISO=GPIO 40`) at a conservative **`4–6 MHz` (`5 MHz` default; `≤ 7.5 MHz` max)**.
+   `uo[7]=MISO=GPIO 40`) at **`5 MHz` default (`4–6 MHz` recommended; `≤ 7.5 MHz` max)** (`H3`).
+   Accounting for Mode 0 CSR framing overhead (`1` cmd + `2` addr + `1` dummy + `2` CS framing
+   SCK cycles + `4`-clk bus contention = `604` clks/word at `5 MHz`, `404` clks/word at
+   `7.5 MHz`), sustained Host SPI FIFO service is **`~99.3 kw/s`** (`5 MHz`) / **`~148.5 kw/s`**
+   (`7.5 MHz`). `rp2350_loader.py` rejects images whose recorded `host_service` assumptions exceed
+   the loader's configured SPI rate unless `allow_host_spi_override=True` is explicitly passed.
    Because `GPIO 24` cannot be assigned to RP2350 hardware SPI SCK, default MicroPython drivers use
-   `SoftSPI` (which achieves a lower effective SCLK than the nominal `baudrate` argument; a PIO SPI
-   program can be substituted for full `5 MHz` throughput).
+   `SoftSPI` (achieving a lower effective SCLK than the nominal `baudrate` argument; a PIO SPI
+   program is required for full sustained `5 MHz` throughput).
 3. Verify chip identity and revision:
    - Read `G_ID` (`0x8081`) → expect **`0xC402`**.
    - Read `CSR_HW_REV` (`0x80FA`) → expect **`0x0401`** (`0x0000` indicates pre-`v0.4.1` hardware;
-     `loader.verify_profile(image)` rejects incompatible newer images automatically).
-4. Load a compiled `.bproto` JSON image (verifying SHA-256) with `load_protocol(img, start=False,
-   clean_state=True, verify_profile=True)`:
+     `loader.verify_profile(image)` rejects unknown versions and incompatible minimum revision
+     codes before issuing any configuration writes).
+4. Load a compiled `.bproto` JSON image using **single-buffer verified-byte bring-up (`M16`)**
+   (`v02/examples/rp2350_bringup_minimal.py:load_verify_and_execute_image()` reads the file once
+   into memory, verifies SHA-256 on that exact buffer, decodes `CompiledProtocol` from those same
+   verified bytes, and pre-validates every register, PC/trap bound, and `launch_strategy` before
+   emitting the first SPI transaction):
+   - **Hot-reload open-drain clamp ordering (`M3`):** When `clean_state=True`, `load_protocol()`
+     stops all threads and disconnects stale `PINSEL[0..13]` routes **while the existing
+     `CSR_PIN_OD_MASK` clamp stays active**, clears stale thread/peripheral state, programs the
+     replacement `CSR_PIN_OD_MASK` (`0x80F9`), preloads per-thread `T_LANECFG` (`init_out`,
+     `init_oe`, `od_mask`), and only then connects the new `PINSEL` routes — preventing transient
+     high drives across hot reloads even if an SPI transfer stalls mid-sequence.
    - Writes Byte-Engine SRAM #3 (`0x0000–0x01FF`) and 32-bit VLIW code SRAM #1/#2 (`0x4000–0x43FF`,
      even=LO16, odd=HI16) while all threads are stopped.
-   - Pre-loads per-thread `T_LANECFG` (`init_out`, `init_oe`, `od_mask`) **before** `PINSEL`
-     (`0x8082–0x808F`) to eliminate idle-high power-on glitches.
-   - Programs post-mux `CSR_PIN_OD_MASK` (`0x80F9`) for any open-drain `uio[7:0]` pins.
-5. Read back every loaded VLIW word via `read_vliw_program()` to confirm bit-exact SRAM integrity,
-   clear `CSR_FIFO_DROP_STAT` (`0x80F8`), call `commit_staged_protocol()`, and monitor
-   `CSR_FIFO_DROP_STAT` for zero FIFO drops or DMA configuration errors (`0x0000`).
+5. Read back every loaded VLIW word via `read_vliw_program()` (and Byte-Engine SRAM #3 if present)
+   to confirm bit-exact SRAM integrity, clear `CSR_FIFO_DROP_STAT` (`0x80F8`), call
+   `commit_staged_protocol()`, and monitor `CSR_FIFO_DROP_STAT` for zero FIFO drops or DMA
+   configuration errors (`0x0000`). If a deferred commit fails mid-transfer, the loader enters a
+   failed state and invalidates the pending queue (`L13`), requiring quiescence/recovery before
+   retrying.
 
-### 4.4 `v0.4.1` Hardware Contracts & Formal Verification Scope
+### 4.4 `v0.4.1` Hardware & Software Safety Contracts (Formal & Loader Scope)
 1. **`TMR_LO` / `TMR_HI` (and `TCAP_LO` / `TCAP_HI`) Atomic Snapshot Rule** (`v02/rtl/braavos_v02_pin_fe.v`, `v02/rtl/braavos_v02_top.v`):
    - A non-speculative CSR read (`csr_re == 1`) of `TMR_LO` (`0x80B8`) snapshots `timer[23:16]`
      into `tmr_hi_snap` and sets `tmr_snap_valid <= 1`; a subsequent non-speculative read of
@@ -170,17 +187,28 @@ end
      unmapped: reads deterministically return `0x0000` and writes are silently dropped with zero
      side effects. Both `rp2350_loader.py` and the assemblers (`v02/sw/v02_asm.py`,
      `sw/braavos/byteasm.py` with optional `strict_csr=True`) guard against `0x8200..0x8FFF`.
-3. **Ext 2 DMA Single-Active-or-Armed-Channel-per-`(tid, dir)` Guard** (`v02/rtl/ext2_thread_xbar_dma.v`):
+3. **Ext 2 DMA Ownership Through `HOLD` / `UNDO` / `RESUME` (`M17`)** (`v02/rtl/ext2_thread_xbar_dma.v`, `v02/sw/rp2350_loader.py`):
    - Hardware rejects a fresh DMA start (`fresh_start`) or XBAR trigger kick (`kick_reject`) when
      the peer channel is active or XBAR-armed (`ch_active = dma_busy || dma_armed_xbar`) on the
      same `(tid, dir)` pair, latching `CSR_FIFO_DROP_STAT[11:10]` (`dma_cfg_err`).
-   - **Transactional checkpoint caveat:** A channel parked in a rolled-back checkpoint state
-     (`txn_held == 1`, `dma_busy == 0`, `dma_armed_xbar == 0`) is neither active nor XBAR-armed,
-     and `TXN_RESUME` bypasses `fresh_start`. Consequently, **software must NOT combine
-     `HOLD → UNDO → arm/start other channel on same (tid, dir) → RESUME` on the same `(tid, dir)`
-     pair**. Always release (`TXN_KEEP`) or `ABORT` a checkpointed channel before assigning the
-     other DMA channel to that `(tid, dir)`.
-4. **Formal Verification Scope Note (`v02/formal/ext2_dma_v033_props.sv`)**:
+   - **Transactional checkpoint caveat & software ownership enforcement (`M17`):** A channel parked
+     in a rolled-back checkpoint state (`txn_held == 1`, `dma_busy == 0`, `dma_armed_xbar == 0`)
+     is neither active nor XBAR-armed in hardware, and `TXN_RESUME` bypasses `fresh_start`.
+     `rp2350_loader.py` therefore tracks reserved `(tid, direction)` ownership across `HOLD` and
+     `UNDO`, checks live peer and `pair_mode` state on `RESUME` and `UNDO|RESUME`, and blocks
+     reassignment of a reserved `(tid, direction)` until the owning channel is released via
+     `TXN_KEEP` or `ABORT`. Raw host code must never combine `HOLD → UNDO → arm/start peer on
+     same (tid, dir) → RESUME`.
+4. **Lockstep Twin Phase-Locked Launch (`H11`)** (`v02/sw/lockstep_twins.py`, `v02/sw/rp2350_loader.py`):
+   - Serialized Lockstep Twin images encode **`metadata["launch_strategy"] = "lockstep_twins_phase_locked"`**.
+   - During staging (`load_protocol()`), the loader keeps `TDM_CFG.wheel_en = 0`. On
+     `commit_staged_protocol()`, it executes the exact phase-locked launch sequence: keep wheel
+     disabled → simultaneously start both twin threads (`G_CTRL` start mask) → arm `Pin-CLC 0`
+     XOR / `TCAM` Hi-Z release / `LA` trigger → enable the TDM wheel (`TDM_CFG.wheel_en = 1`,
+     resetting `wheel_idx = 0` for exact 1-clock stagger and zero false alarms across every
+     starting phase). Generic launch paths reject `lockstep_twins_phase_locked` images rather than
+     starting twins out of phase.
+5. **Formal Verification Scope Note (`v02/formal/ext2_dma_v033_props.sv`)**:
    - The `sby` BMC + `k`-induction proofs in `v02/formal/ext2_dma_v033_props.sv` (mutual exclusion,
      bounded-wait fairness, zero-HoL-blocking, and lossless burst conservation across `wrap=0/1`)
      explicitly constrain `csr_wdata[11:8] == 4'd0` (`HOLD = KEEP = UNDO = RESUME = 0`) so the
@@ -189,7 +217,8 @@ end
      flush handshakes, and same-`(tid, dir)` guard enforcement are verified by dedicated RTL/cocotb
      and hostile fuzzer suites (`v02/test/test_v041_rtl_safety.py`,
      `v02/test/test_v04_txn_packet_filter.py`, `v02/test/test_v04_bulletproof.py`,
-     `v02/verif/test_v04_niche_edge_fuzzer.py`, and `v02/verif/fuzz_v04_wholechip_hostile.py`).
+     `v02/verif/test_v04_niche_edge_fuzzer.py`, `v02/verif/fuzz_v04_wholechip_hostile.py`, and
+     `v02/sw/test_ecr_phase1_loader_twins.py`).
 
 ---
 

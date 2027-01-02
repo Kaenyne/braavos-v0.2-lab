@@ -358,8 +358,7 @@ def test_crc_mutex_checks():
 )
 def test_analyze_compiled_protocol_real_examples(bproto_name: str, reader_mode: str):
     ex_path = _DEFAULT_REPO / "v02" / "compiler" / "examples" / bproto_name
-    if not ex_path.exists():
-        pytest.skip(f"Example not found: {ex_path}")
+    assert ex_path.is_file(), f"Required committed example missing: {ex_path}"
     comp = compile_file(str(ex_path))
     if reader_mode in ("host", "too_fast_for_host", "fd_exceeds_host"):
         # Without any DMA, BE, or Host reader attached, an unbounded streaming RX/TX loop MUST be rejected!
@@ -393,17 +392,16 @@ def test_analyze_compiled_protocol_real_examples(bproto_name: str, reader_mode: 
         rep = RTC.analyze_compiled_protocol(comp)
     assert rep.admitted is True, rep.format_report()
     assert rep.crc_mutex.admitted is True
-    # Verify JSON serialization and human-readable report formatting
+    # Verify JSON serialization and human-readable report formatting (version-aware, ECR D2)
     d = rep.to_dict()
     encoded = json.dumps(d)
     assert json.loads(encoded)["admitted"] is True
-    assert "BRAAVOS v0.3 Real-Time Calculus Admission Report" in rep.format_report()
+    assert f"BRAAVOS {rep.hw_rev} Real-Time Calculus Admission Report" in rep.format_report()
 
 
 def test_analyze_compiled_protocol_eth_10baset_with_host_and_crc_check():
     ex_path = _DEFAULT_REPO / "v02" / "compiler" / "examples" / "eth_10baset_fd.bproto"
-    if not ex_path.exists():
-        pytest.skip(f"Example not found: {ex_path}")
+    assert ex_path.is_file(), f"Required committed example missing: {ex_path}"
     comp = compile_file(str(ex_path))
     ideal_15mhz_host = RTC.HostSpiTrafficProfile(
         active=True, spi_half_clks=2, include_protocol_overhead=False,

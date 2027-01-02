@@ -1,6 +1,6 @@
 # Jane Street Protocol Emulator ASIC Competition — Judging Rubric & BRAAVOS Evidence Map
 
-> **Active Release (`v0.4.1`):** Authoritative `v0.4.1` frozen silicon (`734b7c4`, tag `v0.4.1-silicon`, CI `53101752250`, **`53/53` strict sign-off PASS**, `100%` 3-corner SDF, `4,433/4,433` routed PDK `RTL === GL`, `16/16` routed CDC, `18/18` blind programmer trial, `1,040/1,040` hostile fuzz, `540/540` `.bproto` diff-fuzz, `1,200`-flip software Lockstep Twins, `fastTri` `84/160`) is summarized in [`README.md`](../README.md) and [`docs/RELEASE_MANIFEST.md`](RELEASE_MANIFEST.md). The detailed criterion mapping below preserves the historical `v0.3.3`–`v0.3.6` baseline analysis for continuity.
+> **Active Release (`v0.4.1`):** Authoritative `v0.4.1` frozen silicon (`v0.4.1-silicon` → `734b7c4`, original Cloud CI GDS Run `53101752250` **`53/53` strict sign-off PASS**; historical release tag `v0.4.1` at `95842ac` never moved; GDS reverification Run `53217822005` on `6b52869`, `4/4` green; `100%` 3-corner SDF, `4,433/4,433` routed PDK `RTL === GL`, `16/16` routed CDC, `18/18` blind programmer trial, `1,040/1,040` hostile fuzz, `540/540` `.bproto` diff-fuzz, `1,200`-flip software Lockstep Twins, `fastTri` `84/160`) is summarized in [`README.md`](../README.md), [`docs/RELEASE_MANIFEST.md`](RELEASE_MANIFEST.md), [`docs/KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md), and [`docs/HISTORY.md`](HISTORY.md). The detailed criterion mapping below preserves the historical `v0.3.3`–`v0.3.6` (`5c15dbb`) baseline analysis for continuity; all silicon metrics remain pre-silicon EDA/simulation (`UNMEASURED` on physical dies).
 
 This document maps the official judging criteria from the
 [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/)
@@ -325,12 +325,16 @@ dimensions across the announcement and FAQ:
 ### 2.7 Write-Up Clarity, Reproducibility & Demo
 
 * **BRAAVOS Evidence:**
-  * Synchronized submission documentation anchored on frozen `5c15dbb` CI Run `52182769925` metrics:
-    [`README.md`](../README.md), claim-by-claim [`docs/EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md),
+  * Synchronized submission documentation anchored on `v0.4.1` (`734b7c4`, CI `53101752250` + reverification `53217822005`) and historical `5c15dbb` continuity:
+    [`README.md`](../README.md), [`docs/RELEASE_MANIFEST.md`](RELEASE_MANIFEST.md),
+    [`docs/KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md), [`docs/HISTORY.md`](HISTORY.md),
+    claim-by-claim [`docs/EVIDENCE_LEDGER.md`](EVIDENCE_LEDGER.md),
     transparent [`docs/AI_USAGE.md`](AI_USAGE.md), hardware bring-up guide
     [`docs/PHYSICAL_TIMING_AND_PMODS.md`](PHYSICAL_TIMING_AND_PMODS.md), diagnostic guide
     [`v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md`](../v02/verif/ARCHIVED_DIAGNOSTIC_RESULTS.md),
-    plus detailed specs (`v02/docs/architecture.md`, `v02/docs/verification.md`, `v02/docs/physical.md`).
+    plus detailed specs ([`docs/architecture.md`](architecture.md),
+    [`v02/docs/verification.md`](../v02/docs/verification.md),
+    [`v02/docs/physical.md`](../v02/docs/physical.md)).
   * Fully open-source, reproducible CI (`.github/workflows/v02_verify.yaml`) and single-command
     local verification workflows.
 * **Remaining Optional Pre-Deadline Polish:**
