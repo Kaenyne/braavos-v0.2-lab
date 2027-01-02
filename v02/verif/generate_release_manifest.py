@@ -114,6 +114,30 @@ def git_tag_commit(tag: str, *, repo_root: Path = REPO_ROOT) -> Optional[str]:
     return None
 
 
+def git_is_ancestor(
+    ancestor_sha: str,
+    descendant_ref: str = "HEAD",
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> bool:
+    """Return True iff `ancestor_sha` is a valid 40-char commit SHA in Git that is an ancestor of `descendant_ref` (H4)."""
+    if not isinstance(ancestor_sha, str) or not _FULL_SHA_RE.match(ancestor_sha):
+        return False
+    try:
+        resolved = git_rev(ancestor_sha, repo_root=repo_root)
+    except ValueError:
+        return False
+    if resolved != ancestor_sha:
+        return False
+    p = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", ancestor_sha, descendant_ref],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    return p.returncode == 0
+
+
 def _normalize_repo_slug(raw: Any) -> Optional[str]:
     if not isinstance(raw, str):
         return None
@@ -759,6 +783,7 @@ def build_manifest(
     formal_v02_path: Path,
     formal_iso_path: Path,
     software_ref: str = "HEAD",
+    recorded_software_ref_label: Optional[str] = None,
     reverification_run_id: Optional[str] = None,
     repo_root: Path = REPO_ROOT,
     wheel_pwm_path: Optional[Path] = None,
@@ -778,7 +803,11 @@ def build_manifest(
     if norm_repo is None:
         raise ValueError(f"Invalid --repo-slug (expected owner/repo): {repo_slug!r}")
     orig_run_id = _validate_run_id(ci_run_id, "--ci-run-id")
-    rev_run_id = _validate_run_id(reverification_run_id, "--reverification-run-id") if reverification_run_id else None
+    rev_run_id = (
+        _validate_run_id(reverification_run_id, "--reverification-run-id")
+        if reverification_run_id is not None
+        else None
+    )
 
     if not isinstance(release_tag, str) or not release_tag.strip():
         raise ValueError(f"Invalid --release-tag: {release_tag!r}")
@@ -786,6 +815,13 @@ def build_manifest(
 
     frozen_silicon_commit = git_rev(frozen_ref, repo_root=repo_root)
     software_revision = git_rev(software_ref, repo_root=repo_root)
+    software_ref_label = (
+        software_ref.strip()
+        if recorded_software_ref_label is None
+        else str(recorded_software_ref_label).strip()
+    )
+    if not software_ref_label or "unknown" in software_ref_label.lower():
+        raise ValueError(f"Invalid software_ref label: {recorded_software_ref_label!r}")
     release_tag_commit = git_tag_commit(release_tag, repo_root=repo_root)
 
     # 2. Load ALL 12 mandatory receipts strictly (fail closed if ANY is missing or invalid)
@@ -970,7 +1006,7 @@ def build_manifest(
         "repo": norm_repo,
         "frozen_ref": frozen_ref,
         "frozen_silicon_commit": frozen_silicon_commit,
-        "software_ref": software_ref,
+        "software_ref": software_ref_label,
         "software_revision": software_revision,
         "head_commit": software_revision,
         "original_gds_run_id": orig_run_id,
@@ -1575,11 +1611,84 @@ def _resolve_arg_path(raw: str, repo_root: Path) -> Path:
     return p if p.is_absolute() else (repo_root / p)
 
 
+def _load_check_mode_overrides(
+    out_json: Path,
+    *,
+    cli_software_ref: Optional[str],
+    cli_reverification_run_id: Optional[str],
+    repo_root: Path = REPO_ROOT,
+) -> Tuple[str, Optional[str], Optional[str]]:
+    """Resolve effective `(software_ref, recorded_software_ref_label, reverification_run_id)` for `--check` mode (H4).
+
+    When `--software-ref` is omitted in `--check` mode, validates that `software_revision`
+    in the existing manifest JSON is a real 40-char commit SHA that exists in Git and is an
+    ancestor of `HEAD`, eliminating the commit-hash self-reference paradox after committing
+    the manifest. When `--reverification-run-id` is omitted, preserves and validates
+    `reverification_gds_run_id` from the existing JSON. Fails closed on any missing,
+    malformed, unknown, or non-ancestor value.
+    """
+    if not out_json.exists() or not out_json.is_file():
+        raise FileNotFoundError(f"Missing existing JSON manifest: {out_json}")
+    try:
+        actual_json = json.loads(out_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Unable to parse existing JSON manifest {out_json}: {exc}") from exc
+    if not isinstance(actual_json, dict):
+        raise ValueError(f"Existing JSON manifest {out_json} must be a JSON object")
+
+    if cli_software_ref is not None:
+        effective_software_ref = cli_software_ref
+        recorded_sw_ref_label: Optional[str] = None
+    else:
+        recorded_sw_sha = actual_json.get("software_revision")
+        if not isinstance(recorded_sw_sha, str) or not _FULL_SHA_RE.match(recorded_sw_sha):
+            raise ValueError(
+                f"Existing manifest {out_json} has missing or malformed software_revision "
+                f"(expected 40-char lowercase hex commit SHA): {recorded_sw_sha!r}"
+            )
+        if not git_is_ancestor(recorded_sw_sha, "HEAD", repo_root=repo_root):
+            raise ValueError(
+                f"Existing manifest {out_json} software_revision {recorded_sw_sha!r} "
+                f"does not exist in Git or is not an ancestor of HEAD"
+            )
+        recorded_sw_ref_label = actual_json.get("software_ref")
+        if (
+            not isinstance(recorded_sw_ref_label, str)
+            or not recorded_sw_ref_label.strip()
+            or "unknown" in recorded_sw_ref_label.lower()
+        ):
+            raise ValueError(
+                f"Existing manifest {out_json} has missing or invalid software_ref: {recorded_sw_ref_label!r}"
+            )
+        effective_software_ref = recorded_sw_sha
+
+    if cli_reverification_run_id is not None:
+        effective_rev_run_id: Optional[str] = cli_reverification_run_id
+    else:
+        recorded_rev_id = actual_json.get("reverification_gds_run_id")
+        if recorded_rev_id is None:
+            effective_rev_run_id = None
+        else:
+            if isinstance(recorded_rev_id, bool) or not isinstance(recorded_rev_id, str):
+                raise ValueError(
+                    f"Existing manifest {out_json} has non-string reverification_gds_run_id: {recorded_rev_id!r}"
+                )
+            effective_rev_run_id = _validate_run_id(
+                recorded_rev_id, "existing manifest reverification_gds_run_id"
+            )
+
+    return effective_software_ref, recorded_sw_ref_label, effective_rev_run_id
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Generate or validate BRAAVOS v0.4.1 Release Manifest")
     ap.add_argument("--release-tag", default="v0.4.1")
     ap.add_argument("--frozen-ref", required=True)
-    ap.add_argument("--software-ref", default="HEAD", help="Git ref for software source revision (default: HEAD)")
+    ap.add_argument(
+        "--software-ref",
+        default=None,
+        help="Git ref for software source revision (default: HEAD when generating; validated recorded ancestor SHA in --check mode)",
+    )
     ap.add_argument("--ci-run-id", required=True, help="Original Cloud CI GDS run ID")
     ap.add_argument("--reverification-run-id", default=None, help="Optional reverification Cloud CI GDS run ID")
     ap.add_argument("--repo-slug", default="Kaenyne/braavos-v0.2-lab")
@@ -1596,13 +1705,33 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     args = ap.parse_args(argv)
 
+    out_json = _resolve_arg_path(args.out_json, REPO_ROOT)
+    out_md = _resolve_arg_path(args.out_md, REPO_ROOT)
+
     try:
+        if args.check:
+            (
+                effective_software_ref,
+                recorded_software_ref_label,
+                effective_reverification_run_id,
+            ) = _load_check_mode_overrides(
+                out_json,
+                cli_software_ref=args.software_ref,
+                cli_reverification_run_id=args.reverification_run_id,
+                repo_root=REPO_ROOT,
+            )
+        else:
+            effective_software_ref = args.software_ref if args.software_ref is not None else "HEAD"
+            recorded_software_ref_label = None
+            effective_reverification_run_id = args.reverification_run_id
+
         manifest = build_manifest(
             release_tag=args.release_tag,
             frozen_ref=args.frozen_ref,
-            software_ref=args.software_ref,
+            software_ref=effective_software_ref,
+            recorded_software_ref_label=recorded_software_ref_label,
             ci_run_id=args.ci_run_id,
-            reverification_run_id=args.reverification_run_id,
+            reverification_run_id=effective_reverification_run_id,
             repo_slug=args.repo_slug,
             signoff_path=_resolve_arg_path(args.signoff_json, REPO_ROOT),
             sdf_full_path=_resolve_arg_path(args.sdf_full_json, REPO_ROOT),
@@ -1631,9 +1760,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"[generate_release_manifest] ERROR: {exc}", file=sys.stderr)
         return 1
-
-    out_json = _resolve_arg_path(args.out_json, REPO_ROOT)
-    out_md = _resolve_arg_path(args.out_md, REPO_ROOT)
 
     if args.check:
         errs = check_existing_manifests(manifest, out_json, out_md)

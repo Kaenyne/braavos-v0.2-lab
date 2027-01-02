@@ -49,6 +49,16 @@ import isa_spec as S  # noqa: E402
 import v02_defs as D  # noqa: E402
 from v02_asm import V02Asm  # noqa: E402
 
+try:
+    from .hardware_contract import MAX_THREAD_DIV
+    from .wheel import circular_thread_gaps, validate_wheel
+except ImportError:
+    _REPO_ROOT = os.path.dirname(_V02_DIR)
+    if _REPO_ROOT not in sys.path:
+        sys.path.insert(0, _REPO_ROOT)
+    from v02.compiler.hardware_contract import MAX_THREAD_DIV  # noqa: E402
+    from v02.compiler.wheel import circular_thread_gaps, validate_wheel  # noqa: E402
+
 
 # Default hardware pin/lane mapping for standalone single-thread classifier
 DEFAULT_WAVEFORM_UI_PIN = 0      # ui_in[0] -> src_vec[16] -> thread lane 0
@@ -56,7 +66,6 @@ DEFAULT_STROBE_UI_PIN = 1        # ui_in[1] -> src_vec[17] -> thread lane 1
 DEFAULT_WHEEL: Tuple[int, ...] = (0, 1, 2, 3)
 DEFAULT_SLOTS_PER_TICK = 2       # 2 slots/tick @ 4-slot wheel = 8 clks/tick (7.5 MHz @ 60 MHz)
 IMEM_WORD_LIMIT = D.THREAD_CODE  # 128 x 32-bit VLIW words per hardware thread
-MAX_THREAD_DIV = 511             # Matches rp2350_loader.MAX_THREAD_DIV supported range (0..511)
 
 VALID_BOUNDARY_MODES = frozenset({"any", "idle_low", "idle_high", "clamp"})
 
@@ -73,26 +82,12 @@ def _require_int(value: Any, name: str, lo: int, hi: Optional[int] = None) -> in
 
 def _validate_wheel_slots(wheel: Sequence[int]) -> Tuple[int, ...]:
     """Validate TDM wheel length (`1..8`) and every slot thread ID (`0..3`, strict int)."""
-    if isinstance(wheel, (str, bytes)) or not isinstance(wheel, Sequence):
-        raise ValueError(f"wheel must be a sequence of thread IDs, got {type(wheel).__name__}")
-    if not (1 <= len(wheel) <= D.WHEEL_MAX):
-        raise ValueError(f"wheel length must be in 1..{D.WHEEL_MAX}, got {len(wheel)}")
-    validated: List[int] = []
-    for idx, entry in enumerate(wheel):
-        validated.append(_require_int(entry, f"wheel[{idx}]", 0, D.NUM_THREADS - 1))
-    return tuple(validated)
+    return tuple(validate_wheel(wheel, field_name="wheel"))
 
 
 def _compute_circular_issue_gaps(wheel: Tuple[int, ...], tid: int) -> Tuple[int, ...]:
     """Compute exact circular clock gaps between consecutive slots of `tid` on `wheel`."""
-    tid_slots = [idx for idx, w in enumerate(wheel) if w == tid]
-    if not tid_slots:
-        raise ValueError(f"Thread {tid} has no slots in wheel {wheel}")
-    wheel_len = len(wheel)
-    return tuple(
-        ((tid_slots[(i + 1) % len(tid_slots)] - tid_slots[i]) % wheel_len) or wheel_len
-        for i in range(len(tid_slots))
-    )
+    return circular_thread_gaps(wheel, tid, field_name="wheel")
 
 
 def _validate_classifier_timing(

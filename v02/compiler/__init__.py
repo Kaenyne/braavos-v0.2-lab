@@ -6,7 +6,7 @@ descriptions into verified BRAAVOS v0.2 32-bit VLIW instruction images, TDM
 wheels, Pin-CLC LUT4 truth tables, Wildcard TCAM reflex rules, and CRC CSRs.
 """
 
-from .backend import CompiledProtocol, CompiledThread, compile_file, compile_protocol
+from .backend import CompiledProtocol, CompiledThread, compile_ast, compile_file, compile_protocol
 from .errors import (
     CompilerError,
     ParseError,
@@ -39,7 +39,11 @@ from .scheduler import (
     solve_interference_tolerant_wheel,
     solve_tdm_wheel,
     synthesize_tdm_wheel,
+)
+from .wheel import (
+    circular_thread_gaps,
     validate_wheel,
+    wheel_gap_bounds,
     wheel_gap_stats,
 )
 from .abs_edge_opt import (
@@ -173,6 +177,8 @@ __all__ = [
     "build_dep_graph",
     "certify_cumulative_pulse_schedule",
     "certify_independent_pulse_schedule",
+    "circular_thread_gaps",
+    "compile_ast",
     "compile_file",
     "compile_protocol",
     "compile_waveform_classifier",
@@ -202,12 +208,14 @@ __all__ = [
     "synthesize_tdm_wheel",
     "tokenize",
     "try_schedule_thread_abs_edge",
+    "validate_wheel",
     "verify_boundary_certificate_pair",
     "verify_protocol",
     "verify_rx_eye_bound_z3",
     "verify_spi_rx_bound_z3",
     "verify_tx_edge_bound_z3",
     "verify_vliw_classifier_symbolic",
+    "wheel_gap_bounds",
     "wheel_gap_profile",
     "wheel_gap_stats",
     "wheel_positions",

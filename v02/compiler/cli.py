@@ -15,7 +15,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
-from .backend import _build_expected_csr_writes, _compute_expected_thread_timing, compile_protocol
+from .backend import _build_expected_csr_writes, _compute_expected_thread_timing, compile_ast
 from .errors import CompilerError
 from .frontend import MAX_BIT_TIME_NS, MAX_CLOCK_HZ, MIN_CLOCK_HZ, parse_bproto
 from .ir import (
@@ -336,8 +336,9 @@ def main(argv=None) -> int:
                 return 1
             twin_wheel_override = [0, 1, 0, 1]
 
-        compiled = compile_protocol(
-            source,
+        compiled = compile_ast(
+            ast,
+            source=source,
             filename=filename,
             bitrate_override=args.bitrate,
             clock_override=args.clock,

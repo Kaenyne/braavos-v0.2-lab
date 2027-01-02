@@ -36,8 +36,10 @@ from .frontend import (
     MAX_CLOCK_HZ,
     MAX_CYCLE_COUNT,
     MIN_CLOCK_HZ,
+    ProtocolAST,
     parse_bproto,
 )
+from .hardware_contract import ALLOWED_EXT_CSR_MASKS, PIN_OD_MASK
 from .ir import (
     ProtocolIR,
     ThreadIR,
@@ -53,10 +55,9 @@ from .scheduler import (
     WheelSolution,
     schedule_thread,
     solve_tdm_wheel,
-    validate_wheel,
-    wheel_gap_stats,
 )
 from .timing_verifier import TimingReportEntry, verify_protocol
+from .wheel import validate_wheel, wheel_gap_stats
 
 
 # Schema identity & strict validation constants
@@ -65,50 +66,8 @@ SCHEMA_VERSION = 2
 RELEASE_PROFILE = "v0.4.1"
 _MAX_CSR_OFFSET = 0x1FF
 
-# H1: Strict extension/peripheral CSR allowlist and legal 16-bit write masks.
-# Explicitly excludes G_CTRL (0x080), G_ID (0x081), PINSEL* (0x082..0x08F),
-# CRC0/1 (0x090..0x0AF), MB/IRQ/BE/TDM/TMR/TCAP/PIN_OBS (0x0B0..0x0BF),
-# CLC (0x0C0..0x0CF), TCAM (0x0D0..0x0E9), FIFO_DROP_STAT/HW_REV (0x0F8/0x0FA),
-# all per-thread CSRs (0x000..0x07F), and all read-only status registers.
-_ALLOWED_EXT_CSR_MASKS: Dict[int, int] = {
-    D.PIN_OD_MASK: 0x00FF,
-    D.LA_CTRL: 0x007F,
-    D.LA_TRIG: 0xFFFF,
-    D.EXT1_BYPASS: 0x1FFF,
-    D.EXT1_MAJ3_EN: 0x1FFF,
-    D.EXT1_DEGL_EN: 0x1FFF,
-    D.EXT1_THRESH0: 0x7FFF,
-    D.EXT1_THRESH1: 0x7FFF,
-    D.EXT1_THRESH2: 0x01FF,
-    D.EXT1_GLITCH_CNT: 0x0000,
-    D.EXT1_GLITCH_FLG: 0x1FFF,
-    D.EXT2_XBAR_ROUTE: 0xFFFF,
-    D.EXT2_XBAR_CTRL: 0xFFFF,
-    D.EXT2_DMA_CTRL: 0x0FFF,
-    D.EXT2_DMA_BASE: 0x01FF,
-    D.EXT2_DMA_LEN: 0x03FF,
-    D.EXT2_DMA1_CTRL: 0x0FFF,
-    D.EXT2_DMA1_BASE: 0x01FF,
-    D.EXT2_DMA1_LEN: 0x03FF,
-    D.EXT3_CTRL: 0xFFFF,
-    D.EXT3_TRIG_MASK: 0x03FF,
-    D.EXT3_PIN_MASK: 0xFFFF,
-    D.EXT3_DELAY: 0xFFFF,
-    D.EXT3_WIDTH: 0xFFFF,
-    D.DPLL0_CTRL: 0xFFFF,
-    D.DPLL0_STEP: 0xFFFF,
-    D.DPLL0_PINS: 0xFFFF,
-    D.DPLL0_PHASE: 0xFFFF,
-    D.DPLL0_TRIM: 0xFFFF,
-    D.DPLL0_NUDGE: 0xFFFF,
-    D.DPLL1_CTRL: 0xFFFF,
-    D.DPLL1_STEP: 0xFFFF,
-    D.DPLL1_PINS: 0xFFFF,
-    D.DPLL1_PHASE: 0xFFFF,
-    D.DPLL1_TRIM: 0xFFFF,
-    D.DPLL1_NUDGE: 0xFFFF,
-    D.PAIR_CTRL: 0xFFFF,
-}
+# H1: Backward-compatible alias to canonical extension/peripheral CSR allowlist
+_ALLOWED_EXT_CSR_MASKS: Dict[int, int] = ALLOWED_EXT_CSR_MASKS
 
 # Reverse lookup tables for crisp disassembly in the compile report
 _JFLAG_REV = {v: k.replace("JF_", "") for k, v in S.JFLAG_COND.items()}
@@ -1870,9 +1829,10 @@ def _assemble_compiled_protocol(
 # =============================================================================
 # Top-Level Compiler Driver (All 5 Passes + Opt-In Bounded Superoptimizer)
 # =============================================================================
-def compile_protocol(
-    source: str,
-    filename: str = "<input>",
+def compile_ast(
+    ast: ProtocolAST,
+    source: Optional[str] = None,
+    filename: Optional[str] = None,
     bitrate_override: Optional[float] = None,
     clock_override: Optional[float] = None,
     wheel_override: Optional[List[int]] = None,
@@ -1880,15 +1840,19 @@ def compile_protocol(
     superopt: bool = False,
     superopt_config: Optional[Any] = None,
 ) -> CompiledProtocol:
-    """Compile `.bproto` protocol source through all 5 passes into a verified `CompiledProtocol`.
+    """Compile a pre-parsed `ProtocolAST` through all 5 passes into a verified `CompiledProtocol`.
 
     When `superopt=True` (opt-in `--superopt`), runs the Bounded Adversarial VLIW Superoptimizer
     to maximize worst-case adversarial timing robustness and multi-thread concurrency while
     guaranteeing exact functional equivalence, Dual-Bound/OD safety, Z3 formal verification,
     and whole-chip RTC admission. Default (`superopt=False`) is 100% unchanged.
     """
-    # Frontend: Lex & Parse -> AST
-    ast = parse_bproto(source, filename=filename)
+    ast = copy.copy(ast)
+    eff_filename = (
+        filename
+        if filename is not None
+        else (ast.loc.filename if ast.loc is not None and ast.loc.filename else "<input>")
+    )
     if clock_override is not None:
         if isinstance(clock_override, bool) or not isinstance(clock_override, (int, float)):
             raise SemanticError(
@@ -1995,7 +1959,7 @@ def compile_protocol(
         cthreads: Dict[int, CompiledThread] = {}
         for tid in sorted(pir.threads.keys()):
             cthreads[tid] = _encode_thread(pir.threads[tid], sched[tid], pir)
-        comp = _assemble_compiled_protocol(pir, filename, wheel_sol, cthreads, treps)
+        comp = _assemble_compiled_protocol(pir, eff_filename, wheel_sol, cthreads, treps)
         return comp, sched
 
     if not superopt:
@@ -2016,7 +1980,7 @@ def compile_protocol(
 
     chosen, _report = superopt_protocol(
         pir,
-        filename=filename,
+        filename=eff_filename,
         wheel_override=wheel_override,
         strict_rate_tol_pct=strict_rate_tol_pct,
         baseline_compiled=base_compiled,
@@ -2027,6 +1991,34 @@ def compile_protocol(
         encode_thread_fn=_encode_thread,
     )
     return chosen
+
+
+def compile_protocol(
+    source: str,
+    filename: str = "<input>",
+    bitrate_override: Optional[float] = None,
+    clock_override: Optional[float] = None,
+    wheel_override: Optional[List[int]] = None,
+    strict_rate_tol_pct: Optional[float] = None,
+    superopt: bool = False,
+    superopt_config: Optional[Any] = None,
+) -> CompiledProtocol:
+    """Compile `.bproto` protocol source through all 5 passes into a verified `CompiledProtocol`.
+
+    Parses `source` via `parse_bproto()` and delegates to `compile_ast()`.
+    """
+    ast = parse_bproto(source, filename=filename)
+    return compile_ast(
+        ast,
+        source=source,
+        filename=filename,
+        bitrate_override=bitrate_override,
+        clock_override=clock_override,
+        wheel_override=wheel_override,
+        strict_rate_tol_pct=strict_rate_tol_pct,
+        superopt=superopt,
+        superopt_config=superopt_config,
+    )
 
 
 def compile_file(

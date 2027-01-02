@@ -267,6 +267,130 @@ class TestReleaseManifestH4H5L14B11:
         assert manifest_gen.main(base_args + ["--check"]) == 1
         assert "TAMPERED" in out_md.read_text(encoding="utf-8")
 
+    def test_h4_check_mode_accepts_ancestor_head_minus_1_and_rejects_forged_or_unrelated(self, tmp_path, monkeypatch):
+        # 1. Simulate manifest generated at HEAD~1 (with label "HEAD" + reverification run ID)
+        #    and then checked after HEAD moved forward by 1 commit, using the exact CI invocation
+        #    (omitting --software-ref and --reverification-run-id).
+        parent_sha = manifest_gen.git_rev("HEAD~1")
+        assert manifest_gen.git_is_ancestor(parent_sha, "HEAD") is True
+
+        m_parent = manifest_gen.build_manifest(**_default_manifest_kwargs(
+            software_ref=parent_sha,
+            recorded_software_ref_label="HEAD",
+        ))
+        assert m_parent["software_ref"] == "HEAD"
+        assert m_parent["software_revision"] == parent_sha
+        assert m_parent["head_commit"] == parent_sha
+        assert m_parent["reverification_gds_run_id"] == REVERIF_GDS_RUN_ID
+
+        out_json = tmp_path / "ancestor" / "RELEASE_MANIFEST.json"
+        out_md = tmp_path / "ancestor" / "RELEASE_MANIFEST.md"
+        manifest_gen.publish_manifest_files(
+            out_json,
+            out_md,
+            json.dumps(m_parent, indent=2) + "\n",
+            manifest_gen.render_markdown(m_parent),
+        )
+
+        ci_check_args = [
+            "--check",
+            "--frozen-ref", "v0.4.1-silicon",
+            "--ci-run-id", ORIG_GDS_RUN_ID,
+            "--out-json", str(out_json),
+            "--out-md", str(out_md),
+        ]
+        # Omitted --software-ref and --reverification-run-id cleanly validate ancestor HEAD~1 attestation
+        assert manifest_gen.main(ci_check_args) == 0
+
+        # Explicit conflicting --software-ref or --reverification-run-id MUST fail closed
+        assert manifest_gen.main(ci_check_args + ["--software-ref", "HEAD"]) == 1
+        assert manifest_gen.main(ci_check_args + ["--reverification-run-id", "999999999"]) == 1
+
+        # 2. Forged, malformed, missing software_revision or tampered head_commit / rev ID MUST fail closed
+        for mutator in (
+            lambda d: d.__setitem__("software_revision", "deadbeef" * 5),
+            lambda d: d.__setitem__("software_revision", "734b7c4"),
+            lambda d: d.pop("software_revision"),
+            lambda d: d.__setitem__("head_commit", manifest_gen.git_rev("HEAD")),
+            lambda d: d.__setitem__("reverification_gds_run_id", "not-a-run-id"),
+            lambda d: d.__setitem__("reverification_gds_run_id", ""),
+        ):
+            bad_m = copy.deepcopy(m_parent)
+            mutator(bad_m)
+            bad_json = tmp_path / "bad_check.json"
+            bad_md = tmp_path / "bad_check.md"
+            bad_json.write_text(json.dumps(bad_m, indent=2) + "\n", encoding="utf-8")
+            bad_md.write_text(out_md.read_text(encoding="utf-8"), encoding="utf-8")
+            assert manifest_gen.main([
+                "--check",
+                "--frozen-ref", "v0.4.1-silicon",
+                "--ci-run-id", ORIG_GDS_RUN_ID,
+                "--out-json", str(bad_json),
+                "--out-md", str(bad_md),
+            ]) == 1
+
+        # 3. Unrelated real Git commit (exists in Git, NOT an ancestor of HEAD) MUST fail closed
+        git_repo = tmp_path / "diverged_repo"
+        git_repo.mkdir()
+        git_env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+
+        def _git(*cmd: str) -> str:
+            res = subprocess.run(
+                ["git", *cmd],
+                cwd=git_repo,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            return res.stdout.strip()
+
+        _git("init", "-b", "main")
+        (git_repo / "f.txt").write_text("base\n", encoding="utf-8")
+        _git("add", "f.txt")
+        _git("commit", "-m", "base")
+        base_sha = _git("rev-parse", "HEAD")
+
+        _git("checkout", "-b", "side")
+        (git_repo / "f.txt").write_text("side\n", encoding="utf-8")
+        _git("commit", "-am", "side")
+        unrelated_sha = _git("rev-parse", "HEAD")
+
+        _git("checkout", "main")
+        (git_repo / "f.txt").write_text("main2\n", encoding="utf-8")
+        _git("commit", "-am", "main2")
+
+        assert manifest_gen.git_rev(unrelated_sha, repo_root=git_repo) == unrelated_sha
+        assert manifest_gen.git_is_ancestor(base_sha, "HEAD", repo_root=git_repo) is True
+        assert manifest_gen.git_is_ancestor(unrelated_sha, "HEAD", repo_root=git_repo) is False
+
+        syn_json = tmp_path / "unrelated_manifest.json"
+        syn_json.write_text(
+            json.dumps({
+                "software_ref": "HEAD",
+                "software_revision": unrelated_sha,
+                "reverification_gds_run_id": REVERIF_GDS_RUN_ID,
+            }),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="not an ancestor of HEAD"):
+            manifest_gen._load_check_mode_overrides(
+                syn_json,
+                cli_software_ref=None,
+                cli_reverification_run_id=None,
+                repo_root=git_repo,
+            )
+
+        # And main(--check) fails closed whenever ancestor check rejects the recorded commit
+        monkeypatch.setattr(manifest_gen, "git_is_ancestor", lambda *a, **kw: False)
+        assert manifest_gen.main(ci_check_args) == 1
+
     def test_l14_atomic_publish_creates_both_parents_and_rolls_back_on_second_replace_error(self, tmp_path):
         out_json = tmp_path / "dir_a" / "sub" / "manifest.json"
         out_md = tmp_path / "dir_b" / "sub" / "manifest.md"
@@ -635,9 +759,22 @@ class TestStageTapeoutH7M4M5:
         assert "RepairSramSlewPostGRT" in (stage_dir / "src/config.json").read_text(encoding="utf-8")
         assert "RepairSramSlewPostGRT" in (stage_dir / "librelane_plugin_sram_pdn.py").read_text(encoding="utf-8")
 
-        # Negative test: corrupting staged plugin with stale copy lacking RepairSramSlewPostGRT MUST FAIL isolated verification
+        # Negative test: corrupting staged plugin with a synthetic stale copy lacking RepairSramSlewPostGRT MUST FAIL isolated verification
+        stale_plugin = tmp_path / "synthetic_stale_plugin.py"
+        stale_plugin.write_text(
+            "from librelane.steps import Step\n"
+            "from librelane.steps.odb import OdbpyStep\n"
+            "from librelane.steps.openroad import IRDropReport\n\n"
+            "@Step.factory.register()\n"
+            "class ExtendPowerStripes(OdbpyStep):\n"
+            "    id = 'Project.ExtendPowerStripes'\n\n"
+            "@Step.factory.register()\n"
+            "class IRDropReportRealMetal(IRDropReport):\n"
+            "    id = 'Project.IRDropReport'\n",
+            encoding="utf-8",
+        )
         (stage_dir / "librelane_plugin_sram_pdn.py").write_text(
-            (REPO_ROOT / "v02/physical/librelane_plugin_sram_pdn_v02.py").read_text(encoding="utf-8"),
+            stale_plugin.read_text(encoding="utf-8"),
             encoding="utf-8",
         )
         with pytest.raises(RuntimeError, match="Unresolved custom steps.*Project.RepairSramSlewPostGRT"):

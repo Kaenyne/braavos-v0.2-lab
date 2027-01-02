@@ -27,12 +27,18 @@ if _SW_DIR not in sys.path:
 
 import v02_defs as D  # noqa: E402
 
-# v0.4.1 CSR offsets referenced directly from generated v02_defs (fail loudly if missing)
-CSR_FIFO_DROP_STAT: int = D.FIFO_DROP_STAT
-CSR_PIN_OD_MASK: int = D.PIN_OD_MASK
-CSR_HW_REV: int = D.HW_REV
-
 from .errors import PinSafetyError, ResourceError, SemanticError, SourceLoc
+from .hardware_contract import (
+    FIFO_DROP_STAT,
+    HW_REV,
+    KNOWN_HW_REV_CODES,
+    PIN_OD_MASK,
+)
+
+# v0.4.1 CSR offsets sourced via canonical hardware_contract (from v02_defs)
+CSR_FIFO_DROP_STAT: int = FIFO_DROP_STAT
+CSR_PIN_OD_MASK: int = PIN_OD_MASK
+CSR_HW_REV: int = HW_REV
 from .frontend import (
     ArbCheckStmt,
     AtRateStmt,
@@ -876,7 +882,7 @@ def validate_compiled_pin_safety(
                 claimed_pins[pin_idx] = (tid, lane)
 
     # 2. Validate open-drain clamp & TCAM drive electrical safety
-    raw_od_vals = [int(v) for off, v in list(ext_writes) + list(csr_writes) if int(off) == D.PIN_OD_MASK]
+    raw_od_vals = [int(v) for off, v in list(ext_writes) + list(csr_writes) if int(off) == PIN_OD_MASK]
     for v in raw_od_vals:
         if v & ~0xFF:
             reasons.append(f"PIN_OD_MASK value 0x{v:04X} sets illegal bits above bit 7")
@@ -950,7 +956,7 @@ def build_release_profile(
         else compute_hw_od_mask_from_csr_writes(all_writes)
     )
     uses_v041_csr = any(
-        int(off) in (D.FIFO_DROP_STAT, D.PIN_OD_MASK, D.HW_REV)
+        int(off) in (FIFO_DROP_STAT, PIN_OD_MASK, HW_REV)
         for off, _ in all_writes
     )
     uses_v04_dma_txn = False
@@ -963,11 +969,11 @@ def build_release_profile(
 
     # Hardware compatibility is dictated by emitted features, never overridden downward by modeled hw_rev
     if eff_od_mask != 0 or uses_v041_csr or uses_v04_dma_txn:
-        min_hw_rev_code = 0x0401
+        min_hw_rev_code = KNOWN_HW_REV_CODES["v0.4.1"]
     elif hw_rev == "v0.3":
-        min_hw_rev_code = 0x0000
+        min_hw_rev_code = KNOWN_HW_REV_CODES["v0.3"]
     else:
-        min_hw_rev_code = 0x0401 if bool(dmas) else 0x0400
+        min_hw_rev_code = KNOWN_HW_REV_CODES["v0.4.1"] if bool(dmas) else KNOWN_HW_REV_CODES["v0.4"]
 
     return {
         "hw_rev": str(hw_rev),
@@ -1098,7 +1104,7 @@ def build_checked_properties(
     # 5. Hardware revision compatibility check using hw_rev
     rel_prof = build_release_profile(compiled, hw_rev=hw_rev, hw_od_mask=eff_od_mask)
     min_rev = int(rel_prof["min_hw_rev_code"])
-    hw_rev_max_code = 0x0000 if hw_rev == "v0.3" else 0x0401
+    hw_rev_max_code = KNOWN_HW_REV_CODES["v0.3"] if hw_rev == "v0.3" else KNOWN_HW_REV_CODES["v0.4.1"]
     if min_rev <= hw_rev_max_code:
         hw_compat_status = "passed"
         hw_compat_reason = (

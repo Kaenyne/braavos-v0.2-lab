@@ -679,3 +679,130 @@ def test_l11_direct_v02_defs_names_and_b1_unused_helper_removed():
     assert not hasattr(timing_verifier, "_compute_region_cycles")
     tv_src = (_REPO_ROOT / "v02" / "compiler" / "timing_verifier.py").read_text(encoding="utf-8")
     assert "_compute_region_cycles" not in tv_src
+
+
+# =====================================================================
+# Phase 4 (A3, A5, A15): wheel.py, hardware_contract.py, compile_ast()
+# =====================================================================
+
+def test_p4_wheel_canonical_module_and_delegation():
+    """A5/A15: wheel.py is the single source of truth for wheel legality and circular gaps."""
+    from v02.compiler import (
+        backend,
+        circular_thread_gaps,
+        waveform_classifier as W,
+        wheel as WH,
+        wheel_gap_bounds,
+        wheel_gap_stats,
+    )
+
+    assert scheduler.validate_wheel is WH.validate_wheel
+    assert backend.validate_wheel is WH.validate_wheel
+    assert RTC.validate_wheel is WH.validate_wheel
+    assert W.validate_wheel is WH.validate_wheel
+    assert validate_wheel is WH.validate_wheel
+
+    assert scheduler.wheel_gap_stats is WH.wheel_gap_stats
+    assert backend.wheel_gap_stats is WH.wheel_gap_stats
+    assert wheel_gap_stats is WH.wheel_gap_stats
+    assert circular_thread_gaps is WH.circular_thread_gaps
+    assert wheel_gap_bounds is WH.wheel_gap_bounds
+
+    # Circular gap equivalence across canonical module, scheduler, RTC, and waveform_classifier
+    cases = [
+        ([0, 1, 2, 0, 1, 2], 0, (3, 3), (3, 3)),
+        ([0, 1, 0, 2, 3], 0, (2, 3), (2, 3)),
+        ([2, 0, 1], 0, (3,), (3, 3)),
+        ([0, 0, 1, 2, 3], 0, (1, 4), (1, 4)),
+    ]
+    for wh, tid, exp_gaps, exp_bounds in cases:
+        assert WH.circular_thread_gaps(wh, tid) == exp_gaps
+        assert WH.wheel_gap_bounds(wh, tid) == exp_bounds
+        assert scheduler.wheel_gap_stats(wh, tid) == (exp_bounds[0], exp_bounds[1], list(exp_gaps))
+        assert RTC._wheel_gaps_for_tid(wh, tid) == exp_bounds
+        assert W._compute_circular_issue_gaps(tuple(wh), tid) == exp_gaps
+
+    # Identical rejection of illegal wheels across all delegating helpers
+    for bad in ([], [0] * 9, [True], [0.0], [4], [-1], "0123"):
+        with pytest.raises(ValueError):
+            WH.validate_wheel(bad)
+        with pytest.raises(ValueError):
+            WH.circular_thread_gaps(bad, 0)
+        with pytest.raises(ValueError):
+            WH.wheel_gap_bounds(bad, 0)
+        with pytest.raises(ValueError):
+            RTC._wheel_gaps_for_tid(bad, 0)
+        with pytest.raises(ValueError):
+            W._validate_wheel_slots(bad)
+
+
+def test_p4_hardware_contract_single_source_of_truth():
+    """A15/L11: hardware_contract.py exports shared constants aliased across compiler modules."""
+    from v02.compiler import backend, hardware_contract as HC, waveform_classifier as W
+
+    assert HC.FIFO_DROP_STAT == D.FIFO_DROP_STAT
+    assert HC.PIN_OD_MASK == D.PIN_OD_MASK
+    assert HC.HW_REV == D.HW_REV
+
+    assert ir.CSR_FIFO_DROP_STAT == HC.FIFO_DROP_STAT
+    assert ir.CSR_PIN_OD_MASK == HC.PIN_OD_MASK
+    assert ir.CSR_HW_REV == HC.HW_REV
+    assert ir.KNOWN_HW_REV_CODES is HC.KNOWN_HW_REV_CODES
+    assert HC.KNOWN_HW_REV_CODES == L.KNOWN_HW_REV_CODES
+
+    assert backend._ALLOWED_EXT_CSR_MASKS is HC.ALLOWED_EXT_CSR_MASKS
+    assert HC.PIN_OD_MASK in HC.ALLOWED_EXT_CSR_MASKS
+    assert D.G_CTRL not in HC.ALLOWED_EXT_CSR_MASKS
+
+    assert HC.MAX_THREAD_DIV == 511
+    assert W.MAX_THREAD_DIV == HC.MAX_THREAD_DIV
+    assert HC.MAX_THREAD_DIV == L.MAX_THREAD_DIV
+
+    assert HC.DEFAULT_HOST_SPI_HZ == 5_000_000.0
+    assert HC.MAX_BOARD_HOST_SPI_HZ == 7_500_000.0
+    assert RTC.DEFAULT_HOST_SPI_HZ == HC.DEFAULT_HOST_SPI_HZ
+    assert RTC.MAX_BOARD_HOST_SPI_HZ == HC.MAX_BOARD_HOST_SPI_HZ
+
+
+def test_p4_compile_ast_single_parse_cli_and_equivalence(tmp_path: Path):
+    """A3: compile_ast() matches compile_protocol() across all stock examples and CLI parses once."""
+    from unittest.mock import patch
+
+    from v02.compiler import backend, compile_ast
+
+    assert compile_ast is backend.compile_ast
+
+    examples = sorted(_EXAMPLES.glob("*.bproto"))
+    assert len(examples) >= 10
+    for ex in examples:
+        src = ex.read_text(encoding="utf-8")
+        ast = parse_protocol(src, filename=ex.name)
+        from_ast = compile_ast(ast, source=src, filename=ex.name)
+        from_src = compile_protocol(src, filename=ex.name)
+        assert from_ast.to_dict() == from_src.to_dict(), ex.name
+        assert compute_execution_image_digest(from_ast) == compute_execution_image_digest(from_src), ex.name
+
+    # compile_ast(ast) without explicit source/filename inherits ast.loc.filename and never mutates caller AST
+    uart_src = _source("uart_fd")
+    uart_ast = parse_protocol(uart_src, filename="uart_fd.bproto")
+    orig_br = uart_ast.bitrate_hz
+    orig_clk = uart_ast.clock_hz
+    c_no_src = compile_ast(uart_ast, bitrate_override=115_200.0)
+    assert uart_ast.bitrate_hz == orig_br
+    assert uart_ast.clock_hz == orig_clk
+    assert c_no_src.metadata["source_locations"]["filename"] == "uart_fd.bproto"
+    assert c_no_src.to_dict() == compile_protocol(
+        uart_src, filename="uart_fd.bproto", bitrate_override=115_200.0
+    ).to_dict()
+
+    # CLI must parse the .bproto source exactly ONCE per invocation
+    out_p = tmp_path / "ws2812b_single_parse.json"
+    with patch("v02.compiler.cli.parse_bproto", wraps=cli.parse_bproto) as cli_parse_spy, patch(
+        "v02.compiler.backend.parse_bproto", wraps=backend.parse_bproto
+    ) as backend_parse_spy:
+        rc = cli.main([str(_EXAMPLES / "ws2812b.bproto"), "--json", str(out_p)])
+        assert rc == 0
+        assert cli_parse_spy.call_count == 1
+        assert backend_parse_spy.call_count == 0
+    assert out_p.exists()
+

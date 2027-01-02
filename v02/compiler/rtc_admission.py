@@ -51,15 +51,26 @@ from enum import Enum
 import math
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+try:
+    from .hardware_contract import DEFAULT_HOST_SPI_HZ, MAX_BOARD_HOST_SPI_HZ
+    from .wheel import validate_wheel, wheel_gap_bounds
+except ImportError:
+    import os as _os
+    import sys as _sys
+
+    _repo_root = _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+    if _repo_root not in _sys.path:
+        _sys.path.insert(0, _repo_root)
+    from v02.compiler.hardware_contract import DEFAULT_HOST_SPI_HZ, MAX_BOARD_HOST_SPI_HZ  # noqa: E402
+    from v02.compiler.wheel import validate_wheel, wheel_gap_bounds  # noqa: E402
+
 
 # =============================================================================
 # Verified BRAAVOS v0.3 Silicon Constants (Extracted Directly from RTL)
 # =============================================================================
 DEFAULT_CLOCK_HZ: float = 60_000_000.0
 
-# Real RP2350 board Host SPI operating envelope (docs/PHYSICAL_TIMING_AND_PMODS.md)
-DEFAULT_HOST_SPI_HZ: float = 5_000_000.0
-MAX_BOARD_HOST_SPI_HZ: float = 7_500_000.0
+# Real RP2350 board Host SPI operating envelope (sourced from hardware_contract.py)
 DEFAULT_HOST_SPI_HALF_CLKS: int = 6  # 5 MHz SCK at 60 MHz sys_clk
 
 
@@ -1719,16 +1730,7 @@ def evaluate_rtc_admission(
 
     # H9: Validate any provided TDM wheel strictly BEFORE any RTC computation
     def _validate_rtc_wheel(raw_wheel: Any, req_tids: Optional[Sequence[int]] = None) -> Tuple[int, ...]:
-        try:
-            from .scheduler import validate_wheel as _vw
-        except ImportError:
-            import os
-            import sys
-            repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            if repo_root not in sys.path:
-                sys.path.insert(0, repo_root)
-            from v02.compiler.scheduler import validate_wheel as _vw
-        return tuple(_vw(raw_wheel, active_tids=req_tids, field_name="wheel"))
+        return tuple(validate_wheel(raw_wheel, active_tids=req_tids, field_name="wheel"))
 
     explicit_wheel_raw = wheel if wheel is not None else profile.wheel
     if explicit_wheel_raw is not None:
@@ -2514,24 +2516,7 @@ def _wheel_gaps_for_tid(wheel: Sequence[int], tid: int) -> Tuple[int, int]:
     Raises `ValueError` if `wheel` is illegal or `tid` does not appear in `wheel`
     (never substitutes a fictitious default gap).
     """
-    try:
-        from .scheduler import validate_wheel as _vw
-    except ImportError:
-        import os
-        import sys
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        if repo_root not in sys.path:
-            sys.path.insert(0, repo_root)
-        from v02.compiler.scheduler import validate_wheel as _vw
-    clean_wheel = _vw(wheel, active_tids=(tid,), field_name="wheel")
-    positions = [i for i, x in enumerate(clean_wheel) if x == tid]
-    wlen = len(clean_wheel)
-    gaps: List[int] = []
-    for i, pos in enumerate(positions):
-        nxt = positions[(i + 1) % len(positions)]
-        g = (nxt - pos) if nxt > pos else (wlen - pos + nxt)
-        gaps.append(g)
-    return min(gaps), max(gaps)
+    return wheel_gap_bounds(wheel, tid, field_name="wheel")
 
 
 def _estimate_thread_rx_words(
@@ -2870,17 +2855,8 @@ def analyze_compiled_protocol(
         tx_burst_words = _validate_nonneg_int(tx_burst_words, "tx_burst_words")
     threads = getattr(comp, "threads", {})
     raw_wheel = getattr(comp, "wheel", [0, 1, 2, 3])
-    try:
-        from .scheduler import validate_wheel as _vw
-    except ImportError:
-        import os
-        import sys
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        if repo_root not in sys.path:
-            sys.path.insert(0, repo_root)
-        from v02.compiler.scheduler import validate_wheel as _vw
     active_thread_ids = sorted(threads.keys()) if isinstance(threads, dict) else []
-    wheel = _vw(raw_wheel, active_tids=active_thread_ids, field_name="wheel")
+    wheel = validate_wheel(raw_wheel, active_tids=active_thread_ids, field_name="wheel")
     timing_reports = getattr(comp, "timing_reports", [])
     dmas = getattr(comp, "dmas", [])
     crcs = getattr(comp, "crcs", [])
