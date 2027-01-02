@@ -20,4 +20,5 @@ experiments/**/results.xml
 v02/**/sim_build/
 v02/**/results.xml
 *.vvp
+.pytest_cache/
 

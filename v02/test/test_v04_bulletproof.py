@@ -66,6 +66,8 @@ _SUMMARY: Dict[str, Any] = {}
 
 
 def _save_summary() -> None:
+    if os.environ.get("BRAAVOS_WRITE_RESULTS") != "1":
+        return
     RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     merged: Dict[str, Any] = {}
     if RESULTS_PATH.exists():

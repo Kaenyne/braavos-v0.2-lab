@@ -131,8 +131,9 @@ def _record_test_result(name: str, payload: Dict[str, Any]) -> None:
         "tests_passed": passed,
         "all_passed": passed == len(_SUITE_RESULTS["tests"]),
     }
-    _RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _RESULTS_PATH.write_text(json.dumps(_SUITE_RESULTS, indent=2) + "\n", encoding="utf-8")
+    if os.environ.get("BRAAVOS_WRITE_RESULTS") == "1" or "OUCH_ITCH_RESULTS_JSON" in os.environ:
+        _RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _RESULTS_PATH.write_text(json.dumps(_SUITE_RESULTS, indent=2) + "\n", encoding="utf-8")
 
 
 # =============================================================================

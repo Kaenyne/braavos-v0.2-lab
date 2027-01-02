@@ -242,9 +242,15 @@ jobs:
           make -C v02/test clean || true
           make -C v02/compiler clean || true
           rm -rf v02/test/sim_build v02/test/results.xml v02/compiler/sim_build v02/compiler/results.xml
+          git status --short
           git diff --exit-code
           git diff --cached --exit-code
-          test -z "$(git ls-files --others --exclude-standard)"
+          untracked=$(git ls-files --others --exclude-standard)
+          if [ -n "$untracked" ]; then
+            echo "UNTRACKED FILES:"
+            echo "$untracked"
+            exit 1
+          fi
 
   release_campaigns:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
